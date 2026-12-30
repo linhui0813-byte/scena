@@ -43,7 +43,9 @@
     ],
     "linux": [
       "apps/linux/internal/state/library.go",
-      "apps/linux/internal/ui/view_local_media.go"
+      "apps/linux/internal/ui/view_local_media.go",
+      "apps/linux/internal/ui/view_local_media_cards.go",
+      "apps/linux/internal/ui/view_local_media_detail.go"
     ]
   }
 }

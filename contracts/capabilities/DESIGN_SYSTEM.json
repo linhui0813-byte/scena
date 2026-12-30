@@ -51,7 +51,9 @@
       "apps/linux/internal/state/i18n.go",
       "apps/linux/internal/ui/a11y.go",
       "apps/linux/internal/ui/app.css",
+      "apps/linux/internal/ui/channel_icons.go",
       "apps/linux/internal/ui/cover_loader.go",
+      "apps/linux/internal/ui/format_helpers.go",
       "apps/linux/internal/ui/tokens.go"
     ]
   }

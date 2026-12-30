@@ -202,6 +202,166 @@
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
     },
     {
+      "path": "apps/linux/assets/channel-symbols/apple-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/apple-podcasts.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/appletv.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/audible.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/bilibili.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/crunchyroll.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/disneyplus.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/douban.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/douyin.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/hulu.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/imdb.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/iqiyi.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/kindle.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/max.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/mgtv.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/migu.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/mini4k.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/netease-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/netflix.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/paramountplus.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/primevideo.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/qq-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/soundcloud.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/spotify.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/tencent-video.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/twitch.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/weread.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/xigua.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/ximalaya.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/youku.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/youtube-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/channel-symbols/youtube.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
       "path": "apps/linux/assets/embed.go",
       "kind": "asset_bundle",
       "reason": "Go go:embed wrapper bundling Linux hicolor application and tray icons."
