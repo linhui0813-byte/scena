@@ -27,6 +27,12 @@ struct ChannelPolicy {
     std::vector<std::string> title_selectors;
     std::vector<std::string> sub_selectors;
     std::vector<std::string> cover_selectors;
+    std::string user_agent;
+    std::string dark_theme_scheme;
+    std::string dark_theme_storage_js;
+    std::string cover_templates_json;
+    std::string user_script;
+    std::string custom_css;
 };
 
 class ScenaClient : public CefClient,
@@ -117,6 +123,7 @@ private:
     std::string BuildBridgeJS() const;
     void EmitNavState(CefRefPtr<CefBrowser> browser);
     void ApplyColorScheme(CefRefPtr<CefBrowser> browser, bool dark_mode);
+    void ApplyChannelHints(CefRefPtr<CefBrowser> browser, bool dark_mode);
 
     std::mutex mu_;
     std::string shm_path_;

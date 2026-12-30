@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -105,7 +107,8 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	nav.AddCssClass("scena-toolbar-strip")
 
 	backBtn := gtk.NewButtonFromIconName("go-previous-symbolic")
-	backBtn.SetTooltipText("Back")
+	backBtn.SetTooltipText(state.Tr("a11y.goBack", "Back"))
+	setA11yLabel(backBtn, state.Tr("a11y.goBack", "Back"))
 	backBtn.SetSensitive(false)
 	v.backBtn = backBtn
 	v.onBack = func(_ gtk.Button) {
@@ -116,7 +119,8 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	backBtn.ConnectClicked(&v.onBack)
 
 	fwdBtn := gtk.NewButtonFromIconName("go-next-symbolic")
-	fwdBtn.SetTooltipText("Forward")
+	fwdBtn.SetTooltipText(state.Tr("a11y.goForward", "Forward"))
+	setA11yLabel(fwdBtn, state.Tr("a11y.goForward", "Forward"))
 	fwdBtn.SetSensitive(false)
 	v.fwdBtn = fwdBtn
 	v.onFwd = func(_ gtk.Button) {
@@ -127,7 +131,8 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	fwdBtn.ConnectClicked(&v.onFwd)
 
 	reloadBtn := gtk.NewButtonFromIconName("view-refresh-symbolic")
-	reloadBtn.SetTooltipText("Reload channel")
+	reloadBtn.SetTooltipText(state.Tr("a11y.reloadPage", "Reload channel"))
+	setA11yLabel(reloadBtn, state.Tr("a11y.reloadPage", "Reload channel"))
 	v.onReload = func(_ gtk.Button) {
 		if v.client != nil {
 			_ = v.client.Send(cefclient.Command{Type: "reload"})
@@ -138,7 +143,8 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	reloadBtn.ConnectClicked(&v.onReload)
 
 	homeBtn := gtk.NewButtonFromIconName("go-home-symbolic")
-	homeBtn.SetTooltipText("Channel home")
+	homeBtn.SetTooltipText(state.Tr("a11y.channelHome", "Channel home"))
+	setA11yLabel(homeBtn, state.Tr("a11y.channelHome", "Channel home"))
 	v.onHome = func(_ gtk.Button) {
 		if v.activeChannel == nil {
 			return
@@ -161,7 +167,8 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 
 	// Region picker (shown only for channels with >1 region preset, P1-9).
 	regionDrop := gtk.NewDropDown(gtk.NewStringList([]string{}), nil)
-	regionDrop.SetTooltipText("Select channel region")
+	regionDrop.SetTooltipText(state.Tr("a11y.channelRegionPreset", "Select channel region"))
+	setA11yLabel(regionDrop, state.Tr("a11y.channelRegionPreset", "Select channel region"))
 	regionDrop.SetVisible(false)
 	v.regionDrop = regionDrop
 	v.regionNotify.watchUint(&regionDrop.Object, regionDrop.GetSelected, func(sel uint32) {
@@ -187,7 +194,8 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	v.isoBadge = iso
 
 	popupCloseBtn := gtk.NewButtonFromIconName("window-close-symbolic")
-	popupCloseBtn.SetTooltipText("Close sign-in popup")
+	popupCloseBtn.SetTooltipText(state.Tr("a11y.closeSignInPopup", "Close sign-in popup"))
+	setA11yLabel(popupCloseBtn, state.Tr("a11y.closeSignInPopup", "Close sign-in popup"))
 	popupCloseBtn.AddCssClass("flat")
 	popupCloseBtn.SetVisible(false)
 	v.onClosePopup = func(_ gtk.Button) {
@@ -199,13 +207,15 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	v.popupCloseBtn = popupCloseBtn
 
 	clearSessBtn := gtk.NewButtonFromIconName("edit-clear-symbolic")
-	clearSessBtn.SetTooltipText("Clear this channel's cookies & storage (host-scoped)")
+	clearSessBtn.SetTooltipText(state.Tr("settings.clearChannelSession", "Clear this channel's cookies & storage (host-scoped)"))
+	setA11yLabel(clearSessBtn, state.Tr("settings.clearChannelSession", "Clear channel session"))
 	clearSessBtn.AddCssClass("flat")
 	v.onClearSess = func(_ gtk.Button) { v.ConfirmClearChannelSession() }
 	clearSessBtn.ConnectClicked(&v.onClearSess)
 
 	extBtn := gtk.NewButtonFromIconName("web-browser-symbolic")
-	extBtn.SetTooltipText("Open current channel in system browser")
+	extBtn.SetTooltipText(state.Tr("a11y.openInBrowser", "Open current channel in system browser"))
+	setA11yLabel(extBtn, state.Tr("a11y.openInBrowser", "Open in system browser"))
 	extBtn.AddCssClass("flat")
 	v.onOpenExt = func(_ gtk.Button) { v.OpenInSystemBrowser() }
 	extBtn.ConnectClicked(&v.onOpenExt)
@@ -240,10 +250,13 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 		}
 		host := v.pendingBlockHst
 		targetURL := v.pendingBlockURL
-		if err := v.app.Prefs.AddExtraAllowedHost(v.activeChannel.PluginID(), host); err != nil {
-			v.mw.ShowToast("Failed to save allowed host: " + err.Error())
-			return
+		if v.app.ChannelsState != nil {
+			if err := v.app.ChannelsState.AddExtraAllowedHost(v.activeChannel.PluginID(), host); err != nil {
+				v.mw.ShowToast("Failed to save allowed host: " + err.Error())
+				return
+			}
 		}
+		_ = v.app.Prefs.AddExtraAllowedHost(v.activeChannel.PluginID(), host)
 		v.blockedBanner.SetRevealed(false)
 		v.pendingBlockHst = ""
 		v.pendingBlockURL = ""
@@ -613,7 +626,7 @@ func (v *WebChannelView) RebindActiveIfMatches(pluginID string) {
 	}
 	ch := *v.activeChannel
 	prevProfile := v.activeProfileID
-	isSecret := v.app.Prefs.IsChannelSecret(ch.PluginID())
+	isSecret := v.app.IsChannelSecret(ch.PluginID())
 	useIsolated := v.app.Prefs.IsChannelIsolated(ch.PluginID())
 	nextProfile, _, _ := state.EffectiveProfileUUID(ch, isSecret, useIsolated, v.app.Catalog.DefaultProfileUUID, v.app.Catalog.SecretProfileUUID)
 	targetURL := v.currentURL
@@ -683,7 +696,7 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 
 	// Unified Shared Profile (§6): normal channels share Default, secret channels share Secret,
 	// opt-in per-channel isolated toggle uses ch.DataStoreUUID.
-	isSecret := v.app.Prefs.IsChannelSecret(ch.PluginID())
+	isSecret := v.app.IsChannelSecret(ch.PluginID())
 	useIsolated := v.app.Prefs.IsChannelIsolated(ch.PluginID())
 	profileUUID, mode, badgeLabel := state.EffectiveProfileUUID(
 		ch, isSecret, useIsolated,
@@ -732,27 +745,43 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 		v.lastSentW, v.lastSentH, v.lastSentScale = vw, vh, sf
 		cachePath := filepath.Join(v.app.Prefs.WebChannelsRoot(), profileUUID)
 		var titleSel, subSel, coverSel []string
-		if ch.Descriptor.RecentlyEnjoyed != nil && ch.Descriptor.RecentlyEnjoyed.DomSelectors != nil {
-			titleSel = ch.Descriptor.RecentlyEnjoyed.DomSelectors.Title
-			subSel = ch.Descriptor.RecentlyEnjoyed.DomSelectors.Subtitle
-			coverSel = ch.Descriptor.RecentlyEnjoyed.DomSelectors.CoverImage
+		var coverTplJSON string
+		if ch.Descriptor.RecentlyEnjoyed != nil {
+			if ch.Descriptor.RecentlyEnjoyed.DomSelectors != nil {
+				titleSel = ch.Descriptor.RecentlyEnjoyed.DomSelectors.Title
+				subSel = ch.Descriptor.RecentlyEnjoyed.DomSelectors.Subtitle
+				coverSel = ch.Descriptor.RecentlyEnjoyed.DomSelectors.CoverImage
+			}
+			if len(ch.Descriptor.RecentlyEnjoyed.CoverURLTemplates) > 0 {
+				if b, err := json.Marshal(ch.Descriptor.RecentlyEnjoyed.CoverURLTemplates); err == nil {
+					coverTplJSON = string(b)
+				}
+			}
 		}
+		darkScheme, darkStorageJS := buildDarkThemeHints(ch.Descriptor.DarkTheme)
+		userScript, customCSS := loadChannelUserAssets(ch.ManifestPath)
 		cmd = cefclient.Command{
-			Type:              "open",
-			ChannelID:         ch.PluginID(),
-			StoreUUID:         profileUUID,
-			CachePath:         cachePath,
-			URL:               targetURL,
-			AllowedHosts:      v.effectiveAllowedHosts(ch),
-			AuthHosts:         ch.Descriptor.AuthHosts,
-			ExtraAllowedHosts: v.app.Prefs.GetExtraAllowedHosts(ch.PluginID()),
-			DarkMode:          cefclient.BoolPtr(darkMode),
-			Width:             vw,
-			Height:            vh,
-			ScaleFactor:       sf,
-			TitleSelectors:    titleSel,
-			SubSelectors:      subSel,
-			CoverSelectors:    coverSel,
+			Type:               "open",
+			ChannelID:          ch.PluginID(),
+			StoreUUID:          profileUUID,
+			CachePath:          cachePath,
+			URL:                targetURL,
+			AllowedHosts:       v.effectiveAllowedHosts(ch),
+			AuthHosts:          ch.Descriptor.AuthHosts,
+			ExtraAllowedHosts:  v.app.GetExtraAllowedHosts(ch.PluginID()),
+			DarkMode:           cefclient.BoolPtr(darkMode),
+			Width:              vw,
+			Height:             vh,
+			ScaleFactor:        sf,
+			TitleSelectors:     titleSel,
+			SubSelectors:       subSel,
+			CoverSelectors:     coverSel,
+			UserAgent:          ch.Descriptor.UserAgent,
+			DarkThemeScheme:    darkScheme,
+			DarkThemeStorageJS: darkStorageJS,
+			CoverTemplatesJSON: coverTplJSON,
+			UserScript:         userScript,
+			CustomCSS:          customCSS,
 		}
 	}
 	if err := v.client.Send(cmd); err != nil {
@@ -920,12 +949,26 @@ func (v *WebChannelView) recordMediaEvent(ev cefclient.Event) {
 	if v.activeChannel == nil || v.app.Kernel == nil || ev.URL == "" {
 		return
 	}
-	if v.app.Prefs.IsChannelSecret(v.activeChannel.PluginID()) {
+	if v.app.IsChannelSecret(v.activeChannel.PluginID()) {
 		return
 	}
 	item, err := v.app.Kernel.ParseWatchURL(ev.URL, ev.Title, ev.OGImageURL, v.activeChannel.Descriptor, ev.Subtitle, ev.ArtworkStrat)
 	if err != nil || item == nil {
 		return
+	}
+	artURL := item.ArtworkURL
+	selRegion := v.app.Prefs.GetSelectedRegion(v.activeChannel.PluginID(), v.activeChannel.Descriptor.DefaultRegionID)
+	policy := "none"
+	if v.activeChannel.Descriptor.RecentlyEnjoyed != nil && v.activeChannel.Descriptor.RecentlyEnjoyed.RefererPolicy != "" {
+		policy = v.activeChannel.Descriptor.RecentlyEnjoyed.RefererPolicy
+	}
+	if cov, cErr := v.app.Kernel.ResolveCover(&v.activeChannel.Descriptor, item.CanonicalURL, policy, selRegion); cErr == nil {
+		if (artURL == nil || *artURL == "") && cov.TemplateCoverURL != nil && *cov.TemplateCoverURL != "" {
+			artURL = cov.TemplateCoverURL
+		}
+		if artURL != nil && *artURL != "" && cov.RefererURL != nil && *cov.RefererURL != "" && v.mw != nil && v.mw.RecentlyEnjoyed != nil {
+			v.mw.RecentlyEnjoyed.covers.resolveLocalWithReferer(*artURL, *cov.RefererURL, nil)
+		}
 	}
 	entryID := v.app.History.CanonicalID("channel", "", "", item.PluginID, item.ContentID)
 	sub := v.activeChannel.Name()
@@ -947,7 +990,7 @@ func (v *WebChannelView) recordMediaEvent(ev cefclient.Event) {
 		Title:            item.Title,
 		Subtitle:         &sub,
 		ResumeTarget:     item.CanonicalURL,
-		ArtworkPathOrURL: item.ArtworkURL,
+		ArtworkPathOrURL: artURL,
 		CoverAspect:      aspPtr,
 		CoverProvenance:  item.ArtworkStrategy,
 	})
@@ -962,7 +1005,63 @@ func (v *WebChannelView) OpenInSystemBrowser() {
 		return
 	}
 	launcher := gtk.NewUriLauncher(target)
-	launcher.Launch(&v.mw.Win.Window, nil, nil, 0)
+	cb, token := registerAsyncCallback(func(resPtr uintptr) {
+		ok, err := launcher.LaunchFinish(wrapAsyncResult(resPtr))
+		if err != nil || !ok {
+			msg := "Could not open URL in system browser"
+			if err != nil {
+				msg += ": " + err.Error()
+			}
+			v.mw.ShowToast(msg)
+		}
+	})
+	launcher.Launch(&v.mw.Win.Window, nil, cb, token)
+}
+
+func buildDarkThemeHints(dt *coreabi.WebChannelDarkThemeConfig) (scheme, storageJS string) {
+	if dt == nil {
+		return "", ""
+	}
+	if dt.ColorScheme != nil {
+		scheme = *dt.ColorScheme
+	}
+	var parts []string
+	for k, val := range dt.LocalStorage {
+		kj, _ := json.Marshal(k)
+		vj, _ := json.Marshal(val)
+		parts = append(parts, fmt.Sprintf("try{localStorage.setItem(%s,%s);}catch(_){}", string(kj), string(vj)))
+	}
+	for _, ck := range dt.Cookies {
+		if ck.Name == "" {
+			continue
+		}
+		cv, _ := json.Marshal(ck.Name + "=" + ck.Value + "; path=/; SameSite=Lax")
+		parts = append(parts, fmt.Sprintf("try{document.cookie=%s;}catch(_){}", string(cv)))
+	}
+	if len(parts) > 0 {
+		storageJS = "(() => {" + strings.Join(parts, "") + "})();"
+	}
+	return scheme, storageJS
+}
+
+func loadChannelUserAssets(manifestPath string) (userScript, customCSS string) {
+	if manifestPath == "" {
+		return "", ""
+	}
+	dir := filepath.Dir(manifestPath)
+	readCapped := func(name string) string {
+		p := filepath.Join(dir, name)
+		st, err := os.Stat(p)
+		if err != nil || st.IsDir() || st.Size() > 256*1024 {
+			return ""
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
+	return readCapped("userscript.js"), readCapped("custom.css")
 }
 
 func (v *WebChannelView) Close() {

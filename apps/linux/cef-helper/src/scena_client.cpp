@@ -160,8 +160,32 @@ void ScenaClient::SetColorScheme(bool dark_mode) {
 void ScenaClient::ApplyColorScheme(CefRefPtr<CefBrowser> browser, bool dark_mode) {
     if (!browser || !browser->GetHost()) return;
     std::string scheme = dark_mode ? "dark" : "light";
+    if (!policy_.dark_theme_scheme.empty() && dark_mode) {
+        scheme = policy_.dark_theme_scheme;
+    }
     std::string msg = "{\"id\":1,\"method\":\"Emulation.setEmulatedMedia\",\"params\":{\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"" + scheme + "\"}]}}";
     browser->GetHost()->SendDevToolsMessage(msg.data(), msg.size());
+    if (!policy_.user_agent.empty()) {
+        std::string ua = "{\"id\":2,\"method\":\"Emulation.setUserAgentOverride\",\"params\":{\"userAgent\":\"" + scena::ipc::json_escape(policy_.user_agent) + "\"}}";
+        browser->GetHost()->SendDevToolsMessage(ua.data(), ua.size());
+    }
+}
+
+void ScenaClient::ApplyChannelHints(CefRefPtr<CefBrowser> browser, bool dark_mode) {
+    if (!browser) return;
+    auto frame = browser->GetMainFrame();
+    if (!frame) return;
+    if (dark_mode && !policy_.dark_theme_storage_js.empty()) {
+        frame->ExecuteJavaScript(policy_.dark_theme_storage_js, frame->GetURL(), 0);
+    }
+    if (!policy_.custom_css.empty()) {
+        std::string escaped = scena::ipc::json_escape(policy_.custom_css);
+        std::string js = "(() => { if (document.getElementById('__scena_custom_css')) return; const s = document.createElement('style'); s.id='__scena_custom_css'; s.textContent=\"" + escaped + "\"; (document.head||document.documentElement).appendChild(s); })();";
+        frame->ExecuteJavaScript(js, frame->GetURL(), 0);
+    }
+    if (!policy_.user_script.empty()) {
+        frame->ExecuteJavaScript(policy_.user_script, frame->GetURL(), 0);
+    }
 }
 
 bool ScenaClient::IsHostAllowed(const std::string& url, bool is_main_frame) const {
@@ -346,6 +370,7 @@ void ScenaClient::OnLoadEnd(CefRefPtr<CefBrowser> browser,
     ApplyColorScheme(browser, dark);
     if (is_main_browser) {
         EmitNavState(browser);
+        ApplyChannelHints(browser, dark);
         frame->ExecuteJavaScript(js, frame->GetURL(), 0);
     }
 }

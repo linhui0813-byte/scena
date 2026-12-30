@@ -23,6 +23,7 @@ type coverCache struct {
 	inFlight map[string][]func(string)
 	failed   map[string]bool
 	fetchFn  func(rawURL, destPath string) bool
+	fetchRef func(rawURL, referer, destPath string) bool
 }
 
 func newCoverCache() *coverCache {
@@ -41,12 +42,17 @@ func newCoverCache() *coverCache {
 		inFlight: map[string][]func(string){},
 		failed:   map[string]bool{},
 		fetchFn:  fetchCoverHTTPS,
+		fetchRef: fetchCoverHTTPSWithReferer,
 	}
 }
 
 // resolveLocal returns a readable local image path immediately if cached or already local.
-// For uncached https:// URLs, returns "" and queues onReady so ALL callers sharing that URL update on completion.
 func (c *coverCache) resolveLocal(artwork string, onReady func(localPath string)) string {
+	return c.resolveLocalWithReferer(artwork, "", onReady)
+}
+
+// resolveLocalWithReferer downloads https:// artwork with an optional Referer header.
+func (c *coverCache) resolveLocalWithReferer(artwork, referer string, onReady func(localPath string)) string {
 	art := strings.TrimSpace(artwork)
 	if art == "" {
 		return ""
@@ -88,13 +94,18 @@ func (c *coverCache) resolveLocal(artwork string, onReady func(localPath string)
 	}
 	c.inFlight[art] = initial
 	fetcher := c.fetchFn
-	if fetcher == nil {
-		fetcher = fetchCoverHTTPS
-	}
+	refFetcher := c.fetchRef
 	c.mu.Unlock()
 
 	go func() {
-		ok := fetcher(art, localPath)
+		var ok bool
+		if referer != "" && refFetcher != nil {
+			ok = refFetcher(art, referer, localPath)
+		} else if fetcher != nil {
+			ok = fetcher(art, localPath)
+		} else {
+			ok = fetchCoverHTTPSWithReferer(art, referer, localPath)
+		}
 		c.mu.Lock()
 		waiters := c.inFlight[art]
 		delete(c.inFlight, art)
@@ -112,6 +123,10 @@ func (c *coverCache) resolveLocal(artwork string, onReady func(localPath string)
 }
 
 func fetchCoverHTTPS(rawURL, destPath string) bool {
+	return fetchCoverHTTPSWithReferer(rawURL, "", destPath)
+}
+
+func fetchCoverHTTPSWithReferer(rawURL, referer, destPath string) bool {
 	client := &http.Client{
 		Timeout: 10 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -121,7 +136,15 @@ func fetchCoverHTTPS(rawURL, destPath string) bool {
 			return nil
 		},
 	}
-	resp, err := client.Get(rawURL)
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return false
+	}
+	if referer != "" && strings.HasPrefix(strings.ToLower(referer), "https://") {
+		req.Header.Set("Referer", referer)
+	}
+	req.Header.Set("User-Agent", "Scena/1.0 (Linux)")
+	resp, err := client.Do(req)
 	if err != nil {
 		return false
 	}

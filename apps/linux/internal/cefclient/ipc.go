@@ -49,9 +49,15 @@ type Command struct {
 	Modifiers         int      `json:"modifiers,omitempty"`
 	Text              string   `json:"text,omitempty"`
 	WidevinePath      string   `json:"widevinePath,omitempty"`
-	TitleSelectors    []string `json:"titleSelectors,omitempty"`
-	SubSelectors      []string `json:"subSelectors,omitempty"`
-	CoverSelectors    []string `json:"coverSelectors,omitempty"`
+	TitleSelectors     []string `json:"titleSelectors,omitempty"`
+	SubSelectors       []string `json:"subSelectors,omitempty"`
+	CoverSelectors     []string `json:"coverSelectors,omitempty"`
+	UserAgent          string   `json:"userAgent,omitempty"`
+	DarkThemeScheme    string   `json:"darkThemeScheme,omitempty"`
+	DarkThemeStorageJS string   `json:"darkThemeStorageJS,omitempty"`
+	CoverTemplatesJSON string   `json:"coverTemplatesJSON,omitempty"`
+	UserScript         string   `json:"userScript,omitempty"`
+	CustomCSS          string   `json:"customCSS,omitempty"`
 }
 
 // Event is emitted from scena-cef-helper back to the Go GTK shell.

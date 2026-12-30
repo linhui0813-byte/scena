@@ -92,6 +92,20 @@ DiscoveryResult discover_cdm(const std::string& configured_path, const std::stri
                 }
             }
         }
+        // Firefox GMP Widevine profile discovery (matches internal/cefclient/widevine.go).
+        fs::path ff_root = fs::path(home_dir) / ".mozilla" / "firefox";
+        if (fs::is_directory(ff_root, ec)) {
+            for (const auto& prof : fs::directory_iterator(ff_root, ec)) {
+                if (!prof.is_directory(ec)) continue;
+                fs::path gmp = prof.path() / "gmp-widevinecdm";
+                if (!fs::is_directory(gmp, ec)) continue;
+                for (const auto& ver : fs::directory_iterator(gmp, ec)) {
+                    if (ver.is_directory(ec)) {
+                        candidates.emplace_back(ver.path().string(), "Firefox GMP");
+                    }
+                }
+            }
+        }
     }
 
     for (const auto& [dir, src] : candidates) {

@@ -69,6 +69,12 @@ void handle_command_on_ui(CefRefPtr<scena::cef::ScenaClient> client, const std::
         policy.title_selectors = scena::ipc::extract_json_string_array(cmd, "titleSelectors");
         policy.sub_selectors = scena::ipc::extract_json_string_array(cmd, "subSelectors");
         policy.cover_selectors = scena::ipc::extract_json_string_array(cmd, "coverSelectors");
+        policy.user_agent = scena::ipc::extract_json_string(cmd, "userAgent");
+        policy.dark_theme_scheme = scena::ipc::extract_json_string(cmd, "darkThemeScheme");
+        policy.dark_theme_storage_js = scena::ipc::extract_json_string(cmd, "darkThemeStorageJS");
+        policy.cover_templates_json = scena::ipc::extract_json_string(cmd, "coverTemplatesJSON");
+        policy.user_script = scena::ipc::extract_json_string(cmd, "userScript");
+        policy.custom_css = scena::ipc::extract_json_string(cmd, "customCSS");
         int w = scena::ipc::extract_json_int(cmd, "width", 1024);
         int h = scena::ipc::extract_json_int(cmd, "height", 640);
         float scale = scena::policy::clamp_scale_factor(scena::ipc::extract_json_double(cmd, "scaleFactor", 1.0));
