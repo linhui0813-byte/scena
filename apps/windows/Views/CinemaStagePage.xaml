@@ -72,6 +72,13 @@
               AutomationProperties.AutomationId="CinemaVideoSurface"
               AutomationProperties.Name="Cinema video playback surface">
 
+            <SwapChainPanel x:Name="VideoSwapChainPanel"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            Visibility="Collapsed"
+                            AutomationProperties.AutomationId="CinemaVideoSwapChainPanel"
+                            AutomationProperties.Name="Cinema GPU video playback surface" />
+
             <Image x:Name="VideoImage"
                    Stretch="Uniform"
                    HorizontalAlignment="Stretch"

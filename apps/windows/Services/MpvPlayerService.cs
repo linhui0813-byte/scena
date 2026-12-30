@@ -47,9 +47,9 @@ public sealed class MpvStateSnapshot
 }
 
 /// <summary>
-/// Real libmpv-2.dll media player engine supporting hardware-decoded Video output
-/// (vo=libmpv SW render -> BGRA frame stream for pure WinUI 3 composition with zero HWND airspace bugs)
-/// and lightweight AudioOnly output for Podcasts.
+/// Real libmpv-2.dll media player engine supporting native Direct3D 11 GPU Video output
+/// (<c>MPV_RENDER_API_TYPE_D3D11</c> + <c>gpu-next</c>/<c>gpu</c> into WinUI 3 <c>SwapChainPanel</c>,
+/// with automatic <c>sw-dynamic</c> fallback) and lightweight AudioOnly output for Podcasts.
 /// </summary>
 public sealed unsafe class MpvPlayerService : IDisposable
 {
@@ -75,6 +75,10 @@ public sealed unsafe class MpvPlayerService : IDisposable
 
     private IntPtr _mpv;
     private IntPtr _renderCtx;
+    private D3D11GpuRenderer? _gpuRenderer;
+    private string? _activeMpvRenderer;
+    private long _swFrameCount;
+    private bool _reportedDeviceLost;
     private Thread? _eventThread;
     private Thread? _renderThread;
     private volatile bool _stopping;
@@ -110,6 +114,14 @@ public sealed unsafe class MpvPlayerService : IDisposable
     public MpvRenderMode Mode => _mode;
     public string ActiveRenderBackend { get; private set; } = "none";
     public string? RenderFallbackReason { get; private set; }
+    public bool IsGpuRenderActive => _gpuRenderer is not null && !_disposed;
+    public string? RenderAdapterName => _gpuRenderer?.AdapterName;
+    public string? RenderFeatureLevel => _gpuRenderer is not null ? D3D11GpuRenderer.FormatFeatureLevel(_gpuRenderer.FeatureLevel) : null;
+    public string? RenderMpvRenderer => _activeMpvRenderer;
+    public long RenderedFrameCount => _gpuRenderer?.RenderedFrameCount ?? Interlocked.Read(ref _swFrameCount);
+    public int SwapChainWidth => _gpuRenderer?.SwapChainWidth ?? 0;
+    public int SwapChainHeight => _gpuRenderer?.SwapChainHeight ?? 0;
+    public float SwapChainScale => _gpuRenderer?.SwapChainScale ?? 1.0f;
     public int RenderTargetWidth => Volatile.Read(ref _targetWidth);
     public int RenderTargetHeight => Volatile.Read(ref _targetHeight);
 
@@ -126,6 +138,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
 
     public event EventHandler<MpvStateSnapshot>? StateChanged;
     public event EventHandler? FrameAvailable;
+    public event EventHandler? RenderTelemetryChanged;
     public event EventHandler? TracksChanged;
     public event EventHandler<string>? FileLoaded;
     public event EventHandler<string>? EndOfFileReached;
@@ -194,9 +207,11 @@ public sealed unsafe class MpvPlayerService : IDisposable
         }
         else
         {
-            // d3d11va-copy uses hardware decode on Windows 11 with automatic software fallback if unsupported.
+            // d3d11va decodes directly on the shared ID3D11Device (zero-copy) when D3D11 render API is active,
+            // and automatically falls back to software decode when the adapter lacks hardware decoding.
+            bool forceSw = D3D11GpuRenderer.IsForceSoftwareRenderRequested();
             MpvNative.SetOptionString(_mpv, "vo", "libmpv");
-            MpvNative.SetOptionString(_mpv, "hwdec", "d3d11va-copy");
+            MpvNative.SetOptionString(_mpv, "hwdec", forceSw ? "d3d11va-copy" : "d3d11va");
             MpvNative.SetOptionString(_mpv, "hwdec-codecs", "all");
             MpvNative.SetOptionString(_mpv, "video-sync", "audio");
             MpvNative.SetOptionString(_mpv, "sub-visibility", "no");
@@ -223,52 +238,22 @@ public sealed unsafe class MpvPlayerService : IDisposable
         }
         else
         {
-            // Probe ANGLE honestly; never falsely claim GPU SwapChainPanel rendering when libEGL/libGLESv2
-            // or native D3D11 mpv render context symbols are unavailable on the host.
-            if (MpvNative.TryProbeAngleAvailability(out string? angleReason))
+            if (!TryInitializeD3D11RenderContext())
             {
-                // ANGLE DLLs exist, but SwapChainPanel EGL surface creation requires host window HWND binding
-                // and native render_d3d11 is absent in the staged ARM64 libmpv build; record transparently and use sw-dynamic.
-                RenderFallbackReason = "ANGLE libraries detected, but SwapChainPanel EGL context binding is not active on this session; using dynamic-size software render with d3d11va-copy hardware decode.";
-            }
-            else
-            {
-                RenderFallbackReason = angleReason;
-            }
-            ActiveRenderBackend = "sw-dynamic";
-
-            IntPtr apiTypePtr = Marshal.StringToCoTaskMemUTF8(MpvNative.MpvRenderApiTypeSw);
-            try
-            {
-                MpvNative.MpvRenderParam* createParams = stackalloc MpvNative.MpvRenderParam[2];
-                createParams[0] = new MpvNative.MpvRenderParam
-                {
-                    Type = MpvNative.MpvRenderParamApiType,
-                    Data = apiTypePtr,
-                };
-                createParams[1] = new MpvNative.MpvRenderParam
-                {
-                    Type = MpvNative.MpvRenderParamInvalid,
-                    Data = IntPtr.Zero,
-                };
-
-                int rc = MpvNative.mpv_render_context_create(out _renderCtx, _mpv, (IntPtr)createParams);
-                if (rc < 0 || _renderCtx == IntPtr.Zero)
-                {
-                    throw new InvalidOperationException($"mpv_render_context_create(sw) failed: {MpvNative.GetErrorString(rc)}");
-                }
-            }
-            finally
-            {
-                Marshal.FreeCoTaskMem(apiTypePtr);
+                // Keep playback functional on headless hosts or when SCENA_FORCE_SW_RENDER=1 is set.
+                MpvNative.SetPropertyString(_mpv, "hwdec", "d3d11va-copy");
+                ActiveRenderBackend = D3D11GpuRenderer.BackendSwDynamic;
+                _activeMpvRenderer = "sw";
+                InitializeSwRenderContext();
             }
 
             MpvNative.mpv_render_context_set_update_callback(_renderCtx, _renderUpdateCallback, IntPtr.Zero);
+            RenderTelemetryChanged?.Invoke(this, EventArgs.Empty);
 
             _renderThread = new Thread(RenderLoop)
             {
                 IsBackground = true,
-                Name = "Scena.MpvRender",
+                Name = _gpuRenderer is not null ? "Scena.MpvD3D11Render" : "Scena.MpvSwRender",
             };
             Interlocked.Increment(ref _activeWorkers);
             _renderThread.Start();
@@ -281,6 +266,150 @@ public sealed unsafe class MpvPlayerService : IDisposable
         };
         Interlocked.Increment(ref _activeWorkers);
         _eventThread.Start();
+    }
+
+    private bool TryInitializeD3D11RenderContext()
+    {
+        if (D3D11GpuRenderer.IsForceSoftwareRenderRequested())
+        {
+            RenderFallbackReason = D3D11GpuRenderer.ResolveBackendDecision(forceSoftware: true, d3d11Available: false).FallbackReason;
+            return false;
+        }
+
+        var gpu = D3D11GpuRenderer.TryCreate(out string? d3dError);
+        if (gpu is null)
+        {
+            RenderFallbackReason = d3dError ?? "Direct3D 11 device creation failed; using dynamic-size software render.";
+            return false;
+        }
+
+        IntPtr apiTypePtr = Marshal.StringToCoTaskMemUTF8(MpvNative.MpvRenderApiTypeD3D11);
+        MpvNative.MpvD3D11InitParams initParams = new() { Device = gpu.DeviceHandle };
+        MpvNative.MpvRenderParam* createParams = stackalloc MpvNative.MpvRenderParam[4];
+        createParams[0] = new MpvNative.MpvRenderParam
+        {
+            Type = MpvNative.MpvRenderParamApiType,
+            Data = apiTypePtr,
+        };
+        createParams[1] = new MpvNative.MpvRenderParam
+        {
+            Type = MpvNative.MpvRenderParamD3D11InitParams,
+            Data = (IntPtr)(&initParams),
+        };
+        createParams[3] = new MpvNative.MpvRenderParam
+        {
+            Type = MpvNative.MpvRenderParamInvalid,
+            Data = IntPtr.Zero,
+        };
+        string? lastError = null;
+        try
+        {
+            string[] candidates = [MpvNative.MpvRenderRendererGpuNext, MpvNative.MpvRenderRendererGpu];
+            foreach (string rendererName in candidates)
+            {
+                IntPtr rendererPtr = Marshal.StringToCoTaskMemUTF8(rendererName);
+                try
+                {
+                    createParams[2] = new MpvNative.MpvRenderParam
+                    {
+                        Type = MpvNative.MpvRenderParamRenderer,
+                        Data = rendererPtr,
+                    };
+
+                    int rc = MpvNative.mpv_render_context_create(out IntPtr rctx, _mpv, (IntPtr)createParams);
+                    if (rc >= 0 && rctx != IntPtr.Zero)
+                    {
+                        _renderCtx = rctx;
+                        _gpuRenderer = gpu;
+                        _activeMpvRenderer = rendererName;
+                        var decision = D3D11GpuRenderer.ResolveBackendDecision(forceSoftware: false, d3d11Available: true, rendererName);
+                        ActiveRenderBackend = decision.BackendId;
+                        RenderFallbackReason = null;
+                        return true;
+                    }
+                    lastError = $"mpv_render_context_create(d3d11, {rendererName}) failed: {MpvNative.GetErrorString(rc)}";
+                }
+                finally
+                {
+                    Marshal.FreeCoTaskMem(rendererPtr);
+                }
+            }
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(apiTypePtr);
+        }
+
+        gpu.Dispose();
+        RenderFallbackReason = lastError ?? "libmpv-2.dll does not support MPV_RENDER_API_TYPE_D3D11; using dynamic-size software render.";
+        return false;
+    }
+
+    private void InitializeSwRenderContext()
+    {
+        IntPtr apiTypePtr = Marshal.StringToCoTaskMemUTF8(MpvNative.MpvRenderApiTypeSw);
+        try
+        {
+            MpvNative.MpvRenderParam* createParams = stackalloc MpvNative.MpvRenderParam[2];
+            createParams[0] = new MpvNative.MpvRenderParam
+            {
+                Type = MpvNative.MpvRenderParamApiType,
+                Data = apiTypePtr,
+            };
+            createParams[1] = new MpvNative.MpvRenderParam
+            {
+                Type = MpvNative.MpvRenderParamInvalid,
+                Data = IntPtr.Zero,
+            };
+
+            int rc = MpvNative.mpv_render_context_create(out _renderCtx, _mpv, (IntPtr)createParams);
+            if (rc < 0 || _renderCtx == IntPtr.Zero)
+            {
+                throw new InvalidOperationException($"mpv_render_context_create(sw) failed: {MpvNative.GetErrorString(rc)}");
+            }
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(apiTypePtr);
+        }
+    }
+
+    public bool AttachSwapChainPanel(IntPtr swapChainPanelNativePtr, double logicalWidth, double logicalHeight, double rasterizationScale)
+    {
+        var gpu = _gpuRenderer;
+        if (gpu is null || _disposed)
+        {
+            return false;
+        }
+        bool ok = gpu.AttachSwapChainPanel(swapChainPanelNativePtr, logicalWidth, logicalHeight, rasterizationScale);
+        if (ok)
+        {
+            SafeSetRenderSignal();
+            RenderTelemetryChanged?.Invoke(this, EventArgs.Empty);
+        }
+        return ok;
+    }
+
+    public void DetachSwapChainPanel(IntPtr swapChainPanelNativePtr)
+    {
+        _gpuRenderer?.DetachSwapChainPanel(swapChainPanelNativePtr);
+    }
+
+    public void SetSwapChainSize(double logicalWidth, double logicalHeight, double rasterizationScale)
+    {
+        var gpu = _gpuRenderer;
+        if (gpu is not null)
+        {
+            if (gpu.Resize(logicalWidth, logicalHeight, rasterizationScale))
+            {
+                SafeSetRenderSignal();
+            }
+        }
+        else
+        {
+            double safeScale = double.IsFinite(rasterizationScale) && rasterizationScale > 0 ? rasterizationScale : 1.0;
+            SetRenderSize((int)Math.Round(logicalWidth * safeScale), (int)Math.Round(logicalHeight * safeScale));
+        }
     }
 
     private void SafeSetRenderSignal()
@@ -698,6 +827,110 @@ public sealed unsafe class MpvPlayerService : IDisposable
 
     private void RenderLoop()
     {
+        var gpu = _gpuRenderer;
+        if (gpu is not null)
+        {
+            RunD3D11RenderLoop(gpu);
+            return;
+        }
+        RunSoftwareRenderLoop();
+    }
+
+    private void RunD3D11RenderLoop(D3D11GpuRenderer gpu)
+    {
+        int skipFlag = 1;
+        IntPtr skipParamsPtr = Marshal.AllocHGlobal(Marshal.SizeOf<MpvNative.MpvRenderParam>() * 2);
+        IntPtr fboPtr = Marshal.AllocHGlobal(Marshal.SizeOf<MpvNative.MpvD3D11Fbo>());
+        IntPtr renderParamsPtr = Marshal.AllocHGlobal(Marshal.SizeOf<MpvNative.MpvRenderParam>() * 2);
+        IntPtr skipFlagPtr = Marshal.AllocHGlobal(sizeof(int));
+
+        try
+        {
+            Marshal.WriteInt32(skipFlagPtr, skipFlag);
+            MpvNative.MpvRenderParam* skipParams = (MpvNative.MpvRenderParam*)skipParamsPtr;
+            skipParams[0] = new MpvNative.MpvRenderParam
+            {
+                Type = MpvNative.MpvRenderParamSkipRendering,
+                Data = skipFlagPtr,
+            };
+            skipParams[1] = new MpvNative.MpvRenderParam
+            {
+                Type = MpvNative.MpvRenderParamInvalid,
+                Data = IntPtr.Zero,
+            };
+
+            MpvNative.MpvRenderParam* renderParams = (MpvNative.MpvRenderParam*)renderParamsPtr;
+            renderParams[0] = new MpvNative.MpvRenderParam
+            {
+                Type = MpvNative.MpvRenderParamD3D11Fbo,
+                Data = fboPtr,
+            };
+            renderParams[1] = new MpvNative.MpvRenderParam
+            {
+                Type = MpvNative.MpvRenderParamInvalid,
+                Data = IntPtr.Zero,
+            };
+
+            while (!_stopping)
+            {
+                _renderSignal.WaitOne(100);
+                if (_stopping)
+                {
+                    break;
+                }
+
+                IntPtr renderCtx = _renderCtx;
+                if (renderCtx == IntPtr.Zero)
+                {
+                    continue;
+                }
+
+                ulong flags = MpvNative.mpv_render_context_update(renderCtx);
+                if ((flags & MpvNative.MpvRenderUpdateFrame) == 0)
+                {
+                    continue;
+                }
+
+                if (!gpu.IsSwapChainAttached)
+                {
+                    _ = MpvNative.mpv_render_context_render(renderCtx, skipParamsPtr);
+                    continue;
+                }
+
+                bool ok = gpu.RenderFrame(backBufferTex =>
+                {
+                    Marshal.WriteIntPtr(fboPtr, backBufferTex);
+                    return MpvNative.mpv_render_context_render(renderCtx, renderParamsPtr);
+                }, out _, out int presentHr);
+
+                if (ok)
+                {
+                    long count = gpu.RenderedFrameCount;
+                    if (count == 1 || count % 30 == 0)
+                    {
+                        RenderTelemetryChanged?.Invoke(this, EventArgs.Empty);
+                    }
+                }
+                else if (gpu.IsDeviceLost && !_reportedDeviceLost)
+                {
+                    _reportedDeviceLost = true;
+                    PlaybackError?.Invoke(this, $"Direct3D 11 device lost (HRESULT 0x{presentHr:X8}). Reopen playback to recover.");
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(skipFlagPtr);
+            Marshal.FreeHGlobal(renderParamsPtr);
+            Marshal.FreeHGlobal(fboPtr);
+            Marshal.FreeHGlobal(skipParamsPtr);
+            OnWorkerExited();
+        }
+    }
+
+    private void RunSoftwareRenderLoop()
+    {
         IntPtr fmtPtr = Marshal.StringToCoTaskMemUTF8("bgr0");
         int* sizeArr = stackalloc int[2];
         MpvNative.MpvRenderParam* renderParams = stackalloc MpvNative.MpvRenderParam[5];
@@ -788,6 +1021,11 @@ public sealed unsafe class MpvPlayerService : IDisposable
                     _hasPendingFrame = true;
                 }
 
+                long swCount = Interlocked.Increment(ref _swFrameCount);
+                if (swCount == 1 || swCount % 30 == 0)
+                {
+                    RenderTelemetryChanged?.Invoke(this, EventArgs.Empty);
+                }
                 FrameAvailable?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -1009,6 +1247,9 @@ public sealed unsafe class MpvPlayerService : IDisposable
                 MpvNative.mpv_terminate_destroy(_mpv);
                 _mpv = IntPtr.Zero;
             }
+            // Per render_d3d11.h, release the D3D11 device strictly after mpv_render_context_free & mpv_terminate_destroy.
+            _gpuRenderer?.Dispose();
+            _gpuRenderer = null;
         }
         if (Interlocked.Exchange(ref _signalDisposed, 1) == 0)
         {

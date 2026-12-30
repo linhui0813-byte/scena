@@ -348,10 +348,56 @@ public sealed class AppServices : IDisposable
         CinemaPlayer.FileLoaded += OnCinemaFileLoaded;
         CinemaPlayer.PlaybackError += OnCinemaPlaybackError;
         CinemaPlayer.EndOfFileReached += OnCinemaEof;
+        CinemaPlayer.RenderTelemetryChanged += OnCinemaRenderTelemetryChanged;
         PodcastPlayer.StateChanged += OnPodcastStateChanged;
         PodcastPlayer.FileLoaded += OnPodcastFileLoaded;
         PodcastPlayer.PlaybackError += OnPodcastPlaybackError;
         PodcastPlayer.EndOfFileReached += OnPodcastEof;
+        WriteCinemaRenderTelemetry();
+    }
+
+    private readonly object _telemetryLock = new();
+
+    private void OnCinemaRenderTelemetryChanged(object? sender, EventArgs e) => WriteCinemaRenderTelemetry();
+
+    private void WriteCinemaRenderTelemetry()
+    {
+        lock (_telemetryLock)
+        {
+            try
+            {
+                Directory.CreateDirectory(Preferences.SupportDirectory);
+                string path = Path.Combine(Preferences.SupportDirectory, "render-state.json");
+                var snap = CinemaPlayer.State;
+                var payload = new
+                {
+                    renderBackend = CinemaPlayer.ActiveRenderBackend,
+                    isGpuRenderActive = CinemaPlayer.IsGpuRenderActive,
+                    mpvRenderer = CinemaPlayer.RenderMpvRenderer,
+                    adapter = CinemaPlayer.RenderAdapterName,
+                    featureLevel = CinemaPlayer.RenderFeatureLevel,
+                    hwdec = snap.HwdecCurrent,
+                    videoCodec = snap.VideoCodec,
+                    videoWidth = snap.VideoWidth,
+                    videoHeight = snap.VideoHeight,
+                    swapChainWidth = CinemaPlayer.SwapChainWidth,
+                    swapChainHeight = CinemaPlayer.SwapChainHeight,
+                    swapChainScale = CinemaPlayer.SwapChainScale,
+                    gpuFrameCount = CinemaPlayer.RenderedFrameCount,
+                    fallbackReason = CinemaPlayer.RenderFallbackReason,
+                    source = snap.CurrentSource,
+                    updatedAt = DateTimeOffset.UtcNow.ToString("O"),
+                };
+                string json = System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+                string tmp = path + ".tmp";
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, path, overwrite: true);
+            }
+            catch
+            {
+                // Telemetry write is best-effort and must never interrupt playback.
+            }
+        }
     }
 
     private void OnCinemaFileLoaded(object? sender, string path)
@@ -543,6 +589,7 @@ public sealed class AppServices : IDisposable
         CinemaPlayer.FileLoaded -= OnCinemaFileLoaded;
         CinemaPlayer.PlaybackError -= OnCinemaPlaybackError;
         CinemaPlayer.EndOfFileReached -= OnCinemaEof;
+        CinemaPlayer.RenderTelemetryChanged -= OnCinemaRenderTelemetryChanged;
         PodcastPlayer.StateChanged -= OnPodcastStateChanged;
         PodcastPlayer.FileLoaded -= OnPodcastFileLoaded;
         PodcastPlayer.PlaybackError -= OnPodcastPlaybackError;

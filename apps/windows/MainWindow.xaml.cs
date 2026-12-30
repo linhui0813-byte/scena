@@ -94,6 +94,15 @@ public sealed partial class MainWindow : Window
             {
                 args.Cancel = true;
                 ShowWindow(hwnd, 0); // SW_HIDE
+                return;
+            }
+            if (ContentFrame.Content is Views.CinemaStagePage cinema)
+            {
+                cinema.PrepareForWindowClose();
+            }
+            else if (ContentFrame.Content is Views.VideoWallPage wall)
+            {
+                wall.PrepareForWindowClose();
             }
         };
         Closed += (_, _) =>

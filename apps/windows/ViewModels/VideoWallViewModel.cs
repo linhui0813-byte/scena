@@ -22,6 +22,8 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     private bool _isAudioActive;
     private bool _isPlaying;
     private bool _disposed;
+    private bool _gpuSurfaceAttached;
+    private bool _isGpuRenderActive;
     private string _statusBadge = "Idle";
 
     public event EventHandler<VideoWallTileViewModel>? TileStateChanged;
@@ -47,6 +49,17 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     }
 
     public bool HasFrame => FrameBitmap is not null;
+
+    public bool IsGpuRenderActive
+    {
+        get => _isGpuRenderActive;
+        private set => SetProperty(ref _isGpuRenderActive, value);
+    }
+
+    public bool IsGpuSurfaceVisible => IsVideoTile && IsGpuRenderActive;
+    public bool IsSoftwareImageVisible => IsVideoTile && !IsGpuRenderActive;
+    public string ActiveRenderBackend => _player?.ActiveRenderBackend ?? "none";
+    public long RenderedFrameCount => _player?.RenderedFrameCount ?? 0;
 
     public bool IsAudioActive
     {
@@ -114,6 +127,34 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         _player.SetRenderSize(width, height);
     }
 
+    public void AttachOrResizeGpuSurface(IntPtr swapChainPanelNativePtr, double logicalWidth, double logicalHeight, double rasterizationScale)
+    {
+        if (_disposed || IsWebTile || _player is null || !_player.IsGpuRenderActive)
+        {
+            return;
+        }
+        if (!_gpuSurfaceAttached)
+        {
+            if (swapChainPanelNativePtr != IntPtr.Zero
+                && _player.AttachSwapChainPanel(swapChainPanelNativePtr, logicalWidth, logicalHeight, rasterizationScale))
+            {
+                _gpuSurfaceAttached = true;
+            }
+            return;
+        }
+        _player.SetSwapChainSize(logicalWidth, logicalHeight, rasterizationScale);
+    }
+
+    public void DetachGpuSurface(IntPtr swapChainPanelNativePtr)
+    {
+        if (!_gpuSurfaceAttached)
+        {
+            return;
+        }
+        _gpuSurfaceAttached = false;
+        _player?.DetachSwapChainPanel(swapChainPanelNativePtr);
+    }
+
     public void StartPlayback(bool autoPlay = true)
     {
         if (_disposed)
@@ -137,6 +178,9 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
             }
             _player.SetMuted(!_isAudioActive);
             _player.SetLoop(true);
+            IsGpuRenderActive = _player.IsGpuRenderActive;
+            OnPropertyChanged(nameof(IsGpuSurfaceVisible));
+            OnPropertyChanged(nameof(IsSoftwareImageVisible));
             _player.FrameAvailable += OnFrameAvailable;
             _player.StateChanged += OnPlayerStateChanged;
         }
@@ -225,7 +269,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
 
     private void OnFrameAvailable(object? sender, EventArgs e)
     {
-        if (_disposed || Interlocked.Exchange(ref _frameDispatchPending, 1) == 1)
+        if (_disposed || IsGpuRenderActive || Interlocked.Exchange(ref _frameDispatchPending, 1) == 1)
         {
             return;
         }
@@ -268,6 +312,8 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
             return;
         }
         _disposed = true;
+        _gpuSurfaceAttached = false;
+        IsGpuRenderActive = false;
         if (_player is not null)
         {
             _player.FrameAvailable -= OnFrameAvailable;

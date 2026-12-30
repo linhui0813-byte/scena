@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Scena.Windows.Services;
 
 /// <summary>
-/// Minimal, ABI-exact P/Invoke bindings for libmpv-2.dll (Client API 2.7 + Software Render API).
+/// Minimal, ABI-exact P/Invoke bindings for libmpv-2.dll (Client API 2.7 + D3D11 / Software Render API).
 /// Resolves via <see cref="NativeLibrary.SetDllImportResolver"/> with app-dir and staged fallbacks.
 /// </summary>
 internal static class MpvNative
@@ -35,16 +35,21 @@ internal static class MpvNative
     public const string MpvRenderApiTypeOpenGL = "opengl";
     public const string MpvRenderApiTypeD3D11 = "d3d11";
 
+    public const string MpvRenderRendererGpu = "gpu";
+    public const string MpvRenderRendererGpuNext = "gpu-next";
+
     public const int MpvRenderParamInvalid = 0;
     public const int MpvRenderParamApiType = 1;
     public const int MpvRenderParamOpenGLInitParams = 2;
     public const int MpvRenderParamOpenGLFbo = 3;
+    public const int MpvRenderParamSkipRendering = 13;
     public const int MpvRenderParamSwSize = 17;
     public const int MpvRenderParamSwFormat = 18;
     public const int MpvRenderParamSwStride = 19;
     public const int MpvRenderParamSwPointer = 20;
     public const int MpvRenderParamD3D11InitParams = 21;
     public const int MpvRenderParamD3D11Fbo = 22;
+    public const int MpvRenderParamRenderer = 23;
 
     public const ulong MpvRenderUpdateFrame = 1UL << 0;
 
@@ -125,70 +130,22 @@ internal static class MpvNative
     }
 
     /// <summary>
-    /// Probes whether standalone ANGLE libraries (libEGL.dll + libGLESv2.dll) are available
-    /// for future SwapChainPanel OpenGL-over-D3D11 rendering without crashing or lying about GPU status.
+    /// Probes whether native Direct3D 11 rendering (<c>MPV_RENDER_API_TYPE_D3D11</c> + <c>SwapChainPanel</c>)
+    /// is available on this host.
     /// </summary>
-    public static bool TryProbeAngleAvailability(out string? unavailableReason)
+    public static D3D11CapabilityProbeResult ProbeD3D11RenderAvailability() =>
+        D3D11GpuRenderer.ProbeCapability();
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MpvD3D11InitParams
     {
-        string baseDir = AppContext.BaseDirectory;
-        string arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64";
-        string[] searchDirs =
-        [
-            baseDir,
-            Path.Combine(baseDir, "Native", arch),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Scena", "deps", "angle"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scena-deps", "angle"),
-        ];
+        public IntPtr Device;
+    }
 
-        bool foundEgl = false;
-        bool foundGles = false;
-        foreach (string dir in searchDirs)
-        {
-            if (string.IsNullOrWhiteSpace(dir))
-            {
-                continue;
-            }
-            string egl = Path.Combine(dir, "libEGL.dll");
-            string gles = Path.Combine(dir, "libGLESv2.dll");
-            if (File.Exists(egl) && File.Exists(gles))
-            {
-                if (NativeLibrary.TryLoad(egl, out IntPtr eglHandle))
-                {
-                    foundEgl = true;
-                    NativeLibrary.Free(eglHandle);
-                }
-                if (NativeLibrary.TryLoad(gles, out IntPtr glesHandle))
-                {
-                    foundGles = true;
-                    NativeLibrary.Free(glesHandle);
-                }
-                if (foundEgl && foundGles)
-                {
-                    unavailableReason = null;
-                    return true;
-                }
-            }
-        }
-
-        if (NativeLibrary.TryLoad("libEGL.dll", out IntPtr sysEgl))
-        {
-            foundEgl = true;
-            NativeLibrary.Free(sysEgl);
-        }
-        if (NativeLibrary.TryLoad("libGLESv2.dll", out IntPtr sysGles))
-        {
-            foundGles = true;
-            NativeLibrary.Free(sysGles);
-        }
-
-        if (foundEgl && foundGles)
-        {
-            unavailableReason = null;
-            return true;
-        }
-
-        unavailableReason = "ANGLE (libEGL.dll / libGLESv2.dll) is not installed and staged libmpv-2.dll lacks native render_d3d11 (ra_d3d11); using dynamic-size software render with d3d11va-copy hardware decode.";
-        return false;
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MpvD3D11Fbo
+    {
+        public IntPtr Tex;
     }
 
     [StructLayout(LayoutKind.Sequential)]

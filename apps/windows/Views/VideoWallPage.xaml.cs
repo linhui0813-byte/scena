@@ -68,15 +68,20 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         DispatcherQueue.TryEnqueue(() => UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight));
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    internal void PrepareForWindowClose()
     {
-        base.OnNavigatedFrom(e);
         _directorTimer?.Stop();
         _directorTimer = null;
         try { _heroWindow?.Close(); } catch { }
         _heroWindow = null;
         _heroImage = null;
         ViewModel.Dispose();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        PrepareForWindowClose();
     }
 
     private void SyncLayoutSelector(string layout)
@@ -237,6 +242,53 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     }
 
     private void MuteAllButton_Click(object sender, RoutedEventArgs e) => ViewModel.MuteAll();
+
+    private void TileSwapChainPanel_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is SwapChainPanel panel && panel.Tag is VideoWallTileViewModel tile)
+        {
+            UpdateTileSwapChain(panel, tile, panel.ActualWidth, panel.ActualHeight);
+        }
+    }
+
+    private void TileSwapChainPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is SwapChainPanel panel && panel.Tag is VideoWallTileViewModel tile)
+        {
+            UpdateTileSwapChain(panel, tile, e.NewSize.Width, e.NewSize.Height);
+        }
+    }
+
+    private void TileSwapChainPanel_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is SwapChainPanel panel && panel.Tag is VideoWallTileViewModel tile)
+        {
+            tile.DetachGpuSurface(GetPanelNativePtr(panel));
+        }
+    }
+
+    private void UpdateTileSwapChain(SwapChainPanel panel, VideoWallTileViewModel tile, double width, double height)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+        double scale = panel.XamlRoot?.RasterizationScale ?? XamlRoot?.RasterizationScale ?? 1.0;
+        if (!double.IsFinite(scale) || scale <= 0)
+        {
+            scale = 1.0;
+        }
+        tile.AttachOrResizeGpuSurface(GetPanelNativePtr(panel), width, height, scale);
+    }
+
+    private static IntPtr GetPanelNativePtr(SwapChainPanel panel)
+    {
+        if (panel is WinRT.IWinRTObject winRtObj && winRtObj.NativeObject is { } nativeObj)
+        {
+            return nativeObj.ThisPtr;
+        }
+        return IntPtr.Zero;
+    }
 
     private void TileAudioButton_Click(object sender, RoutedEventArgs e)
     {

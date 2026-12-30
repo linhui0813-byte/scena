@@ -1,0 +1,137 @@
+using Scena.Windows.Services;
+using Xunit;
+
+namespace Scena.Windows.Tests;
+
+public sealed class D3D11GpuRendererTests
+{
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("true", true)]
+    [InlineData("YES", true)]
+    [InlineData("on", true)]
+    [InlineData("0", false)]
+    [InlineData("false", false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    public void IsForceSoftwareRenderRequested_ParsesEnvFlagCleanly(string raw, bool expected)
+    {
+        Assert.Equal(expected, D3D11GpuRenderer.IsForceSoftwareRenderRequested(raw));
+    }
+
+    [Fact]
+    public void ResolveBackendDecision_HonorsForceSwFallbackAndGpuPriority()
+    {
+        var forced = D3D11GpuRenderer.ResolveBackendDecision(forceSoftware: true, d3d11Available: true, MpvNative.MpvRenderRendererGpuNext);
+        Assert.False(forced.UseGpu);
+        Assert.Equal(D3D11GpuRenderer.BackendSwDynamic, forced.BackendId);
+        Assert.Contains("SCENA_FORCE_SW_RENDER", forced.FallbackReason);
+
+        var unavailable = D3D11GpuRenderer.ResolveBackendDecision(forceSoftware: false, d3d11Available: false, d3d11Error: "No D3D11 device");
+        Assert.False(unavailable.UseGpu);
+        Assert.Equal(D3D11GpuRenderer.BackendSwDynamic, unavailable.BackendId);
+        Assert.Equal("No D3D11 device", unavailable.FallbackReason);
+
+        var gpuNext = D3D11GpuRenderer.ResolveBackendDecision(forceSoftware: false, d3d11Available: true, MpvNative.MpvRenderRendererGpuNext);
+        Assert.True(gpuNext.UseGpu);
+        Assert.Equal(D3D11GpuRenderer.BackendD3D11GpuNext, gpuNext.BackendId);
+        Assert.Equal("gpu-next", gpuNext.MpvRenderer);
+        Assert.Null(gpuNext.FallbackReason);
+
+        var gpuLegacy = D3D11GpuRenderer.ResolveBackendDecision(forceSoftware: false, d3d11Available: true, MpvNative.MpvRenderRendererGpu);
+        Assert.True(gpuLegacy.UseGpu);
+        Assert.Equal(D3D11GpuRenderer.BackendD3D11Gpu, gpuLegacy.BackendId);
+        Assert.Equal("gpu", gpuLegacy.MpvRenderer);
+        Assert.Null(gpuLegacy.FallbackReason);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1.0, 16, 16)]
+    [InlineData(-100, double.NaN, 1.5, 16, 16)]
+    [InlineData(1280, 720, 1.0, 1280, 720)]
+    [InlineData(1280, 720, 1.5, 1920, 1080)]
+    [InlineData(1281, 721, 1.0, 1280, 720)]
+    [InlineData(5000, 4000, 2.0, 3840, 3840)]
+    [InlineData(1920, 1080, 2.0, 3840, 2160)]
+    [InlineData(640, 360, 0.0, 640, 360)]
+    public void ClampSwapChainSize_HandlesScalingOddDimsNaNAndBounds(
+        double logicalW,
+        double logicalH,
+        double scale,
+        int expectedW,
+        int expectedH)
+    {
+        var (w, h) = D3D11GpuRenderer.ClampSwapChainSize(logicalW, logicalH, scale);
+        Assert.Equal(expectedW, w);
+        Assert.Equal(expectedH, h);
+        Assert.Equal(0, w % 2);
+        Assert.Equal(0, h % 2);
+    }
+
+    [Fact]
+    public void FormatFeatureLevel_FormatsStandardLevels()
+    {
+        Assert.Equal("11.0", D3D11GpuRenderer.FormatFeatureLevel(0xB000));
+        Assert.Equal("11.1", D3D11GpuRenderer.FormatFeatureLevel(0xB100));
+        Assert.Equal("12.1", D3D11GpuRenderer.FormatFeatureLevel(0xC100));
+        Assert.Equal("unknown", D3D11GpuRenderer.FormatFeatureLevel(0));
+    }
+
+    [Fact]
+    public void ProbeAndCreateDispose_SucceedsOnWindowsAndIsIdempotent()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            var nonWin = D3D11GpuRenderer.ProbeCapability();
+            Assert.False(nonWin.Available);
+            return;
+        }
+
+        var probe = D3D11GpuRenderer.ProbeCapability();
+        Assert.True(probe.Available, probe.Error ?? "Expected D3D11 capability on Windows.");
+        Assert.True(probe.FeatureLevel >= 0xB000, $"Expected FL >= 11.0, got 0x{probe.FeatureLevel:X}");
+        Assert.False(string.IsNullOrWhiteSpace(probe.AdapterName));
+
+        var renderer = D3D11GpuRenderer.TryCreate(out string? err);
+        Assert.NotNull(renderer);
+        Assert.Null(err);
+        Assert.NotEqual(IntPtr.Zero, renderer!.DeviceHandle);
+        Assert.False(renderer.IsSwapChainAttached);
+        Assert.Equal(0, renderer.RenderedFrameCount);
+
+        // Resize/Detach/Render without an attached panel must safely no-op.
+        Assert.False(renderer.Resize(1280, 720, 1.0));
+        Assert.False(renderer.RenderFrame(_ => 0, out _, out _));
+        renderer.DetachSwapChainPanel(IntPtr.Zero);
+
+        // Double Dispose must be idempotent with zero crash.
+        renderer.Dispose();
+        renderer.Dispose();
+        Assert.Equal(IntPtr.Zero, renderer.DeviceHandle);
+    }
+
+    [Fact]
+    public void MpvNative_DoctorJson_ReportsD3D11RenderApi()
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        string supportDir = Path.Combine(Path.GetTempPath(), $"scena-d3d11-doc-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(supportDir);
+        try
+        {
+            _ = CliRunner.Execute(["--doctor", "--json", "--support-dir", supportDir], stdout, stderr);
+            string json = stdout.ToString();
+            Assert.Contains("\"d3d11RenderApiAvailable\"", json);
+            Assert.Contains("\"renderBackend\"", json);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Contains("\"d3d11RenderApiAvailable\": true", json);
+                Assert.Contains("\"renderBackend\": \"d3d11-gpu-next\"", json);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(supportDir, recursive: true); } catch { }
+        }
+    }
+}

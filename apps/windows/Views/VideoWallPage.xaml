@@ -159,9 +159,17 @@
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
                                               Visibility="{x:Bind local:VideoWallPage.BoolToVis(IsVideoTile)}" />
+                                    <SwapChainPanel HorizontalAlignment="Stretch"
+                                                    VerticalAlignment="Stretch"
+                                                    Tag="{x:Bind}"
+                                                    Loaded="TileSwapChainPanel_Loaded"
+                                                    Unloaded="TileSwapChainPanel_Unloaded"
+                                                    SizeChanged="TileSwapChainPanel_SizeChanged"
+                                                    Visibility="{x:Bind local:VideoWallPage.BoolToVis(IsGpuSurfaceVisible), Mode=OneWay}"
+                                                    AutomationProperties.AutomationId="WallTileSwapChainPanel" />
                                     <Image Stretch="UniformToFill"
                                            Source="{x:Bind FrameBitmap, Mode=OneWay}"
-                                           Visibility="{x:Bind local:VideoWallPage.BoolToVis(IsVideoTile)}" />
+                                           Visibility="{x:Bind local:VideoWallPage.BoolToVis(IsSoftwareImageVisible), Mode=OneWay}" />
                                     <StackPanel Spacing="{StaticResource ScenaSpaceSm}"
                                                 HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"

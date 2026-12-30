@@ -89,7 +89,13 @@ public static class CliRunner
             case "--doctor":
             {
                 bool mpvOk = MpvNative.TryProbeAvailability(out ulong mpvApi, out string? mpvErr);
-                bool angleOk = MpvNative.TryProbeAngleAvailability(out string? angleReason);
+                bool forceSw = D3D11GpuRenderer.IsForceSoftwareRenderRequested();
+                var d3dProbe = MpvNative.ProbeD3D11RenderAvailability();
+                var backendDecision = D3D11GpuRenderer.ResolveBackendDecision(
+                    forceSw,
+                    d3dProbe.Available,
+                    activeMpvRenderer: MpvNative.MpvRenderRendererGpuNext,
+                    d3d11Error: d3dProbe.Error);
                 string? ytdlp = ExternalStdioPluginService.LocateBinary("yt-dlp");
                 var imdb = kernel.IsAvailable ? new RatingsService(kernel, prefs).GetIMDbStatus() : new IMDbStatusResult();
                 var payload = new
@@ -103,8 +109,11 @@ public static class CliRunner
                     mpvApiVersion = mpvApi,
                     mpvPath = MpvNative.ResolvedLibraryPath,
                     mpvError = mpvErr,
-                    renderBackend = angleOk ? "angle-available-sw-fallback" : "sw-dynamic",
-                    renderFallbackReason = angleReason,
+                    d3d11RenderApiAvailable = d3dProbe.Available,
+                    d3d11FeatureLevel = D3D11GpuRenderer.FormatFeatureLevel(d3dProbe.FeatureLevel),
+                    d3d11Adapter = d3dProbe.AdapterName,
+                    renderBackend = backendDecision.BackendId,
+                    renderFallbackReason = backendDecision.FallbackReason,
                     ytDlpPath = ytdlp,
                     channelsStatePath = channelsState.StatePath,
                     channelsCount = catalog.Channels.Count,

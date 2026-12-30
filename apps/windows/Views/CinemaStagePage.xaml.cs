@@ -29,16 +29,21 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     private byte[] _uiFrameBuffer = [];
     private int _frameDispatchPending;
     private bool _isActive;
+    private bool _eventsSubscribed;
+    private bool _gpuSurfaceAttached;
     private bool _suppressSeekChange;
     private bool _suppressSpeedChange;
     private DispatcherTimer? _sleepTimer;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcher;
 
     public CinemaStageViewModel ViewModel { get; }
 
     public CinemaStagePage()
     {
         ViewModel = new CinemaStageViewModel(App.Services);
+        _dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         InitializeComponent();
+        Unloaded += (_, _) => UnsubscribeAndDetach();
         CinemaInfoBar.Title = LocalizedStrings.Get("cinema_title", "Cinema Player");
         EmptyCinemaTitleText.Text = LocalizedStrings.Get("cinema_stageReady", "Cinema Stage Ready");
         EmptyCinemaSubtitleText.Text = LocalizedStrings.Get("cinema_stageReadyHint", "Open a file or select media from Local Media / Podcasts. Space plays/pauses; double-click toggles fullscreen.");
@@ -76,20 +81,25 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         _isActive = true;
 
         var player = App.Services.CinemaPlayer;
-        player.FrameAvailable += Player_FrameAvailable;
-        player.StateChanged += Player_StateChanged;
-        player.TracksChanged += Player_TracksChanged;
-        player.FileLoaded += Player_FileLoaded;
-        player.EndOfFileReached += Player_EndOfFileReached;
-        player.PlaybackError += Player_PlaybackError;
+        if (!_eventsSubscribed)
+        {
+            player.FrameAvailable += Player_FrameAvailable;
+            player.StateChanged += Player_StateChanged;
+            player.TracksChanged += Player_TracksChanged;
+            player.FileLoaded += Player_FileLoaded;
+            player.EndOfFileReached += Player_EndOfFileReached;
+            player.PlaybackError += Player_PlaybackError;
+            _eventsSubscribed = true;
+        }
 
-        App.Services.CinemaNextHandler = () => DispatcherQueue.TryEnqueue(() => ViewModel.PlayNext());
-        App.Services.CinemaPreviousHandler = () => DispatcherQueue.TryEnqueue(() => ViewModel.PlayPrevious());
+        App.Services.CinemaNextHandler = () => _dispatcher.TryEnqueue(() => ViewModel.PlayNext());
+        App.Services.CinemaPreviousHandler = () => _dispatcher.TryEnqueue(() => ViewModel.PlayPrevious());
         App.Services.CinemaCanNext = () => ViewModel.CanPlayNext;
         App.Services.CinemaCanPrevious = () => ViewModel.CanPlayPrevious;
 
         ViewModel.SyncFromPreferences();
         SyncSpeedSelector(ViewModel.PlaybackSpeed);
+        SyncVideoSurfaceMode();
         UpdateRenderViewportSize();
 
         if (!player.IsAvailable)
@@ -131,18 +141,33 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         }
     }
 
+    internal void PrepareForWindowClose() => UnsubscribeAndDetach();
+
+    private void UnsubscribeAndDetach()
+    {
+        _isActive = false;
+        _sleepTimer?.Stop();
+        _sleepTimer = null;
+
+        if (_eventsSubscribed && App.Services is not null)
+        {
+            var player = App.Services.CinemaPlayer;
+            player.FrameAvailable -= Player_FrameAvailable;
+            player.StateChanged -= Player_StateChanged;
+            player.TracksChanged -= Player_TracksChanged;
+            player.FileLoaded -= Player_FileLoaded;
+            player.EndOfFileReached -= Player_EndOfFileReached;
+            player.PlaybackError -= Player_PlaybackError;
+            _eventsSubscribed = false;
+        }
+
+        DetachGpuSurface();
+    }
+
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
-        _isActive = false;
-
-        var player = App.Services.CinemaPlayer;
-        player.FrameAvailable -= Player_FrameAvailable;
-        player.StateChanged -= Player_StateChanged;
-        player.TracksChanged -= Player_TracksChanged;
-        player.FileLoaded -= Player_FileLoaded;
-        player.EndOfFileReached -= Player_EndOfFileReached;
-        player.PlaybackError -= Player_PlaybackError;
+        UnsubscribeAndDetach();
 
         if (ViewModel.IsFullscreen)
         {
@@ -156,12 +181,12 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
 
     private void Player_FrameAvailable(object? sender, EventArgs e)
     {
-        if (!_isActive || Interlocked.Exchange(ref _frameDispatchPending, 1) == 1)
+        if (!_isActive || App.Services.CinemaPlayer.IsGpuRenderActive || Interlocked.Exchange(ref _frameDispatchPending, 1) == 1)
         {
             return;
         }
 
-        DispatcherQueue.TryEnqueue(() =>
+        _dispatcher.TryEnqueue(() =>
         {
             try
             {
@@ -199,7 +224,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             return;
         }
-        DispatcherQueue.TryEnqueue(() =>
+        _dispatcher.TryEnqueue(() =>
         {
             if (!_isActive)
             {
@@ -217,7 +242,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             return;
         }
-        DispatcherQueue.TryEnqueue(() =>
+        _dispatcher.TryEnqueue(() =>
         {
             if (!_isActive)
             {
@@ -238,7 +263,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             return;
         }
-        DispatcherQueue.TryEnqueue(() =>
+        _dispatcher.TryEnqueue(() =>
         {
             if (_isActive)
             {
@@ -253,7 +278,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             return;
         }
-        DispatcherQueue.TryEnqueue(() =>
+        _dispatcher.TryEnqueue(() =>
         {
             if (_isActive)
             {
@@ -268,7 +293,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             return;
         }
-        DispatcherQueue.TryEnqueue(() => ViewModel.ShowStatus(message, "Error"));
+        _dispatcher.TryEnqueue(() => ViewModel.ShowStatus(message, "Error"));
     }
 
     private void SyncSpeedSelector(double speed)
@@ -493,10 +518,68 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         }
     }
 
-    private void CinemaVideoSurface_Loaded(object sender, RoutedEventArgs e) => UpdateRenderViewportSize();
+    private void CinemaVideoSurface_Loaded(object sender, RoutedEventArgs e)
+    {
+        SyncVideoSurfaceMode();
+        UpdateRenderViewportSize();
+    }
 
     private void CinemaVideoSurface_SizeChanged(object sender, SizeChangedEventArgs e) =>
         UpdateRenderViewportSize(e.NewSize.Width, e.NewSize.Height);
+
+    private void SyncVideoSurfaceMode()
+    {
+        bool useGpu = App.Services.CinemaPlayer.IsGpuRenderActive;
+        VideoSwapChainPanel.Visibility = useGpu ? Visibility.Visible : Visibility.Collapsed;
+        VideoImage.Visibility = useGpu ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private IntPtr GetSwapChainPanelNativePtr()
+    {
+        if (VideoSwapChainPanel is WinRT.IWinRTObject winRtObj && winRtObj.NativeObject is { } nativeObj)
+        {
+            return nativeObj.ThisPtr;
+        }
+        return IntPtr.Zero;
+    }
+
+    private void AttachOrResizeGpuSurface(double width, double height, double scale)
+    {
+        var player = App.Services.CinemaPlayer;
+        if (!player.IsGpuRenderActive)
+        {
+            return;
+        }
+        if (!_gpuSurfaceAttached)
+        {
+            IntPtr panelPtr = GetSwapChainPanelNativePtr();
+            if (panelPtr != IntPtr.Zero && player.AttachSwapChainPanel(panelPtr, width, height, scale))
+            {
+                _gpuSurfaceAttached = true;
+            }
+            return;
+        }
+        player.SetSwapChainSize(width, height, scale);
+    }
+
+    private void DetachGpuSurface()
+    {
+        if (!_gpuSurfaceAttached)
+        {
+            return;
+        }
+        _gpuSurfaceAttached = false;
+        IntPtr panelPtr = IntPtr.Zero;
+        try
+        {
+            panelPtr = GetSwapChainPanelNativePtr();
+        }
+        catch
+        {
+            panelPtr = IntPtr.Zero;
+        }
+        App.Services.CinemaPlayer.DetachSwapChainPanel(panelPtr);
+    }
 
     private void UpdateRenderViewportSize(double width = 0, double height = 0)
     {
@@ -511,9 +594,17 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             scale = 1.0;
         }
-        App.Services.CinemaPlayer.SetRenderSize(
-            (int)Math.Round(w * scale),
-            (int)Math.Round(h * scale));
+        var player = App.Services.CinemaPlayer;
+        if (player.IsGpuRenderActive)
+        {
+            AttachOrResizeGpuSurface(w, h, scale);
+        }
+        else
+        {
+            player.SetRenderSize(
+                (int)Math.Round(w * scale),
+                (int)Math.Round(h * scale));
+        }
     }
 
     private void VideoSurface_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)

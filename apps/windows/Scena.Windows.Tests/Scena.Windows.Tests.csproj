@@ -23,6 +23,7 @@
     <Compile Include="..\Generated\SpinaDefaults.g.cs" Link="Generated\SpinaDefaults.g.cs" />
     <Compile Include="..\Models\ScenaModels.cs" Link="Models\ScenaModels.cs" />
     <Compile Include="..\Services\CoreKernelService.cs" Link="Services\CoreKernelService.cs" />
+    <Compile Include="..\Services\D3D11GpuRenderer.cs" Link="Services\D3D11GpuRenderer.cs" />
     <Compile Include="..\Services\MpvNative.cs" Link="Services\MpvNative.cs" />
     <Compile Include="..\Services\ChannelCatalogService.cs" Link="Services\ChannelCatalogService.cs" />
     <Compile Include="..\Services\ChannelsStateService.cs" Link="Services\ChannelsStateService.cs" />
