@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
-	"codeberg.org/puregotk/puregotk/v4/gdk"
 	"codeberg.org/puregotk/puregotk/v4/glib"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
@@ -22,8 +21,7 @@ const maxWallSlots = 6
 
 type wallSlot struct {
 	card      *gtk.Box
-	pic       *gtk.Picture
-	hasFrame  bool
+	surface   *VideoSurface
 	titleLbl  *gtk.Label
 	subLbl    *gtk.Label
 	heatLbl   *gtk.Label
@@ -407,15 +405,14 @@ func (v *VideoWallView) createFixedSlot(idx int) *wallSlot {
 	card.AddCssClass("scena-wall-tile")
 	s.card = card
 
-	pic := gtk.NewPicture()
-	pic.SetCanShrink(true)
-	pic.SetHexpand(true)
-	pic.SetVexpand(true)
-	pic.SetSizeRequest(140, 100)
-	pic.SetContentFit(gtk.ContentFitContainValue)
-	pic.AddCssClass("scena-wall-canvas")
-	s.pic = pic
-	card.Append(&pic.Widget)
+	surface := NewLabeledVideoSurface(fmt.Sprintf("videowall-%d", idx), nil)
+	surface.Stack.SetSizeRequest(140, 100)
+	surface.Stack.AddCssClass("scena-wall-canvas")
+	surface.OnStateChanged = func(_ string) {
+		v.updateSlotChrome()
+	}
+	s.surface = surface
+	card.Append(&surface.Stack.Widget)
 
 	metaRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
 	textBox := gtk.NewBox(gtk.OrientationVerticalValue, 2)
@@ -605,6 +602,9 @@ func (v *VideoWallView) RemoveTile(idx int) {
 	}
 	for i := 0; i < maxWallSlots; i++ {
 		if v.slots[i].player != nil {
+			if v.slots[i].surface != nil {
+				v.slots[i].surface.SetPlayer(nil)
+			}
 			v.slots[i].player.Close()
 			v.slots[i].player = nil
 		}
@@ -654,11 +654,6 @@ func (v *VideoWallView) SelectAudioTile(id string) {
 	}
 }
 
-func clearPicturePaintable(pic *gtk.Picture) {
-	var empty *gdk.MemoryTexture
-	pic.SetPaintable(empty)
-}
-
 func (v *VideoWallView) Refresh() {
 	for i := 0; i < maxWallSlots; i++ {
 		s := v.slots[i]
@@ -667,19 +662,25 @@ func (v *VideoWallView) Refresh() {
 			// Fail closed for web tiles: never pass web: URIs into libmpv.
 			if isUnsupportedWebTile(t.Source) {
 				if s.player != nil {
+					if s.surface != nil {
+						s.surface.SetPlayer(nil)
+					}
 					s.player.Close()
 					s.player = nil
 				}
 				continue
 			}
 			if s.player == nil {
-				if p, err := mpv.New(480, 270); err == nil {
+				if p, err := mpv.NewCore(480, 270); err == nil {
 					p.SetLoop(true)
 					paused := !v.stageActive || v.wallPaused
 					p.SetMute(!t.IsAudioOn || paused)
 					p.SetPaused(paused)
 					if loadErr := p.Load(t.Source); loadErr == nil {
 						s.player = p
+						if s.surface != nil {
+							s.surface.SetPlayer(p)
+						}
 						t.IsPlaying = !paused
 						v.tiles[i] = t
 						v.loadHeatCurveAsync(i, t.Source)
@@ -690,15 +691,16 @@ func (v *VideoWallView) Refresh() {
 			}
 		} else {
 			if s.player != nil {
+				if s.surface != nil {
+					s.surface.SetPlayer(nil)
+				}
 				s.player.Close()
 				s.player = nil
+			} else if s.surface != nil {
+				s.surface.Clear()
 			}
 			s.heatCurve = nil
 			s.heatLbl.SetVisible(false)
-			if s.hasFrame {
-				clearPicturePaintable(s.pic)
-				s.hasFrame = false
-			}
 		}
 	}
 	v.updateSlotChrome()
@@ -719,17 +721,21 @@ func (v *VideoWallView) updateSlotChrome() {
 				s.clearBtn.SetSensitive(true)
 				continue
 			}
+			backend := "pending"
+			if s.surface != nil {
+				backend = s.surface.RenderBackend()
+			}
 			if t.IsAudioOn {
 				s.card.RemoveCssClass("scena-wall-tile")
 				s.card.AddCssClass("scena-wall-tile-active")
-				s.subLbl.SetText("libmpv live · Audio ON")
+				s.subLbl.SetText(fmt.Sprintf("libmpv %s · Audio ON", backend))
 				s.audioBtn.SetIconName("audio-volume-high-symbolic")
 				s.audioBtn.AddCssClass("suggested-action")
 			} else {
 				s.card.RemoveCssClass("scena-wall-tile-active")
 				s.card.AddCssClass("scena-wall-tile")
 				if s.player != nil {
-					s.subLbl.SetText("libmpv live · Muted")
+					s.subLbl.SetText(fmt.Sprintf("libmpv %s · Muted", backend))
 				} else {
 					s.subLbl.SetText("Standby · unavailable")
 				}
@@ -756,23 +762,14 @@ func (v *VideoWallView) updateSlotChrome() {
 func (v *VideoWallView) renderAllSlots() {
 	for i := 0; i < len(v.tiles) && i < maxWallSlots; i++ {
 		s := v.slots[i]
-		if s.player == nil {
+		if s.player == nil || s.surface == nil {
 			continue
 		}
 		if ev := s.player.PollEvents(); ev.ErrorMsg != "" {
 			s.subLbl.SetText("Load error: " + ev.ErrorMsg)
 			continue
 		}
-		rgba, w, h, stride, ok := s.player.RenderFrame(false)
-		if !ok || len(rgba) == 0 || w <= 0 || h <= 0 {
-			continue
-		}
-		bytes := glib.NewBytes(rgba, uint(len(rgba)))
-		tex := gdk.NewMemoryTexture(int32(w), int32(h), gdk.MemoryR8g8b8a8Value, bytes, uint(stride))
-		s.pic.SetPaintable(tex)
-		s.hasFrame = true
-		tex.Unref()
-		bytes.Unref()
+		s.surface.Present(false)
 	}
 }
 
@@ -786,6 +783,10 @@ func (v *VideoWallView) Close() {
 		v.heroWin = nil
 	}
 	for i := 0; i < maxWallSlots; i++ {
+		if v.slots[i].surface != nil {
+			v.slots[i].surface.Close()
+			v.slots[i].surface = nil
+		}
 		if v.slots[i].player != nil {
 			v.slots[i].player.Close()
 			v.slots[i].player = nil

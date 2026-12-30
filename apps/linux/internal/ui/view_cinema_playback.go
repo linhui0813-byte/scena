@@ -417,6 +417,10 @@ func (v *CinemaView) Close() {
 		v.miniWin.Destroy()
 		v.miniWin = nil
 	}
+	if v.surface != nil {
+		v.surface.Close()
+		v.surface = nil
+	}
 	if v.player != nil {
 		v.player.Close()
 		v.player = nil

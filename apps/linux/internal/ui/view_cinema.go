@@ -193,7 +193,12 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	overlay.SetVexpand(true)
 	overlay.SetHexpand(true)
 
-	surface := NewVideoSurface(v.player)
+	surface := NewLabeledVideoSurface("cinema", v.player)
+	surface.OnStateChanged = func(backend string) {
+		if v.mw != nil && v.mw.activeRoute.Kind == "cinema" && v.mw.ContentTitle != nil {
+			v.mw.ContentTitle.SetSubtitle(cinemaStageSubtitle(backend))
+		}
+	}
 	v.surface = surface
 	dbl := gtk.NewGestureClick()
 	dbl.SetButton(1)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -40,19 +41,26 @@ type EventOutcome struct {
 
 // Player wraps libmpv.so.2 with OpenGL (MPV_RENDER_API_TYPE_OPENGL) and automatic SW fallback (CGO_ENABLED=0).
 type Player struct {
-	mu        sync.Mutex
-	fn        *apiFuncs
-	lib       uintptr
-	ctx       uintptr
-	renderCtx uintptr
-	useGL     bool
-	width     int
-	height    int
-	frameBuf  []byte
-	closed    bool
-	mediaURI  string
-	lastErr   string
-	eofHit    bool
+	mu             sync.Mutex
+	fn             *apiFuncs
+	lib            uintptr
+	ctx            uintptr
+	renderCtx      uintptr
+	updateToken    uint64
+	updateSlot     *renderUpdateSlot
+	onRenderUpdate func()
+	useGL          bool
+	glVendor       string
+	glRenderer     string
+	glVersion      string
+	framesRendered atomic.Uint64
+	width          int
+	height         int
+	frameBuf       []byte
+	closed         bool
+	mediaURI       string
+	lastErr        string
+	eofHit         bool
 }
 
 // NewCore initializes libmpv without creating a render context yet (caller invokes InitGL or EnsureSW).
@@ -117,6 +125,68 @@ func New(width, height int) (*Player, error) {
 	return p, nil
 }
 
+// SetRenderUpdateCallback installs a thread-safe notification callback invoked when libmpv has a new frame.
+// Callbacks fire from a libmpv thread and must only schedule work (never lock Player or call mpv APIs).
+func (p *Player) SetRenderUpdateCallback(fn func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.onRenderUpdate = fn
+	if p.updateSlot != nil {
+		if fn == nil {
+			p.updateSlot.fn.Store(nil)
+		} else {
+			cb := fn
+			p.updateSlot.fn.Store(&cb)
+		}
+	}
+}
+
+func (p *Player) attachUpdateCallbackLocked(rctx uintptr) {
+	p.detachUpdateCallbackLocked(0)
+	slot := &renderUpdateSlot{}
+	slot.active.Store(true)
+	if p.onRenderUpdate != nil {
+		cb := p.onRenderUpdate
+		slot.fn.Store(&cb)
+	}
+	token := renderUpdateNextID.Add(1)
+	renderUpdateRegistry.Store(token, slot)
+	p.updateToken = token
+	p.updateSlot = slot
+	if p.fn != nil && p.fn.renderSetUpdateCB != nil && rctx != 0 {
+		cbPtr := initRenderUpdateTrampoline()
+		p.fn.renderSetUpdateCB(rctx, cbPtr, uintptr(token))
+	}
+}
+
+func (p *Player) detachUpdateCallbackLocked(rctx uintptr) {
+	if p.updateSlot != nil {
+		p.updateSlot.active.Store(false)
+		p.updateSlot.fn.Store(nil)
+		p.updateSlot = nil
+	}
+	if p.updateToken != 0 {
+		renderUpdateRegistry.Delete(p.updateToken)
+		p.updateToken = 0
+	}
+	if p.fn != nil && p.fn.renderSetUpdateCB != nil && rctx != 0 {
+		p.fn.renderSetUpdateCB(rctx, 0, 0)
+	}
+}
+
+func (p *Player) destroyRenderContextLocked() {
+	if p.renderCtx == 0 {
+		p.detachUpdateCallbackLocked(0)
+		p.useGL = false
+		return
+	}
+	rctx := p.renderCtx
+	p.detachUpdateCallbackLocked(rctx)
+	p.fn.renderDestroy(rctx)
+	p.renderCtx = 0
+	p.useGL = false
+}
+
 // InitGL creates an MPV_RENDER_API_TYPE_OPENGL render context on the caller's current OpenGL context.
 func (p *Player) InitGL() error {
 	p.mu.Lock()
@@ -131,9 +201,7 @@ func (p *Player) InitGL() error {
 		return err
 	}
 	if p.renderCtx != 0 {
-		p.fn.renderDestroy(p.renderCtx)
-		p.renderCtx = 0
-		p.useGL = false
+		p.destroyRenderContextLocked()
 	}
 	apiType := cStringBytes("opengl")
 	initParams := mpvOpenGLInitParams{
@@ -155,6 +223,8 @@ func (p *Player) InitGL() error {
 	}
 	p.renderCtx = rctx
 	p.useGL = true
+	p.glVendor, p.glRenderer, p.glVersion = CurrentGLInfo()
+	p.attachUpdateCallbackLocked(rctx)
 	return nil
 }
 
@@ -169,9 +239,7 @@ func (p *Player) EnsureSW() error {
 		return nil
 	}
 	if p.renderCtx != 0 {
-		p.fn.renderDestroy(p.renderCtx)
-		p.renderCtx = 0
-		p.useGL = false
+		p.destroyRenderContextLocked()
 	}
 	apiType := cStringBytes("sw")
 	params := []renderParam{
@@ -187,18 +255,17 @@ func (p *Player) EnsureSW() error {
 	}
 	p.renderCtx = rctx
 	p.useGL = false
+	p.glVendor, p.glRenderer, p.glVersion = "", "", ""
+	p.attachUpdateCallbackLocked(rctx)
 	return nil
 }
 
 // DestroyRenderContext releases the render context (e.g. during GtkGLArea unrealize) without closing mpv.
+// Caller must make the OpenGL context current before calling when HasGL() is true.
 func (p *Player) DestroyRenderContext() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.renderCtx != 0 {
-		p.fn.renderDestroy(p.renderCtx)
-		p.renderCtx = 0
-		p.useGL = false
-	}
+	p.destroyRenderContextLocked()
 }
 
 func (p *Player) HasGL() bool {
@@ -207,34 +274,89 @@ func (p *Player) HasGL() bool {
 	return p.useGL && p.renderCtx != 0
 }
 
+// RenderBackend returns the active render backend: "opengl", "sw", or "none".
+func (p *Player) RenderBackend() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.renderCtx == 0 {
+		return "none"
+	}
+	if p.useGL {
+		return "opengl"
+	}
+	return "sw"
+}
+
+// GLInfo returns the captured GL vendor, renderer, and version strings from the realized context.
+func (p *Player) GLInfo() (vendor, renderer, version string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.glVendor, p.glRenderer, p.glVersion
+}
+
+// FramesRendered returns the total number of frames successfully drawn via RenderGL or RenderFrame.
+func (p *Player) FramesRendered() uint64 {
+	return p.framesRendered.Load()
+}
+
+// HasPendingFrame reports whether libmpv's update callback signaled a pending frame without touching GL.
+func (p *Player) HasPendingFrame() bool {
+	p.mu.Lock()
+	slot := p.updateSlot
+	p.mu.Unlock()
+	if slot == nil {
+		return false
+	}
+	return slot.dirty.Load()
+}
+
+// NeedsRender calls mpv_render_context_update on the render thread (caller must have GL context current for OpenGL).
 func (p *Player) NeedsRender() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed || p.renderCtx == 0 {
 		return false
 	}
+	if p.updateSlot != nil {
+		p.updateSlot.dirty.Store(false)
+	}
 	return (p.fn.renderUpdate(p.renderCtx) & mpvRenderUpdateFrame) != 0
 }
 
 // RenderGL draws the current video frame directly into the specified OpenGL FBO.
+// Must be invoked with the matching OpenGL/EGL context current on the calling thread.
 func (p *Player) RenderGL(fbo int32, width, height int) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed || p.renderCtx == 0 || !p.useGL || width <= 0 || height <= 0 {
 		return false
 	}
+	if p.updateSlot != nil {
+		p.updateSlot.dirty.Store(false)
+	}
+	_ = p.fn.renderUpdate(p.renderCtx)
 	target := mpvOpenGLFBO{FBO: fbo, W: int32(width), H: int32(height), InternalFormat: 0}
 	flipY := int32(1)
+	blockForTarget := int32(0)
 	params := []renderParam{
 		{Type: mpvRenderParamOpenGLFBO, Data: uintptr(unsafe.Pointer(&target))},
 		{Type: mpvRenderParamFlipY, Data: uintptr(unsafe.Pointer(&flipY))},
+		{Type: mpvRenderParamBlockForTargetTime, Data: uintptr(unsafe.Pointer(&blockForTarget))},
 		{Type: mpvRenderParamInvalid, Data: 0},
 	}
 	rc := p.fn.renderRender(p.renderCtx, &params[0])
+	// libmpv does not guarantee preserving GL_FRAMEBUFFER_BINDING (observed resetting 1 -> 0 on GLES 3.2).
+	activeGLBindFramebuffer(fbo)
 	runtime.KeepAlive(target)
 	runtime.KeepAlive(flipY)
+	runtime.KeepAlive(blockForTarget)
 	runtime.KeepAlive(params)
-	return rc >= 0
+	if rc < 0 {
+		p.lastErr = fmt.Sprintf("mpv_render_context_render(opengl): %s (%d)", p.fn.errorString(rc), rc)
+		return false
+	}
+	p.framesRendered.Add(1)
+	return true
 }
 
 // SetAudioFilter configures mpv's lavfi audio filter chain (used for 10-band EQ / Voice Clarity).
@@ -555,6 +677,7 @@ func (p *Player) RenderFrame(force bool) ([]byte, int, int, int, bool) {
 	if rc < 0 {
 		return nil, w, h, stride, false
 	}
+	p.framesRendered.Add(1)
 	out := make([]byte, stride*h)
 	copy(out, p.frameBuf)
 	return out, w, h, stride, true
@@ -567,10 +690,7 @@ func (p *Player) Close() {
 		return
 	}
 	p.closed = true
-	if p.renderCtx != 0 {
-		p.fn.renderDestroy(p.renderCtx)
-		p.renderCtx = 0
-	}
+	p.destroyRenderContextLocked()
 	if p.ctx != 0 {
 		p.fn.terminateDestroy(p.ctx)
 		p.ctx = 0

@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"codeberg.org/puregotk/purego"
@@ -19,15 +20,16 @@ const (
 	mpvFormatInt64  int32 = 4
 	mpvFormatDouble int32 = 5
 
-	mpvRenderParamInvalid          int32 = 0
-	mpvRenderParamAPIType          int32 = 1
-	mpvRenderParamOpenGLInitParams int32 = 2
-	mpvRenderParamOpenGLFBO        int32 = 3
-	mpvRenderParamFlipY            int32 = 4
-	mpvRenderParamSWSize           int32 = 17
-	mpvRenderParamSWFormat         int32 = 18
-	mpvRenderParamSWStride         int32 = 19
-	mpvRenderParamSWPointer        int32 = 20
+	mpvRenderParamInvalid            int32 = 0
+	mpvRenderParamAPIType            int32 = 1
+	mpvRenderParamOpenGLInitParams   int32 = 2
+	mpvRenderParamOpenGLFBO          int32 = 3
+	mpvRenderParamFlipY              int32 = 4
+	mpvRenderParamBlockForTargetTime int32 = 12
+	mpvRenderParamSWSize             int32 = 17
+	mpvRenderParamSWFormat           int32 = 18
+	mpvRenderParamSWStride           int32 = 19
+	mpvRenderParamSWPointer          int32 = 20
 
 	mpvRenderUpdateFrame uint64 = 1 << 0
 
@@ -38,6 +40,11 @@ const (
 	mpvEndFileReasonEOF   int32 = 0
 	mpvEndFileReasonError int32 = 4
 
+	glVendor             uint32 = 0x1F00
+	glRenderer           uint32 = 0x1F01
+	glVersion            uint32 = 0x1F02
+	glViewport           uint32 = 0x0BA2
+	glFramebuffer        uint32 = 0x8D40
 	glFramebufferBinding uint32 = 0x8CA6
 )
 
@@ -55,15 +62,99 @@ type mpvOpenGLFBO struct {
 	InternalFormat int32
 }
 
+type renderUpdateSlot struct {
+	active atomic.Bool
+	dirty  atomic.Bool
+	fn     atomic.Pointer[func()]
+}
+
 var (
-	glLoadOnce       sync.Once
-	glLoadErr        error
-	glProcCB         uintptr
-	eglGetProcAddr   func(name string) uintptr
-	glxGetProcAddr   func(name string) uintptr
-	glGetIntegervFn  func(pname uint32, data *int32)
-	glSymLibs        []uintptr
+	glLoadOnce      sync.Once
+	glLoadErr       error
+	glProcCB        uintptr
+	eglGetProcAddr  func(name string) uintptr
+	glxGetProcAddr  func(name string) uintptr
+	glGetIntegervFn    func(pname uint32, data *int32)
+	glGetStringFn      func(name uint32) uintptr
+	glBindFBOFn        func(target uint32, fb uint32)
+	glGetIntESFn       func(pname uint32, data *int32)
+	glGetStrESFn       func(name uint32) uintptr
+	glBindFBOESFn      func(target uint32, fb uint32)
+	glSymLibs       []uintptr
+	glESLib         uintptr
+	glDesktopLib    uintptr
+	glPreferES      atomic.Bool
+
+	updateCBOnce         sync.Once
+	mpvUpdateTrampoline  uintptr
+	renderUpdateNextID   atomic.Uint64
+	renderUpdateRegistry sync.Map // map[uint64]*renderUpdateSlot
 )
+
+func initRenderUpdateTrampoline() uintptr {
+	updateCBOnce.Do(func() {
+		mpvUpdateTrampoline = purego.NewCallback(func(cbCtx uintptr) {
+			v, ok := renderUpdateRegistry.Load(uint64(cbCtx))
+			if !ok {
+				return
+			}
+			slot := v.(*renderUpdateSlot)
+			if !slot.active.Load() {
+				return
+			}
+			slot.dirty.Store(true)
+			if fnPtr := slot.fn.Load(); fnPtr != nil && *fnPtr != nil {
+				(*fnPtr)()
+			}
+		})
+	})
+	return mpvUpdateTrampoline
+}
+
+// SetGLAPIPreference hints whether the active GTK GL context is OpenGL ES (true) or desktop GL (false).
+func SetGLAPIPreference(isES bool) {
+	glPreferES.Store(isES)
+}
+
+func resolveGLProc(name string) uintptr {
+	if name == "" {
+		return 0
+	}
+	if eglGetProcAddr != nil {
+		if addr := eglGetProcAddr(name); addr != 0 {
+			return addr
+		}
+	}
+	if glPreferES.Load() {
+		if glESLib != 0 {
+			if sym, err := purego.Dlsym(glESLib, name); err == nil && sym != 0 {
+				return sym
+			}
+		}
+		if glxGetProcAddr != nil {
+			if addr := glxGetProcAddr(name); addr != 0 {
+				return addr
+			}
+		}
+	} else {
+		if glxGetProcAddr != nil {
+			if addr := glxGetProcAddr(name); addr != 0 {
+				return addr
+			}
+		}
+		if glDesktopLib != 0 {
+			if sym, err := purego.Dlsym(glDesktopLib, name); err == nil && sym != 0 {
+				return sym
+			}
+		}
+	}
+	for _, lib := range glSymLibs {
+		if sym, err := purego.Dlsym(lib, name); err == nil && sym != 0 {
+			return sym
+		}
+	}
+	return 0
+}
 
 func loadGLLoader() error {
 	glLoadOnce.Do(func() {
@@ -73,7 +164,21 @@ func loadGLLoader() error {
 				purego.RegisterFunc(&eglGetProcAddr, sym)
 			}
 		}
+		if lib, err := purego.Dlopen("libGLESv2.so.2", purego.RTLD_NOW|purego.RTLD_GLOBAL); err == nil {
+			glESLib = lib
+			glSymLibs = append(glSymLibs, lib)
+			if sym, err := purego.Dlsym(lib, "glGetIntegerv"); err == nil && sym != 0 {
+				purego.RegisterFunc(&glGetIntESFn, sym)
+			}
+			if sym, err := purego.Dlsym(lib, "glGetString"); err == nil && sym != 0 {
+				purego.RegisterFunc(&glGetStrESFn, sym)
+			}
+			if sym, err := purego.Dlsym(lib, "glBindFramebuffer"); err == nil && sym != 0 {
+				purego.RegisterFunc(&glBindFBOESFn, sym)
+			}
+		}
 		if lib, err := purego.Dlopen("libGL.so.1", purego.RTLD_NOW|purego.RTLD_GLOBAL); err == nil {
+			glDesktopLib = lib
 			glSymLibs = append(glSymLibs, lib)
 			if sym, err := purego.Dlsym(lib, "glXGetProcAddressARB"); err == nil && sym != 0 {
 				purego.RegisterFunc(&glxGetProcAddr, sym)
@@ -81,13 +186,11 @@ func loadGLLoader() error {
 			if sym, err := purego.Dlsym(lib, "glGetIntegerv"); err == nil && sym != 0 {
 				purego.RegisterFunc(&glGetIntegervFn, sym)
 			}
-		}
-		if lib, err := purego.Dlopen("libGLESv2.so.2", purego.RTLD_NOW|purego.RTLD_GLOBAL); err == nil {
-			glSymLibs = append(glSymLibs, lib)
-			if glGetIntegervFn == nil {
-				if sym, err := purego.Dlsym(lib, "glGetIntegerv"); err == nil && sym != 0 {
-					purego.RegisterFunc(&glGetIntegervFn, sym)
-				}
+			if sym, err := purego.Dlsym(lib, "glGetString"); err == nil && sym != 0 {
+				purego.RegisterFunc(&glGetStringFn, sym)
+			}
+			if sym, err := purego.Dlsym(lib, "glBindFramebuffer"); err == nil && sym != 0 {
+				purego.RegisterFunc(&glBindFBOFn, sym)
 			}
 		}
 		if eglGetProcAddr == nil && glxGetProcAddr == nil {
@@ -95,39 +198,91 @@ func loadGLLoader() error {
 			return
 		}
 		glProcCB = purego.NewCallback(func(_ uintptr, namePtr uintptr) uintptr {
-			name := goStringFromCPtr(namePtr)
-			if name == "" {
-				return 0
-			}
-			if eglGetProcAddr != nil {
-				if addr := eglGetProcAddr(name); addr != 0 {
-					return addr
-				}
-			}
-			if glxGetProcAddr != nil {
-				if addr := glxGetProcAddr(name); addr != 0 {
-					return addr
-				}
-			}
-			for _, lib := range glSymLibs {
-				if sym, err := purego.Dlsym(lib, name); err == nil && sym != 0 {
-					return sym
-				}
-			}
-			return 0
+			return resolveGLProc(goStringFromCPtr(namePtr))
 		})
 	})
 	return glLoadErr
 }
 
+func activeGLGetIntegerv(pname uint32, data *int32) bool {
+	if err := loadGLLoader(); err != nil {
+		return false
+	}
+	if glPreferES.Load() && glGetIntESFn != nil {
+		glGetIntESFn(pname, data)
+		return true
+	}
+	if glGetIntegervFn != nil {
+		glGetIntegervFn(pname, data)
+		return true
+	}
+	if glGetIntESFn != nil {
+		glGetIntESFn(pname, data)
+		return true
+	}
+	if sym := resolveGLProc("glGetIntegerv"); sym != 0 {
+		var fn func(pname uint32, data *int32)
+		purego.RegisterFunc(&fn, sym)
+		fn(pname, data)
+		return true
+	}
+	return false
+}
+
+func activeGLGetString(pname uint32) string {
+	if err := loadGLLoader(); err != nil {
+		return ""
+	}
+	var ptr uintptr
+	if glPreferES.Load() && glGetStrESFn != nil {
+		ptr = glGetStrESFn(pname)
+	} else if glGetStringFn != nil {
+		ptr = glGetStringFn(pname)
+	} else if glGetStrESFn != nil {
+		ptr = glGetStrESFn(pname)
+	} else if sym := resolveGLProc("glGetString"); sym != 0 {
+		var fn func(name uint32) uintptr
+		purego.RegisterFunc(&fn, sym)
+		ptr = fn(pname)
+	}
+	return goStringFromCPtr(ptr)
+}
+
 // CurrentGLFramebuffer returns the active OpenGL framebuffer binding ID.
 func CurrentGLFramebuffer() int32 {
-	if err := loadGLLoader(); err != nil || glGetIntegervFn == nil {
+	var fbo int32
+	if !activeGLGetIntegerv(glFramebufferBinding, &fbo) {
 		return 0
 	}
-	var fbo int32
-	glGetIntegervFn(glFramebufferBinding, &fbo)
 	return fbo
+}
+
+// CurrentGLViewport returns the active GL viewport (x, y, w, h).
+func CurrentGLViewport() (int32, int32, int32, int32) {
+	var vp [4]int32
+	if !activeGLGetIntegerv(glViewport, &vp[0]) {
+		return 0, 0, 0, 0
+	}
+	return vp[0], vp[1], vp[2], vp[3]
+}
+
+// CurrentGLInfo returns the active OpenGL/EGL context vendor, renderer, and version strings.
+// Caller must ensure an OpenGL/GLES context is current on the calling thread.
+func CurrentGLInfo() (vendor, renderer, version string) {
+	return activeGLGetString(glVendor), activeGLGetString(glRenderer), activeGLGetString(glVersion)
+}
+
+func activeGLBindFramebuffer(fbo int32) {
+	if fbo < 0 || loadGLLoader() != nil {
+		return
+	}
+	if glPreferES.Load() && glBindFBOESFn != nil {
+		glBindFBOESFn(glFramebuffer, uint32(fbo))
+	} else if glBindFBOFn != nil {
+		glBindFBOFn(glFramebuffer, uint32(fbo))
+	} else if glBindFBOESFn != nil {
+		glBindFBOESFn(glFramebuffer, uint32(fbo))
+	}
 }
 
 // mpvEvent matches C struct mpv_event { mpv_event_id event_id; int error; uint64_t reply_userdata; void *data; }.
@@ -166,10 +321,11 @@ type apiFuncs struct {
 	clientAPIVersion func() uint64
 	waitEvent        func(ctx uintptr, timeout float64) uintptr
 
-	renderCreate  func(res *uintptr, mpv uintptr, params *renderParam) int32
-	renderUpdate  func(ctx uintptr) uint64
-	renderRender  func(ctx uintptr, params *renderParam) int32
-	renderDestroy func(ctx uintptr)
+	renderCreate      func(res *uintptr, mpv uintptr, params *renderParam) int32
+	renderSetUpdateCB func(ctx uintptr, cb uintptr, cbCtx uintptr)
+	renderUpdate      func(ctx uintptr) uint64
+	renderRender      func(ctx uintptr, params *renderParam) int32
+	renderDestroy     func(ctx uintptr)
 }
 
 func resolveLibMPV() string {
@@ -227,6 +383,7 @@ func openLibMPV() (*apiFuncs, uintptr, error) {
 	purego.RegisterLibFunc(&fn.waitEvent, lib, "mpv_wait_event")
 
 	purego.RegisterLibFunc(&fn.renderCreate, lib, "mpv_render_context_create")
+	purego.RegisterLibFunc(&fn.renderSetUpdateCB, lib, "mpv_render_context_set_update_callback")
 	purego.RegisterLibFunc(&fn.renderUpdate, lib, "mpv_render_context_update")
 	purego.RegisterLibFunc(&fn.renderRender, lib, "mpv_render_context_render")
 	purego.RegisterLibFunc(&fn.renderDestroy, lib, "mpv_render_context_free")

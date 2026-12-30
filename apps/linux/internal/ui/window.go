@@ -354,7 +354,11 @@ func (mw *MainWindow) Navigate(route models.Route) {
 	case "cinema":
 		mw.applyAudioExclusion("cinema")
 		mw.ContentTitle.SetTitle(state.Tr("nav.nowPlaying", "Cinema Player"))
-		mw.ContentTitle.SetSubtitle("libmpv · hwdec=auto-safe")
+		backend := "pending"
+		if mw.Cinema != nil && mw.Cinema.surface != nil {
+			backend = mw.Cinema.surface.RenderBackend()
+		}
+		mw.ContentTitle.SetSubtitle(cinemaStageSubtitle(backend))
 		mw.ContentStack.SetVisibleChildName("cinema")
 	case "local-media":
 		mw.applyAudioExclusion("local-media")
