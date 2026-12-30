@@ -43,6 +43,22 @@ cp "$CORE_DYLIB" "$STAGE_APP/Contents/Frameworks/libscena_core.dylib"
 chmod 755 "$STAGE_APP/Contents/Frameworks/libscena_core.dylib"
 install_name_tool -id @rpath/libscena_core.dylib "$STAGE_APP/Contents/Frameworks/libscena_core.dylib"
 
+echo "Verifying Sparkle linkage and rpath..."
+if ! otool -L "$STAGE_APP/Contents/MacOS/scena" | grep -q "@rpath/Sparkle.framework/Versions/B/Sparkle"; then
+    echo "ERROR: scena binary does not link @rpath/Sparkle.framework/Versions/B/Sparkle" >&2
+    exit 1
+fi
+if ! otool -l "$STAGE_APP/Contents/MacOS/scena" | grep -q "@executable_path/../Frameworks"; then
+    echo "ERROR: scena binary is missing LC_RPATH @executable_path/../Frameworks" >&2
+    exit 1
+fi
+
+SPARKLE_DIST="$("$SCRIPT_DIR/sparkle-tools.sh")"
+echo "Embedding Sparkle.framework from $SPARKLE_DIST..."
+ditto "$SPARKLE_DIST/Sparkle.framework" "$STAGE_APP/Contents/Frameworks/Sparkle.framework"
+mkdir -p "$STAGE_APP/Contents/Resources/ThirdPartyNotices"
+cp "$SPARKLE_DIST/LICENSE" "$STAGE_APP/Contents/Resources/ThirdPartyNotices/Sparkle-LICENSE.txt"
+
 # Hard post-build assertion: verify macOS 26+ SDK linkage (LC_BUILD_VERSION sdk >= 26.0)
 echo "Checking LC_BUILD_VERSION SDK linkage..."
 python3 - "$STAGE_APP/Contents/MacOS/scena" <<'PY'
@@ -184,6 +200,24 @@ cat > "$STAGE_APP/Contents/Info.plist" <<PLIST
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
+    <key>SUFeedURL</key>
+    <string>https://github.com/xiaolai/scena/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>vY8CN1wHqhQWc3B16IUr/5DTXJjU4+GY4Moaw6aHN3M=</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUAllowsAutomaticUpdates</key>
+    <true/>
+    <key>SUScheduledCheckInterval</key>
+    <integer>86400</integer>
+    <key>SUEnableSystemProfiling</key>
+    <false/>
+    <key>SURequireSignedFeed</key>
+    <true/>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
+    <key>SUAllowsPackageUpdates</key>
+    <false/>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -322,6 +356,24 @@ else
     codesign --force --options runtime --timestamp \
         --sign "$SIGN_IDENTITY" \
         "$STAGE_APP/Contents/Frameworks/libscena_core.dylib"
+    SPARKLE_FW="$STAGE_APP/Contents/Frameworks/Sparkle.framework"
+    echo "Signing Sparkle.framework inside-out with $SIGN_IDENTITY (Hardened Runtime)..."
+    codesign --force --options runtime --timestamp --preserve-metadata=entitlements \
+        --sign "$SIGN_IDENTITY" \
+        "$SPARKLE_FW/Versions/Current/XPCServices/Downloader.xpc"
+    codesign --force --options runtime --timestamp \
+        --sign "$SIGN_IDENTITY" \
+        "$SPARKLE_FW/Versions/Current/XPCServices/Installer.xpc"
+    codesign --force --options runtime --timestamp \
+        --sign "$SIGN_IDENTITY" \
+        "$SPARKLE_FW/Versions/Current/Autoupdate"
+    codesign --force --options runtime --timestamp \
+        --sign "$SIGN_IDENTITY" \
+        "$SPARKLE_FW/Versions/Current/Updater.app"
+    codesign --force --options runtime --timestamp \
+        --sign "$SIGN_IDENTITY" \
+        "$SPARKLE_FW"
+    codesign --verify --deep --strict --verbose=2 "$SPARKLE_FW"
     echo "Signing $STAGE_APP with $SIGN_IDENTITY (Hardened Runtime)..."
     codesign --force --options runtime --timestamp \
         --entitlements "$ENTITLEMENTS" \

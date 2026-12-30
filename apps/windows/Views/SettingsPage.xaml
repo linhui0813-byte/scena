@@ -131,6 +131,25 @@
                         </ctk:SettingsCard.HeaderIcon>
                     </ctk:SettingsCard>
 
+                    <ctk:SettingsCard x:Name="UpdatesCard" Header="" Description="" AutomationProperties.AutomationId="SoftwareUpdatesSettingsCard">
+                        <ctk:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE895;" />
+                        </ctk:SettingsCard.HeaderIcon>
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
+                            <Button x:Name="OpenReleaseButton"
+                                    Click="OpenReleaseButton_Click"
+                                    Visibility="Collapsed"
+                                    Content=""
+                                    AutomationProperties.AutomationId="OpenReleaseButton"
+                                    AutomationProperties.Name="View Release" />
+                            <Button x:Name="CheckUpdatesButton"
+                                    Click="CheckUpdatesButton_Click"
+                                    Content=""
+                                    AutomationProperties.AutomationId="CheckUpdatesButton"
+                                    AutomationProperties.Name="Check for Updates" />
+                        </StackPanel>
+                    </ctk:SettingsCard>
+
                     <ctk:SettingsCard x:Name="SupportDirCard" Header="" Description="{x:Bind ViewModel.SupportDirText, Mode=OneWay}" AutomationProperties.AutomationId="SupportDirSettingsCard">
                         <ctk:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE8B7;" />

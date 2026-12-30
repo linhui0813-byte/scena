@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -102,5 +105,85 @@ func TestIsAudioOnlyURI(t *testing.T) {
 	}
 	if isAudioOnlyURI("/videos/movie.mp4") || isAudioOnlyURI("/videos/clip.mkv") || isAudioOnlyURI("") {
 		t.Fatal("expected video or empty URI not audio-only")
+	}
+}
+
+func TestCompareSemver(t *testing.T) {
+	cases := []struct {
+		cur  string
+		lat  string
+		want int
+	}{
+		{"0.1.2-linux", "v0.1.2", 0},
+		{"0.1.2-linux", "v0.1.3", -1},
+		{"0.1.2", "0.2.0", -1},
+		{"0.1.2", "1.0.0", -1},
+		{"1.0.0", "0.9.9", 1},
+		{"0.2.1", "v0.2.0", 1},
+		{"0.1.10", "0.1.9", 1},
+		{"v0.1.2+abc", "0.1.2", 0},
+		{"bad", "v0.1.3", 0},
+		{"0.1.2", "bad", 0},
+	}
+	for _, tc := range cases {
+		if got := CompareSemver(tc.cur, tc.lat); got != tc.want {
+			t.Errorf("CompareSemver(%q, %q) = %d, want %d", tc.cur, tc.lat, got, tc.want)
+		}
+	}
+}
+
+func TestIsSafeReleaseURL(t *testing.T) {
+	safe := []string{
+		"https://github.com/xiaolai/scena/releases/tag/v0.2.0",
+		"https://github.com/xiaolai/scena/releases/latest",
+	}
+	for _, u := range safe {
+		if !IsSafeReleaseURL(u) {
+			t.Errorf("expected safe release URL: %s", u)
+		}
+	}
+	unsafe := []string{
+		"http://github.com/xiaolai/scena/releases/tag/v0.2.0",
+		"https://evil.example.com/xiaolai/scena/releases/tag/v0.2.0",
+		"https://github.com/other/repo/releases/tag/v0.2.0",
+		"https://github.com/xiaolai/scena/releases/../evil",
+		"https://user:pass@github.com/xiaolai/scena/releases/tag/v0.2.0",
+		"",
+	}
+	for _, u := range unsafe {
+		if IsSafeReleaseURL(u) {
+			t.Errorf("expected unsafe release URL rejected: %s", u)
+		}
+	}
+}
+
+func TestCheckLatestRelease(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/newer":
+			_, _ = w.Write([]byte(`{"tag_name":"v0.2.0","html_url":"https://github.com/xiaolai/scena/releases/tag/v0.2.0"}`))
+		case "/same":
+			_, _ = w.Write([]byte(`{"tag_name":"v0.1.2","html_url":"https://github.com/xiaolai/scena/releases/tag/v0.1.2"}`))
+		case "/evil":
+			_, _ = w.Write([]byte(`{"tag_name":"v9.9.9","html_url":"https://evil.example.com/scena"}`))
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	defer srv.Close()
+
+	info, hasUpdate, err := CheckLatestRelease(context.Background(), "0.1.2-linux", srv.URL+"/newer")
+	if err != nil || !hasUpdate || info.TagName != "v0.2.0" {
+		t.Fatalf("newer release mismatch: info=%+v hasUpdate=%v err=%v", info, hasUpdate, err)
+	}
+	_, hasUpdate, err = CheckLatestRelease(context.Background(), "0.1.2-linux", srv.URL+"/same")
+	if err != nil || hasUpdate {
+		t.Fatalf("same release mismatch: hasUpdate=%v err=%v", hasUpdate, err)
+	}
+	if _, _, err := CheckLatestRelease(context.Background(), "0.1.2-linux", srv.URL+"/evil"); err == nil {
+		t.Fatal("expected unsafe html_url to be rejected")
+	}
+	if _, _, err := CheckLatestRelease(context.Background(), "0.1.2-linux", srv.URL+"/fail"); err == nil {
+		t.Fatal("expected non-200 response to return error")
 	}
 }

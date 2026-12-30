@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -9,6 +11,7 @@ import (
 	"codeberg.org/puregotk/puregotk/v4/gio"
 	"codeberg.org/puregotk/puregotk/v4/glib"
 	"codeberg.org/puregotk/puregotk/v4/gobject"
+	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
@@ -168,4 +171,52 @@ func (a *AppController) scheduleQuitArmExpiry() {
 		return false
 	}
 	a.quitArmTimerID = glib.TimeoutAdd(uint32(QuitProtectionWindow/time.Millisecond), &a.onQuitArmTimer, 0)
+}
+
+// CheckForUpdates checks GitHub Releases asynchronously and shows a localized toast with an optional release link.
+func (mw *MainWindow) CheckForUpdates() {
+	if mw == nil || mw.App == nil || mw.App.updateCheckBusy {
+		return
+	}
+	mw.App.updateCheckBusy = true
+	mw.ShowToast(state.Tr("updates.checking", "Checking for updates…"))
+	go func() {
+		info, hasUpdate, err := CheckLatestRelease(context.Background(), AppVersion, LatestReleaseAPIURL)
+		mw.App.dispatchUI(func() {
+			mw.App.updateCheckBusy = false
+			if err != nil {
+				mw.ShowToast(state.Tr("updates.checkFailed", "Could not check for updates"))
+				return
+			}
+			if !hasUpdate {
+				mw.App.latestReleaseURL = ""
+				mw.ShowToast(state.Tr("updates.upToDate", "Scena is up to date"))
+				return
+			}
+			mw.App.latestReleaseURL = info.HTMLURL
+			tmpl := state.Tr("updates.availableFormat", "Update Available: %@…")
+			msg := strings.Replace(tmpl, "%@", info.TagName, 1)
+			t := adw.NewToast(msg)
+			t.SetTimeout(8)
+			t.SetButtonLabel(state.Tr("updates.openReleasePage", "View Release"))
+			t.SetActionName("app.open-update-release")
+			mw.ToastOverlay.AddToast(t)
+		})
+	}()
+}
+
+// OpenLatestReleaseURL launches the previously validated GitHub release page via GtkUriLauncher.
+func (mw *MainWindow) OpenLatestReleaseURL() {
+	if mw == nil || mw.App == nil {
+		return
+	}
+	target := mw.App.latestReleaseURL
+	if !IsSafeReleaseURL(target) {
+		return
+	}
+	launcher := gtk.NewUriLauncher(target)
+	cb, token := registerAsyncCallback(func(resPtr uintptr) {
+		_, _ = launcher.LaunchFinish(wrapAsyncResult(resPtr))
+	})
+	launcher.Launch(&mw.Win.Window, nil, cb, token)
 }

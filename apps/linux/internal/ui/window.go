@@ -113,6 +113,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	menu.Append(state.Tr("action.openFile", "Open Media File…"), "win.open-file")
 	menu.Append(state.Tr("action.closeMedia", "Close Media"), "win.close-media")
 	menu.Append(state.Tr("nav.revealSecretPlugins", "Toggle Secret Channels"), "app.toggle-secret")
+	menu.Append(state.Tr("updates.checkForUpdates", "Check for Updates…"), "app.check-updates")
 	menu.Append(state.Tr("nav.settings", "Preferences"), "app.preferences")
 	menu.Append(state.Tr("tray.quit", "Quit Scena"), "app.quit")
 	menuBtn := gtk.NewMenuButton()

@@ -18,6 +18,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
 
     private bool _suppressTabSelection;
     private bool _suppressComboEvents;
+    private string? _latestReleaseUrl;
 
     public SettingsViewModel ViewModel { get; }
 
@@ -85,6 +86,10 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         ClearHistoryCard.Header = LocalizedStrings.Get("settings_clearHistory", zh ? "清空最近观看" : "Clear Recently Watched");
         HiddenFoldersCard.Header = LocalizedStrings.Get("settings_hiddenFolders", zh ? "隐藏文件夹" : "Hidden Folders");
         KernelStatusCard.Header = zh ? "共享 Rust 核心内核" : "Shared Rust Core Kernel";
+        UpdatesCard.Header = LocalizedStrings.Get("updates_sectionTitle", zh ? "软件更新" : "Software Updates");
+        UpdatesCard.Description = $"v{UpdateCheckerService.CurrentVersion}";
+        CheckUpdatesButton.Content = LocalizedStrings.Get("updates_checkForUpdates", zh ? "检查更新…" : "Check for Updates…");
+        OpenReleaseButton.Content = LocalizedStrings.Get("updates_openReleasePage", zh ? "查看发布页面" : "View Release");
         SupportDirCard.Header = LocalizedStrings.Get("settings_appSupportDir", zh ? "应用数据目录" : "App Support Directory");
         SettingsClearHistoryButton.Content = LocalizedStrings.Get("settings_clearHistory", zh ? "清除最近观看…" : "Clear History…");
         AddHiddenFolderButton.Content = LocalizedStrings.Get("settings_addHiddenFolder", zh ? "添加文件夹…" : "Add Folder…");
@@ -571,6 +576,54 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     {
         if (sender is Button btn && btn.Tag is string folder)
             ViewModel.RemoveHiddenFolder(folder);
+    }
+
+    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        bool zh = LocalizedStrings.IsChinese;
+        CheckUpdatesButton.IsEnabled = false;
+        OpenReleaseButton.Visibility = Visibility.Collapsed;
+        _latestReleaseUrl = null;
+        UpdatesCard.Description = LocalizedStrings.Get("updates_checking", zh ? "正在检查更新…" : "Checking for updates…");
+        try
+        {
+            var result = await UpdateCheckerService.CheckLatestReleaseAsync();
+            if (!result.Succeeded)
+            {
+                UpdatesCard.Description = LocalizedStrings.Get("updates_checkFailed", zh ? "无法检查更新" : "Could not check for updates");
+                return;
+            }
+            if (!result.HasUpdate)
+            {
+                UpdatesCard.Description = LocalizedStrings.Get("updates_upToDate", zh ? "Scena 已是最新版本" : "Scena is up to date");
+                return;
+            }
+            UpdatesCard.Description = LocalizedStrings.Format(
+                "updates_availableFormat",
+                zh ? "有可用更新：{0}…" : "Update Available: {0}…",
+                result.TagName ?? string.Empty);
+            if (UpdateCheckerService.IsSafeReleaseUrl(result.ReleaseUrl))
+            {
+                _latestReleaseUrl = result.ReleaseUrl;
+                OpenReleaseButton.Visibility = Visibility.Visible;
+            }
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private async void OpenReleaseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!UpdateCheckerService.IsSafeReleaseUrl(_latestReleaseUrl))
+        {
+            return;
+        }
+        if (Uri.TryCreate(_latestReleaseUrl, UriKind.Absolute, out var uri))
+        {
+            await global::Windows.System.Launcher.LaunchUriAsync(uri);
+        }
     }
 
     public void FocusSearch() { }

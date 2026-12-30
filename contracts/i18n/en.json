@@ -4558,5 +4558,45 @@
   "webChannel.clearSessionNamedTitle": {
     "value": "Clear %@ Session?",
     "description": "Confirmation dialog title to clear a named web channel session"
+  },
+  "updates.sectionTitle": {
+    "value": "Software Updates",
+    "description": "Settings section heading for software updates"
+  },
+  "updates.checkForUpdates": {
+    "value": "Check for Updates…",
+    "description": "Menu and Settings button label to check for application updates"
+  },
+  "updates.autoCheck": {
+    "value": "Automatically check for updates",
+    "description": "Toggle enabling scheduled background update checks"
+  },
+  "updates.autoDownload": {
+    "value": "Automatically download updates",
+    "description": "Toggle enabling automatic download of verified updates"
+  },
+  "updates.availableFormat": {
+    "value": "Update Available: %@…",
+    "description": "Menu, tray, and Settings label when a newer version is available"
+  },
+  "updates.upToDate": {
+    "value": "Scena is up to date",
+    "description": "Status message when no newer release is available"
+  },
+  "updates.checking": {
+    "value": "Checking for updates…",
+    "description": "Status message while querying GitHub Releases for updates"
+  },
+  "updates.checkFailed": {
+    "value": "Could not check for updates",
+    "description": "Error message when checking GitHub Releases fails"
+  },
+  "updates.openReleasePage": {
+    "value": "View Release",
+    "description": "Button label opening the verified GitHub Release page"
+  },
+  "updates.disabledInDev": {
+    "value": "Updates are available in signed release builds",
+    "description": "Caption shown when Sparkle updater is disabled in dev or test runs"
   }
 }

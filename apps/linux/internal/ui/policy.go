@@ -1,8 +1,14 @@
 package ui
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -245,4 +251,123 @@ func ActiveSubtitleText(cues []coreabi.SubtitleCue, posSec float64) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// LatestReleaseAPIURL is the GitHub Releases API endpoint used for update checks on Linux.
+const LatestReleaseAPIURL = "https://api.github.com/repos/xiaolai/scena/releases/latest"
+
+// ReleasesURLPrefix enforces that release links stay under Scena's GitHub Releases page.
+const ReleasesURLPrefix = "https://github.com/xiaolai/scena/releases/"
+
+// LatestReleaseInfo describes a verified GitHub Release metadata response.
+type LatestReleaseInfo struct {
+	TagName string `json:"tag_name"`
+	HTMLURL string `json:"html_url"`
+}
+
+// parseSemverCore extracts numeric (major, minor, patch) from strings like "v0.1.2-linux" or "0.2.0+build".
+func parseSemverCore(raw string) ([3]int, bool) {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
+	if idx := strings.IndexAny(s, "-+"); idx >= 0 {
+		s = s[:idx]
+	}
+	if s == "" {
+		return [3]int{}, false
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) < 1 || len(parts) > 3 {
+		return [3]int{}, false
+	}
+	var out [3]int
+	for i, part := range parts {
+		if part == "" {
+			return [3]int{}, false
+		}
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 {
+			return [3]int{}, false
+		}
+		out[i] = n
+	}
+	return out, true
+}
+
+// CompareSemver returns -1 if current < latest, 0 if equal (or invalid), and 1 if current > latest.
+func CompareSemver(current, latest string) int {
+	a, okA := parseSemverCore(current)
+	b, okB := parseSemverCore(latest)
+	if !okA || !okB {
+		return 0
+	}
+	for i := 0; i < 3; i++ {
+		if a[i] < b[i] {
+			return -1
+		}
+		if a[i] > b[i] {
+			return 1
+		}
+	}
+	return 0
+}
+
+// IsSafeReleaseURL validates that raw is an HTTPS URL pointing strictly inside Scena's GitHub Releases path.
+func IsSafeReleaseURL(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if !strings.HasPrefix(trimmed, ReleasesURLPrefix) {
+		return false
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.User != nil {
+		return false
+	}
+	if !strings.EqualFold(u.Scheme, "https") || !strings.EqualFold(u.Host, "github.com") {
+		return false
+	}
+	if !strings.HasPrefix(u.Path, "/xiaolai/scena/releases/") || strings.Contains(u.Path, "..") {
+		return false
+	}
+	return true
+}
+
+// CheckLatestRelease queries GitHub Releases (10s timeout) and validates the returned release link.
+func CheckLatestRelease(ctx context.Context, currentVersion, apiURL string) (LatestReleaseInfo, bool, error) {
+	if strings.TrimSpace(apiURL) == "" {
+		apiURL = LatestReleaseAPIURL
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return LatestReleaseInfo{}, false, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "Scena/"+strings.TrimSpace(currentVersion))
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return LatestReleaseInfo{}, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return LatestReleaseInfo{}, false, fmt.Errorf("unexpected status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return LatestReleaseInfo{}, false, err
+	}
+	var info LatestReleaseInfo
+	if err := json.Unmarshal(body, &info); err != nil {
+		return LatestReleaseInfo{}, false, err
+	}
+	if strings.TrimSpace(info.TagName) == "" {
+		return LatestReleaseInfo{}, false, fmt.Errorf("missing tag_name")
+	}
+	if !IsSafeReleaseURL(info.HTMLURL) {
+		return LatestReleaseInfo{}, false, fmt.Errorf("unsafe release url")
+	}
+	hasUpdate := CompareSemver(currentVersion, info.TagName) < 0
+	return info, hasUpdate, nil
 }

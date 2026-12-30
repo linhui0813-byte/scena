@@ -16,7 +16,8 @@
     "plugins.",
     "quitProtection.",
     "shortcuts.",
-    "tray."
+    "tray.",
+    "updates."
   ],
   "routes": [
     "mini_player",
@@ -38,6 +39,7 @@
       "apps/apple/Sources/ScenaApp/ScenaApp.swift",
       "apps/apple/Sources/ScenaApp/ScenaIconPresenceController.swift",
       "apps/apple/Sources/ScenaApp/SidebarMediaGrouping.swift",
+      "apps/apple/Sources/ScenaApp/SparkleUpdaterController.swift",
       "apps/apple/Sources/ScenaApp/TrayPopoverView.swift",
       "apps/apple/Sources/ScenaApp/WindowClosePolicy.swift",
       "apps/apple/Sources/ScenaApp/WindowGeometryStore.swift",

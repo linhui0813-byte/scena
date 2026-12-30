@@ -121,6 +121,7 @@ type PreferencesDialogHolder struct {
 	onClearCache       func(gtk.Button)
 	onFolderRemove     func(gtk.ListBox, uintptr)
 	onExtraHostRevoke  func(gtk.ListBox, uintptr)
+	onCheckUpdates     func(gtk.Button)
 }
 
 func NewPreferencesDialogHolder(appCtrl *AppController, mw *MainWindow) *PreferencesDialogHolder {
@@ -293,6 +294,22 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 	h.wvSummaryRow = wvSummaryRow
 	wvSummaryGrp.Add(&wvSummaryRow.Widget)
 	page.Add(wvSummaryGrp)
+
+	updatesGrp := adw.NewPreferencesGroup()
+	updatesGrp.SetTitle(state.Tr("updates.sectionTitle", "Software Updates"))
+	updatesRow := adw.NewActionRow()
+	updatesRow.SetTitle(state.Tr("app.name", "Scena"))
+	updatesRow.SetSubtitle(AppVersion)
+	checkUpdatesBtn := gtk.NewButtonWithLabel(state.Tr("updates.checkForUpdates", "Check for Updates…"))
+	checkUpdatesBtn.SetValign(gtk.AlignCenterValue)
+	setA11yLabel(checkUpdatesBtn, state.Tr("updates.checkForUpdates", "Check for Updates…"))
+	h.onCheckUpdates = func(_ gtk.Button) {
+		h.mw.CheckForUpdates()
+	}
+	checkUpdatesBtn.ConnectClicked(&h.onCheckUpdates)
+	updatesRow.AddSuffix(&checkUpdatesBtn.Widget)
+	updatesGrp.Add(&updatesRow.Widget)
+	page.Add(updatesGrp)
 
 	dlg.Add(page)
 }

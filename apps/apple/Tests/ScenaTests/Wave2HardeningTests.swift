@@ -408,4 +408,53 @@ struct Wave2HardeningTests {
         panel.level = .floating
         #expect(!ScenaAppDelegate.isStandardScenaWindow(panel))
     }
+
+    @Test("UpdateFeedConfiguration validates HTTPS feed URL, 32-byte Ed25519 key, and disables in dev/tests")
+    @MainActor
+    func sparkleFeedValidationAndHeadlessSafety() {
+        let validKey = "vY8CN1wHqhQWc3B16IUr/5DTXJjU4+GY4Moaw6aHN3M="
+        let validInfo: [String: Any] = [
+            "SUFeedURL": "https://github.com/xiaolai/scena/releases/latest/download/appcast.xml",
+            "SUPublicEDKey": validKey
+        ]
+
+        let parsed = UpdateFeedConfiguration.validate(
+            infoDictionary: validInfo,
+            isBundledApp: true,
+            isRunningTests: false
+        )
+        #expect(parsed?.feedURL.absoluteString == "https://github.com/xiaolai/scena/releases/latest/download/appcast.xml")
+        #expect(parsed?.publicEDKey == validKey)
+
+        // HTTP rejected
+        var httpInfo = validInfo
+        httpInfo["SUFeedURL"] = "http://github.com/xiaolai/scena/releases/latest/download/appcast.xml"
+        #expect(UpdateFeedConfiguration.validate(infoDictionary: httpInfo, isBundledApp: true, isRunningTests: false) == nil)
+
+        // Missing host rejected
+        var hostlessInfo = validInfo
+        hostlessInfo["SUFeedURL"] = "https:///appcast.xml"
+        #expect(UpdateFeedConfiguration.validate(infoDictionary: hostlessInfo, isBundledApp: true, isRunningTests: false) == nil)
+
+        // Short / invalid / whitespace-padded key rejected
+        for badKey in ["", "not-base64!!!", Data(repeating: 1, count: 16).base64EncodedString(), " \(validKey) "] {
+            var badInfo = validInfo
+            badInfo["SUPublicEDKey"] = badKey
+            #expect(UpdateFeedConfiguration.validate(infoDictionary: badInfo, isBundledApp: true, isRunningTests: false) == nil)
+        }
+
+        // Non-bundled or test runs stay disabled
+        #expect(UpdateFeedConfiguration.validate(infoDictionary: validInfo, isBundledApp: false, isRunningTests: false) == nil)
+        #expect(UpdateFeedConfiguration.validate(infoDictionary: validInfo, isBundledApp: true, isRunningTests: true) == nil)
+        #expect(UpdateFeedConfiguration.validate(infoDictionary: nil, isBundledApp: true, isRunningTests: false) == nil)
+
+        // SparkleUpdaterController remains safely disabled under swift test
+        let updater = SparkleUpdaterController()
+        updater.startIfConfigured()
+        #expect(!updater.isEnabled)
+        #expect(!updater.canCheckForUpdates)
+        #expect(updater.availableUpdateVersion == nil)
+        #expect(updater.supportsGentleScheduledUpdateReminders)
+        updater.checkForUpdates()
+    }
 }

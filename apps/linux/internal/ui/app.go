@@ -133,6 +133,10 @@ type AppController struct {
 	onActCloseMed     func(gio.SimpleAction, uintptr)
 	onActHideToTray   func(gio.SimpleAction, uintptr)
 	onActSecret       func(gio.SimpleAction, uintptr)
+	onActCheckUpdates func(gio.SimpleAction, uintptr)
+	onActOpenRelease  func(gio.SimpleAction, uintptr)
+	updateCheckBusy   bool
+	latestReleaseURL  string
 	onQuitArmTimer    glib.SourceFunc
 	quitArmTimerID    uint32
 	quitArmGen        uint64
@@ -675,6 +679,24 @@ func (a *AppController) registerActions() {
 	secretAct.ConnectActivate(&a.onActSecret)
 	a.AdwApp.AddAction(secretAct)
 	a.AdwApp.SetAccelsForAction("app.toggle-secret", []string{"<Primary><Alt><Shift>h"})
+
+	checkUpdatesAct := gio.NewSimpleAction("check-updates", nil)
+	a.onActCheckUpdates = func(_ gio.SimpleAction, _ uintptr) {
+		if a.Window != nil {
+			a.Window.CheckForUpdates()
+		}
+	}
+	checkUpdatesAct.ConnectActivate(&a.onActCheckUpdates)
+	a.AdwApp.AddAction(checkUpdatesAct)
+
+	openReleaseAct := gio.NewSimpleAction("open-update-release", nil)
+	a.onActOpenRelease = func(_ gio.SimpleAction, _ uintptr) {
+		if a.Window != nil {
+			a.Window.OpenLatestReleaseURL()
+		}
+	}
+	openReleaseAct.ConnectActivate(&a.onActOpenRelease)
+	a.AdwApp.AddAction(openReleaseAct)
 }
 
 func (a *AppController) startDBusServices() {

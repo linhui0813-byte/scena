@@ -99,6 +99,7 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
     private static weak var sharedDelegate: ScenaAppDelegate?
     private static var openMainWindowFallback: (() -> Void)?
     lazy var iconPresence = ScenaIconPresenceController()
+    let updater = SparkleUpdaterController()
     var trayIconState: TrayIconState { iconPresence.trayIconState }
     private var quitProtection = QuitProtectionPolicy()
     private var quitArmGeneration: UInt64 = 0
@@ -300,6 +301,7 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
             await Task.yield()
             guard let self else { return }
             self.iconPresence.start(appModel: Self.boundModel)
+            self.updater.startIfConfigured()
             for delayMs in [150, 350] {
                 try? await Task.sleep(for: .milliseconds(delayMs))
                 if ScenaIconPresenceController.preferredMainWindow(in: NSApp.windows) != nil {
@@ -369,7 +371,7 @@ struct ScenaSwiftUIApp: App {
         )
         .windowToolbarStyle(.unified)
         .commands {
-            TheaterCommands(appModel: appModel)
+            TheaterCommands(appModel: appModel, updater: appDelegate.updater)
         }
 
         Window(ScenaLocalized.navMiniPlayer, id: "mini-player") {
@@ -386,11 +388,11 @@ struct ScenaSwiftUIApp: App {
         .windowLevel(miniPlayerAlwaysOnTop ? .floating : .normal)
 
         Settings {
-            SettingsView(app: appModel)
+            SettingsView(app: appModel, updater: appDelegate.updater)
         }
 
         Window(ScenaLocalized.windowTrayPreview, id: "tray-popover-preview") {
-            TrayPopoverView(app: appModel)
+            TrayPopoverView(app: appModel, updater: appDelegate.updater)
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
@@ -423,7 +425,7 @@ struct ScenaSwiftUIApp: App {
         .defaultLaunchBehavior(.suppressed)
 
         MenuBarExtra(isInserted: $appModel.showMenuBarIcon) {
-            TrayPopoverView(app: appModel)
+            TrayPopoverView(app: appModel, updater: appDelegate.updater)
         } label: {
             TrayMenuBarLabel(trayIconState: appDelegate.trayIconState)
         }
@@ -443,10 +445,21 @@ private struct TrayMenuBarLabel: View {
 
 private struct TheaterCommands: Commands {
     let appModel: AppModel
+    let updater: SparkleUpdaterController
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button(
+                updater.availableUpdateVersion.map { ScenaLocalized.updatesAvailable($0) }
+                    ?? ScenaLocalized.updatesCheckForUpdates
+            ) {
+                updater.checkForUpdates()
+            }
+            .disabled(!updater.canCheckForUpdates)
+        }
+
         CommandGroup(replacing: .appTermination) {
             Button(ScenaLocalized.trayQuit) {
                 let currentEvent = NSApp?.currentEvent

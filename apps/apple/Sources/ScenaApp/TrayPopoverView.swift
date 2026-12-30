@@ -12,14 +12,16 @@ import WebChannelCore
 /// Native macOS 26/27 `MenuBarExtra(.window)` mini-player popover unifying Cinema, Podcasts, Video Wall, and Web Channels.
 public struct TrayPopoverView: View {
     @Bindable var app: AppModel
+    var updater: SparkleUpdaterController
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var isPopoverVisible = false
 
-    public init(app: AppModel) {
+    public init(app: AppModel, updater: SparkleUpdaterController = SparkleUpdaterController()) {
         self.app = app
+        self.updater = updater
     }
 
     private enum HeroKind {
@@ -123,6 +125,30 @@ public struct TrayPopoverView: View {
             let recent = Array(app.visibleWatchHistoryEntries.prefix(3))
             if !recent.isEmpty {
                 recentSection(recent)
+            }
+
+            if let availableVersion = updater.availableUpdateVersion {
+                Button {
+                    updater.checkForUpdates()
+                } label: {
+                    HStack(spacing: ScenaTokens.Space.sm) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: ScenaTokens.FontSize.footnote, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        Text(ScenaLocalized.updatesAvailable(availableVersion))
+                            .font(.system(size: ScenaTokens.FontSize.caption, weight: .medium))
+                            .lineLimit(1)
+                        Spacer(minLength: ScenaTokens.Space.none)
+                    }
+                    .padding(.horizontal, ScenaTokens.Space.sm)
+                    .padding(.vertical, ScenaTokens.Space.xs)
+                    .background(
+                        Color.accentColor.opacity(ScenaTokens.Opacity.subtleFill),
+                        in: RoundedRectangle(cornerRadius: ScenaTokens.Radius.sm, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
             }
 
             Divider() // faber-allow: semantic-separator separate tray footer actions from playback & recents

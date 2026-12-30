@@ -615,6 +615,56 @@ public sealed class Wave2Tests : IDisposable
         Assert.Equal(4, trayLightHashes.Count);
     }
 
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(handler(request));
+    }
+
+    [Fact]
+    public async Task UpdateCheckerService_ComparesSemverValidatesUrlAndParsesRelease()
+    {
+        Assert.Equal(0, UpdateCheckerService.CompareSemver("0.1.2", "v0.1.2"));
+        Assert.Equal(-1, UpdateCheckerService.CompareSemver("0.1.2", "v0.1.3"));
+        Assert.Equal(-1, UpdateCheckerService.CompareSemver("0.1.2", "0.2.0"));
+        Assert.Equal(1, UpdateCheckerService.CompareSemver("0.1.10", "0.1.9"));
+        Assert.Equal(0, UpdateCheckerService.CompareSemver("bad", "v0.2.0"));
+        Assert.Equal(0, UpdateCheckerService.CompareSemver("0.1.2-win", "v0.1.2"));
+
+        Assert.True(UpdateCheckerService.IsSafeReleaseUrl("https://github.com/xiaolai/scena/releases/tag/v0.2.0"));
+        Assert.False(UpdateCheckerService.IsSafeReleaseUrl("http://github.com/xiaolai/scena/releases/tag/v0.2.0"));
+        Assert.False(UpdateCheckerService.IsSafeReleaseUrl("https://evil.example.com/xiaolai/scena/releases/tag/v0.2.0"));
+        Assert.False(UpdateCheckerService.IsSafeReleaseUrl("https://github.com/xiaolai/scena/releases/../evil"));
+        Assert.False(UpdateCheckerService.IsSafeReleaseUrl("https://user:pass@github.com/xiaolai/scena/releases/tag/v0.2.0"));
+
+        using var newerClient = new HttpClient(new StubHttpMessageHandler(_ =>
+            new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"tag_name":"v0.2.0","html_url":"https://github.com/xiaolai/scena/releases/tag/v0.2.0"}"""),
+            }));
+        var newer = await UpdateCheckerService.CheckLatestReleaseAsync("0.1.2", "https://api.example.test/latest", newerClient);
+        Assert.True(newer.Succeeded);
+        Assert.True(newer.HasUpdate);
+        Assert.Equal("v0.2.0", newer.TagName);
+
+        using var sameClient = new HttpClient(new StubHttpMessageHandler(_ =>
+            new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"tag_name":"v0.1.2","html_url":"https://github.com/xiaolai/scena/releases/tag/v0.1.2"}"""),
+            }));
+        var same = await UpdateCheckerService.CheckLatestReleaseAsync("0.1.2", "https://api.example.test/latest", sameClient);
+        Assert.True(same.Succeeded);
+        Assert.False(same.HasUpdate);
+
+        using var evilClient = new HttpClient(new StubHttpMessageHandler(_ =>
+            new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"tag_name":"v9.9.9","html_url":"https://evil.example.com/scena"}"""),
+            }));
+        var evil = await UpdateCheckerService.CheckLatestReleaseAsync("0.1.2", "https://api.example.test/latest", evilClient);
+        Assert.False(evil.Succeeded);
+    }
+
     public void Dispose()
     {
         try

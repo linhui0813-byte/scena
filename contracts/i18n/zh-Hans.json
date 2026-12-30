@@ -4558,5 +4558,45 @@
   "webChannel.clearSessionNamedTitle": {
     "value": "清除 %@ 会话？",
     "description": "Confirmation dialog title to clear a named web channel session"
+  },
+  "updates.sectionTitle": {
+    "value": "软件更新",
+    "description": "Settings section heading for software updates"
+  },
+  "updates.checkForUpdates": {
+    "value": "检查更新…",
+    "description": "Menu and Settings button label to check for application updates"
+  },
+  "updates.autoCheck": {
+    "value": "自动检查更新",
+    "description": "Toggle enabling scheduled background update checks"
+  },
+  "updates.autoDownload": {
+    "value": "自动下载更新",
+    "description": "Toggle enabling automatic download of verified updates"
+  },
+  "updates.availableFormat": {
+    "value": "有可用更新：%@…",
+    "description": "Menu, tray, and Settings label when a newer version is available"
+  },
+  "updates.upToDate": {
+    "value": "Scena 已是最新版本",
+    "description": "Status message when no newer release is available"
+  },
+  "updates.checking": {
+    "value": "正在检查更新…",
+    "description": "Status message while querying GitHub Releases for updates"
+  },
+  "updates.checkFailed": {
+    "value": "无法检查更新",
+    "description": "Error message when checking GitHub Releases fails"
+  },
+  "updates.openReleasePage": {
+    "value": "查看发布页面",
+    "description": "Button label opening the verified GitHub Release page"
+  },
+  "updates.disabledInDev": {
+    "value": "仅在已签名的发布版本中支持自动更新",
+    "description": "Caption shown when Sparkle updater is disabled in dev or test runs"
   }
 }

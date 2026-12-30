@@ -2254,3 +2254,164 @@ public static class ReelFrameDecoder
         return c;
     }
 }
+
+public sealed record ReleaseCheckResult(
+    bool Succeeded,
+    bool HasUpdate,
+    string? TagName,
+    string? ReleaseUrl,
+    string? ErrorMessage);
+
+/// <summary>
+/// Lightweight GitHub Releases update checker matching Linux parity (no auto-install on Windows).
+/// </summary>
+public static class UpdateCheckerService
+{
+    public const string LatestReleaseApiUrl = "https://api.github.com/repos/xiaolai/scena/releases/latest";
+    public const string ReleasesUrlPrefix = "https://github.com/xiaolai/scena/releases/";
+
+    public static string CurrentVersion
+    {
+        get
+        {
+            var v = typeof(UpdateCheckerService).Assembly.GetName().Version;
+            return v is null ? "0.1.2" : $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+        }
+    }
+
+    private static bool TryParseSemverCore(string? raw, out (int Major, int Minor, int Patch) version)
+    {
+        version = default;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+        string s = raw.Trim();
+        if (s.StartsWith('v') || s.StartsWith('V'))
+        {
+            s = s[1..];
+        }
+        int suffixIdx = s.IndexOfAny(['-', '+']);
+        if (suffixIdx >= 0)
+        {
+            s = s[..suffixIdx];
+        }
+        if (s.Length == 0)
+        {
+            return false;
+        }
+        string[] parts = s.Split('.');
+        if (parts.Length is < 1 or > 3)
+        {
+            return false;
+        }
+        int[] nums = new int[3];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i].Length == 0 || !int.TryParse(parts[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) || n < 0)
+            {
+                return false;
+            }
+            nums[i] = n;
+        }
+        version = (nums[0], nums[1], nums[2]);
+        return true;
+    }
+
+    /// <summary>
+    /// Returns -1 if <paramref name="current"/> &lt; <paramref name="latest"/>, 0 if equal (or invalid), and 1 if newer.
+    /// </summary>
+    public static int CompareSemver(string? current, string? latest)
+    {
+        if (!TryParseSemverCore(current, out var a) || !TryParseSemverCore(latest, out var b))
+        {
+            return 0;
+        }
+        int c = a.Major.CompareTo(b.Major);
+        if (c != 0) return c;
+        c = a.Minor.CompareTo(b.Minor);
+        if (c != 0) return c;
+        return a.Patch.CompareTo(b.Patch);
+    }
+
+    public static bool IsSafeReleaseUrl(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+        string trimmed = raw.Trim();
+        if (!trimmed.StartsWith(ReleasesUrlPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+        return uri.AbsolutePath.StartsWith("/xiaolai/scena/releases/", StringComparison.Ordinal)
+            && !uri.AbsolutePath.Contains("..", StringComparison.Ordinal);
+    }
+
+    public static async Task<ReleaseCheckResult> CheckLatestReleaseAsync(
+        string? currentVersion = null,
+        string? apiUrl = null,
+        HttpClient? httpClient = null,
+        CancellationToken cancellationToken = default)
+    {
+        string activeVersion = string.IsNullOrWhiteSpace(currentVersion) ? CurrentVersion : currentVersion.Trim();
+        string endpoint = string.IsNullOrWhiteSpace(apiUrl) ? LatestReleaseApiUrl : apiUrl.Trim();
+        bool ownsClient = httpClient is null;
+        HttpClient client = httpClient ?? new HttpClient();
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            req.Headers.Accept.ParseAdd("application/vnd.github+json");
+            req.Headers.UserAgent.ParseAdd($"Scena/{activeVersion}");
+
+            using var resp = await client.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return new ReleaseCheckResult(false, false, null, null, $"HTTP {(int)resp.StatusCode}");
+            }
+            string json = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("tag_name", out var tagEl)
+                || tagEl.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(tagEl.GetString()))
+            {
+                return new ReleaseCheckResult(false, false, null, null, "Missing tag_name");
+            }
+            string tag = tagEl.GetString()!.Trim();
+            string? htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlEl) && urlEl.ValueKind == JsonValueKind.String
+                ? urlEl.GetString()?.Trim()
+                : null;
+            if (!IsSafeReleaseUrl(htmlUrl))
+            {
+                return new ReleaseCheckResult(false, false, null, null, "Unsafe release URL");
+            }
+            bool hasUpdate = CompareSemver(activeVersion, tag) < 0;
+            return new ReleaseCheckResult(true, hasUpdate, tag, htmlUrl, null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        {
+            return new ReleaseCheckResult(false, false, null, null, ex.Message);
+        }
+        finally
+        {
+            if (ownsClient)
+            {
+                client.Dispose();
+            }
+        }
+    }
+}

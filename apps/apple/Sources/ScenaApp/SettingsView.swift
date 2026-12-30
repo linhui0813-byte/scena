@@ -32,6 +32,7 @@ private enum PendingRemovalTarget: Identifiable {
 
 public struct SettingsView: View {
     @Bindable var app: AppModel
+    @Bindable var updater: SparkleUpdaterController
     @AppStorage("miniPlayerAlwaysOnTop") private var miniPlayerAlwaysOnTop: Bool = ScenaTokens.Defaults.miniPlayerAlwaysOnTop
     @State private var confirmClearHistory = false
     @State private var confirmResetSharedProfile = false
@@ -41,8 +42,9 @@ public struct SettingsView: View {
     @State private var pendingRemoval: PendingRemovalTarget?
     @State private var feedbackBanner: PluginFeedbackBanner?
 
-    public init(app: AppModel) {
+    public init(app: AppModel, updater: SparkleUpdaterController = SparkleUpdaterController()) {
         self.app = app
+        self.updater = updater
     }
 
     public var body: some View {
@@ -124,6 +126,29 @@ public struct SettingsView: View {
                         }
                         .controlSize(.small)
                     }
+                }
+            }
+            Section(ScenaLocalized.updatesSectionTitle) {
+                Toggle(ScenaLocalized.updatesAutoCheck, isOn: $updater.automaticallyChecksForUpdates)
+                    .disabled(!updater.isEnabled)
+                Toggle(ScenaLocalized.updatesAutoDownload, isOn: $updater.automaticallyDownloadsUpdates)
+                    .disabled(!updater.isEnabled || !updater.automaticallyChecksForUpdates)
+                HStack(spacing: ScenaTokens.Space.sm) {
+                    Button(ScenaLocalized.updatesCheckForUpdates) {
+                        updater.checkForUpdates()
+                    }
+                    .controlSize(.small)
+                    .disabled(!updater.canCheckForUpdates)
+                    if let available = updater.availableUpdateVersion {
+                        Text(ScenaLocalized.updatesAvailable(available))
+                            .font(.system(size: ScenaTokens.FontSize.caption))
+                            .foregroundStyle(Color.accentColor)
+                    } else if !updater.isEnabled {
+                        Text(ScenaLocalized.updatesDisabledInDev)
+                            .font(.system(size: ScenaTokens.FontSize.caption))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
                 }
             }
             Section(ScenaLocalized.settingsPresenceAndMiniPlayer) {

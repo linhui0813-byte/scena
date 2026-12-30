@@ -935,4 +935,17 @@ public enum ScenaLocalized {
     public static func webChannelBlockedPopup(_ host: String, channelName: String) -> String {
         format("webChannel.blockedPopupFormat", fallback: "Blocked popup navigation to %@ (outside %@ allowed hosts).", host, channelName)
     }
+
+    public static let updatesSectionTitle = string("updates.sectionTitle", fallback: "Software Updates")
+    public static let updatesCheckForUpdates = string("updates.checkForUpdates", fallback: "Check for Updates…")
+    public static let updatesAutoCheck = string("updates.autoCheck", fallback: "Automatically check for updates")
+    public static let updatesAutoDownload = string("updates.autoDownload", fallback: "Automatically download updates")
+    public static func updatesAvailable(_ version: String) -> String {
+        format("updates.availableFormat", fallback: "Update Available: %@…", version)
+    }
+    public static let updatesUpToDate = string("updates.upToDate", fallback: "Scena is up to date")
+    public static let updatesChecking = string("updates.checking", fallback: "Checking for updates…")
+    public static let updatesCheckFailed = string("updates.checkFailed", fallback: "Could not check for updates")
+    public static let updatesOpenReleasePage = string("updates.openReleasePage", fallback: "View Release")
+    public static let updatesDisabledInDev = string("updates.disabledInDev", fallback: "Updates are available in signed release builds")
 }
