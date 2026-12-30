@@ -449,6 +449,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
     private const ulong ObsCacheSpeed = 10;
 
     private readonly object _handleLock = new();
+    private readonly object _deadlineLock = new();
     private readonly object _stateLock = new();
     private readonly object _frameLock = new();
     private readonly MpvRenderMode _mode;
@@ -1011,7 +1012,12 @@ public sealed unsafe class MpvPlayerService : IDisposable
 
     private void CancelStartupDeadline()
     {
-        var cts = Interlocked.Exchange(ref _startupDeadlineCts, null);
+        CancellationTokenSource? cts;
+        lock (_deadlineLock)
+        {
+            cts = _startupDeadlineCts;
+            _startupDeadlineCts = null;
+        }
         if (cts is not null)
         {
             try { cts.Cancel(); } catch { }
@@ -1022,16 +1028,22 @@ public sealed unsafe class MpvPlayerService : IDisposable
     private void ScheduleStartupDeadline(long generation)
     {
         var cts = new CancellationTokenSource();
-        var prev = Interlocked.Exchange(ref _startupDeadlineCts, cts);
+        CancellationToken token = cts.Token;
+        CancellationTokenSource? prev;
+        lock (_deadlineLock)
+        {
+            prev = _startupDeadlineCts;
+            _startupDeadlineCts = cts;
+        }
         if (prev is not null)
         {
             try { prev.Cancel(); } catch { }
             prev.Dispose();
         }
-        _ = Task.Delay(TimeSpan.FromSeconds(StreamStartupPolicy.StartupWaitCapSeconds), cts.Token)
+        _ = Task.Delay(TimeSpan.FromSeconds(StreamStartupPolicy.StartupWaitCapSeconds), token)
             .ContinueWith(
                 _ => ReleaseStartupBufferWait(generation),
-                cts.Token,
+                token,
                 TaskContinuationOptions.OnlyOnRanToCompletion,
                 TaskScheduler.Default);
     }
@@ -1469,12 +1481,16 @@ public sealed unsafe class MpvPlayerService : IDisposable
                     Interlocked.Exchange(ref _forceGpuRedraw, 1);
                 }
 
+                bool hasNewFrame = (flags & MpvNative.MpvRenderUpdateFrame) != 0;
                 if (ok)
                 {
-                    if (!_hasRenderedFrameForLoad && State.IsLoaded)
+                    if (hasNewFrame && !_hasRenderedFrameForLoad && State.IsLoaded)
                     {
                         _hasRenderedFrameForLoad = true;
-                        CancelStartupDeadline();
+                        if (!State.IsBuffering)
+                        {
+                            CancelStartupDeadline();
+                        }
                     }
                     long count = gpu.RenderedFrameCount;
                     if (count == 1 || count % 30 == 0)
@@ -1595,7 +1611,10 @@ public sealed unsafe class MpvPlayerService : IDisposable
                 if (!_hasRenderedFrameForLoad && State.IsLoaded)
                 {
                     _hasRenderedFrameForLoad = true;
-                    CancelStartupDeadline();
+                    if (!State.IsBuffering)
+                    {
+                        CancelStartupDeadline();
+                    }
                 }
                 long swCount = Interlocked.Increment(ref _swFrameCount);
                 if (swCount == 1 || swCount % 30 == 0)
@@ -1764,6 +1783,10 @@ public sealed unsafe class MpvPlayerService : IDisposable
                 if (StreamStartupPolicy.IsRemoteHttpUri(State.CurrentSource))
                 {
                     bool buffering = Marshal.ReadInt32(prop.Data) != 0;
+                    if (!buffering && _hasRenderedFrameForLoad)
+                    {
+                        CancelStartupDeadline();
+                    }
                     UpdateState(s => CloneWith(s, isBuffering: buffering, bufferPercent: buffering ? s.BufferPercent : 0));
                 }
                 break;

@@ -131,6 +131,7 @@ public final class MPVRenderBridge: @unchecked Sendable {
     private let lock = NSRecursiveLock()
     private var state = ContextState()
     private let onFrameAvailable: @Sendable () -> Void
+    private let onFrameRendered: @Sendable () -> Void
     private let onOpenGLInitFailure: @Sendable (String) -> Void
     private let onContextCreated: @Sendable () -> Void
 
@@ -155,10 +156,12 @@ public final class MPVRenderBridge: @unchecked Sendable {
 
     public init(
         onFrameAvailable: @escaping @Sendable () -> Void,
+        onFrameRendered: @escaping @Sendable () -> Void = {},
         onOpenGLInitFailure: @escaping @Sendable (String) -> Void,
         onContextCreated: @escaping @Sendable () -> Void = {}
     ) {
         self.onFrameAvailable = onFrameAvailable
+        self.onFrameRendered = onFrameRendered
         self.onOpenGLInitFailure = onOpenGLInitFailure
         self.onContextCreated = onContextCreated
     }
@@ -238,6 +241,8 @@ public final class MPVRenderBridge: @unchecked Sendable {
             return false
         }
 
+        let updateFlags = loader.renderContextUpdateFn(renderCtx)
+        let hasNewFrame = (updateFlags & MPVRenderUpdateFlag.frame) != 0
         let currentFBO = MPVGLProcLoader.currentDrawFramebuffer()
         let vp = MPVGLProcLoader.currentViewportSize()
         let width = vp.width > 0 ? vp.width : max(1, fallbackWidth)
@@ -264,6 +269,12 @@ public final class MPVRenderBridge: @unchecked Sendable {
         }
         if reportSwap {
             loader.renderContextReportSwapFn(renderCtx)
+        }
+        if rc >= 0 && hasNewFrame {
+            let renderedCB = onFrameRendered
+            DispatchQueue.main.async {
+                renderedCB()
+            }
         }
         return rc >= 0
     }
@@ -361,7 +372,7 @@ public final class MPVRenderBridge: @unchecked Sendable {
 
     /// Renders a single frame into a 64-byte-aligned BGRA buffer and returns an immutable `CGImage`.
     /// Uses `noneSkipFirst | byteOrder32Little` so `[B, G, R, A/0]` never darkens on uninitialized alpha bytes.
-    public func renderSoftwareFrame(width: Int, height: Int, drainUpdate: Bool = true) -> CGImage? {
+    public func renderSoftwareFrame(width: Int, height: Int, drainUpdate: Bool = true, requireUpdateFrame: Bool = false) -> CGImage? {
         guard width > 0, height > 0 else { return nil }
         lock.lock()
         defer { lock.unlock() }
@@ -378,9 +389,16 @@ public final class MPVRenderBridge: @unchecked Sendable {
             return nil
         }
 
+        var hasNewFrame = false
         if drainUpdate {
             _ = state.callbackBox?.consumePendingFrame()
-            _ = loader.renderContextUpdateFn(renderCtx)
+            let updateFlags = loader.renderContextUpdateFn(renderCtx)
+            hasNewFrame = (updateFlags & MPVRenderUpdateFlag.frame) != 0
+            if requireUpdateFrame && !hasNewFrame {
+                return nil
+            }
+        } else if requireUpdateFrame {
+            return nil
         }
 
         let alignedStride = ((width * 4 + 63) / 64) * 64
@@ -423,6 +441,12 @@ public final class MPVRenderBridge: @unchecked Sendable {
             }
         }
         guard rc >= 0 else { return nil }
+        if hasNewFrame {
+            let renderedCB = onFrameRendered
+            DispatchQueue.main.async {
+                renderedCB()
+            }
+        }
 
         let copied = Data(bytes: dstPtr, count: neededBytes)
         guard let provider = CGDataProvider(data: copied as CFData) else { return nil }

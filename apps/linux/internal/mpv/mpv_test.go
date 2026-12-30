@@ -287,4 +287,16 @@ func TestStreamStartupPolicyAndBandwidthMemory(t *testing.T) {
 	if got := NextQueueRemotePreconnectURL(q, 1, "Playlist", 80, 100, false); got != q[0] {
 		t.Fatalf("expected playlist wrap preconnect for %q, got %q", q[0], got)
 	}
+
+	// Write failure leaves dirty set and does not increment persist write count.
+	badPath := t.TempDir() // directory path causes WriteFile to fail
+	failStore := NewBandwidthMemoryStore(badPath)
+	failStore.RecordSample("err.example.com", 10_000_000, t0, false)
+	if failStore.PersistWriteCount() != 0 {
+		t.Fatalf("expected failed WriteFile not to increment PersistWriteCount, got %d", failStore.PersistWriteCount())
+	}
+	failStore.Flush()
+	if failStore.PersistWriteCount() != 0 {
+		t.Fatalf("expected retry Flush on failed WriteFile to stay 0, got %d", failStore.PersistWriteCount())
+	}
 }

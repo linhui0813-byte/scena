@@ -296,6 +296,17 @@ public final class AppModel {
     private var inFlightHistoryThumbs: Set<String> = []
     private var preconnectHostCooldowns: [String: Date] = [:]
     private static let preconnectHostCooldownSeconds: TimeInterval = 60
+    /// Reusable lightweight session kept alive so OS DNS cache and URLSession/AVFoundation TLS
+    /// session tickets persist across preconnects (note: libmpv uses its own FFmpeg sockets).
+    @ObservationIgnored private var hasCreatedPreconnectSession: Bool = false
+    @ObservationIgnored private lazy var preconnectSession: URLSession = {
+        hasCreatedPreconnectSession = true
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.timeoutIntervalForRequest = 5
+        config.timeoutIntervalForResource = 5
+        return URLSession(configuration: config)
+    }()
 
     public var activeRemoteArtworkURL: String? {
         activePlaybackMeta?.remoteArtworkURL
@@ -1841,20 +1852,22 @@ public final class AppModel {
             let combinedQueue = sorted + remotes
             if combinedQueue.count > 1 {
                 cancelPendingURLResolution()
-                session.queue.setExplicitItems(combinedQueue, startAt: 0, hiddenFolderPaths: watchHistoryStore.hiddenFolderPaths)
                 if let firstLocal = sorted.first {
+                    session.queue.setExplicitItems(combinedQueue, startAt: 0, hiddenFolderPaths: watchHistoryStore.hiddenFolderPaths)
                     session.open(url: firstLocal, autoPlay: true, preserveExplicitQueue: true)
                     beginLocalPlaybackMeta(for: firstLocal)
                     workspaceMode = .cinema
                     selectedSidebarID = Self.nowPlayingSidebarID
                     hudVisible = true
                 } else if let firstRemote = remotes.first {
+                    // Defer replacing the active queue until remote validation/resolution succeeds.
                     resolveURLTask = Task { @MainActor [weak self] in
                         await self?.openRemoteURL(
                             firstRemote.absoluteString,
                             closeSheetOnSuccess: true,
                             revealSheetOnError: true,
-                            preserveExplicitQueue: true
+                            preserveExplicitQueue: true,
+                            pendingExplicitQueue: combinedQueue
                         )
                     }
                 }
@@ -2048,7 +2061,8 @@ public final class AppModel {
         closeSheetOnSuccess: Bool = true,
         startAt: Double? = nil,
         revealSheetOnError: Bool = false,
-        preserveExplicitQueue: Bool = false
+        preserveExplicitQueue: Bool = false,
+        pendingExplicitQueue: [URL]? = nil
     ) async {
         let token = UUID()
         resolveURLToken = token
@@ -2081,12 +2095,15 @@ public final class AppModel {
             do {
                 if let episode = try await XiaoyuzhouEpisodeResolver.resolve(url) {
                     guard !Task.isCancelled, resolveURLToken == token else { return }
+                    if let pendingExplicitQueue, pendingExplicitQueue.count > 1 {
+                        session.queue.setExplicitItems(pendingExplicitQueue, startAt: 0, hiddenFolderPaths: watchHistoryStore.hiddenFolderPaths)
+                    }
                     session.open(
                         url: episode.audioURL,
                         autoPlay: true,
                         startAt: startAt,
                         displayTitle: episode.title,
-                        preserveExplicitQueue: preserveExplicitQueue
+                        preserveExplicitQueue: preserveExplicitQueue || (pendingExplicitQueue != nil)
                     )
                     beginRemotePlaybackMeta(
                         originalURL: url,
@@ -2134,13 +2151,16 @@ public final class AppModel {
                         }
                         return
                     }
+                    if let pendingExplicitQueue, pendingExplicitQueue.count > 1 {
+                        session.queue.setExplicitItems(pendingExplicitQueue, startAt: 0, hiddenFolderPaths: watchHistoryStore.hiddenFolderPaths)
+                    }
                     session.open(
                         url: streamURL,
                         autoPlay: true,
                         startAt: startAt,
                         displayTitle: resolvedOutcome.resolved.title,
                         httpHeaders: resolvedOutcome.resolved.httpHeaders,
-                        preserveExplicitQueue: preserveExplicitQueue
+                        preserveExplicitQueue: preserveExplicitQueue || (pendingExplicitQueue != nil)
                     )
                     beginRemotePlaybackMeta(
                         originalURL: url,
@@ -2174,7 +2194,10 @@ public final class AppModel {
         }
 
         guard !Task.isCancelled, resolveURLToken == token else { return }
-        session.open(url: url, autoPlay: true, startAt: startAt, preserveExplicitQueue: preserveExplicitQueue)
+        if let pendingExplicitQueue, pendingExplicitQueue.count > 1 {
+            session.queue.setExplicitItems(pendingExplicitQueue, startAt: 0, hiddenFolderPaths: watchHistoryStore.hiddenFolderPaths)
+        }
+        session.open(url: url, autoPlay: true, startAt: startAt, preserveExplicitQueue: preserveExplicitQueue || (pendingExplicitQueue != nil))
         beginRemotePlaybackMeta(
             originalURL: url,
             title: nil,
@@ -2561,6 +2584,9 @@ public final class AppModel {
         podcastsPlugin.store.shutdown()
         tubeWallPlugin.deactivate()
         ChildProcessRegistry.terminateAll()
+        if hasCreatedPreconnectSession {
+            preconnectSession.invalidateAndCancel()
+        }
     }
 
     public func toggleFullScreen(in window: NSWindow? = nil) {
@@ -2847,17 +2873,13 @@ public final class AppModel {
         }
         preconnectHostCooldowns[host] = now
 
-        let config = URLSessionConfiguration.ephemeral
-        config.httpShouldSetCookies = false
-        config.timeoutIntervalForRequest = 5
-        config.timeoutIntervalForResource = 5
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         request.cachePolicy = .reloadIgnoringLocalCacheData
+        let sharedSession = preconnectSession
         Task.detached(priority: .utility) {
-            let ephemeral = URLSession(configuration: config)
-            defer { ephemeral.finishTasksAndInvalidate() }
-            _ = try? await ephemeral.data(for: request)
+            // Warms OS DNS + URLSession/AVFoundation TLS session tickets; libmpv uses FFmpeg sockets.
+            _ = try? await sharedSession.data(for: request)
         }
     }
 

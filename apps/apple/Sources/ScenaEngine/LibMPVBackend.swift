@@ -164,6 +164,11 @@ public final class LibMPVBackend: MediaEngine {
                     box.value?.handleRenderFrameAvailable()
                 }
             },
+            onFrameRendered: {
+                DispatchQueue.main.async {
+                    box.value?.emitFirstFrameIfNeeded()
+                }
+            },
             onOpenGLInitFailure: { reason in
                 DispatchQueue.main.async {
                     box.value?.fallbackToSoftwareRendering(reason: reason)
@@ -377,7 +382,6 @@ public final class LibMPVBackend: MediaEngine {
     }
 
     private func handleRenderFrameAvailable() {
-        emitFirstFrameIfNeeded()
         if isSWFallbackActive {
             scheduleSoftwareFrameRender()
         } else if let gl = attachedGLLayer {
@@ -390,8 +394,10 @@ public final class LibMPVBackend: MediaEngine {
             return
         }
         didEmitFirstFrameForGeneration = loadGeneration
-        startupDeadlineTask?.cancel()
-        startupDeadlineTask = nil
+        if !lastObservedBuffering {
+            startupDeadlineTask?.cancel()
+            startupDeadlineTask = nil
+        }
         delegate?.engineDidRenderFirstFrame()
     }
 
@@ -413,7 +419,7 @@ public final class LibMPVBackend: MediaEngine {
             : swDrawResizeFallback
         let width = max(64, min(3840, Int((rawSize.width * scale).rounded())))
         let height = max(64, min(2160, Int((rawSize.height * scale).rounded())))
-        guard let image = renderBridge.renderSoftwareFrame(width: width, height: height) else {
+        guard let image = renderBridge.renderSoftwareFrame(width: width, height: height, requireUpdateFrame: true) else {
             return
         }
         CATransaction.begin()
@@ -421,7 +427,6 @@ public final class LibMPVBackend: MediaEngine {
         swLayer.contentsGravity = lastVideoAspectFitMode ? .resizeAspect : .resizeAspectFill
         swLayer.contents = image
         CATransaction.commit()
-        emitFirstFrameIfNeeded()
     }
 
     /// Headless software frame capture helper (used by automated tests & offscreen fallback).
@@ -444,10 +449,7 @@ public final class LibMPVBackend: MediaEngine {
             syncSWFallbackFlagWithRenderBridge()
             flushPendingLoadIfNeeded()
         }
-        let image = renderBridge.renderSoftwareFrame(width: width, height: height)
-        if image != nil {
-            emitFirstFrameIfNeeded()
-        }
+        let image = renderBridge.renderSoftwareFrame(width: width, height: height, requireUpdateFrame: true)
         return image
     }
 
@@ -1233,6 +1235,10 @@ public final class LibMPVBackend: MediaEngine {
                   let url = currentURL, !url.isFileURL else { return }
             let paused = ptr.assumingMemoryBound(to: Int32.self).pointee != 0
             lastObservedBuffering = paused
+            if !paused && didEmitFirstFrameForGeneration == loadGeneration {
+                startupDeadlineTask?.cancel()
+                startupDeadlineTask = nil
+            }
             delegate?.engineDidUpdateBuffering(isBuffering: paused, progress: paused ? lastObservedBufferProgress : nil)
 
         case "cache-buffering-state":

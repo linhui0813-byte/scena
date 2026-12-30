@@ -80,12 +80,16 @@ extension AppModel {
         cancelPendingURLResolution()
         restoreNonPodcastPlaybackRateIfNeeded()
         _ = session.queue.selectItem(id: item.id)
-        session.open(url: item.url, autoPlay: true, preserveExplicitQueue: true)
-        beginLocalPlaybackMeta(for: item.url)
-        workspaceMode = .cinema
-        selectedSidebarID = Self.nowPlayingSidebarID
-        hudVisible = true
-        showOSD(systemImage: "play.fill", text: item.title)
+        if item.url.isFileURL {
+            session.open(url: item.url, autoPlay: true, preserveExplicitQueue: true)
+            beginLocalPlaybackMeta(for: item.url)
+            workspaceMode = .cinema
+            selectedSidebarID = Self.nowPlayingSidebarID
+            hudVisible = true
+            showOSD(systemImage: "play.fill", text: item.title)
+        } else {
+            openQueuedRemoteURL(item.url, title: item.title)
+        }
     }
 
     public func removeQueueItem(id: String) {
@@ -96,12 +100,28 @@ extension AppModel {
             if let replacement = session.queue.currentItem {
                 cancelPendingURLResolution()
                 restoreNonPodcastPlaybackRateIfNeeded()
-                session.open(url: replacement.url, autoPlay: wasPlaying, preserveExplicitQueue: true)
-                beginLocalPlaybackMeta(for: replacement.url)
+                if replacement.url.isFileURL {
+                    session.open(url: replacement.url, autoPlay: wasPlaying, preserveExplicitQueue: true)
+                    beginLocalPlaybackMeta(for: replacement.url)
+                } else {
+                    openQueuedRemoteURL(replacement.url, title: replacement.title)
+                }
             } else {
                 session.close()
             }
         }
+    }
+
+    private func openQueuedRemoteURL(_ url: URL, title: String) {
+        Task { @MainActor [weak self] in
+            await self?.openRemoteURL(
+                url.absoluteString,
+                closeSheetOnSuccess: false,
+                revealSheetOnError: false,
+                preserveExplicitQueue: true
+            )
+        }
+        showOSD(systemImage: "play.fill", text: title)
     }
 
     public func playNextInQueue() {

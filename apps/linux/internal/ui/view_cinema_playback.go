@@ -438,6 +438,7 @@ func (v *CinemaView) tick() {
 	}
 	if ev := v.player.PollEvents(); ev.ErrorMsg != "" {
 		v.isPlaying = false
+		v.resetBufferingIndicator()
 		v.playBtn.SetIconName("media-playback-start-symbolic")
 		v.stageStack.SetVisibleChildName("empty")
 		v.mw.ShowToast("Playback failed: " + ev.ErrorMsg)
@@ -445,6 +446,7 @@ func (v *CinemaView) tick() {
 		v.app.SyncSNIPlayback()
 		return
 	} else if ev.EOF {
+		v.resetBufferingIndicator()
 		if v.activeEntryID != "" {
 			snap := v.player.Snapshot()
 			_ = v.app.History.UpdateProgress(v.activeEntryID, snap.Duration, snap.Duration, true)

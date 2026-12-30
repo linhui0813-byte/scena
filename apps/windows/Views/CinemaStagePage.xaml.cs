@@ -266,6 +266,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             player.FileLoaded += Player_FileLoaded;
             player.EndOfFileReached += Player_EndOfFileReached;
             player.PlaybackError += Player_PlaybackError;
+            ViewModel.PropertyChanged += ViewModel_PropertyChanged;
             App.Services.PreferencesChanged += OnAppPreferencesChanged;
             _eventsSubscribed = true;
         }
@@ -353,6 +354,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             player.FileLoaded -= Player_FileLoaded;
             player.EndOfFileReached -= Player_EndOfFileReached;
             player.PlaybackError -= Player_PlaybackError;
+            ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
             App.Services.PreferencesChanged -= OnAppPreferencesChanged;
             _eventsSubscribed = false;
         }
@@ -538,6 +540,23 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         });
     }
 
+    private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+        if (e.PropertyName == nameof(CinemaStageViewModel.StartupPosterUri))
+        {
+            SyncStartupPosterImage();
+        }
+        else if (e.PropertyName == nameof(CinemaStageViewModel.HasRenderedFirstFrame) && !ViewModel.HasRenderedFirstFrame)
+        {
+            _framesAtAttach = App.Services.CinemaPlayer.RenderedFrameCount;
+            SyncStartupPosterImage();
+        }
+    }
+
     private void Player_EndOfFileReached(object? sender, string source)
     {
         if (!_isActive)
@@ -548,6 +567,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             if (_isActive)
             {
+                UpdateBufferingDebounce(false);
                 ViewModel.OnEndOfFile(source);
             }
         });
@@ -559,7 +579,11 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             return;
         }
-        _dispatcher.TryEnqueue(() => ViewModel.ShowStatus(message, "Error"));
+        _dispatcher.TryEnqueue(() =>
+        {
+            UpdateBufferingDebounce(false);
+            ViewModel.ShowStatus(message, "Error");
+        });
     }
 
     private void SyncSpeedSelector(double speed)

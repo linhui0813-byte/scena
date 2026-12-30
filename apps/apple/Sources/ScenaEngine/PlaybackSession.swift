@@ -1018,7 +1018,7 @@ extension PlaybackSession: MediaEngineDelegate {
         if isTimeDisplayVisible {
             currentTime = clamped
         }
-        if !hasRenderedFirstVideoFrame && isPlaying && clamped > 0.15 {
+        if !hasRenderedFirstVideoFrame && isPlaying && !isBuffering && clamped > 0.15 {
             markFirstVideoFrameRendered()
         }
         maybePreconnectNextQueueRemoteItem(currentPosition: clamped)
@@ -1236,6 +1236,7 @@ extension PlaybackSession: MediaEngineDelegate {
     }
 
     public func engineDidEncounterError(_ message: String) {
+        clearBufferingState()
         statusError = message
     }
 }

@@ -406,7 +406,8 @@ func (p *Player) RenderGL(fbo int32, width, height int) bool {
 	if p.updateSlot != nil {
 		p.updateSlot.dirty.Store(false)
 	}
-	_ = p.fn.renderUpdate(p.renderCtx)
+	flags := p.fn.renderUpdate(p.renderCtx)
+	hasNewFrame := (flags & mpvRenderUpdateFrame) != 0
 	target := mpvOpenGLFBO{FBO: fbo, W: int32(width), H: int32(height), InternalFormat: 0}
 	flipY := int32(1)
 	blockForTarget := int32(0)
@@ -427,7 +428,9 @@ func (p *Player) RenderGL(fbo int32, width, height int) bool {
 		p.lastErr = fmt.Sprintf("mpv_render_context_render(opengl): %s (%d)", p.fn.errorString(rc), rc)
 		return false
 	}
-	p.framesRendered.Add(1)
+	if hasNewFrame {
+		p.framesRendered.Add(1)
+	}
 	return true
 }
 
@@ -838,7 +841,7 @@ func (p *Player) Snapshot() StateSnapshot {
 		}
 	}
 	hasRendered := p.framesRendered.Load() > p.framesAtLoad
-	if hasRendered && p.startupTimer != nil {
+	if hasRendered && !buffering && p.startupTimer != nil {
 		p.startupTimer.Stop()
 		p.startupTimer = nil
 	}
@@ -869,7 +872,8 @@ func (p *Player) RenderFrame(force bool) ([]byte, int, int, int, bool) {
 		return nil, 0, 0, 0, false
 	}
 	flags := p.fn.renderUpdate(p.renderCtx)
-	if !force && (flags&mpvRenderUpdateFrame) == 0 {
+	hasNewFrame := (flags & mpvRenderUpdateFrame) != 0
+	if !force && !hasNewFrame {
 		return nil, p.width, p.height, p.width * 4, false
 	}
 
@@ -896,7 +900,9 @@ func (p *Player) RenderFrame(force bool) ([]byte, int, int, int, bool) {
 	if rc < 0 {
 		return nil, w, h, stride, false
 	}
-	p.framesRendered.Add(1)
+	if hasNewFrame {
+		p.framesRendered.Add(1)
+	}
 	out := make([]byte, stride*h)
 	copy(out, p.frameBuf)
 	return out, w, h, stride, true

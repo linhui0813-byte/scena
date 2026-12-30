@@ -143,6 +143,21 @@ func (v *PodcastsView) playEpisode(ep coreabi.PodcastEpisode) {
 	v.activeEp = &ep
 	v.activeEpShowTitle = v.activeShow.Title
 	v.updateMiniPlayer(ep, v.activeShow.Title, art)
+	queueTargets := make([]string, 0, len(v.activeShow.Episodes))
+	qIdx := 0
+	for i, candidate := range v.activeShow.Episodes {
+		target := candidate.AudioURL
+		if local := v.localEpisodePath(candidate.ID); local != "" {
+			target = local
+		}
+		if candidate.ID == ep.ID {
+			qIdx = i
+		}
+		queueTargets = append(queueTargets, target)
+	}
+	if len(queueTargets) > 0 {
+		v.mw.Cinema.SetQueue(queueTargets, qIdx)
+	}
 	v.mw.Cinema.OpenMediaWithArtwork(playTarget, ep.Title, "", art, resumeSec)
 	v.mw.RebuildSidebar()
 }

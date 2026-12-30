@@ -357,8 +357,12 @@ func (s *BandwidthMemoryStore) persistLocked(nowEpochSec float64) {
 	if err != nil {
 		return
 	}
-	_ = os.MkdirAll(filepath.Dir(s.path), 0o755)
-	_ = os.WriteFile(s.path, raw, 0o600)
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+		return
+	}
+	if err := os.WriteFile(s.path, raw, 0o600); err != nil {
+		return
+	}
 	s.dirty = false
 	s.hasPersistedOnce = true
 	s.lastPersistEpochSec = nowEpochSec

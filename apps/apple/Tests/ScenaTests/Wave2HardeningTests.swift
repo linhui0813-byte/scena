@@ -574,21 +574,38 @@ struct Wave2HardeningTests {
         let store = BandwidthMemoryStore(userDefaults: defaults, storageKey: "bw.session")
         let session = PlaybackSession(bandwidthMemory: store)
 
-        // First-frame reset & reveal
+        // First-frame reset & reveal: time fallback must NOT dismiss poster while buffering
         let videoURL = URL(string: "https://media.example.com/a.mp4")!
         let nextURL = URL(string: "https://media.example.com/b.mp4")!
         session.queue.setExplicitItems([videoURL, nextURL], startAt: 0)
         session.open(url: videoURL, autoPlay: false, preserveExplicitQueue: true)
         #expect(!session.hasRenderedFirstVideoFrame)
+        session.engineDidUpdateBuffering(isBuffering: true, progress: 0.3)
         session.engineDidUpdatePlaying(true)
         session.engineDidUpdateTime(0.25)
+        #expect(!session.hasRenderedFirstVideoFrame)
+        session.engineDidUpdateBuffering(isBuffering: false, progress: nil)
+        session.engineDidUpdateTime(0.25)
         #expect(session.hasRenderedFirstVideoFrame)
+
+        // Stop active fake-domain AVFoundation load before async debounce sleeps so DNS errors never race the timer assertions.
+        session.avBackend.stop()
+
+        // Terminal playback error clears buffering indicator immediately
+        session.engineDidUpdateBuffering(isBuffering: true, progress: 0.5)
+        try await Task.sleep(for: .milliseconds(480))
+        #expect(session.shouldShowBufferingIndicator)
+        session.engineDidEncounterError("HTTP 500")
+        #expect(!session.isBuffering)
+        #expect(!session.shouldShowBufferingIndicator)
+        #expect(session.bufferingProgress == nil)
 
         // Re-open resets first-frame flag and explicit mark reveals it
         session.open(url: videoURL, autoPlay: false, preserveExplicitQueue: true)
         #expect(!session.hasRenderedFirstVideoFrame)
         session.markFirstVideoFrameRendered()
         #expect(session.hasRenderedFirstVideoFrame)
+        session.avBackend.stop()
 
         // Short (<200ms) buffering blip never flashes indicator
         session.engineDidUpdateBuffering(isBuffering: true, progress: 0.2)
@@ -656,13 +673,18 @@ struct Wave2HardeningTests {
         let remote1 = URL(string: "https://one.example.com/stream.m3u8")!
         let remote2 = URL(string: "https://two.example.com/stream.m3u8")!
         app.openDroppedURLs([remote1, remote2])
+        try await Task.sleep(for: .milliseconds(50))
         // Distinct queue item IDs even when URL paths match.
         #expect(app.session.queue.items.count == 2)
         #expect(app.session.queue.nextItem?.url == remote2)
-        try await Task.sleep(for: .milliseconds(50))
         app.session.seedMediaInfoForTesting(duration: 120.0, time: 0.0)
         app.session.engineDidUpdateTime(95.0)
         #expect(preconnected == [remote2])
+
+        // Invalid dropped remote URL leaves existing queue intact
+        await app.openRemoteURL("ftp://invalid.example.com/bad", closeSheetOnSuccess: false, preserveExplicitQueue: true, pendingExplicitQueue: [URL(string: "ftp://invalid.example.com/bad")!, remote1])
+        #expect(app.session.queue.items.count == 2)
+        #expect(app.session.queue.nextItem?.url == remote2)
 
         // Mixed local + remote queue keeps the trailing remote URL queued for preconnect.
         preconnected.removeAll()
