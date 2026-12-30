@@ -113,6 +113,13 @@ extension AppModel {
         libraryPlugin.store.isChannelPluginEnabled = { [weak self] pluginID in
             self?.pluginManager.isEnabled(pluginID) == true
         }
+        webChannelPool.onOpenIMDbIndexSettings = { [weak self] in
+            self?.selectedSettingsTab = .general
+            self?.shouldOpenSettingsOnLaunch = true
+        }
+        webChannelPool.onOpenPosterIMDb = { [weak self] url in
+            self?.routeRatingURL(url)
+        }
         webChannelPool.onMediaIdentityChanged = { [weak self] channelID, identity in
             self?.handleWebChannelMediaIdentity(channelID: channelID, identity: identity)
         }
@@ -129,6 +136,10 @@ extension AppModel {
 
     public func openRatingURL(_ url: URL) {
         guard let safeURL = RatingPillView.validatedRatingURL(url) else { return }
+        routeRatingURL(safeURL)
+    }
+
+    private func routeRatingURL(_ safeURL: URL) {
         if safeURL.host?.lowercased() == "www.imdb.com",
            isWebChannelsMasterEnabled,
            webChannelsPlugin.catalogStore.isChannelEnabled(Self.imdbPluginID),

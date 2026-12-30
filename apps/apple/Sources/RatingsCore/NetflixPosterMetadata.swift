@@ -1,18 +1,24 @@
 import Foundation
 
-/// A localized poster often has no exact title match in IMDb's English suggestions.
-/// Read only the public title schema for that same Netflix ID, without the WebKit session.
-public struct NetflixPosterMetadata: Sendable {
+/// English title and credits from a public Netflix title page. No signed-in WebKit state.
+public struct NetflixPosterMetadata: Sendable, Codable {
     public let title: String
     public let year: Int?
     public let type: String?
     public let cast: [String]
+    public let directors: [String]
+    public let aliases: [String]
+    public let id: String?
 
-    public init(title: String, year: Int?, type: String?, cast: [String] = []) {
+    public init(title: String, year: Int?, type: String?, cast: [String] = [],
+                directors: [String] = [], aliases: [String] = [], id: String? = nil) {
         self.title = title
-        self.year = year
+        self.year = type == "tv" ? nil : year
         self.type = type
         self.cast = cast
+        self.directors = directors
+        self.aliases = aliases
+        self.id = id
     }
 
     private static let session: URLSession = {
@@ -25,51 +31,95 @@ public struct NetflixPosterMetadata: Sendable {
         return URLSession(configuration: config)
     }()
 
-    private static func matches(_ url: URL?, id: String) -> Bool {
+    static func titleID(_ url: URL?) -> String? {
         guard let url, url.scheme == "https", url.host == "www.netflix.com",
-              url.port == nil || url.port == 443 else { return false }
-        return url.pathComponents.suffix(2) == ["title", id]
+              url.user == nil, url.password == nil, url.port == nil || url.port == 443,
+              url.pathComponents.dropLast().last == "title" else { return nil }
+        let id = url.lastPathComponent
+        guard (1...20).contains(id.utf8.count), id.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        return id
     }
 
-    public static func fetch(id: String) async -> NetflixPosterMetadata? {
-        guard (1...20).contains(id.utf8.count), id.utf8.allSatisfy({ (48...57).contains($0) }),
-              let url = URL(string: "https://www.netflix.com/title/\(id)") else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: 6)
-        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
-        do {
-            try Task.checkCancellation()
-            let (bytes, response) = try await session.bytes(for: request)
-            let limit = 4_000_000
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  http.expectedContentLength <= limit, matches(http.url, id: id) else { return nil }
-            var data = Data()
-            for try await byte in bytes {
-                guard data.count < limit else { return nil }
-                data.append(byte)
-            }
-            try Task.checkCancellation()
-            return parse(String(decoding: data, as: UTF8.self), id: id)
-        } catch {
-            return nil
+    /// An episode may redirect to its owning series. Never follow unrelated or off-site links.
+    private final class Redirects: NSObject, URLSessionTaskDelegate {
+        let id: String
+        let episode: Bool
+        init(id: String, episode: Bool) {
+            self.id = id
+            self.episode = episode
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            guard let target = NetflixPosterMetadata.titleID(request.url), target == id || episode else { return nil }
+            return request
         }
     }
 
-    static func parse(_ html: String, id: String) -> NetflixPosterMetadata? {
+    public static func fetch(id: String) async -> NetflixPosterMetadata? {
+        try? await fetch(id: id, episode: false)
+    }
+
+    public static func fetch(id: String, episode: Bool) async throws -> NetflixPosterMetadata? {
+        guard let url = URL(string: "https://www.netflix.com/title/\(id)"), titleID(url) == id else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 6)
+        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        try Task.checkCancellation()
+        let (bytes, response) = try await session.bytes(for: request, delegate: Redirects(id: id, episode: episode))
+        let limit = 4_000_000
+        guard let http = response as? HTTPURLResponse else { return nil }
+        if http.statusCode == 429 || http.statusCode >= 500 { throw RatingsError.httpStatus(http.statusCode) }
+        guard http.statusCode == 200, http.expectedContentLength <= limit,
+              let resolved = titleID(http.url), resolved == id || episode else { return nil }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { return nil }
+            data.append(byte)
+        }
+        try Task.checkCancellation()
+        return parse(String(decoding: data, as: UTF8.self), id: resolved, episode: episode)
+    }
+
+    private static func people(_ value: Any?) -> [String] {
+        let rows = (value as? [[String: Any]]) ?? (value as? [String: Any]).map { [$0] } ?? []
+        return rows.prefix(20).compactMap { $0["name"] as? String }.filter { (1...128).contains($0.count) }
+    }
+
+    // The second field is a duration or maturity rating. Do not treat a year in
+    // a footer or a navigation list as evidence against the film's IMDb record.
+    private static func filmYear(_ html: String) -> Int? {
+        let pair = #/<ul\b[^>]*>\s*<li\b[^>]*>\s*(?:<span\b[^>]*>\s*)?((?:19|20)\d{2})\s*(?:<\/span>\s*)?<\/li>\s*<li\b[^>]*>\s*(?:<span\b[^>]*>)?([^<]{1,48})</#.ignoresCase()
+        let ratingOrRuntime = #/(?:\d+h(?:\d+m)?|\d+m|(?:TV-|U\/A)?\d{1,2}[A+]?|(?:TV-)?(?:G|R|PG-?13|PG|MA|Y7?|M|A|U|ALL|NR|NC-17|NotRated))/#
+            .ignoresCase()
+        for match in html.matches(of: pair).prefix(8) {
+            let detail = match.2.replacing(#/[\s\p{Cf}]+/#, with: "")
+            if detail.wholeMatch(of: ratingOrRuntime) != nil { return Int(match.1) }
+        }
+        return nil
+    }
+
+    static func parse(_ html: String, id: String, episode: Bool = false) -> NetflixPosterMetadata? {
         let script = #/<script\b[^>]*\btype\s*=\s*["']application/ld\+json["'][^>]*>(.*?)</script>/#
             .ignoresCase().dotMatchesNewlines()
         for match in html.matches(of: script).prefix(8) {
-            guard let item = try? JSONSerialization.jsonObject(with: Data(match.1.utf8)) as? [String: Any],
-                  let rawURL = item["url"] as? String, matches(URL(string: rawURL), id: id),
-                  let kind = item["@type"] as? String, kind == "Movie" || kind == "TVSeries",
+            guard var item = try? JSONSerialization.jsonObject(with: Data(match.1.utf8)) as? [String: Any],
+                  let rawURL = item["url"] as? String, titleID(URL(string: rawURL)) == id else { continue }
+            // Only an explicit relationship in the matching episode's schema can replace its ID.
+            if episode, item["@type"] as? String == "TVEpisode", let series = item["partOfSeries"] as? [String: Any] {
+                item = series
+            }
+            guard let url = item["url"] as? String, let canonicalID = titleID(URL(string: url)),
+                  let kind = item["@type"] as? String, kind == "TVSeries" || (!episode && kind == "Movie"),
                   let name = (item["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   (1...256).contains(name.count) else { continue }
-            let people = (item["actors"] ?? item["actor"]) as? [[String: Any]] ?? []
-            let cast = people.prefix(20).compactMap { $0["name"] as? String }
-            // dateCreated can refer to Netflix acquisition. The film's display year is
-            // separate. Series years often belong to the latest season, so omit those.
-            let release = #/<ul\b[^>]*>\s*<li\b[^>]*>\s*((?:19|20)\d{2})\s*</li>/#
-            let year = kind == "Movie" ? html.firstMatch(of: release).flatMap { Int($0.1) } : nil
-            return NetflixPosterMetadata(title: name, year: year, type: kind == "Movie" ? "movie" : "tv", cast: cast)
+            // Netflix dateCreated may be an acquisition date, and TV years may refer to the last season.
+            let year = kind == "Movie" ? filmYear(html) : nil
+            let aliases = item["alternateName"] as? [String] ?? (item["alternateName"] as? String).map { [$0] } ?? []
+            return NetflixPosterMetadata(
+                title: name, year: year, type: kind == "Movie" ? "movie" : "tv",
+                cast: people(item["actors"] ?? item["actor"]), directors: people(item["directors"] ?? item["director"]),
+                aliases: aliases.prefix(4).filter { (1...256).contains($0.count) }, id: canonicalID
+            )
         }
         return nil
     }

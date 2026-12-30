@@ -1,4 +1,4 @@
-// Scena's isolated WebKit world. Only poster identifiers and titles cross the bridge.
+// Runs in Scena's isolated WebKit world. The native bridge owns lookups, corrections and navigation.
 (() => {
   'use strict';
   const origins = ['https://www.netflix.com', 'https://netflix.com'];
@@ -8,164 +8,386 @@
     return;
   }
   if (!window.webkit?.messageHandlers?.scenaNetflixPosterRatings) return;
-
+  const send = body => window.webkit.messageHandlers.scenaNetflixPosterRatings.postMessage(body);
+  const strings = {
+    loading: 'Loading…', unrated: 'No score yet', unavailable: 'No match', retry: 'Retrying…',
+    limit: 'API limit', missingIndex: 'Download IMDb ratings', edit: 'Correct IMDb match',
+    open: 'Open on IMDb', search: 'Search IMDb', ...window.scenaPosterStrings
+  };
   const cards = '.title-card, .title-card-container, [data-uia="title-card-container"], ' +
     '[data-uia="standard-card"], [data-uia="progress-card"], [data-uia="ranked-card"], [data-uia="episodic-card"]';
   const links = 'a[href*="/watch/"], a[href*="/title/"], a[href*="jbv="]';
-  const surfaces = cards + ', ' + links;
+  const hero = '[data-uia="billboard"]', preview = '.previewModal--wrapper';
+  const surfaces = [cards, links, hero, preview].join(',');
   const idAttributes = ['data-title-id', 'data-video-id', 'data-videoid'];
   const idSelector = idAttributes.map(name => '[' + name + ']').join(',');
   const validID = value => /^\d{1,20}$/.test(value);
-  const badgeClass = 'scena-netflix-poster-rating';
-  const records = new Map(), results = new Map(), pending = new Set();
-  let enabled = false, browsing = false, generation = 0, timer, routeTimer;
+  const nodeID = node => idAttributes.map(name => node?.getAttribute(name)).find(validID);
+  const own = '.scena-netflix-poster-wrap';
+  const records = new Map(), hints = new Map(), answers = new Map();
+  let enabled = false, browsing = false, suspended = false, hover, timer, routeTimer, wakeup;
+  let generation = 0, readingCache = false, activeRequests = 0, lastURL, indexWarning;
 
-  function query(card) {
-    // A title-card-container can carry the ID while its inner card or link carries the title.
+  function netflixURL(link) {
+    try {
+      const url = new URL(link.getAttribute('href'), location.href);
+      if (origins.includes(url.origin) && !url.username && !url.password) return url;
+    } catch { /* Ignore invalid links. */ }
+  }
+
+  function urlID(url) {
+    if (!url) return;
+    const id = url.searchParams.get('jbv') || url.pathname.match(/^\/(?:watch|title)\/(\d+)(?:\/|$)/)?.[1];
+    if (validID(id)) return id;
+  }
+
+  function cardInfo(card) {
     const inner = card.querySelector(cards);
     const link = card.matches(links) ? card : card.querySelector(links) || card.closest(links);
-    // Some carousel layouts use only an image link. Ignore text navigation and Play controls.
     if (!inner && !card.matches(cards)) {
       const rect = card.getBoundingClientRect();
-      if (rect.width < 100 || rect.height < 60 || !card.querySelector('img, .boxart-container')) return null;
+      if (rect.width < 100 || rect.height < 60 || !card.querySelector('img, .boxart-container')) return;
     }
-    let id;
-    for (const node of [card, inner, link, card.querySelector(idSelector)]) {
-      id = idAttributes.map(name => node?.getAttribute(name)).find(validID);
-      if (id) break;
-    }
-    if (link) {
-      try {
-        const url = new URL(link.getAttribute('href'), location.href);
-        if (!origins.includes(url.origin) || url.username || url.password) return null;
-        id ||= url.pathname.match(/^\/(?:watch|title)\/(\d+)(?:\/|$)/)?.[1] || url.searchParams.get('jbv');
-      } catch { return null; }
-    }
-    if (!id) {
-      const ancestor = card.parentElement?.closest(idSelector);
-      id = idAttributes.map(name => ancestor?.getAttribute(name)).find(validID);
-    }
-    if (!validID(id) && (link || id)) return null;
+    const url = link && netflixURL(link);
+    if (link && !url) return;
+    const id = nodeID(card) || nodeID(inner) || nodeID(link) || nodeID(card.querySelector(idSelector)) ||
+      urlID(url) || nodeID(card.parentElement?.closest(idSelector)) || '';
+    if (link && !id) return;
     const title = (inner?.getAttribute('aria-label') || card.getAttribute('aria-label') ||
       link?.getAttribute('aria-label') || card.querySelector('a[aria-label]')?.getAttribute('aria-label') ||
       card.querySelector('.fallback-text, .boxart-text')?.textContent ||
       card.querySelector('img[alt]:not([alt=""])')?.alt || '').trim();
-    if (!title || title.length > 256) return null;
-    // Semantic cards can lack an ID. Never turn a carousel position into a Netflix ID.
-    const q = { id: id || '', title };
+    const episode = (inner || card).dataset.uia === 'episodic-card';
     const type = inner?.dataset.type || card.dataset.type || link?.dataset.type;
     const year = inner?.dataset.year || card.dataset.year || link?.dataset.year;
-    if ((inner || card).dataset.uia === 'episodic-card') q.type = 'tv';
-    else {
-      if (type === 'movie' || type === 'tv') q.type = type;
-      if (/^(?:19|20)\d{2}$/.test(year)) q.year = Number(year);
-    }
-    return q;
+    const host = card.querySelector('.boxart-container') || inner || card;
+    return { kind: 'card', host, id, title, episode, type, year };
   }
 
-  function clear(record) {
-    record.badge?.remove();
-    if (record.position !== undefined && record.host.style.position === 'relative') {
-      record.host.style.position = record.position;
+  // Some featured titles have separate buttons for a series and an episode.
+  // When their IDs conflict, use a title-only lookup and omit the correction action.
+  function uniqueID(container) {
+    const ids = new Set();
+    for (const element of container.querySelectorAll(idSelector + ',' + links)) {
+      if (nodeID(element)) ids.add(nodeID(element));
+      if (element.matches(links)) {
+        const id = urlID(netflixURL(element));
+        if (id) ids.add(id);
+      }
     }
-    if (record.addedTitle && record.host.title === record.addedTitle) record.host.removeAttribute('title');
-    record.badge = record.position = record.addedTitle = undefined;
+    return ids.size === 1 ? ids.values().next().value : '';
+  }
+
+  function billboardTitle(text) {
+    const title = text.replace(/^(?:featured content|精选内容|精選內容)\s*[:：]\s*/i, '')
+      .replace(/^《(.*)》$/, '$1')
+      .replace(/(?:[,，]\s*(?:film|movie|show|series|limited series|(?:season|part) \d+|第\s*\d+\s*[季部]|限定[剧劇]|迷你[剧劇]))+$/i, '');
+    const parts = title.split(/\s*[,，]\s*/);
+    return parts.length === 2 && parts[0] === parts[1] ? parts[0] : title;
+  }
+
+  function featureInfo(root) {
+    const featured = root.matches(hero);
+    const detail = root.querySelector('.previewModal--metadatAndControls-container, .previewModal--info');
+    const host = featured ? root.querySelector('[data-uia="billboard-actions"]')
+      : detail || root.querySelector('.previewModal--player_container');
+    if (!host) return;
+    const text = selector => root.querySelector(selector)?.textContent.trim() || '';
+    const title = featured ? billboardTitle((root.getAttribute('aria-label') || root.querySelector('img[alt]')?.alt || '').trim())
+      : (root.querySelector('.previewModal--player_container img[alt]:not([alt=""]), img.previewModal--boxart')?.alt ||
+        text('[data-uia="previewModal-title"], h1, h2')).trim();
+    const focused = !featured && hover?.title === title && hover.root.isConnected && cardInfo(hover.root)?.id === hover.id ? hover : null;
+    const routeID = root.classList.contains('detail-modal') && urlID(new URL(location.href));
+    const id = nodeID(root) || routeID || focused?.id || uniqueID(root);
+    const fields = Array.from(root.querySelectorAll('[data-uia="attributes-elements"] :is(span, li)'), el => el.textContent.trim());
+    const info = text('[data-uia="makeover-metadata"]') || text('[data-uia="videoMetadata--container"]');
+    const format = [fields.join(' ') || text('[data-uia="attributes-elements"]'),
+      text('[data-uia="makeover-content-type-genre"]'), info].join(' ');
+    const episode = !!focused?.episode && focused.id === id;
+    const tv = episode || root.querySelector('[data-uia="episode-selector"]') ||
+      /\b(series|show|seasons?|episodes?|parts?|volumes?|S\d+:E\d+)\b|[节節]目|限定[剧劇]|\d+\s*[季集]/i.test(format);
+    const movie = /\b(movie|film)\b|[电電]影|影片|\d+\s*(?:h(?:ours?)?|m(?:ins?)?\b|小?[时時]|分[钟鐘])/i.test(format);
+    const year = fields.find(field => /^(19|20)\d{2}$/.test(field)) || info.match(/\b(?:19|20)\d{2}\b/)?.[0];
+    return { kind: featured ? 'billboard' : 'preview', host, inline: featured || !!detail,
+      id, title, episode, type: tv ? 'tv' : movie ? 'movie' : undefined, year };
+  }
+
+  function read(root) {
+    const info = root.matches(hero + ',' + preview) ? featureInfo(root) : cardInfo(root);
+    if (!info?.title || info.title.length > 256) return;
+    const { id, title, type, year, episode } = info;
+    const q = { id, title };
+    if (episode) q.episode = true;
+    if (episode || type === 'tv' || type === 'series') q.type = 'tv';
+    else {
+      if (type === 'movie') q.type = type;
+      if (/^(?:19|20)\d{2}$/.test(year)) q.year = Number(year);
+    }
+    return { ...info, q };
   }
 
   function votes(count) {
-    const unit = count >= 999950 ? 1e6 : count >= 1000 ? 1e3 : 1;
+    const unit = count >= 999950000 ? 1e9 : count >= 999950 ? 1e6 : count >= 1000 ? 1e3 : 1;
     if (unit === 1) return String(count);
-    return Number((count / unit).toFixed(1)) + (unit === 1e6 ? 'M' : 'K');
+    return Number((count / unit).toFixed(1)) + (unit === 1e9 ? 'B' : unit === 1e6 ? 'M' : 'K');
   }
 
-  function render(record, result) {
-    const host = record.host;
-    const badge = document.createElement('span');
-    badge.className = badgeClass;
-    badge.dataset.verified = String(result.verified);
-    badge.setAttribute('role', 'img');
-    badge.setAttribute('aria-label', result.label);
-    badge.title = result.label;
-    // When the link sits beside the artwork, let clicks through and put the tooltip on the artwork.
-    const insideLink = host.closest('a[href]');
-    if (!insideLink && !host.hasAttribute('title')) {
-      record.addedTitle = host.title = result.label;
-    }
-    badge.style.cssText = `
-      position:absolute; right:0; top:0; z-index:3; display:inline-flex; align-items:center;
-      gap:4px; padding:4px 6px; border-radius:0 0 0 7px; white-space:nowrap;
-      background:${result.verified ? '#d80d1c' : 'rgba(34,18,23,.94)'}; color:white;
-      box-shadow:0 1px 4px #0004, inset 0 0 0 1px ${result.verified ? '#ffffff15' : '#ffffff75'};
-      font:700 clamp(11px, 1vw, 14px)/1.1 -apple-system, sans-serif; font-variant-numeric:tabular-nums;
-      pointer-events:${insideLink ? 'auto' : 'none'};`;
-    const count = document.createElement('span');
-    count.style.cssText = 'font-size:.85em; font-weight:500';
-    count.textContent = '(' + votes(result.votes) + ')';
-    const shield = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    shield.setAttribute('viewBox', '0 0 16 16');
-    shield.style.cssText = 'width:1em; height:1em';
-    const path = document.createElementNS(shield.namespaceURI, 'path');
+  function icon(d) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.cssText = 'width:1em; height:1em';
+    const path = document.createElementNS(svg.namespaceURI, 'path');
     path.setAttribute('stroke', 'currentColor');
     path.setAttribute('stroke-width', '1.5');
     path.setAttribute('stroke-linecap', 'round');
     path.setAttribute('fill', 'none');
-    path.setAttribute('d', 'M8 1L14 3.5V7Q14 11.5 8 15Q2 11.5 2 7V3.5Z ' +
-      (result.verified ? 'M5.2 7.6L7.2 9.6L11 5.7' : 'M6.5 6A1.5 1.5 0 1 1 9 7.2Q8 7.8 8 8.6M8 11v.1'));
-    shield.append(path);
-    badge.append(result.score.toFixed(1) + ' ', count, shield);
-    if (getComputedStyle(host).position === 'static') {
+    path.setAttribute('d', d);
+    svg.append(path);
+    return svg;
+  }
+
+  function clear(record) {
+    record.wrap?.remove();
+    if (record.position !== undefined && record.host.style.position === 'relative') record.host.style.position = record.position;
+    record.wrap = record.position = record.paint = undefined;
+  }
+
+  async function activate(event, record, edit) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.isTrusted || !browsing || !record.wrap?.isConnected) return;
+    const info = read(record.root);
+    const { q, imdbID } = record;
+    if (!q || q.id !== info?.id || q.title !== info.title || (edit && !q.id)) return;
+    const action = edit ? 'editMatch' : indexWarning ? 'indexSettings' : imdbID ? 'open' : 'search';
+    const epoch = generation;
+    try {
+      const payload = { ...q, action };
+      if (imdbID) payload.imdbID = imdbID;
+      const reply = await send(payload);
+      if (epoch === generation && reply?.changed) refresh();
+    } catch { /* The originating tab may have closed. */ }
+  }
+
+  function mount(record, info) {
+    const { host, inline } = info;
+    const wrap = document.createElement('span');
+    wrap.className = own.slice(1);
+    wrap.dataset.kind = info.kind;
+    wrap.style.cssText = 'display:inline-flex; z-index:5; vertical-align:middle; align-items:center;' +
+      (inline ? 'position:relative; margin:5px 8px;' : 'position:absolute; right:0; top:0;');
+    const badge = document.createElement('button'), edit = document.createElement('button');
+    badge.type = edit.type = 'button';
+    badge.className = 'scena-netflix-poster-rating';
+    edit.className = 'scena-netflix-poster-edit';
+    const common = 'all:initial; box-sizing:border-box; display:inline-flex; justify-content:center; align-items:center;' +
+      'height:28px; font:700 14px/1.1 -apple-system,sans-serif; color:white; cursor:pointer; pointer-events:auto;';
+    badge.style.cssText = common + 'gap:5px; padding:0 7px; white-space:nowrap; font-variant-numeric:tabular-nums;' +
+      'box-shadow:0 1px 5px #0005; border-radius:' + (inline ? '6px;' : '0 6px 0 7px;');
+    edit.style.cssText = common + 'position:absolute; width:28px; border-radius:5px; background:#212121;' +
+      (inline ? 'left:100%;' : 'right:100%;');
+    edit.append(icon('M2 14L3 10L11 2Q12 1 14 3Q15 4 14 5L6 13Z M9 4L12 7'));
+    edit.setAttribute('aria-label', strings.edit);
+    edit.title = strings.edit;
+    for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'keydown', 'keyup']) {
+      wrap.addEventListener(type, event => event.stopPropagation());
+    }
+    badge.addEventListener('click', e => activate(e, record, false));
+    badge.addEventListener('contextmenu', e => { if (record.q?.id && !indexWarning) activate(e, record, true); });
+    edit.addEventListener('click', e => activate(e, record, true));
+    function visibility() {
+      const show = wrap.matches(':hover, :focus-within');
+      edit.style.opacity = show ? '1' : '0';
+      edit.style.pointerEvents = show ? 'auto' : 'none';
+      for (const button of [badge, edit]) button.style.outline = button.matches(':focus-visible') ? '2px solid white' : 'none';
+    }
+    for (const type of ['mouseenter', 'mouseleave', 'focusin', 'focusout']) wrap.addEventListener(type, visibility);
+    visibility();
+    if (!inline && getComputedStyle(host).position === 'static') {
       record.position = host.style.position;
       host.style.position = 'relative';
     }
-    host.append(badge);
-    record.badge = badge;
+    wrap.append(badge, edit);
+    host.append(wrap);
+    Object.assign(record, { wrap, host, badge, edit, inline });
   }
 
-  async function lookup(key, q, epoch) {
-    pending.add(key);
-    let result;
-    try { result = await window.webkit.messageHandlers.scenaNetflixPosterRatings.postMessage(q); } catch { /* No badge on lookup failure. */ }
-    if (epoch !== generation) return;
-    pending.delete(key);
-    if (results.size >= 512) results.delete(results.keys().next().value);
-    if (!Number.isFinite(result?.score) || !Number.isInteger(result.votes)) result = null;
-    results.set(key, { result, expires: Date.now() + (result ? 3600000 : 300000) });
-    schedule();
-  }
-
-  // Re-read identity before displaying a reply. Netflix recycles existing nodes as rows scroll.
-  function update() {
-    timer = undefined;
-    syncRoute();
-    for (const [card, record] of records) {
-      if (!card.isConnected || !card.matches(surfaces) || card.parentElement?.closest(surfaces)) {
-        intersections.unobserve(card);
-        records.delete(card);
-        clear(record);
-        continue;
-      }
-      if (!record.near || !record.dirty) continue;
-      const q = query(card);
-      const key = JSON.stringify(q);
-      const host = card.querySelector('.boxart-container') || card.querySelector(cards) || card;
-      record.dirty = false;
-      if (record.key === key && record.badge?.parentNode === host) continue;
+  function render(record, info, entry) {
+    const result = entry.result;
+    const ready = Number.isFinite(result?.score) && Number.isInteger(result.votes);
+    const state = ready ? 'ready' : result?.state || 'loading';
+    if (result === null) return clear(record);
+    if (!record.wrap?.isConnected || record.host !== info.host || record.inline !== info.inline) {
       clear(record);
-      record.host = host;
-      record.key = key;
-      if (!q) continue;
-      const cached = results.get(key);
-      if (cached && cached.expires > Date.now()) {
-        if (cached.result) render(record, cached.result);
-      } else {
-        record.dirty = true;
-        if (pending.size < 3 && !pending.has(key)) lookup(key, q, generation);
-      }
+      mount(record, info);
     }
+    const { badge, edit } = record;
+    record.q = entry.q;
+    record.imdbID = /^tt\d{5,12}$/.test(result?.imdbID) ? result.imdbID : undefined;
+    if (record.paint === entry && record.shown === result) return;
+    record.paint = entry;
+    record.shown = result;
+    badge.dataset.state = state;
+    badge.dataset.imdbId = record.imdbID || '';
+    badge.style.background = ready ? (result.verified ? '#d80d1c' : '#30171e') : '#242424';
+    badge.style.border = ready && !result.verified ? '1px solid #ffffff80' : 'none';
+    badge.style.minWidth = ready ? '104px' : '0';
+    if (ready) {
+      badge.dataset.verified = String(!!result.verified);
+      const count = document.createElement('span');
+      count.style.cssText = 'font-size:12px; font-weight:500';
+      count.textContent = '(' + votes(result.votes) + ')';
+      const shield = icon('M8 1L14 3.5V7Q14 11.5 8 15Q2 11.5 2 7V3.5Z ' +
+        (result.verified ? 'M5.2 7.6L7.2 9.6L11 5.7' : 'M6.5 6A1.5 1.5 0 1 1 9 7.2Q8 7.8 8 8.6M8 11v.1'));
+      badge.replaceChildren(result.score.toFixed(1) + ' ', count, shield);
+    } else {
+      delete badge.dataset.verified;
+      badge.textContent = strings[state] || strings.loading;
+    }
+    const canEdit = entry.q.id && !indexWarning;
+    edit.style.display = canEdit ? 'inline-flex' : 'none';
+    edit.hidden = !canEdit;
+    badge.title = indexWarning ? strings.missingIndex :
+      [result?.label || strings.loading, record.imdbID ? strings.open : strings.search, canEdit && strings.edit]
+        .filter(Boolean).join(' · ');
+    badge.setAttribute('aria-label', badge.title);
   }
 
   function schedule() {
     if (browsing && timer === undefined) timer = setTimeout(update, 40);
+  }
+
+  // Cache reads bypass the network slots so a slow lookup can't block already-known scores.
+  async function cached(batch, epoch) {
+    readingCache = true;
+    let reply;
+    try { reply = await send({ action: 'cached', queries: batch.map(item => item.q) }); } catch {}
+    if (generation !== epoch) return;
+    readingCache = false;
+    batch.forEach((item, i) => {
+      item.checked = true;
+      const result = reply?.results?.[i];
+      if (result) {
+        remember(item, result);
+        if (result.stale) item.next = 0;
+      }
+    });
+    schedule();
+  }
+
+  function remember(entry, result) {
+    const retry = result?.state === 'retry' || result?.state === 'limit';
+    entry.failures = retry ? (entry.failures || 0) + 1 : 0;
+    if (!retry || !Number.isFinite(entry.result?.score)) entry.result = result ?? null;
+    if (result?.state === 'missingIndex') indexWarning = result;
+    if (!result || indexWarning) entry.next = Infinity;
+    else {
+      const seconds = result.retryAfter > 0 ? result.retryAfter :
+        retry ? Math.min(60, 2 ** entry.failures) : result.stale ? 5 : Number.isFinite(result.score) ? 3600 : 300;
+      entry.next = Date.now() + Math.max(100, seconds * 1000);
+    }
+  }
+
+  async function lookup(entry, epoch) {
+    activeRequests++;
+    entry.busy = true;
+    let result;
+    try { result = await send({ ...entry.q, priority: entry.priority }); }
+    catch { result = { state: 'retry' }; }
+    activeRequests--;
+    if (epoch === generation) {
+      entry.busy = false;
+      remember(entry, result);
+    }
+    schedule();
+  }
+
+  function pump(items) {
+    clearTimeout(wakeup);
+    const ordered = [...items].sort((a, b) => b.priority - a.priority);
+    if (!readingCache) {
+      const batch = ordered.filter(item => !item.checked).slice(0, 64);
+      if (batch.length) cached(batch, generation);
+    }
+    let deadline = Infinity;
+    for (const item of ordered) {
+      if (item.busy || !item.checked) continue;
+      if (item.next > Date.now()) deadline = Math.min(deadline, item.next);
+      else if (activeRequests < 2) lookup(item, generation);
+    }
+    if (isFinite(deadline)) wakeup = setTimeout(schedule, Math.max(10, deadline - Date.now()));
+  }
+
+  function priority(record) {
+    if (record.info.kind !== 'card') return 20;
+    if (hover?.root === record.root) return 10;
+    const box = record.root.getBoundingClientRect();
+    return box.left < innerWidth && box.right > 0 && box.top < innerHeight && box.bottom > 0 ? 5 : 1;
+  }
+
+  function update() {
+    timer = undefined;
+    syncRoute();
+    if (!browsing) return;
+    const visible = [];
+    // Read all changed identities before writing badges. A preview can enrich its own poster only.
+    for (const [root, record] of records) {
+      if (!root.isConnected || !root.matches(surfaces) || root.parentElement?.closest(surfaces)) {
+        intersections.unobserve(root);
+        records.delete(root);
+        clear(record);
+        continue;
+      }
+      if (!record.near) continue;
+      if (record.dirty) {
+        record.info = read(root);
+        record.dirty = false;
+      }
+      const info = record.info;
+      if (!info) { clear(record); continue; }
+      if (info.kind !== 'card' && info.id && (info.q.type || info.q.year)) {
+        if (hints.size >= 256) hints.delete(hints.keys().next().value);
+        hints.set(info.id, info.q);
+      }
+      record.priority = priority(record);
+      visible.push(record);
+    }
+
+    // A missing index applies to the entire channel. Show a single hint until the
+    // post-download refresh instead of asking the native bridge about every card.
+    if (indexWarning) {
+      const first = visible.sort((a, b) => b.priority - a.priority)[0];
+      for (const record of visible) {
+        if (record !== first) clear(record);
+        else render(record, record.info, { q: record.info.q, result: indexWarning });
+      }
+      return;
+    }
+    const items = new Set();
+    for (const record of visible) {
+      const info = record.info;
+      const hint = hints.get(info.id);
+      const q = { ...info.q };
+      if (info.kind === 'card' && hint?.title === q.title && (!hint.type || !q.type || hint.type === q.type)) {
+        if (hint.type) q.type ||= hint.type;
+        if (hint.year) q.year ||= hint.year;
+        if (q.type === 'tv') delete q.year;
+      }
+      const key = JSON.stringify([q.id, q.title, q.type, q.year, q.episode]);
+      if (!answers.has(key)) answers.set(key, { q });
+      const entry = answers.get(key);
+      entry.priority = Math.max(items.has(entry) ? entry.priority : 0, record.priority);
+      items.add(entry);
+      render(record, info, entry);
+    }
+    if (answers.size > 512) {
+      for (const [key, item] of answers) {
+        if (!items.has(item) && !item.busy) answers.delete(key);
+        if (answers.size <= 512) break;
+      }
+    }
+    pump(items);
   }
 
   const intersections = new IntersectionObserver(entries => {
@@ -180,26 +402,40 @@
   }, { rootMargin: '180px 240px' });
 
   function discover(root) {
-    function track(card) {
-      if (records.has(card) || card.parentElement?.closest(surfaces) || card.closest('.previewModal--wrapper')) return;
-      records.set(card, {});
-      intersections.observe(card);
+    function track(node) {
+      if (records.has(node) || node.parentElement?.closest(surfaces) || node.closest('[data-list-context="windowedComingSoon"]')) return;
+      records.set(node, { root: node, dirty: true });
+      intersections.observe(node);
     }
     if (root.matches?.(surfaces)) track(root);
     root.querySelectorAll(surfaces).forEach(track);
   }
 
-  // Inspect just the inserted subtrees and their owning cards, not every poster on every mutation.
+  function owningRecord(target) {
+    let node = target?.closest(surfaces);
+    while (node && !records.has(node)) node = node.parentElement?.closest(surfaces);
+    return records.get(node);
+  }
+
+  function focus(event) {
+    const record = owningRecord(event.target);
+    if (!record || !record.root.matches(cards + ',' + links)) return;
+    const info = cardInfo(record.root);
+    if (!info || hover?.root === record.root && hover.id === info.id && hover.title === info.title) return;
+    hover = { root: record.root, id: info.id, title: info.title, episode: info.episode };
+    for (const item of records.values()) if (item.root.matches(preview)) item.dirty = true;
+    schedule();
+  }
+
   const mutations = new MutationObserver(changes => {
     for (const change of changes) {
-      if (change.addedNodes.length === 1 && change.addedNodes[0].classList?.contains(badgeClass)) continue;
-      for (const node of change.addedNodes) if (node.nodeType === 1) discover(node);
       const target = change.target.nodeType === 1 ? change.target : change.target.parentElement;
-      if (['class', 'data-uia', 'href'].includes(change.attributeName)) {
-        if (records.has(target) !== target.matches(surfaces)) {
-          discover(target);
-          schedule();
-        }
+      if (!target || target.closest(own)) continue;
+      if (change.type === 'childList' && [...change.addedNodes, ...change.removedNodes].every(n => n.matches?.(own))) continue;
+      for (const node of change.addedNodes) if (node.nodeType === 1) discover(node);
+      if (['class', 'data-uia', 'href'].includes(change.attributeName) && records.has(target) !== target.matches(surfaces)) {
+        discover(target);
+        schedule();
       }
       if (idAttributes.includes(change.attributeName)) {
         for (const node of target.querySelectorAll(surfaces)) {
@@ -208,10 +444,9 @@
         }
         schedule();
       }
-      let owner = target?.closest(surfaces);
-      while (owner && !records.has(owner)) owner = owner.parentElement?.closest(surfaces);
-      if (owner) records.get(owner).dirty = true;
-      if (owner || change.removedNodes.length) schedule();
+      const record = owningRecord(target);
+      if (record) record.dirty = true;
+      if (record || change.removedNodes.length) schedule();
     }
     syncRoute();
   });
@@ -220,49 +455,67 @@
     browsing = false;
     generation++;
     clearTimeout(timer);
-    timer = undefined;
+    clearTimeout(wakeup);
+    timer = hover = indexWarning = undefined;
+    readingCache = false;
     mutations.disconnect();
     intersections.disconnect();
+    document.removeEventListener('mouseover', focus, true);
+    document.removeEventListener('focusin', focus, true);
     for (const record of records.values()) clear(record);
     records.clear();
-    pending.clear();
-    results.clear();
+    hints.clear();
+    answers.clear();
   }
 
   function syncRoute() {
-    const active = enabled && /^\/(?:browse|search|latest|kids|genre|title)(?:\/|$)/.test(location.pathname);
-    if (active === browsing) return;
+    const active = enabled && !suspended && /^\/(?:browse|search|latest|kids|genre|title)(?:\/|$)/.test(location.pathname);
+    if (active === browsing) {
+      if (active && lastURL !== location.href) {
+        lastURL = location.href;
+        for (const item of records.values()) if (item.root.matches(preview)) item.dirty = true;
+        schedule();
+      }
+      return;
+    }
     if (!active) return stop();
     browsing = true;
+    lastURL = location.href;
     mutations.observe(document, {
       childList: true, subtree: true, characterData: true, attributes: true,
       attributeFilter: ['href', 'alt', 'aria-label', 'class', 'data-uia', 'data-type', 'data-year', ...idAttributes]
     });
+    document.addEventListener('mouseover', focus, true);
+    document.addEventListener('focusin', focus, true);
     discover(document);
   }
 
+  function refresh() { stop(); syncRoute(); }
+  function hide() { suspended = true; stop(); }
+  function show() { suspended = false; syncRoute(); }
+  function retry() {
+    for (const item of answers.values()) if (item.result?.state === 'retry') item.next = 0;
+    schedule();
+  }
   function setEnabled(value) {
     if (enabled === value) return;
     enabled = value;
+    const listener = enabled ? 'addEventListener' : 'removeEventListener';
+    window[listener]('popstate', syncRoute);
+    window[listener]('pageshow', show);
+    window[listener]('pagehide', hide);
+    window[listener]('online', retry);
     if (enabled) {
-      window.addEventListener('popstate', syncRoute);
-      window.addEventListener('pageshow', syncRoute);
-      window.addEventListener('pagehide', stop);
-      // Also catch pushState from Netflix's page world without wrapping its history functions.
       routeTimer = setInterval(syncRoute, 750);
       syncRoute();
     } else {
-      window.removeEventListener('popstate', syncRoute);
-      window.removeEventListener('pageshow', syncRoute);
-      window.removeEventListener('pagehide', stop);
       clearInterval(routeTimer);
       stop();
     }
   }
 
   window.__scenaNetflixPosterRatings = {
-    setEnabled,
-    refresh() { stop(); syncRoute(); },
+    setEnabled, refresh,
     dispose() { setEnabled(false); delete window.__scenaNetflixPosterRatings; }
   };
   setEnabled(true);

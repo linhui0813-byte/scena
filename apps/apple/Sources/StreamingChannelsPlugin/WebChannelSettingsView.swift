@@ -45,6 +45,12 @@ public struct WebChannelSettingsView: View {
                     }
                     .disabled(isSecret)
                     .accessibilityIdentifier("netflixPosterRatings")
+                } footer: {
+                    if pool.netflixPosterRatingsEnabled && !isSecret {
+                        Text(ScenaLocalized.netflixPosterInteractionHint)
+                            .font(.system(size: ScenaTokens.FontSize.caption))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 

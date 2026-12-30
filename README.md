@@ -52,9 +52,13 @@ Download `Scena-0.1.2-windows-arm64.zip` (or `Scena-0.1.2-windows-x64.zip`) and 
 1. In **Settings → General → IMDb Ratings Index**, select **Download IMDb Ratings** if the index is missing.
 2. Open **Settings → Channels → Netflix → Configure** and enable **Show IMDb Ratings on Posters**.
 
-Scena shows the IMDb score and vote count on nearby posters as you browse. A red check indicates a verified title match. A dark question mark indicates an unconfirmed match. Ambiguous titles stay blank. The toolbar continues to show the selected title’s rating during playback.
+Scena shows IMDb scores and vote counts on posters, featured titles, hover previews and detail panels. A red check marks a verified match. A dark question mark marks an unconfirmed match. Hover or focus a badge to see the matched title and year when available. The existing toolbar rating remains available during playback.
 
-This option starts off and pauses in Secret mode. Scores and vote counts come from the local index. To find the matching IMDb ID, Scena may send a title to IMDb’s suggestions service. For titles containing Chinese characters, it may also request the public Netflix title page by ID without your signed-in cookies. Poster lookups do not add entries to watch history.
+- Click a score to open IMDb. **No match** means Scena couldn’t identify the title reliably. **No score yet** means the local index has no rating for it. Click either to search IMDb.
+- Use the pencil or right-click a badge to confirm or change the match. Paste an IMDb title URL or an ID such as `tt1375666`. Scena remembers the choice for that Netflix ID across launches. Choose **Use Automatic Match** to remove it. Editing requires a Netflix ID.
+- Scena retries temporary errors and rate limits automatically. Already matched titles can use the local index while Scena refreshes their matches.
+
+The option starts off and pauses in Secret mode. No API key is needed. Scena uses IMDb suggestions and public Netflix title pages for matching, without sharing signed-in cookies. Scores and votes come from the local IMDb index. Scena stores recent title matches and your corrections on this Mac, separately from watch history.
 
 ## Common Commands
 

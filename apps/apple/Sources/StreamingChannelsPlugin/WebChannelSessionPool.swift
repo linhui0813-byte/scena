@@ -217,12 +217,17 @@ public final class WebChannelSessionPool {
 
     private let userDefaults: UserDefaults
     private let posterRatings: (any NetflixPosterRatingProviding)?
+    public var onOpenIMDbIndexSettings: (@MainActor () -> Void)?
+    public var onOpenPosterIMDb: (@MainActor (URL) -> Void)?
     @ObservationIgnored private lazy var posterBridge = posterRatings.map { provider in
-        NetflixPosterBridge(provider: provider) { [weak self] view in
+        let bridge = NetflixPosterBridge(provider: provider) { [weak self] view in
             guard let self else { return false }
             return self.canShowNetflixPosters && self.activeChannelID == WebChannelCatalog.netflixID
                 && self.sessionsByID[WebChannelCatalog.netflixID]?.webView === view
         }
+        bridge.openIndexSettings = { [weak self] in self?.onOpenIMDbIndexSettings?() }
+        bridge.openIMDb = { [weak self] url in self?.onOpenPosterIMDb?(url) }
+        return bridge
     }
 
     private var canShowNetflixPosters: Bool {

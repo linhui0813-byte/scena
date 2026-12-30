@@ -6,15 +6,40 @@ import WebChannelCore
 import WebKit
 
 private actor FixturePosters: NetflixPosterRatingProviding {
-    private(set) var ids: [String] = []
-    func reset() { ids.removeAll() }
+    private(set) var queries: [NetflixPosterQuery] = []
+    var ids: [String] { queries.map(\.id) }
+    private(set) var corrections: [String: String] = [:]
+    func reset() { queries.removeAll() }
+    func saveOverride(_ imdbID: String?, for id: String) { corrections[id] = imdbID }
+    func override(for id: String) -> String? { corrections[id] }
 
-    func lookup(id: String, title: String, year: Int?, type: String?) async -> NetflixPosterRating? {
-        ids.append(id)
-        switch (id, title) {
-        case ("123", "Arrival"): return .init(score: 8.1, votes: 825_300, verified: true)
-        case ("456", "疑犯追踪"): return .init(score: 8.5, votes: 1_900_000, verified: false)
-        default: return nil
+    func cached(_ queries: [NetflixPosterQuery]) -> [NetflixPosterRating?] {
+        queries.map { query in
+            guard query.id == "333" else { return nil }
+            return .init(score: 7.2, votes: 1500, verified: true, imdbID: "tt1234567")
+        }
+    }
+
+    func result(for query: NetflixPosterQuery, priority: Int) async -> NetflixPosterOutcome {
+        queries.append(query)
+        switch (query.id, query.title) {
+        case ("123", "Arrival"):
+            return .ready(.init(score: 8.1, votes: 825_300, verified: true, imdbID: "tt2543164", matchedTitle: "Arrival", matchedYear: 2016))
+        case ("456", "疑犯追踪"):
+            return .ready(.init(score: 8.5, votes: 1_900_000, verified: false, imdbID: "tt1839578"))
+        case (_, "Example"):
+            return .ready(.init(score: 8.6, votes: 2_100_000, verified: query.year == 2020, imdbID: "tt1234567"))
+        case (_, "Unrated"): return .unrated
+        case (_, "Missing"): return .unavailable
+        case (_, "No index"): return .missingIndex
+        case (_, "Throttled"): return .limit(30)
+        case (_, "Retry"):
+            if queries.filter({ $0.id == query.id }).count == 1 { return .retry(1) }
+            return .ready(.init(score: 7.5, votes: 1_000, verified: true, imdbID: "tt1234567"))
+        case (_, "Slow"):
+            try? await Task.sleep(for: .milliseconds(700))
+            return .ready(.init(score: 1.0, votes: 25, verified: true, imdbID: "tt7654321"))
+        default: return .unavailable
         }
     }
 }
@@ -177,6 +202,173 @@ struct NetflixPosterTests {
         try await wait(view, "badges.length === 2 && badge.dataset.verified === 'true'")
         _ = try await view.callAsyncJavaScript("document.querySelector('[data-videoid]').dataset.videoid = '987'",
                                               contentWorld: .page)
-        try await wait(view, "badges.length === 1 && badge.dataset.verified === 'false'")
+        try await wait(view, "badges.length === 2 && badge.dataset.state === 'unavailable' && badges[1].dataset.verified === 'false'")
+    }
+
+    private func page(_ html: String, path: String = "/browse", host: String = "www.netflix.com") async throws
+        -> (WKWebView, NetflixPosterBridge, FixturePosters) {
+        let resolver = FixturePosters()
+        let bridge = NetflixPosterBridge(provider: resolver) { _ in true }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        bridge.install(in: config.userContentController)
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 720), configuration: config)
+        view.loadHTMLString("""
+            <!doctype html><meta charset="UTF-8">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+            <style>main{display:flex;flex-wrap:wrap} .title-card,.boxart-container {width:224px;height:126px;position:relative}</style>
+            <main>\(html)</main>
+            """, baseURL: URL(string: "https://\(host)\(path)"))
+        try await wait(view, "document.readyState === 'complete' && document.querySelector('main')")
+        return (view, bridge, resolver)
+    }
+
+    @Test("Billboards and hover previews upgrade only the right poster when titles are identical")
+    func hoverEnrichment() async throws {
+        let (view, _, resolver) = try await page("""
+            <div class="title-card" id="one"><a href="/watch/101" aria-label="Example"><div class="boxart-container"></div></a></div>
+            <div class="title-card" id="two"><a href="/watch/102" aria-label="Example"><div class="boxart-container"></div></a></div>
+            <div data-uia="billboard" data-videoid="123" aria-label="Featured content: Arrival">
+              <div data-uia="attributes-elements"><span>Movie</span><span>2016</span></div>
+              <div data-uia="billboard-actions"></div>
+            </div>
+            """)
+        try await wait(view, """
+            badges.length === 3 && [...badges].every(b => b.dataset.state === 'ready') &&
+            document.querySelector('[data-kind=billboard] button')?.title.includes('2016') &&
+            document.querySelectorAll('[data-verified=false]').length === 2
+            """)
+        _ = try await view.callAsyncJavaScript("""
+            document.querySelector('#one').dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+            document.body.insertAdjacentHTML('afterbegin',`
+              <div class="previewModal--wrapper mini-modal">
+                <div class="previewModal--player_container"><img alt="Example"></div>
+                <div class="previewModal--metadatAndControls-container">
+                  <span data-uia="makeover-content-type-genre">Movie | Drama</span>
+                  <span data-uia="makeover-metadata">2020 • 2h</span>
+                </div>
+              </div>`);
+            """, contentWorld: .page)
+        try await wait(view, """
+            document.querySelector('#one [data-verified=true]') && document.querySelector('#two [data-verified=false]') &&
+            document.querySelector('.mini-modal [data-verified=true]') && badges.length === 4
+            """)
+        let upgraded = await resolver.queries.filter { $0.year == 2020 }
+        #expect(Set(upgraded.map(\.id)) == ["101"])
+    }
+
+    @Test("Series detail and episodes ignore later seasons and the episode Play link")
+    func episodeDetail() async throws {
+        let (view, _, resolver) = try await page("""
+            <div class="previewModal--wrapper detail-modal">
+              <div class="previewModal--player_container"><img alt="Example"><a href="/watch/9999">Play</a></div>
+              <div data-uia="videoMetadata--container">2025 • 5 Seasons</div>
+            </div>
+            <div data-uia="episodic-card" data-videoid="202" data-year="2025" aria-label="Example"><div class="boxart-container"></div></div>
+            <div class="title-card" data-type="tv" data-year="2025" data-videoid="303" aria-label="Example"></div>
+            """, path: "/browse?jbv=100")
+        try await wait(view, "badges.length === 3 && [...badges].every(b => b.dataset.state === 'ready')")
+        let queries = await resolver.queries
+        #expect(Set(queries.map(\.id)) == ["100", "202", "303"])
+        #expect(queries.allSatisfy { $0.year == nil && $0.type == "tv" })
+        #expect(queries.first { $0.id == "202" }?.episode == true)
+    }
+
+    @Test("Cached titles bypass pending work, temporary failures retry and status badges stay distinct")
+    func statesAndRetry() async throws {
+        let (view, _, resolver) = try await page("""
+            <div class="title-card" data-videoid="100" aria-label="Retry"></div>
+            <div class="title-card" data-videoid="101" aria-label="Throttled"></div>
+            <div class="title-card" data-videoid="102" aria-label="Unrated"></div>
+            <div class="title-card" data-videoid="103" aria-label="Missing"></div>
+            <div class="title-card" data-videoid="333" aria-label="Cached"></div>
+            """)
+        try await wait(view, """
+            ['retry','limit','unrated','unavailable','ready'].every(state => [...badges].some(b => b.dataset.state === state))
+            """)
+        try await wait(view, "badge.dataset.state === 'ready' && badge.textContent.includes('7.5')")
+        let ids = await resolver.ids
+        #expect(!ids.contains("333"))
+        #expect(ids.filter { $0 == "100" }.count == 2)
+        #expect(ids.filter { $0 == "101" }.count == 1)
+    }
+
+    @Test("A recycled poster cannot receive a previous title's delayed score")
+    func recycledPoster() async throws {
+        let (view, _, resolver) = try await page("""
+          <div class="title-card" data-videoid="301" aria-label="Slow"></div>
+          """)
+        let deadline = ContinuousClock.now + .seconds(4)
+        while await resolver.ids.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(await resolver.ids == ["301"])
+        _ = try await view.callAsyncJavaScript("""
+            const node = document.querySelector('.title-card');
+            node.dataset.videoid = '123'; node.setAttribute('aria-label', 'Arrival')
+            """, contentWorld: .page)
+        try await wait(view, "badges.length === 1 && badge.textContent.includes('8.1')")
+        try await Task.sleep(for: .milliseconds(750))
+        try await wait(view, "badges.length === 1 && badge.textContent.includes('8.1')")
+    }
+
+    @Test("A missing index produces just one hint and no false score")
+    func missingIndex() async throws {
+        let (view, bridge, resolver) = try await page("""
+            <div class="title-card" data-videoid="201" aria-label="No index"></div>
+            <div class="title-card" data-videoid="202" aria-label="No index"></div>
+            """)
+        try await wait(view, "badges.length === 1 && badge.dataset.state === 'missingIndex'")
+        #expect(Set(await resolver.ids) == ["201", "202"])
+        var requests = 0
+        bridge.openIndexSettings = { requests += 1 }
+        _ = try await view.callAsyncJavaScript("""
+            await window.webkit.messageHandlers.scenaNetflixPosterRatings.postMessage(
+                {action:'indexSettings',id:'201',title:'No index'})
+            """, contentWorld: NetflixPosterBridge.world)
+        #expect(requests == 1)
+    }
+
+    @Test("Only trusted UI interactions can open IMDb or initiate a native correction")
+    func actions() async throws {
+        let (view, bridge, resolver) = try await page("""
+           <div class="title-card" data-videoid="123" aria-label="Arrival"></div>
+           """)
+        var urls: [URL] = []
+        var edits = 0
+        bridge.openIMDb = { urls.append($0) }
+        bridge.editMatch = { _, title, current, hasOverride in
+            #expect(title == "Arrival")
+            #expect(current == (hasOverride ? "tt1234567" : "tt2543164"))
+            edits += 1
+            return hasOverride ? .automatic : .save("tt1234567")
+        }
+        try await wait(view, "badge?.dataset.state === 'ready' && badge.tagName === 'BUTTON'")
+        _ = try await view.callAsyncJavaScript("""
+            const b = document.querySelector('.scena-netflix-poster-rating');
+            b.click(); b.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true}));
+            document.querySelector('.scena-netflix-poster-edit').click()
+            """, contentWorld: .page)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(urls.isEmpty && edits == 0)
+        // Exercise the actual native dispatcher from its isolated world with no external launch.
+        func message(_ action: String, _ id: String = "123", _ imdb: String = "tt2543164",
+                     _ title: String = "Arrival") async throws {
+            _ = try await view.callAsyncJavaScript("""
+                await window.webkit.messageHandlers.scenaNetflixPosterRatings.postMessage({action,id,imdbID,title})
+                """, arguments: ["action":action, "id":id, "imdbID":imdb, "title":title], contentWorld: NetflixPosterBridge.world)
+        }
+        try await message("open")
+        try await message("search", "123", "", "A & B #2")
+        try await message("open", "123", "https://example.org/tt1234567")
+        try await message("editMatch", "")
+        try await message("editMatch", "../123")
+        #expect(urls.count == 2 && edits == 0)
+        #expect(urls.first?.absoluteString == "https://www.imdb.com/title/tt2543164/")
+        let search = try #require(urls.last.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) })
+        #expect(search.host == "www.imdb.com" && search.queryItems?.first?.value == "A & B #2")
+        try await message("editMatch")
+        #expect(await resolver.override(for: "123") == "tt1234567")
+        try await message("editMatch")
+        #expect(await resolver.override(for: "123") == nil)
+        #expect(edits == 2)
     }
 }

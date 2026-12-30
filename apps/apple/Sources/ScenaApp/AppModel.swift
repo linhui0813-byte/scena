@@ -781,7 +781,7 @@ public final class AppModel {
                 fileURL: supportDir.appendingPathComponent("web-channels.json")
             ),
             userDefaults: userDefaults,
-            posterRatings: NetflixPosterRatings(service: ratingsService, metadata: NetflixPosterMetadata.fetch)
+            posterRatings: NetflixPosterRatings(service: ratingsService, metadata: NetflixPosterMetadata.fetch(id:episode:))
         )
         self.webChannelPool = channelPool
         self.preferDarkThemeOnWebChannels = channelPool.preferencesStore.preferDarkThemeOnWebChannels
