@@ -15,26 +15,40 @@ import (
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
+// SNIChannelItem describes a quick-switch channel surfaced inside the tray menu.
+type SNIChannelItem struct {
+	Slug string
+	Name string
+}
+
 // SNICallbacks connects StatusNotifierItem tray actions to the shell window.
 type SNICallbacks struct {
-	OnActivate  func()
-	OnPlayPause func()
-	OnQuit      func()
+	OnActivate    func()
+	OnPrev        func()
+	OnPlayPause   func()
+	OnNext        func()
+	OnMute        func()
+	OnPreferences func()
+	OnOpenChannel func(slug string)
+	OnQuit        func()
 }
 
 // SNIService registers a StatusNotifierItem + com.canonical.dbusmenu on the session bus
 // and automatically re-registers when org.kde.StatusNotifierWatcher appears or restarts.
 type SNIService struct {
-	mu         sync.Mutex
-	conn       *dbus.Conn
-	props      *prop.Properties
-	cb         SNICallbacks
-	bus        string
-	iconName   string
-	iconPixmap []sniPixmap
-	sigCh      chan *dbus.Signal
-	done       chan struct{}
-	closed     bool
+	mu            sync.Mutex
+	conn          *dbus.Conn
+	props         *prop.Properties
+	cb            SNICallbacks
+	bus           string
+	iconName      string
+	iconPixmap    []sniPixmap
+	statusText    string
+	quickChannels []SNIChannelItem
+	menuRevision  uint32
+	sigCh         chan *dbus.Signal
+	done          chan struct{}
+	closed        bool
 }
 
 type sniObject struct{ s *SNIService }
@@ -47,9 +61,8 @@ func (o sniObject) Activate(_, _ int32) *dbus.Error {
 }
 
 func (o sniObject) ContextMenu(_, _ int32) *dbus.Error {
-	if o.s.cb.OnActivate != nil {
-		o.s.cb.OnActivate()
-	}
+	// Respect dbusmenu-capable tray hosts; only bump layout revision without forcing the window open.
+	o.s.emitLayoutUpdated()
 	return nil
 }
 
@@ -84,26 +97,74 @@ type menuLayout struct {
 }
 
 func (m dbusMenu) GetLayout(parentID, _ int32, _ []string) (uint32, menuLayout, *dbus.Error) {
-	if parentID != 0 {
-		return 1, menuLayout{ID: parentID, Props: map[string]dbus.Variant{}}, nil
+	m.s.mu.Lock()
+	rev := m.s.menuRevision
+	status := m.s.statusText
+	chs := append([]SNIChannelItem(nil), m.s.quickChannels...)
+	m.s.mu.Unlock()
+	if rev == 0 {
+		rev = 1
 	}
+	if parentID != 0 {
+		return rev, menuLayout{ID: parentID, Props: map[string]dbus.Variant{}}, nil
+	}
+	if status == "" {
+		status = state.Tr("app.tagline", "Media Theater")
+	}
+	children := []dbus.Variant{
+		dbus.MakeVariant(menuLayout{ID: 10, Props: map[string]dbus.Variant{
+			"label":   dbus.MakeVariant(status),
+			"enabled": dbus.MakeVariant(false),
+		}}),
+		dbus.MakeVariant(menuLayout{ID: 11, Props: map[string]dbus.Variant{"type": dbus.MakeVariant("separator")}}),
+		dbus.MakeVariant(menuLayout{ID: 20, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Previous")}}),
+		dbus.MakeVariant(menuLayout{ID: 2, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.playPause", "Play / Pause"))}}),
+		dbus.MakeVariant(menuLayout{ID: 21, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Next")}}),
+		dbus.MakeVariant(menuLayout{ID: 22, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Mute / Unmute")}}),
+	}
+	if len(chs) > 0 {
+		children = append(children, dbus.MakeVariant(menuLayout{ID: 30, Props: map[string]dbus.Variant{"type": dbus.MakeVariant("separator")}}))
+		for i, ch := range chs {
+			if i >= 5 {
+				break
+			}
+			children = append(children, dbus.MakeVariant(menuLayout{
+				ID:    int32(100 + i),
+				Props: map[string]dbus.Variant{"label": dbus.MakeVariant(ch.Name)},
+			}))
+		}
+	}
+	children = append(children,
+		dbus.MakeVariant(menuLayout{ID: 3, Props: map[string]dbus.Variant{"type": dbus.MakeVariant("separator")}}),
+		dbus.MakeVariant(menuLayout{ID: 1, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.showWindow", "Show Scena"))}}),
+		dbus.MakeVariant(menuLayout{ID: 5, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("nav.settings", "Preferences…"))}}),
+		dbus.MakeVariant(menuLayout{ID: 4, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.quit", "Quit Scena"))}}),
+	)
 	root := menuLayout{
 		ID: 0,
 		Props: map[string]dbus.Variant{
 			"children-display": dbus.MakeVariant("submenu"),
 		},
-		Children: []dbus.Variant{
-			dbus.MakeVariant(menuLayout{ID: 1, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.showWindow", "Show Scena"))}}),
-			dbus.MakeVariant(menuLayout{ID: 2, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.playPause", "Play / Pause"))}}),
-			dbus.MakeVariant(menuLayout{ID: 3, Props: map[string]dbus.Variant{"type": dbus.MakeVariant("separator")}}),
-			dbus.MakeVariant(menuLayout{ID: 4, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.quit", "Quit Scena"))}}),
-		},
+		Children: children,
 	}
-	return 1, root, nil
+	return rev, root, nil
 }
 
 func (m dbusMenu) Event(id int32, eventID string, _ dbus.Variant, _ uint32) *dbus.Error {
 	if eventID != "clicked" {
+		return nil
+	}
+	if id >= 100 && id < 105 {
+		m.s.mu.Lock()
+		idx := int(id - 100)
+		var slug string
+		if idx >= 0 && idx < len(m.s.quickChannels) {
+			slug = m.s.quickChannels[idx].Slug
+		}
+		m.s.mu.Unlock()
+		if slug != "" && m.s.cb.OnOpenChannel != nil {
+			m.s.cb.OnOpenChannel(slug)
+		}
 		return nil
 	}
 	switch id {
@@ -114,6 +175,22 @@ func (m dbusMenu) Event(id int32, eventID string, _ dbus.Variant, _ uint32) *dbu
 	case 2:
 		if m.s.cb.OnPlayPause != nil {
 			m.s.cb.OnPlayPause()
+		}
+	case 20:
+		if m.s.cb.OnPrev != nil {
+			m.s.cb.OnPrev()
+		}
+	case 21:
+		if m.s.cb.OnNext != nil {
+			m.s.cb.OnNext()
+		}
+	case 22:
+		if m.s.cb.OnMute != nil {
+			m.s.cb.OnMute()
+		}
+	case 5:
+		if m.s.cb.OnPreferences != nil {
+			m.s.cb.OnPreferences()
 		}
 	case 4:
 		if m.s.cb.OnQuit != nil {
@@ -301,15 +378,47 @@ func (s *SNIService) safeSetProp(iface, name string, val any) {
 	s.props.SetMust(iface, name, val)
 }
 
+func (s *SNIService) SetQuickChannels(items []SNIChannelItem) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	if len(items) > 5 {
+		items = items[:5]
+	}
+	s.quickChannels = append([]SNIChannelItem(nil), items...)
+	s.menuRevision++
+	s.mu.Unlock()
+	s.emitLayoutUpdated()
+}
+
+func (s *SNIService) emitLayoutUpdated() {
+	s.mu.Lock()
+	conn := s.conn
+	rev := s.menuRevision
+	closed := s.closed
+	s.mu.Unlock()
+	if closed || conn == nil {
+		return
+	}
+	_ = conn.Emit(dbus.ObjectPath("/MenuBar"), "com.canonical.dbusmenu.LayoutUpdated", rev, int32(0))
+}
+
 func (s *SNIService) SetStatusText(desc string) {
 	if s == nil {
 		return
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed || s.props == nil {
+		s.mu.Unlock()
 		return
 	}
+	s.statusText = desc
+	s.menuRevision++
 	// Read-only ToolTip rejects Properties.Set with ErrReadOnly; use guarded SetMust.
 	s.safeSetProp("org.kde.StatusNotifierItem", "ToolTip", sniTooltip{
 		IconName:    s.iconName,
@@ -317,6 +426,8 @@ func (s *SNIService) SetStatusText(desc string) {
 		Title:       state.Tr("app.name", "Scena"),
 		Description: desc,
 	})
+	s.mu.Unlock()
+	s.emitLayoutUpdated()
 }
 
 func (s *SNIService) Close() {

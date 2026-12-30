@@ -10,18 +10,21 @@ import (
 
 // MPRISCallbacks connects system media keys / GNOME quick settings to the active player.
 type MPRISCallbacks struct {
-	OnPlayPause   func()
-	OnPlay        func()
-	OnPause       func()
-	OnStop        func()
-	OnNext        func()
-	OnPrevious    func()
-	OnRaise       func()
-	OnQuit        func()
-	OnSeek        func(offsetUsec int64)
-	OnSetPosition func(posUsec int64)
-	OnOpenURI     func(uri string)
-	OnSetVolume   func(volume float64)
+	OnPlayPause     func()
+	OnPlay          func()
+	OnPause         func()
+	OnStop          func()
+	OnNext          func()
+	OnPrevious      func()
+	OnRaise         func()
+	OnQuit          func()
+	OnSeek          func(offsetUsec int64)
+	OnSetPosition   func(posUsec int64)
+	OnOpenURI       func(uri string)
+	OnSetVolume     func(volume float64)
+	OnSetLoopStatus func(status string)
+	OnSetShuffle    func(shuffle bool)
+	OnSetRate       func(rate float64)
 }
 
 // MPRISService exposes org.mpris.MediaPlayer2.scena on the session bus (pure Go, zero cgo).
@@ -139,6 +142,11 @@ const mprisIntrospectXML = `
     <method name="SetPosition"><arg direction="in" name="TrackId" type="o"/><arg direction="in" name="Position" type="x"/></method>
     <method name="OpenUri"><arg direction="in" name="Uri" type="s"/></method>
     <property name="PlaybackStatus" type="s" access="read"/>
+    <property name="LoopStatus" type="s" access="readwrite"/>
+    <property name="Shuffle" type="b" access="readwrite"/>
+    <property name="Rate" type="d" access="readwrite"/>
+    <property name="MinimumRate" type="d" access="read"/>
+    <property name="MaximumRate" type="d" access="read"/>
     <property name="Metadata" type="a{sv}" access="read"/>
     <property name="Volume" type="d" access="readwrite"/>
     <property name="Position" type="x" access="read"/>
@@ -148,6 +156,7 @@ const mprisIntrospectXML = `
     <property name="CanPause" type="b" access="read"/>
     <property name="CanSeek" type="b" access="read"/>
     <property name="CanControl" type="b" access="read"/>
+    <signal name="Seeked"><arg name="Position" type="x"/></signal>
   </interface>` + introspect.IntrospectDataString + `</node>`
 
 // StartMPRIS2 registers org.mpris.MediaPlayer2.scena on the session D-Bus (best-effort if bus absent).
@@ -187,7 +196,50 @@ func StartMPRIS2(cb MPRISCallbacks) (*MPRISService, error) {
 		},
 		"org.mpris.MediaPlayer2.Player": {
 			"PlaybackStatus": {Value: "Stopped", Writable: false, Emit: prop.EmitTrue},
-			"Metadata":       {Value: map[string]dbus.Variant{"mpris:trackid": dbus.MakeVariant(dbus.ObjectPath("/org/mpris/MediaPlayer2/TrackList/NoTrack"))}, Writable: false, Emit: prop.EmitTrue},
+			"LoopStatus": {
+				Value:    "None",
+				Writable: true,
+				Emit:     prop.EmitTrue,
+				Callback: func(c *prop.Change) *dbus.Error {
+					if v, ok := c.Value.(string); ok && s.cb.OnSetLoopStatus != nil {
+						if v == "None" || v == "Track" || v == "Playlist" {
+							s.cb.OnSetLoopStatus(v)
+						}
+					}
+					return nil
+				},
+			},
+			"Shuffle": {
+				Value:    false,
+				Writable: true,
+				Emit:     prop.EmitTrue,
+				Callback: func(c *prop.Change) *dbus.Error {
+					if v, ok := c.Value.(bool); ok && s.cb.OnSetShuffle != nil {
+						s.cb.OnSetShuffle(v)
+					}
+					return nil
+				},
+			},
+			"Rate": {
+				Value:    1.0,
+				Writable: true,
+				Emit:     prop.EmitTrue,
+				Callback: func(c *prop.Change) *dbus.Error {
+					if v, ok := c.Value.(float64); ok && s.cb.OnSetRate != nil {
+						if v < 0.25 {
+							v = 0.25
+						}
+						if v > 4.0 {
+							v = 4.0
+						}
+						s.cb.OnSetRate(v)
+					}
+					return nil
+				},
+			},
+			"MinimumRate": {Value: 0.25, Writable: false, Emit: prop.EmitTrue},
+			"MaximumRate": {Value: 4.0, Writable: false, Emit: prop.EmitTrue},
+			"Metadata":    {Value: map[string]dbus.Variant{"mpris:trackid": dbus.MakeVariant(dbus.ObjectPath("/org/mpris/MediaPlayer2/TrackList/NoTrack"))}, Writable: false, Emit: prop.EmitTrue},
 			"Volume": {
 				Value:    0.85,
 				Writable: true,
@@ -248,6 +300,53 @@ func (s *MPRISService) SetQueueCapabilities(canNext, canPrev bool) {
 	}
 	s.safeSetProp("org.mpris.MediaPlayer2.Player", "CanGoNext", canNext)
 	s.safeSetProp("org.mpris.MediaPlayer2.Player", "CanGoPrevious", canPrev)
+}
+
+func (s *MPRISService) SetLoopStatus(status string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.props == nil {
+		return
+	}
+	if status != "None" && status != "Track" && status != "Playlist" {
+		status = "None"
+	}
+	s.safeSetProp("org.mpris.MediaPlayer2.Player", "LoopStatus", status)
+}
+
+func (s *MPRISService) SetRate(rate float64) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.props == nil {
+		return
+	}
+	if rate < 0.25 {
+		rate = 0.25
+	}
+	if rate > 4.0 {
+		rate = 4.0
+	}
+	s.safeSetProp("org.mpris.MediaPlayer2.Player", "Rate", rate)
+}
+
+func (s *MPRISService) EmitSeeked(posSec float64) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	conn := s.conn
+	closed := s.closed
+	s.mu.Unlock()
+	if closed || conn == nil {
+		return
+	}
+	_ = conn.Emit(dbus.ObjectPath("/org/mpris/MediaPlayer2"), "org.mpris.MediaPlayer2.Player.Seeked", int64(posSec*1_000_000))
 }
 
 func (s *MPRISService) UpdateStateWithArt(status, title, subtitle, artURL string, posSec, durSec, volume float64) {
