@@ -325,13 +325,14 @@ public final class WallTileController: Identifiable {
     }
 
     public func setMuted(_ muted: Bool) {
+        let wasFading = fadeTask != nil
         fadeTask?.cancel()
         fadeTask = nil
         isMuted = muted
         if !muted {
             syncAudioTrackEnabled(true)
             player.isMuted = false
-            if player.volume <= 0.01 {
+            if wasFading || player.volume <= 0.01 {
                 player.volume = 1
             }
         } else {
