@@ -204,6 +204,12 @@ public sealed class D3D11GpuRenderer : IDisposable
         _ => featureLevel > 0 ? $"0x{featureLevel:X4}" : "unknown",
     };
 
+    public static bool ShouldRenderGpuFrame(ulong updateFlags, bool forceRedraw, bool swapChainAttached) =>
+        swapChainAttached && (forceRedraw || (updateFlags & MpvNative.MpvRenderUpdateFrame) != 0);
+
+    public static bool ShouldSkipUnattachedFrame(ulong updateFlags, bool swapChainAttached) =>
+        !swapChainAttached && (updateFlags & MpvNative.MpvRenderUpdateFrame) != 0;
+
     public static D3D11CapabilityProbeResult ProbeCapability()
     {
         if (!OperatingSystem.IsWindows())
@@ -216,15 +222,19 @@ public sealed class D3D11GpuRenderer : IDisposable
             int hr = CreateDeviceWithFallback(out IntPtr dev, out IntPtr ctx, out int fl, out bool isHw);
             if (hr < 0 || dev == IntPtr.Zero)
             {
+                if (ctx != IntPtr.Zero) Marshal.Release(ctx);
+                if (dev != IntPtr.Zero) Marshal.Release(dev);
                 return new D3D11CapabilityProbeResult(false, 0, null, false, $"D3D11CreateDevice failed (HRESULT 0x{hr:X8}).");
             }
+            IntPtr factory = IntPtr.Zero;
             try
             {
-                string adapter = ReadAdapterDescription(dev, out _);
+                string adapter = ReadAdapterDescription(dev, queryFactory: false, out factory);
                 return new D3D11CapabilityProbeResult(true, fl, adapter, isHw, null);
             }
             finally
             {
+                if (factory != IntPtr.Zero) Marshal.Release(factory);
                 if (ctx != IntPtr.Zero) Marshal.Release(ctx);
                 Marshal.Release(dev);
             }
@@ -258,7 +268,7 @@ public sealed class D3D11GpuRenderer : IDisposable
 
             EnableMultithreadProtection(ctx);
 
-            string adapterName = ReadAdapterDescription(dev, out factory);
+            string adapterName = ReadAdapterDescription(dev, queryFactory: true, out factory);
             if (factory == IntPtr.Zero)
             {
                 error = "Failed to query IDXGIFactory2 from D3D11 device.";
@@ -595,7 +605,7 @@ public sealed class D3D11GpuRenderer : IDisposable
         }
     }
 
-    private static string ReadAdapterDescription(IntPtr device, out IntPtr factory2)
+    private static string ReadAdapterDescription(IntPtr device, bool queryFactory, out IntPtr factory2)
     {
         factory2 = IntPtr.Zero;
         Guid dxgiDevIid = IidIdxgidevice;
@@ -623,10 +633,13 @@ public sealed class D3D11GpuRenderer : IDisposable
                     descName = desc.Description.Trim();
                 }
 
-                Guid factoryIid = IidIdxgifactory2;
-                var getParentFn = Marshal.GetDelegateForFunctionPointer<GetParentFn>(
-                    Marshal.ReadIntPtr(adapterVtbl, SlotGetParent * IntPtr.Size));
-                _ = getParentFn(adapter, ref factoryIid, out factory2);
+                if (queryFactory)
+                {
+                    Guid factoryIid = IidIdxgifactory2;
+                    var getParentFn = Marshal.GetDelegateForFunctionPointer<GetParentFn>(
+                        Marshal.ReadIntPtr(adapterVtbl, SlotGetParent * IntPtr.Size));
+                    _ = getParentFn(adapter, ref factoryIid, out factory2);
+                }
                 return descName;
             }
             finally

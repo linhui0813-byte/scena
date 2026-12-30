@@ -78,6 +78,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
     private D3D11GpuRenderer? _gpuRenderer;
     private string? _activeMpvRenderer;
     private long _swFrameCount;
+    private int _forceGpuRedraw;
     private bool _reportedDeviceLost;
     private Thread? _eventThread;
     private Thread? _renderThread;
@@ -384,6 +385,8 @@ public sealed unsafe class MpvPlayerService : IDisposable
         bool ok = gpu.AttachSwapChainPanel(swapChainPanelNativePtr, logicalWidth, logicalHeight, rasterizationScale);
         if (ok)
         {
+            // Force a repaint so paused videos immediately draw onto the freshly attached/recreated swapchain.
+            Interlocked.Exchange(ref _forceGpuRedraw, 1);
             SafeSetRenderSignal();
             RenderTelemetryChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -400,9 +403,16 @@ public sealed unsafe class MpvPlayerService : IDisposable
         var gpu = _gpuRenderer;
         if (gpu is not null)
         {
+            int prevW = gpu.SwapChainWidth;
+            int prevH = gpu.SwapChainHeight;
+            float prevScale = gpu.SwapChainScale;
             if (gpu.Resize(logicalWidth, logicalHeight, rasterizationScale))
             {
-                SafeSetRenderSignal();
+                if (gpu.SwapChainWidth != prevW || gpu.SwapChainHeight != prevH || Math.Abs(gpu.SwapChainScale - prevScale) > 0.001f)
+                {
+                    Interlocked.Exchange(ref _forceGpuRedraw, 1);
+                    SafeSetRenderSignal();
+                }
             }
         }
         else
@@ -886,14 +896,19 @@ public sealed unsafe class MpvPlayerService : IDisposable
                 }
 
                 ulong flags = MpvNative.mpv_render_context_update(renderCtx);
-                if ((flags & MpvNative.MpvRenderUpdateFrame) == 0)
+                bool attached = gpu.IsSwapChainAttached;
+                if (!attached)
                 {
+                    if (D3D11GpuRenderer.ShouldSkipUnattachedFrame(flags, attached))
+                    {
+                        _ = MpvNative.mpv_render_context_render(renderCtx, skipParamsPtr);
+                    }
                     continue;
                 }
 
-                if (!gpu.IsSwapChainAttached)
+                bool forceRedraw = Interlocked.Exchange(ref _forceGpuRedraw, 0) != 0;
+                if (!D3D11GpuRenderer.ShouldRenderGpuFrame(flags, forceRedraw, attached))
                 {
-                    _ = MpvNative.mpv_render_context_render(renderCtx, skipParamsPtr);
                     continue;
                 }
 
@@ -902,6 +917,12 @@ public sealed unsafe class MpvPlayerService : IDisposable
                     Marshal.WriteIntPtr(fboPtr, backBufferTex);
                     return MpvNative.mpv_render_context_render(renderCtx, renderParamsPtr);
                 }, out _, out int presentHr);
+
+                if (!ok && forceRedraw && !gpu.IsDeviceLost)
+                {
+                    // Re-arm redraw if a transient resize/attach race prevented presenting the forced repaint.
+                    Interlocked.Exchange(ref _forceGpuRedraw, 1);
+                }
 
                 if (ok)
                 {

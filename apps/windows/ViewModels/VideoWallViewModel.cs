@@ -1,10 +1,11 @@
 using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Scena.Windows.Models;
 using Scena.Windows.Services;
-using System.Runtime.InteropServices.WindowsRuntime;
 
 namespace Scena.Windows.ViewModels;
 
@@ -24,6 +25,12 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     private bool _disposed;
     private bool _gpuSurfaceAttached;
     private bool _isGpuRenderActive;
+    private bool _isRenderedInHero;
+    private IntPtr _inlinePanelNativePtr;
+    private double _inlineWidth;
+    private double _inlineHeight;
+    private double _inlineScale = 1.0;
+    private IntPtr _heroPanelNativePtr;
     private string _statusBadge = "Idle";
 
     public event EventHandler<VideoWallTileViewModel>? TileStateChanged;
@@ -53,7 +60,20 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     public bool IsGpuRenderActive
     {
         get => _isGpuRenderActive;
-        private set => SetProperty(ref _isGpuRenderActive, value);
+        private set
+        {
+            if (SetProperty(ref _isGpuRenderActive, value))
+            {
+                OnPropertyChanged(nameof(IsGpuSurfaceVisible));
+                OnPropertyChanged(nameof(IsSoftwareImageVisible));
+            }
+        }
+    }
+
+    public bool IsRenderedInHero
+    {
+        get => _isRenderedInHero;
+        private set => SetProperty(ref _isRenderedInHero, value);
     }
 
     public bool IsGpuSurfaceVisible => IsVideoTile && IsGpuRenderActive;
@@ -129,17 +149,40 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
 
     public void AttachOrResizeGpuSurface(IntPtr swapChainPanelNativePtr, double logicalWidth, double logicalHeight, double rasterizationScale)
     {
-        if (_disposed || IsWebTile || _player is null || !_player.IsGpuRenderActive)
+        if (_disposed || IsWebTile || _player is null || !_player.IsGpuRenderActive || swapChainPanelNativePtr == IntPtr.Zero)
         {
             return;
         }
+
+        _inlineWidth = logicalWidth;
+        _inlineHeight = logicalHeight;
+        _inlineScale = rasterizationScale;
+
+        if (_inlinePanelNativePtr != swapChainPanelNativePtr)
+        {
+            if (_inlinePanelNativePtr != IntPtr.Zero)
+            {
+                if (_heroPanelNativePtr == IntPtr.Zero && _gpuSurfaceAttached)
+                {
+                    _player.DetachSwapChainPanel(_inlinePanelNativePtr);
+                    _gpuSurfaceAttached = false;
+                }
+                Marshal.Release(_inlinePanelNativePtr);
+            }
+            Marshal.AddRef(swapChainPanelNativePtr);
+            _inlinePanelNativePtr = swapChainPanelNativePtr;
+            _gpuSurfaceAttached = false;
+        }
+
+        // Keep Hero Window as active swapchain owner while it is open; inline dims are remembered for restore on close.
+        if (_heroPanelNativePtr != IntPtr.Zero)
+        {
+            return;
+        }
+
         if (!_gpuSurfaceAttached)
         {
-            if (swapChainPanelNativePtr != IntPtr.Zero
-                && _player.AttachSwapChainPanel(swapChainPanelNativePtr, logicalWidth, logicalHeight, rasterizationScale))
-            {
-                _gpuSurfaceAttached = true;
-            }
+            _gpuSurfaceAttached = _player.AttachSwapChainPanel(_inlinePanelNativePtr, logicalWidth, logicalHeight, rasterizationScale);
             return;
         }
         _player.SetSwapChainSize(logicalWidth, logicalHeight, rasterizationScale);
@@ -147,12 +190,76 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
 
     public void DetachGpuSurface(IntPtr swapChainPanelNativePtr)
     {
-        if (!_gpuSurfaceAttached)
+        if (_inlinePanelNativePtr == IntPtr.Zero)
         {
             return;
         }
-        _gpuSurfaceAttached = false;
-        _player?.DetachSwapChainPanel(swapChainPanelNativePtr);
+        if (swapChainPanelNativePtr != IntPtr.Zero && swapChainPanelNativePtr != _inlinePanelNativePtr)
+        {
+            return;
+        }
+
+        IntPtr inlinePtr = _inlinePanelNativePtr;
+        _inlinePanelNativePtr = IntPtr.Zero;
+        if (_heroPanelNativePtr == IntPtr.Zero && _gpuSurfaceAttached)
+        {
+            _gpuSurfaceAttached = false;
+            _player?.DetachSwapChainPanel(inlinePtr);
+        }
+        Marshal.Release(inlinePtr);
+    }
+
+    public bool AttachOrResizeHeroSurface(IntPtr heroPanelNativePtr, double logicalWidth, double logicalHeight, double rasterizationScale)
+    {
+        if (_disposed || IsWebTile || _player is null || !_player.IsGpuRenderActive
+            || heroPanelNativePtr == IntPtr.Zero || logicalWidth <= 0 || logicalHeight <= 0)
+        {
+            return false;
+        }
+
+        if (_heroPanelNativePtr != heroPanelNativePtr)
+        {
+            if (_heroPanelNativePtr != IntPtr.Zero)
+            {
+                _player.DetachSwapChainPanel(_heroPanelNativePtr);
+                Marshal.Release(_heroPanelNativePtr);
+            }
+            else if (_inlinePanelNativePtr != IntPtr.Zero && _gpuSurfaceAttached)
+            {
+                _gpuSurfaceAttached = false;
+                _player.DetachSwapChainPanel(_inlinePanelNativePtr);
+            }
+
+            Marshal.AddRef(heroPanelNativePtr);
+            _heroPanelNativePtr = heroPanelNativePtr;
+            bool ok = _player.AttachSwapChainPanel(_heroPanelNativePtr, logicalWidth, logicalHeight, rasterizationScale);
+            IsRenderedInHero = ok;
+            return ok;
+        }
+
+        _player.SetSwapChainSize(logicalWidth, logicalHeight, rasterizationScale);
+        return true;
+    }
+
+    public void DetachHeroSurface()
+    {
+        if (_heroPanelNativePtr == IntPtr.Zero)
+        {
+            return;
+        }
+
+        IntPtr heroPtr = _heroPanelNativePtr;
+        _heroPanelNativePtr = IntPtr.Zero;
+        IsRenderedInHero = false;
+        _player?.DetachSwapChainPanel(heroPtr);
+        Marshal.Release(heroPtr);
+
+        // Immediately reattach back to the tile's inline SwapChainPanel so video resumes without blank frames.
+        if (!_disposed && _player is not null && _player.IsGpuRenderActive
+            && _inlinePanelNativePtr != IntPtr.Zero && _inlineWidth > 0 && _inlineHeight > 0)
+        {
+            _gpuSurfaceAttached = _player.AttachSwapChainPanel(_inlinePanelNativePtr, _inlineWidth, _inlineHeight, _inlineScale);
+        }
     }
 
     public void StartPlayback(bool autoPlay = true)
@@ -312,8 +419,24 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
             return;
         }
         _disposed = true;
+        // Always call SetSwapChain(null) on owned SwapChainPanel(s) BEFORE disposing _player/swapchain/device.
+        if (_heroPanelNativePtr != IntPtr.Zero)
+        {
+            IntPtr heroPtr = _heroPanelNativePtr;
+            _heroPanelNativePtr = IntPtr.Zero;
+            _player?.DetachSwapChainPanel(heroPtr);
+            Marshal.Release(heroPtr);
+        }
+        if (_inlinePanelNativePtr != IntPtr.Zero)
+        {
+            IntPtr inlinePtr = _inlinePanelNativePtr;
+            _inlinePanelNativePtr = IntPtr.Zero;
+            _player?.DetachSwapChainPanel(inlinePtr);
+            Marshal.Release(inlinePtr);
+        }
         _gpuSurfaceAttached = false;
         IsGpuRenderActive = false;
+        IsRenderedInHero = false;
         if (_player is not null)
         {
             _player.FrameAvailable -= OnFrameAvailable;

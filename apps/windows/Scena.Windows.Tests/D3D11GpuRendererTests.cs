@@ -111,6 +111,36 @@ public sealed class D3D11GpuRendererTests
     }
 
     [Fact]
+    public void ShouldRenderGpuFrame_ForcesPausedRedrawOnlyWhenAttached()
+    {
+        // Detached: never draw; skip only when mpv signals a pending frame update.
+        Assert.False(D3D11GpuRenderer.ShouldRenderGpuFrame(updateFlags: 0, forceRedraw: true, swapChainAttached: false));
+        Assert.False(D3D11GpuRenderer.ShouldRenderGpuFrame(updateFlags: MpvNative.MpvRenderUpdateFrame, forceRedraw: false, swapChainAttached: false));
+        Assert.False(D3D11GpuRenderer.ShouldSkipUnattachedFrame(updateFlags: 0, swapChainAttached: false));
+        Assert.True(D3D11GpuRenderer.ShouldSkipUnattachedFrame(updateFlags: MpvNative.MpvRenderUpdateFrame, swapChainAttached: false));
+
+        // Attached: draw on forced redraw even when paused (updateFlags == 0) or on normal frame update.
+        Assert.False(D3D11GpuRenderer.ShouldRenderGpuFrame(updateFlags: 0, forceRedraw: false, swapChainAttached: true));
+        Assert.True(D3D11GpuRenderer.ShouldRenderGpuFrame(updateFlags: 0, forceRedraw: true, swapChainAttached: true));
+        Assert.True(D3D11GpuRenderer.ShouldRenderGpuFrame(updateFlags: MpvNative.MpvRenderUpdateFrame, forceRedraw: false, swapChainAttached: true));
+        Assert.False(D3D11GpuRenderer.ShouldSkipUnattachedFrame(updateFlags: MpvNative.MpvRenderUpdateFrame, swapChainAttached: true));
+    }
+
+    [Fact]
+    public void ProbeCapability_RepeatedCallsDoNotCrashOrLeakFactory()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        for (int i = 0; i < 8; i++)
+        {
+            var probe = D3D11GpuRenderer.ProbeCapability();
+            Assert.True(probe.Available, probe.Error ?? $"Probe iteration {i} failed.");
+        }
+    }
+
+    [Fact]
     public void MpvNative_DoctorJson_ReportsD3D11RenderApi()
     {
         using var stdout = new StringWriter();

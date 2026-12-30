@@ -15,6 +15,8 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     private DispatcherTimer? _directorTimer;
     private Window? _heroWindow;
     private Image? _heroImage;
+    private SwapChainPanel? _heroSwapChainPanel;
+    private VideoWallTileViewModel? _heroTile;
 
     public VideoWallViewModel ViewModel { get; }
 
@@ -72,10 +74,19 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     {
         _directorTimer?.Stop();
         _directorTimer = null;
-        try { _heroWindow?.Close(); } catch { }
-        _heroWindow = null;
-        _heroImage = null;
+        ReleaseHeroWindow();
         ViewModel.Dispose();
+    }
+
+    private void ReleaseHeroWindow()
+    {
+        _heroTile?.DetachHeroSurface();
+        _heroTile = null;
+        var win = _heroWindow;
+        _heroWindow = null;
+        _heroSwapChainPanel = null;
+        _heroImage = null;
+        try { win?.Close(); } catch { }
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -115,7 +126,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     private void OnDirectorTick(object? sender, object e)
     {
         ViewModel.TickDirector();
-        SyncHeroImage();
+        SyncHeroSurface();
     }
 
     private void BookmarkTileButton_Click(object sender, RoutedEventArgs e) => ViewModel.BookmarkActiveTile();
@@ -125,30 +136,71 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         if (_heroWindow is not null)
         {
             try { _heroWindow.Activate(); } catch { }
-            SyncHeroImage();
+            SyncHeroSurface();
             return;
         }
+        var swapPanel = new SwapChainPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Visibility = Visibility.Collapsed,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(swapPanel, "WallHeroSwapChainPanel");
         var img = new Image { Stretch = Stretch.Uniform };
         var host = new Grid { Background = new SolidColorBrush(global::Windows.UI.Color.FromArgb(255, 5, 6, 8)) };
+        host.Children.Add(swapPanel);
         host.Children.Add(img);
         var win = new Window { Title = "Scena — Video Wall Hero", Content = host };
+        swapPanel.Loaded += (_, _) => SyncHeroSurface();
+        swapPanel.SizeChanged += (_, _) => SyncHeroSurface();
         win.Closed += (_, _) =>
         {
+            _heroTile?.DetachHeroSurface();
+            _heroTile = null;
             _heroWindow = null;
+            _heroSwapChainPanel = null;
             _heroImage = null;
         };
         _heroWindow = win;
+        _heroSwapChainPanel = swapPanel;
         _heroImage = img;
-        SyncHeroImage();
         win.Activate();
+        DispatcherQueue.TryEnqueue(SyncHeroSurface);
     }
 
-    private void SyncHeroImage()
+    private void SyncHeroSurface()
     {
-        if (_heroImage is null) return;
+        if (_heroWindow is null) return;
         var active = ViewModel.Tiles.FirstOrDefault(t => t.IsAudioActive) ?? ViewModel.Tiles.FirstOrDefault();
-        if (active?.FrameBitmap is not null)
+        if (_heroTile != active)
         {
+            _heroTile?.DetachHeroSurface();
+            _heroTile = active;
+        }
+        if (active is null)
+        {
+            if (_heroSwapChainPanel is not null) _heroSwapChainPanel.Visibility = Visibility.Collapsed;
+            if (_heroImage is not null) _heroImage.Source = null;
+            return;
+        }
+        if (active.IsGpuRenderActive && _heroSwapChainPanel is not null)
+        {
+            if (_heroImage is not null) _heroImage.Visibility = Visibility.Collapsed;
+            _heroSwapChainPanel.Visibility = Visibility.Visible;
+            double w = _heroSwapChainPanel.ActualWidth;
+            double h = _heroSwapChainPanel.ActualHeight;
+            if (w > 0 && h > 0)
+            {
+                double scale = _heroSwapChainPanel.XamlRoot?.RasterizationScale ?? XamlRoot?.RasterizationScale ?? 1.0;
+                if (!double.IsFinite(scale) || scale <= 0) scale = 1.0;
+                active.AttachOrResizeHeroSurface(GetPanelNativePtr(_heroSwapChainPanel), w, h, scale);
+            }
+            return;
+        }
+        if (_heroSwapChainPanel is not null) _heroSwapChainPanel.Visibility = Visibility.Collapsed;
+        if (_heroImage is not null)
+        {
+            _heroImage.Visibility = Visibility.Visible;
             _heroImage.Source = active.FrameBitmap;
         }
     }
@@ -295,6 +347,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
         {
             ViewModel.SelectAudioTile(tile);
+            SyncHeroSurface();
         }
     }
 
@@ -344,7 +397,13 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     {
         if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
         {
+            if (_heroTile == tile)
+            {
+                _heroTile.DetachHeroSurface();
+                _heroTile = null;
+            }
             tile.RequestRemove();
+            SyncHeroSurface();
         }
     }
 
