@@ -73,7 +73,7 @@ public static class CliRunner
             {
                 app = "Scena",
                 platform = "windows",
-                version = typeof(CliRunner).Assembly.GetName().Version?.ToString() ?? "0.1.4",
+                version = typeof(CliRunner).Assembly.GetName().Version?.ToString() ?? "0.1.5",
             };
             WriteOutput(stdout, asJson, payload, $"{payload.app} ({payload.platform}) {payload.version}");
             return 0;

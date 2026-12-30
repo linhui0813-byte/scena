@@ -1,10 +1,10 @@
 # Scena
 
-Native multi-platform modular media player and streaming stage with a typed Plugin System and unified Web Channels (`scenaplayer.com`, macOS bundle ID `com.scenaplayer.app`, version `0.1.4 (5)`).
+Native multi-platform modular media player and streaming stage with a typed Plugin System and unified Web Channels (`scenaplayer.com`, macOS bundle ID `com.scenaplayer.app`, version `0.1.5 (6)`).
 
-- **macOS (`apps/apple/`):** Pure SwiftUI macOS 26/27 Liquid Glass shell (`AVFoundation` + optional `libmpv`, isolated `WKWebView` web channels). Signed with Developer ID (`XIAOLAI LI`).
-- **Windows (`apps/windows/`):** Native Fluent 2 WinUI 3 (Windows App SDK 1.8) + `libmpv` + isolated per-channel **WebView2**. Distributed as self-signed `arm64` and `x64` packages.
-- **Linux (`apps/linux/`):** Native GNOME GTK 4 / Libadwaita (`PureGoTK`, `CGO_ENABLED=0` Go) + `libmpv` + isolated **CEF helper** (zero bundled Widevine/CDM binaries). Distributed as a self-signed `x86_64` tarball.
+- **macOS (`apps/apple/`):** Pure SwiftUI macOS 26/27 Liquid Glass shell (`AVFoundation` + bundled self-contained `libmpv`, isolated `WKWebView` web channels). Signed with Developer ID (`XIAOLAI LI`).
+- **Windows (`apps/windows/`):** Native Fluent 2 WinUI 3 (Windows App SDK 1.8) + `libmpv` + isolated per-channel **WebView2**. Distributed as self-contained, self-signed `arm64` and `x64` packages.
+- **Linux (`apps/linux/`):** Native GNOME GTK 4 / Libadwaita (`PureGoTK`, `CGO_ENABLED=0` Go) + `libmpv` + isolated **CEF helper** (zero bundled Widevine/CDM binaries; run bundled `scena-install-cef` to fetch official CEF runtime). Distributed as a self-signed `x86_64` tarball.
 
 Shared contracts live in `contracts/` and generate Swift/XCStrings, WinUI XAML/C#/RESW, GTK CSS/PO, and Rust defaults via Spina (`core/` holds the shared Rust kernel).
 
@@ -20,18 +20,18 @@ Requires macOS 26 (Tahoe) on Apple Silicon (`arm64`). Installs `Scena.app` and l
 
 ### Linux (`x86_64`, self-signed)
 
-Download `scena-0.1.4-linux-x86_64.tar.gz`, `scena-0.1.4-linux-x86_64.tar.gz.sig`, and `scena-0.1.4-linux-selfsigned.pub` from [GitHub Releases](https://github.com/xiaolai/scena/releases):
+Download `scena-0.1.5-linux-x86_64.tar.gz`, `scena-0.1.5-linux-x86_64.tar.gz.sig`, and `scena-0.1.5-linux-selfsigned.pub` from [GitHub Releases](https://github.com/xiaolai/scena/releases):
 
 ```sh
-openssl dgst -sha256 -verify scena-0.1.4-linux-selfsigned.pub \
-  -signature scena-0.1.4-linux-x86_64.tar.gz.sig \
-  scena-0.1.4-linux-x86_64.tar.gz
-tar -xzf scena-0.1.4-linux-x86_64.tar.gz
+openssl dgst -sha256 -verify scena-0.1.5-linux-selfsigned.pub \
+  -signature scena-0.1.5-linux-x86_64.tar.gz.sig \
+  scena-0.1.5-linux-x86_64.tar.gz
+tar -xzf scena-0.1.5-linux-x86_64.tar.gz
 ```
 
-### Windows (`arm64` / `x64`, self-signed)
+### Windows (`arm64` / `x64`, self-contained, self-signed)
 
-Download `Scena-0.1.4-windows-arm64.zip` (or `Scena-0.1.4-windows-x64.zip`) and `Scena-Windows-SelfSigned.cer` from [GitHub Releases](https://github.com/xiaolai/scena/releases). Verify the archive against `SHA256SUMS.txt` and optionally inspect the Authenticode signature against `Scena-Windows-SelfSigned.cer` before extracting and launching `Scena.Windows.exe`.
+Download `Scena-0.1.5-windows-arm64.zip` (or `Scena-0.1.5-windows-x64.zip`) and `Scena-Windows-SelfSigned.cer` from [GitHub Releases](https://github.com/xiaolai/scena/releases). Verify the archive against `SHA256SUMS.txt` and optionally inspect the Authenticode signature against `Scena-Windows-SelfSigned.cer` before extracting and launching `Scena.Windows.exe`.
 
 ## Architecture & Modules
 
