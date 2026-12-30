@@ -60,7 +60,6 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     {
         InitializeComponent();
         s_liveInstance = new WeakReference<WebChannelStagePage>(this);
-        bool zh = LocalizedStrings.IsChinese;
         LegacyProfileInfoBar.Title = LocalizedStrings.Get("webChannel_profileSharedDefault", "Shared SSO Profile");
         RuntimeInfoBar.Title = LocalizedStrings.Get("webChannel_webview2Required", "WebView2 Runtime Required");
         RecoveryInfoBar.Title = LocalizedStrings.Get("webChannel_pageFailedTitle", "Page Failed to Load");
@@ -68,16 +67,16 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         AllowHostButton.Content = LocalizedStrings.Get("webChannel_allowHost", "Allow Host");
         OpenBlockedExternalButton.Content = LocalizedStrings.Get("webChannel_openInBrowser", "Open in Browser");
         RetryButton.Content = LocalizedStrings.Get("wall_tile_retry", "Retry");
-        FindTextBox.PlaceholderText = zh ? "在页面中查找…" : "Find in page…";
+        FindTextBox.PlaceholderText = LocalizedStrings.Get("webChannel_winWebchannelstagepageFindInPage", "Find in page…");
         ToolTipService.SetToolTip(BackButton, LocalizedStrings.Get("tray_backShortcut", "Back (Alt+Left)"));
         ToolTipService.SetToolTip(ForwardButton, LocalizedStrings.Get("tray_forwardShortcut", "Forward (Alt+Right)"));
         ToolTipService.SetToolTip(ReloadButton, LocalizedStrings.Get("tray_reloadShortcut", "Reload (F5)"));
         ToolTipService.SetToolTip(HomeButton, LocalizedStrings.Get("webChannel_home", "Home"));
-        ToolTipService.SetToolTip(ZoomOutButton, zh ? "缩小" : "Zoom Out");
-        ToolTipService.SetToolTip(ZoomInButton, zh ? "放大" : "Zoom In");
-        ToolTipService.SetToolTip(LightsDownToggle, zh ? "关灯影院背景" : "Lights-Down Backdrop");
-        ToolTipService.SetToolTip(CopyLinkButton, zh ? "复制链接" : "Copy Link");
-        ToolTipService.SetToolTip(SendToWallButton, zh ? "发送到视频墙" : "Send to Video Wall");
+        ToolTipService.SetToolTip(ZoomOutButton, LocalizedStrings.Get("menu_zoomOut", "Zoom Out"));
+        ToolTipService.SetToolTip(ZoomInButton, LocalizedStrings.Get("menu_zoomIn", "Zoom In"));
+        ToolTipService.SetToolTip(LightsDownToggle, LocalizedStrings.Get("webChannel_winWebchannelstagepageLightsDownBackdrop", "Lights-Down Backdrop"));
+        ToolTipService.SetToolTip(CopyLinkButton, LocalizedStrings.Get("podcasts_winPodcastspageCopyLink", "Copy Link"));
+        ToolTipService.SetToolTip(SendToWallButton, LocalizedStrings.Get("webChannel_sendToVideoWall", "Send to Video Wall"));
         ToolTipService.SetToolTip(SignOutButton, LocalizedStrings.Get("webChannel_signOut", "Sign Out / Clear Session"));
         ToolTipService.SetToolTip(OpenExternalButton, LocalizedStrings.Get("webChannel_openInBrowser", "Open in System Browser"));
         ToolTipService.SetToolTip(MoreOptionsButton, LocalizedStrings.Get("webChannel_more", "Channel Actions"));
@@ -1060,14 +1059,13 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     private void ChannelMenuFlyout_Opening(object sender, object e)
     {
         if (_activeSession?.Channel is not { } ch) return;
-        bool zh = LocalizedStrings.IsChinese;
         bool pinned = App.Services.ChannelsState.IsChannelPinned(ch.PluginId);
         bool secret = App.Services.ChannelsState.IsChannelSecret(ch.PluginId);
         MenuPinItem.Text = pinned ? LocalizedStrings.Get("webChannel_unpin", "Unpin from Sidebar") : LocalizedStrings.Get("webChannel_pin", "Pin to Sidebar");
         MenuSecretItem.Text = secret ? LocalizedStrings.Get("settings_secretHide", "Remove Secret Mark") : LocalizedStrings.Get("settings_secretChannel", "Mark as Secret");
-        MenuCopyLinkItem.Text = zh ? "复制链接" : "Copy Link";
-        MenuSendToWallItem.Text = zh ? "发送到视频墙" : "Send to Video Wall";
-        MenuZoomResetItem.Text = zh ? "重置缩放 (100%)" : "Reset Zoom (100%)";
+        MenuCopyLinkItem.Text = LocalizedStrings.Get("podcasts_winPodcastspageCopyLink", "Copy Link");
+        MenuSendToWallItem.Text = LocalizedStrings.Get("webChannel_sendToVideoWall", "Send to Video Wall");
+        MenuZoomResetItem.Text = LocalizedStrings.Get("webChannel_winWebchannelstagepageResetZoom100", "Reset Zoom (100%)");
         MenuClearSessionItem.Text = LocalizedStrings.Get("webChannel_signOutConfirmAction", "Clear Session Data…");
         MenuOpenExternalItem.Text = LocalizedStrings.Get("webChannel_openInBrowser", "Open in Browser");
     }
@@ -1095,7 +1093,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         var pkg = new DataPackage();
         pkg.SetText(url);
         Clipboard.SetContent(pkg);
-        WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese ? "已复制当前链接。" : "Copied link to clipboard.");
+        WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.Get("webChannel_winWebchannelstagepageCopiedLinkToClipboard", "Copied link to clipboard."));
     }
 
     private void SendToWallButton_Click(object sender, RoutedEventArgs e)
@@ -1105,9 +1103,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         if (string.IsNullOrWhiteSpace(url)) return;
         if (App.Services.VideoWall.AddTile(_activeSession.Channel.Name, url, "web") is not null)
         {
-            WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese
-                ? $"已将 {_activeSession.Channel.Name} 发送到视频墙。"
-                : $"Sent {_activeSession.Channel.Name} to Video Wall.");
+            WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.Format("window_winMainwindowSent0ToVideo", "Sent {0} to Video Wall.", _activeSession.Channel.Name));
         }
     }
 
@@ -1373,9 +1369,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             {
                 if (!currentLiveExists || !ReferenceEquals(pooled, initialPooled))
                 {
-                    WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese
-                        ? "会话状态已变更，请重试退出登录。"
-                        : "Channel session changed; please retry Sign Out.");
+                    WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.Get("webChannel_winWebchannelstagepageChannelSessionChangedPlease", "Channel session changed; please retry Sign Out."));
                     return;
                 }
                 var core = pooled!.WebView.CoreWebView2!;
@@ -1395,9 +1389,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                 bool liveIsShared = WebChannelSignOutScope.ResolveIsShared(pooled.ProfileMode, isSecret, isIsolated);
                 if (liveIsShared != isShared)
                 {
-                    WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese
-                        ? "会话配置已变更，请重试退出登录。"
-                        : "Channel profile changed; please retry Sign Out.");
+                    WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.Get("webChannel_winWebchannelstagepageChannelProfileChangedPlease", "Channel profile changed; please retry Sign Out."));
                     return;
                 }
                 var core = pooled.WebView.CoreWebView2!;

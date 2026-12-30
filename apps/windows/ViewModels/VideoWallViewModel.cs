@@ -104,12 +104,10 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         _player.Seek(target);
         PositionSeconds = target;
     }
-    public string WebNoticeText => LocalizedStrings.IsChinese
-        ? "网页画面 — 请在频道或浏览器中打开（不送入 libmpv）。"
-        : "Web tile — open in channel or browser (not sent to libmpv).";
+    public string WebNoticeText => LocalizedStrings.Get("wall_winVideowallviewmodelWebTileOpenIn", "Web tile — open in channel or browser (not sent to libmpv).");
     public string OpenActionLabel => IsWebTile
-        ? (LocalizedStrings.IsChinese ? "打开网页" : "Open Web")
-        : LocalizedStrings.Get("cinema_playInCinema", LocalizedStrings.IsChinese ? "在影院打开" : "Open in Cinema");
+        ? (LocalizedStrings.Get("wall_winVideowallviewmodelOpenWeb", "Open Web"))
+        : LocalizedStrings.Get("cinema_playInCinema", "Open in Cinema");
 
     public WriteableBitmap? FrameBitmap
     {
@@ -178,8 +176,8 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
 
     public string AudioGlyph => IsAudioActive ? "\uE767" : "\uE74F";
     public string AudioBadgeLabel => IsAudioActive
-        ? (LocalizedStrings.IsChinese ? "活动音频" : "Audio Active")
-        : (LocalizedStrings.IsChinese ? "已静音" : "Muted");
+        ? (LocalizedStrings.Get("wall_winVideowallviewmodelAudioActive", "Audio Active"))
+        : (LocalizedStrings.Get("osd_muted", "Muted"));
     public double BorderThicknessValue => IsAudioActive ? 2.0 : 1.0;
 
     public bool IsPlaying
@@ -356,7 +354,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         if (IsWebTile)
         {
             // Never pass web page URLs blindly to libmpv; fail closed with an explicit web-tile status.
-            StatusBadge = LocalizedStrings.IsChinese ? "网页画面" : "Web Tile";
+            StatusBadge = LocalizedStrings.Get("wall_winVideowallviewmodelWebTile", "Web Tile");
             IsPlaying = false;
             return;
         }
@@ -365,7 +363,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
             _player = new MpvPlayerService(MpvRenderMode.Video, initialWidth: 640, initialHeight: 360);
             if (!_player.IsAvailable)
             {
-                StatusBadge = LocalizedStrings.IsChinese ? "缺少 libmpv" : "libmpv missing";
+                StatusBadge = LocalizedStrings.Get("wall_winVideowallviewmodelLibmpvMissing", "libmpv missing");
                 return;
             }
             _player.SetMuted(!_isAudioActive);
@@ -382,12 +380,12 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         if (_player.Load(Entry.SourceUri, autoPlay))
         {
             StatusBadge = _isAudioActive
-                ? (LocalizedStrings.IsChinese ? "直播 · 音频" : "Live · Audio")
-                : (LocalizedStrings.IsChinese ? "直播 · 静音" : "Live · Muted");
+                ? (LocalizedStrings.Get("wall_winVideowallviewmodelLiveAudio", "Live · Audio"))
+                : (LocalizedStrings.Get("wall_winVideowallviewmodelLiveMuted", "Live · Muted"));
         }
         else
         {
-            StatusBadge = LocalizedStrings.IsChinese ? "不可用" : "Unavailable";
+            StatusBadge = LocalizedStrings.Get("wall_winVideowallviewmodelUnavailable", "Unavailable");
         }
     }
 
@@ -413,7 +411,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     {
         if (IsWebTile)
         {
-            StatusBadge = LocalizedStrings.IsChinese ? "网页画面" : "Web Tile";
+            StatusBadge = LocalizedStrings.Get("wall_winVideowallviewmodelWebTile", "Web Tile");
             return;
         }
         if (_player is null || !_player.IsAvailable)
@@ -474,11 +472,11 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
                 }
             }
             string stateLabel = snap.IsPlaying
-                ? (LocalizedStrings.IsChinese ? "播放中" : "Playing")
-                : (LocalizedStrings.IsChinese ? "已暂停" : "Paused");
+                ? (LocalizedStrings.Get("wall_winVideowallviewmodelPlaying", "Playing"))
+                : (LocalizedStrings.Get("status_paused", "Paused"));
             string audioLabel = _isAudioActive
-                ? (LocalizedStrings.IsChinese ? "音频" : "Audio")
-                : (LocalizedStrings.IsChinese ? "静音" : "Muted");
+                ? (LocalizedStrings.Get("inspector_audioTrack", "Audio"))
+                : (LocalizedStrings.Get("wall_winVideowallviewmodelMuted", "Muted"));
             StatusBadge = $"{stateLabel} · {audioLabel}";
             TileStateChanged?.Invoke(this, this);
         });
@@ -714,12 +712,34 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         if (active is null) return;
         if (_services.VideoWall.AddBookmark(active.Title, active.SourceUri, active.CurrentPositionSeconds) is not null)
         {
+            _services.TasteProfile.RecordBookmark(tags: null, channel: active.Title);
             ReloadBookmarksAndCollections();
             LayoutInvalidated?.Invoke(this, EventArgs.Empty);
             StatusMessage = $"Bookmarked '{active.Title}' at {SubtitleOverlayHelper.FormatTimestamp(active.CurrentPositionSeconds)}.";
             IsStatusOpen = true;
         }
     }
+
+    public int WallFavoritesCount => _services.Favorites.ScanFavorites().Count;
+    public int WallFeedsCount => _services.VideoWallFeeds.Feeds.Count;
+    public int WallTasteSignalCount => _services.TasteProfile.SignalCount;
+
+    public void RecordTileFavorite(VideoWallTileViewModel tile)
+    {
+        _services.TasteProfile.RecordFavorite(tags: null, channel: tile.Title);
+        OnPropertyChanged(nameof(WallTasteSignalCount));
+    }
+
+    public void RecordTileTrash(VideoWallTileViewModel tile)
+    {
+        _services.TasteProfile.RecordTrash(tags: null, channel: tile.Title);
+        OnPropertyChanged(nameof(WallTasteSignalCount));
+    }
+
+    public IReadOnlyList<VideoWallTileEntry> RankEntriesByTaste(IEnumerable<VideoWallTileEntry> candidates) =>
+        candidates
+            .OrderByDescending(c => _services.TasteProfile.ScoreCandidate(tags: null, channel: c.Title))
+            .ToList();
 
     public void RenameBookmark(string id, string newTitle)
     {

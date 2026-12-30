@@ -41,6 +41,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _bufferingDelayTimer;
     private bool _hudVisible = true;
     private bool _pointerOverHud;
+    private int _hoveredScrubBucket = -1;
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcher;
 
     public CinemaStageViewModel ViewModel { get; }
@@ -59,7 +60,9 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         EmptyCinemaTitleText.Text = LocalizedStrings.Get("cinema_stageReady", "Cinema Stage Ready");
         EmptyCinemaSubtitleText.Text = LocalizedStrings.Get("cinema_stageReadyHint", "Open a file or select media from Local Media / Podcasts. Space plays/pauses; double-click toggles fullscreen.");
         EmptyCinemaOpenLabel.Text = LocalizedStrings.Get("cinema_openVideoFile", "Open Video File");
+        EmptyCinemaOpenStreamLabel.Text = LocalizedStrings.Get("openURL_streamTitle", "Open Stream URL");
         CinemaOpenLabel.Text = LocalizedStrings.Get("panel_load", "Open");
+        ToolTipService.SetToolTip(OpenStreamButton, $"{LocalizedStrings.Get("openURL_streamTitle", "Open Stream URL")} (Ctrl+U)");
         CinemaSub1Label.Text = LocalizedStrings.Get("cinema_subSlot1", "Sub 1");
         CinemaSub2Label.Text = LocalizedStrings.Get("cinema_subSlot2", "Sub 2");
         ToolTipService.SetToolTip(LoadSubPrimaryButton, LocalizedStrings.Get("cinema_loadPrimarySubtitle", "Load Primary Subtitle (.srt, .vtt, .ass, .ssa)"));
@@ -76,7 +79,6 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         PrimarySubComboBox.PlaceholderText = LocalizedStrings.Get("cinema_subSlot1", "Sub 1");
         SecondarySubComboBox.PlaceholderText = LocalizedStrings.Get("cinema_subSlot2", "Sub 2");
 
-        bool zh = LocalizedStrings.IsChinese;
         AudioDeviceSubMenu.Text = LocalizedStrings.Get("audio_outputDevice", "Output Device");
         AudioEqSubMenu.Text = LocalizedStrings.Get("audio_eqTitle", "Audio EQ");
         EqOffMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_offFlat", "Off (Flat)");
@@ -86,10 +88,10 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         EqMusicMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_music", "Music");
         EqLateNightMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_lateNight", "Late Night");
         EqTrebleMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_trebleLift", "Treble Lift");
-        Sub1OffsetSubMenu.Text = zh ? "字幕 1 偏移" : "Sub 1 Offset";
-        Sub2OffsetSubMenu.Text = zh ? "字幕 2 偏移" : "Sub 2 Offset";
-        Sub1ResetItem.Text = zh ? "重置 (0.0s)" : "Reset (0.0s)";
-        Sub2ResetItem.Text = zh ? "重置 (0.0s)" : "Reset (0.0s)";
+        Sub1OffsetSubMenu.Text = LocalizedStrings.Get("cinema_winCinemastagepageSub1Offset", "Sub 1 Offset");
+        Sub2OffsetSubMenu.Text = LocalizedStrings.Get("cinema_winCinemastagepageSub2Offset", "Sub 2 Offset");
+        Sub1ResetItem.Text = LocalizedStrings.Get("cinema_winCinemastagepageReset00s", "Reset (0.0s)");
+        Sub2ResetItem.Text = LocalizedStrings.Get("cinema_winCinemastagepageReset00s", "Reset (0.0s)");
         AbLoopSubMenu.Text = LocalizedStrings.Get("abLoop_sectionTitle", "A–B Loop");
         AbSetAItem.Text = LocalizedStrings.Get("abLoop_setA", "Set A");
         AbSetBItem.Text = LocalizedStrings.Get("abLoop_setB", "Set B");
@@ -232,18 +234,73 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     {
         if (!ViewModel.HasMediaLoaded || SeekSlider.ActualWidth <= 0 || ViewModel.DurationSeconds <= 0)
         {
-            ScrubPreviewBubble.Visibility = Visibility.Collapsed;
+            HideScrubPreview();
             return;
         }
         double x = Math.Clamp(e.GetCurrentPoint(SeekSlider).Position.X, 0, SeekSlider.ActualWidth);
         double sec = (x / SeekSlider.ActualWidth) * ViewModel.DurationSeconds;
         ScrubPreviewText.Text = SubtitleOverlayHelper.FormatTimestamp(sec);
-        Canvas.SetLeft(ScrubPreviewBubble, Math.Clamp(x - 24, 0, Math.Max(0, SeekSlider.ActualWidth - 52)));
+        bool showingThumb = ScrubPreviewImageFrame.Visibility == Visibility.Visible;
+        double bubbleWidth = showingThumb ? 174 : 56;
+        Canvas.SetLeft(ScrubPreviewBubble, Math.Clamp(x - (bubbleWidth * 0.5), 0, Math.Max(0, SeekSlider.ActualWidth - bubbleWidth)));
+        Canvas.SetTop(ScrubPreviewBubble, showingThumb ? -128 : -36);
         ScrubPreviewBubble.Visibility = Visibility.Visible;
+
+        string? mediaPath = App.Services.ActiveCinemaMediaPath ?? App.Services.CinemaPlayer.State.CurrentSource;
+        int bucket = ScrubThumbnailService.ComputeBucketSeconds(sec, ViewModel.DurationSeconds);
+        if (bucket == _hoveredScrubBucket || string.IsNullOrWhiteSpace(mediaPath))
+        {
+            return;
+        }
+        _hoveredScrubBucket = bucket;
+        if (!App.Services.ScrubThumbnails.TryGetCached(mediaPath, bucket, out _))
+        {
+            ScrubPreviewImageFrame.Visibility = Visibility.Collapsed;
+            Canvas.SetTop(ScrubPreviewBubble, -36);
+        }
+        _ = LoadScrubThumbnailAsync(mediaPath, sec, ViewModel.DurationSeconds, bucket, x);
     }
 
-    private void SeekSlider_PointerExited(object sender, PointerRoutedEventArgs e) =>
+    private async Task LoadScrubThumbnailAsync(string mediaPath, double seconds, double durationSeconds, int bucket, double pointerX)
+    {
+        byte[]? jpeg = await App.Services.ScrubThumbnails.RequestThumbnailAsync(mediaPath, seconds, durationSeconds);
+        if (!_isActive || bucket != _hoveredScrubBucket || jpeg is not { Length: > 0 })
+        {
+            return;
+        }
+        _dispatcher.TryEnqueue(async () =>
+        {
+            if (!_isActive || bucket != _hoveredScrubBucket) return;
+            try
+            {
+                using var stream = new global::Windows.Storage.Streams.InMemoryRandomAccessStream();
+                await stream.WriteAsync(jpeg.AsBuffer());
+                stream.Seek(0);
+                var bmp = new BitmapImage();
+                await bmp.SetSourceAsync(stream);
+                if (bucket != _hoveredScrubBucket) return;
+                ScrubPreviewImage.Source = bmp;
+                ScrubPreviewImageFrame.Visibility = Visibility.Visible;
+                double clampedLeft = Math.Clamp(pointerX - 87, 0, Math.Max(0, SeekSlider.ActualWidth - 174));
+                Canvas.SetLeft(ScrubPreviewBubble, clampedLeft);
+                Canvas.SetTop(ScrubPreviewBubble, -128);
+            }
+            catch
+            {
+                ScrubPreviewImageFrame.Visibility = Visibility.Collapsed;
+                Canvas.SetTop(ScrubPreviewBubble, -36);
+            }
+        });
+    }
+
+    private void HideScrubPreview()
+    {
+        _hoveredScrubBucket = -1;
+        ScrubPreviewImageFrame.Visibility = Visibility.Collapsed;
         ScrubPreviewBubble.Visibility = Visibility.Collapsed;
+    }
+
+    private void SeekSlider_PointerExited(object sender, PointerRoutedEventArgs e) => HideScrubPreview();
 
     public Visibility BoolToVisibility(bool value) =>
         value ? Visibility.Visible : Visibility.Collapsed;
@@ -275,6 +332,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             player.FileLoaded += Player_FileLoaded;
             player.EndOfFileReached += Player_EndOfFileReached;
             player.PlaybackError += Player_PlaybackError;
+            player.AudioDevicesChanged += Player_AudioDevicesChanged;
             ViewModel.PropertyChanged += ViewModel_PropertyChanged;
             App.Services.PreferencesChanged += OnAppPreferencesChanged;
             _eventsSubscribed = true;
@@ -363,6 +421,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             player.FileLoaded -= Player_FileLoaded;
             player.EndOfFileReached -= Player_EndOfFileReached;
             player.PlaybackError -= Player_PlaybackError;
+            player.AudioDevicesChanged -= Player_AudioDevicesChanged;
             ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
             App.Services.PreferencesChanged -= OnAppPreferencesChanged;
             _eventsSubscribed = false;
@@ -595,6 +654,32 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         });
     }
 
+    private void Player_AudioDevicesChanged(object? sender, AudioDeviceChangeEvent ev)
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (!_isActive) return;
+            if (ViewModel.IsInspectorVisible) InspectorView.RefreshAll();
+            ShowOsd(AudioDeviceMonitorService.FormatOsdMessage(ev));
+        });
+    }
+
+    private async void OpenStreamButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (XamlRoot is null) return;
+        var resolved = await OpenStreamDialog.ShowAsync(XamlRoot);
+        if (resolved is { Ok: true, StreamUrl: not null })
+        {
+            App.Services.ScrubThumbnails.Clear();
+            ViewModel.LoadMedia(resolved.StreamUrl);
+            SyncSubtitleSelectors();
+        }
+    }
+
     private void SyncSpeedSelector(double speed)
     {
         _suppressSpeedChange = true;
@@ -801,7 +886,6 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     private void CompactTracksFlyout_Opening(object sender, object e)
     {
         CompactTracksFlyout.Items.Clear();
-        bool zh = LocalizedStrings.IsChinese;
 
         var audioMenu = new MenuFlyoutSubItem { Text = LocalizedStrings.Get("audio_menuTitle", "Audio Track") };
         if (ViewModel.AudioTracks.Count == 0)
@@ -848,7 +932,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         CompactTracksFlyout.Items.Add(new MenuFlyoutSeparator());
         var autoNextItem = new ToggleMenuFlyoutItem
         {
-            Text = LocalizedStrings.Get("settings_autoNextEpisode", zh ? "自动连播" : "Auto-Next"),
+            Text = LocalizedStrings.Get("settings_autoNextEpisode", "Auto-Next"),
             IsChecked = ViewModel.AutoNext,
         };
         autoNextItem.Click += (_, _) => ViewModel.AutoNext = autoNextItem.IsChecked;
@@ -856,7 +940,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
 
         var loopItem = new ToggleMenuFlyoutItem
         {
-            Text = LocalizedStrings.Get("settings_loopPlayback", zh ? "循环播放" : "Loop Playback"),
+            Text = LocalizedStrings.Get("settings_loopPlayback", "Loop Playback"),
             IsChecked = ViewModel.LoopEnabled,
         };
         loopItem.Click += (_, _) => ViewModel.LoopEnabled = loopItem.IsChecked;
@@ -949,7 +1033,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             ViewModel.ShowStatus(LocalizedStrings.Get("sleepTimer_triggered", "Sleep timer paused playback."), "Informational");
         };
         _sleepTimer.Start();
-        ViewModel.ShowStatus(LocalizedStrings.IsChinese ? $"睡眠定时器：{minutes} 分钟" : $"Sleep timer: {minutes} min", "Informational");
+        ViewModel.ShowStatus(LocalizedStrings.Format("cinema_winCinemastagepageSleepTimer0Min", "Sleep timer: {0} min", minutes), "Informational");
     }
 
     private async void CinemaPage_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -971,6 +1055,19 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
                 ShowOsd(ViewModel.IsInspectorVisible ? "Inspector" : "Inspector Off");
                 WakeHud();
                 e.Handled = true;
+                break;
+            case VirtualKey.U when ctrl:
+                e.Handled = true;
+                if (XamlRoot is not null)
+                {
+                    var resolved = await OpenStreamDialog.ShowAsync(XamlRoot);
+                    if (resolved is { Ok: true, StreamUrl: not null })
+                    {
+                        App.Services.ScrubThumbnails.Clear();
+                        ViewModel.LoadMedia(resolved.StreamUrl);
+                        SyncSubtitleSelectors();
+                    }
+                }
                 break;
             case (VirtualKey)191 when ctrl || shift: // Ctrl+/ or ?
                 e.Handled = true;

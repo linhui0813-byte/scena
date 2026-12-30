@@ -213,6 +213,11 @@ public sealed class AppServices : IDisposable
     public MpvPlayerService PodcastPlayer { get; }
     public PodcastService Podcasts { get; }
     public VideoWallService VideoWall { get; }
+    public FeedConfigStore VideoWallFeeds { get; }
+    public TasteProfileStore TasteProfile { get; }
+    public FavoritesStore Favorites { get; }
+    public AudioDeviceMonitorService AudioDeviceMonitor { get; }
+    public ScrubThumbnailService ScrubThumbnails { get; }
 
     public event EventHandler? PreferencesChanged;
     public void NotifyPreferencesChanged() => PreferencesChanged?.Invoke(this, EventArgs.Empty);
@@ -264,6 +269,17 @@ public sealed class AppServices : IDisposable
 
         VideoWall = new VideoWallService(Preferences);
         VideoWall.Load();
+        VideoWallFeeds = new FeedConfigStore(VideoWall);
+        TasteProfile = new TasteProfileStore(Preferences);
+        TasteProfile.Load();
+        Favorites = new FavoritesStore(Preferences.Current.TubeWallFavoritesDir);
+        _ = Favorites.MigrateLegacyFavoritesIfNeeded();
+
+        AudioDeviceMonitor = new AudioDeviceMonitorService();
+        AudioDeviceMonitor.DeviceChanged += OnAudioDeviceHotPlugChanged;
+        _ = AudioDeviceMonitor.Start();
+
+        ScrubThumbnails = new ScrubThumbnailService();
 
         // Keep synchronous mutual-exclusion handlers and coordinator state listeners alive app-wide.
         Playback.RegisterSource(new PlaybackSourceRegistration(
@@ -596,8 +612,16 @@ public sealed class AppServices : IDisposable
         Playback.ReportStopped(PlaybackSourceKind.Podcast);
     }
 
+    private void OnAudioDeviceHotPlugChanged(object? sender, AudioDeviceChangeEvent e)
+    {
+        CinemaPlayer.NotifyAudioDevicesChanged(e);
+    }
+
     public void Dispose()
     {
+        AudioDeviceMonitor.DeviceChanged -= OnAudioDeviceHotPlugChanged;
+        AudioDeviceMonitor.Dispose();
+        ScrubThumbnails.Dispose();
         CinemaPlayer.StateChanged -= OnCinemaStateChanged;
         CinemaPlayer.FileLoaded -= OnCinemaFileLoaded;
         CinemaPlayer.PlaybackError -= OnCinemaPlaybackError;

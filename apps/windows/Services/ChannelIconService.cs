@@ -41,7 +41,7 @@ public sealed record ChannelSvgDocument(
 
 /// <summary>
 /// Pure WinUI-free monochrome SVG resolver, parser, memory cache, and theme-color tinter
-/// for all 32 Scena channel brand symbols (4 in Assets/ChannelSymbols + 29 plugin SVGs).
+/// for all 32 Scena channel brand symbols (bundled in Assets/ChannelSymbols with plugin icon.svg fallback).
 /// </summary>
 public static class ChannelIconService
 {

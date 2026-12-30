@@ -33,6 +33,13 @@
     <Compile Include="..\Services\LibraryGroupingHelper.cs" Link="Services\LibraryGroupingHelper.cs" />
     <Compile Include="..\Services\AudioDspPresets.cs" Link="Services\AudioDspPresets.cs" />
     <Compile Include="..\Services\ExternalStdioPluginService.cs" Link="Services\ExternalStdioPluginService.cs" />
+    <Compile Include="..\Services\StreamUrlResolver.cs" Link="Services\StreamUrlResolver.cs" />
+    <Compile Include="..\Services\ScrubThumbnailService.cs" Link="Services\ScrubThumbnailService.cs" />
+    <Compile Include="..\Services\AudioDeviceMonitorService.cs" Link="Services\AudioDeviceMonitorService.cs" />
+    <Compile Include="..\Services\VideoWallStores.cs" Link="Services\VideoWallStores.cs" />
+    <Compile Include="..\Services\LocalMediaMetadataExtractor.cs" Link="Services\LocalMediaMetadataExtractor.cs" />
+    <Compile Include="..\Services\UpdateCheckCache.cs" Link="Services\UpdateCheckCache.cs" />
+    <Compile Include="..\Services\TrayAnimationPolicy.cs" Link="Services\TrayAnimationPolicy.cs" />
     <Compile Include="..\Services\CliRunner.cs" Link="Services\CliRunner.cs" />
     <Compile Include="..\Services\AppStateServices.cs" Link="Services\AppStateServices.cs" />
     <Compile Include="..\Services\LocalizedStrings.cs" Link="Services\LocalizedStrings.cs" />

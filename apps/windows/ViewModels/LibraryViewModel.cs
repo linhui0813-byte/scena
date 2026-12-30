@@ -36,6 +36,7 @@ public sealed class LibraryViewModel : ObservableObject
     public ObservableCollection<string> SelectedCastChips { get; } = [];
     public ObservableCollection<WatchAvailabilityProvider> AvailableProviders { get; } = [];
     private CancellationTokenSource? _ratingsCts;
+    private CancellationTokenSource? _metadataEnrichCts;
     private ContextualRatingState? _selectedRatings;
 
     public string SelectedFilter
@@ -217,19 +218,17 @@ public sealed class LibraryViewModel : ObservableObject
         LibraryGroupingHelper.ComputeSelectionIsWatched(SelectedCard, _historyLookup);
 
     public string SelectedMarkWatchedLabel => SelectedIsWatched
-        ? LocalizedStrings.Get("library_markUnwatchedShort", LocalizedStrings.IsChinese ? "标为未看" : "Mark Unwatched")
-        : LocalizedStrings.Get("library_markWatchedShort", LocalizedStrings.IsChinese ? "标为已看" : "Mark Watched");
+        ? LocalizedStrings.Get("library_markUnwatchedShort", "Mark Unwatched")
+        : LocalizedStrings.Get("library_markWatchedShort", "Mark Watched");
 
     public string SelectedSubtitle => SelectedItem is null
         ? string.Empty
         : SelectedItem.Kind switch
         {
-            "episode" => (LocalizedStrings.IsChinese
-                ? $"第 {SelectedItem.Season ?? 0} 季 · 第 {SelectedItem.Episode ?? 0} 集"
-                : $"Season {SelectedItem.Season ?? 0}, Episode {SelectedItem.Episode ?? 0}") +
+            "episode" => (LocalizedStrings.Format("library_winLibraryviewmodelSeason0Episode1", "Season {0}, Episode {1}", SelectedItem.Season ?? 0, SelectedItem.Episode ?? 0)) +
                 (string.IsNullOrWhiteSpace(SelectedItem.EpisodeTitle) ? string.Empty : $" · {SelectedItem.EpisodeTitle}"),
-            "movie" when SelectedItem.Year is > 0 => $"{LocalizedStrings.Get("library_filterMovies", LocalizedStrings.IsChinese ? "电影" : "Movie")} · {SelectedItem.Year}",
-            "audio" => LocalizedStrings.Get("library_filterAudio", LocalizedStrings.IsChinese ? "音频" : "Audio"),
+            "movie" when SelectedItem.Year is > 0 => $"{LocalizedStrings.Get("library_filterMovies", "Movie")} · {SelectedItem.Year}",
+            "audio" => LocalizedStrings.Get("library_filterAudio", "Audio"),
             _ => SelectedItem.FileName,
         };
 
@@ -329,15 +328,15 @@ public sealed class LibraryViewModel : ObservableObject
         {
             if (_hasMediaItems && !string.IsNullOrWhiteSpace(SearchQuery))
             {
-                return LocalizedStrings.Get("library_emptySearchTitle", LocalizedStrings.IsChinese ? "无匹配媒体" : "No Matching Media");
+                return LocalizedStrings.Get("library_emptySearchTitle", "No Matching Media");
             }
             return SelectedFilter switch
             {
-                "movies" => LocalizedStrings.Get("library_emptyMovies", LocalizedStrings.IsChinese ? "暂无电影" : "No Movies"),
-                "tv" => LocalizedStrings.Get("library_emptyTVShows", LocalizedStrings.IsChinese ? "暂无剧集" : "No TV Shows"),
-                "audio" => LocalizedStrings.Get("library_emptyAudio", LocalizedStrings.IsChinese ? "没有音频文件" : "No Audio Files"),
-                _ when _hasMediaItems => LocalizedStrings.Get("library_emptySearchTitle", LocalizedStrings.IsChinese ? "无匹配媒体" : "No Matching Media"),
-                _ => LocalizedStrings.Get("library_emptyAllTitle", LocalizedStrings.IsChinese ? "暂无本地媒体" : "No Local Media Yet"),
+                "movies" => LocalizedStrings.Get("library_emptyMovies", "No Movies"),
+                "tv" => LocalizedStrings.Get("library_emptyTVShows", "No TV Shows"),
+                "audio" => LocalizedStrings.Get("library_emptyAudio", "No Audio Files"),
+                _ when _hasMediaItems => LocalizedStrings.Get("library_emptySearchTitle", "No Matching Media"),
+                _ => LocalizedStrings.Get("library_emptyAllTitle", "No Local Media Yet"),
             };
         }
     }
@@ -348,18 +347,14 @@ public sealed class LibraryViewModel : ObservableObject
         {
             if (_hasMediaItems && !string.IsNullOrWhiteSpace(SearchQuery))
             {
-                return LocalizedStrings.IsChinese
-                    ? "没有符合当前筛选条件或搜索关键词的内容，请尝试清空搜索或切换标签。"
-                    : "No items match the active category filter or search query. Try clearing your search or switching tabs.";
+                return LocalizedStrings.Get("library_winLibraryviewmodelNoItemsMatchThe", "No items match the active category filter or search query. Try clearing your search or switching tabs.");
             }
             return SelectedFilter switch
             {
                 "movies" => LocalizedStrings.Get("library_emptyMoviesHint", "Add a folder containing movie files or tag files with movie.nfo."),
                 "tv" => LocalizedStrings.Get("library_emptyTVShowsHint", "Use S01E01, 1x02, or Season folders to organize episodes."),
                 "audio" => LocalizedStrings.Get("library_emptyAudioHint", "Add a folder containing audio files such as MP3, M4A, FLAC, WAV, or AIFF."),
-                _ => LocalizedStrings.IsChinese
-                    ? "添加包含电影、剧集或音频文件的文件夹；本地 .nfo 元数据与海报将通过 Rust 核心解析。"
-                    : "Add a folder with movies, TV episodes, or audio files. Sidecar .nfo metadata and poster.jpg artwork are parsed locally via Rust core.",
+                _ => LocalizedStrings.Get("library_winLibraryviewmodelAddAFolderWith", "Add a folder with movies, TV episodes, or audio files. Sidecar .nfo metadata and poster.jpg artwork are parsed locally via Rust core."),
             };
         }
     }
@@ -414,12 +409,12 @@ public sealed class LibraryViewModel : ObservableObject
     {
         SeasonChips.Clear();
         var seasons = LibraryGroupingHelper.GetSeasonsForShow(_allItems, showKey);
-        SeasonChips.Add(new SeasonChipItem(null, LocalizedStrings.Get("history_filterAll", LocalizedStrings.IsChinese ? "全部" : "All")));
+        SeasonChips.Add(new SeasonChipItem(null, LocalizedStrings.Get("history_filterAll", "All")));
         foreach (int s in seasons)
         {
             SeasonChips.Add(new SeasonChipItem(
                 s,
-                LocalizedStrings.Format("library_seasonNumberFormat", LocalizedStrings.IsChinese ? "第 {0} 季" : "Season {0}", s)));
+                LocalizedStrings.Format("library_seasonNumberFormat", "Season {0}", s)));
         }
         OnPropertyChanged(nameof(HasSeasonChips));
     }
@@ -542,6 +537,69 @@ public sealed class LibraryViewModel : ObservableObject
         RefreshPinnedLookup(allPins);
         ApplyFilter();
         IsScanning = false;
+
+        StartMetadataEnrichment(seq, scanned);
+    }
+
+    private void StartMetadataEnrichment(int scanSeq, IReadOnlyList<LocalMediaItem> items)
+    {
+        _metadataEnrichCts?.Cancel();
+        _metadataEnrichCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _metadataEnrichCts = cts;
+        if (items.Count == 0)
+        {
+            return;
+        }
+        string thumbCacheDir = LocalMediaMetadataExtractor.GetThumbnailCacheDirectory(_services.Preferences);
+        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        _ = Task.Run(async () =>
+        {
+            using var gate = new SemaphoreSlim(4, 4);
+            int anyUpdated = 0;
+            var tasks = items.Select(async item =>
+            {
+                await gate.WaitAsync(cts.Token).ConfigureAwait(false);
+                try
+                {
+                    if (cts.Token.IsCancellationRequested) return;
+                    var meta = await WindowsMediaPropertyReader.ReadAsync(item, thumbCacheDir, cts.Token).ConfigureAwait(false);
+                    if (meta is null || cts.Token.IsCancellationRequested) return;
+                    string? prevArt = item.EffectiveArtworkPath;
+                    double? prevDur = item.DurationSeconds;
+                    LocalMediaMetadataExtractor.ApplyExtractedMetadata(item, meta);
+                    if (!string.Equals(prevArt, item.EffectiveArtworkPath, StringComparison.OrdinalIgnoreCase)
+                        || prevDur != item.DurationSeconds)
+                    {
+                        Interlocked.Exchange(ref anyUpdated, 1);
+                    }
+                }
+                catch (OperationCanceledException) { }
+                finally
+                {
+                    gate.Release();
+                }
+            }).ToList();
+
+            try
+            {
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            if (Volatile.Read(ref anyUpdated) == 1 && !cts.Token.IsCancellationRequested && scanSeq == Volatile.Read(ref _scanSequence))
+            {
+                dispatcher?.TryEnqueue(() =>
+                {
+                    if (scanSeq == Volatile.Read(ref _scanSequence))
+                    {
+                        ApplyFilter();
+                    }
+                });
+            }
+        }, cts.Token);
     }
 
     private void RefreshHistoryLookup()

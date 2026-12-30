@@ -11,16 +11,16 @@ namespace Scena.Windows.Views;
 public sealed partial class RecentlyEnjoyedPage : Page, IStagePageActions
 {
     public static string RemoveHistoryLabel =>
-        LocalizedStrings.Get("history_remove", LocalizedStrings.IsChinese ? "从最近观看移除" : "Remove from Recently Watched");
+        LocalizedStrings.Get("history_remove", "Remove from Recently Watched");
 
     public static string ResumeMenuLabel =>
-        LocalizedStrings.Get("history_resume", LocalizedStrings.IsChinese ? "继续播放" : "Resume");
+        LocalizedStrings.Get("history_resume", "Resume");
 
     public static string RevealMenuLabel =>
-        LocalizedStrings.IsChinese ? "在资源管理器中显示" : "Reveal in Explorer";
+        LocalizedStrings.Get("library_winLibrarypageRevealInExplorer", "Reveal in Explorer");
 
     public static string HideFolderMenuLabel =>
-        LocalizedStrings.Get("history_hideFolder", LocalizedStrings.IsChinese ? "在最近观看中隐藏文件夹" : "Hide Folder");
+        LocalizedStrings.Get("history_hideFolder", "Hide Folder");
 
     public static Visibility BoolToVis(bool value) =>
         value ? Visibility.Visible : Visibility.Collapsed;
@@ -31,22 +31,17 @@ public sealed partial class RecentlyEnjoyedPage : Page, IStagePageActions
     {
         ViewModel = new RecentlyEnjoyedViewModel(App.Services);
         InitializeComponent();
-        bool zh = LocalizedStrings.IsChinese;
-        PageTitleText.Text = LocalizedStrings.Get("nav_recentlyWatched", zh ? "最近畅享" : "Recently Enjoyed");
+        PageTitleText.Text = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
         PageSubtitleText.Text = LocalizedStrings.Get(
             "library_crossChannelSubtitle",
-            zh
-                ? "在共享频道、播客和本地媒体间继续观看、收听与阅读。"
-                : "Continue watching, listening, and reading across shared channels, podcasts, and local media.");
-        SearchBox.PlaceholderText = LocalizedStrings.Get("history_searchPlaceholder", zh ? "搜索观看记录" : "Search watch history");
-        EmptyTitleText.Text = LocalizedStrings.Get("history_emptyTitle", zh ? "暂无观看记录" : "Nothing Watched Yet");
+            "Continue watching, listening, and reading across shared channels, podcasts, and local media.");
+        SearchBox.PlaceholderText = LocalizedStrings.Get("history_searchPlaceholder", "Search watch history");
+        EmptyTitleText.Text = LocalizedStrings.Get("history_emptyTitle", "Nothing Watched Yet");
         EmptySubtitleText.Text = LocalizedStrings.Get(
             "library_emptyHistoryHint",
-            zh
-                ? "播放本地视频、收听播客或打开已启用的频道后将显示在这里。"
-                : "Play a local video, listen to a podcast, or open any enabled streaming channel to see items here.");
-        HistoryStatusInfoBar.Title = LocalizedStrings.Get("nav_recentlyWatched", zh ? "历史通知" : "History Notice");
-        ToolTipService.SetToolTip(ClearHistoryButton, LocalizedStrings.Get("settings_clearHistory", zh ? "清除最近观看…" : "Clear watch history"));
+            "Play a local video, listen to a podcast, or open any enabled streaming channel to see items here.");
+        HistoryStatusInfoBar.Title = LocalizedStrings.Get("nav_recentlyWatched", "History Notice");
+        ToolTipService.SetToolTip(ClearHistoryButton, LocalizedStrings.Get("settings_clearHistory", "Clear watch history"));
         UpdatePauseLabel();
     }
 
@@ -69,7 +64,7 @@ public sealed partial class RecentlyEnjoyedPage : Page, IStagePageActions
         bool paused = ViewModel.IsHistoryPaused;
         PauseHistoryIcon.Glyph = paused ? "\uE768" : "\uE769";
         PauseHistoryLabel.Text = paused
-            ? (LocalizedStrings.IsChinese ? "恢复记录" : "Resume History")
+            ? (LocalizedStrings.Get("history_winRecentlyenjoyedpageResumeHistory", "Resume History"))
             : LocalizedStrings.Get("settings_pauseHistory", "Pause Watch History");
         ToolTipService.SetToolTip(PauseHistoryButton, PauseHistoryLabel.Text);
     }
@@ -277,9 +272,7 @@ public sealed partial class RecentlyEnjoyedPage : Page, IStagePageActions
         var channel = App.Services.Channels.FindByPluginId(card.SourcePluginId);
         if (channel is not null && !App.Services.ChannelsState.IsChannelEnabled(channel.PluginId))
         {
-            win.ShowNotice(LocalizedStrings.IsChinese
-                ? $"频道“{channel.Name}”已禁用，请在“设置 → 频道”中启用。"
-                : $"Channel '{channel.Name}' is disabled. Enable it in Settings → Channels to open it.");
+            win.ShowNotice(LocalizedStrings.Format("window_winMainwindowChannel0IsDisabled", "Channel '{0}' is disabled. Enable it in Settings → Channels to open it.", channel.Name));
             return;
         }
         win.OpenChannelByPluginIdOrUrl(card.SourcePluginId, card.ResumeTarget);

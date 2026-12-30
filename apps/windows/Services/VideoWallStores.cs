@@ -1,0 +1,452 @@
+using System.Text;
+using System.Text.Json;
+using Scena.Windows.Models;
+
+namespace Scena.Windows.Services;
+
+/// <summary>
+/// Persists Video Wall feed buckets inside <c>video-wall.json</c> via <see cref="VideoWallService"/>
+/// so layout, tiles, bookmarks, collections, and feeds share a single atomic, mutex-guarded store.
+/// </summary>
+public sealed class FeedConfigStore
+{
+    private readonly VideoWallService _videoWall;
+
+    public string FilePath => _videoWall.StorePath;
+    public IReadOnlyList<VideoWallFeedEntry> Feeds => _videoWall.Document.Feeds;
+
+    public FeedConfigStore(VideoWallService videoWall)
+    {
+        _videoWall = videoWall;
+    }
+
+    public bool Load() => _videoWall.Load();
+
+    public VideoWallFeedEntry? AddOrUpdateFeed(
+        string name,
+        string queryOrUrl,
+        IReadOnlyList<string>? tags = null,
+        int dailyCount = 9,
+        int maxHeight = 1080,
+        string deliveryMode = "offlineNightly",
+        int keepDays = 7,
+        bool enabled = true,
+        string? existingId = null)
+    {
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(queryOrUrl))
+        {
+            return null;
+        }
+        var entry = new VideoWallFeedEntry
+        {
+            Id = string.IsNullOrWhiteSpace(existingId) ? Guid.NewGuid().ToString("N")[..12] : existingId.Trim(),
+            Name = name.Trim(),
+            QueryOrUrl = queryOrUrl.Trim(),
+            Tags = (tags ?? [])
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(t => t.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            DailyCount = dailyCount >= 16 ? 16 : 9,
+            MaxHeight = maxHeight <= 720 ? 720 : 1080,
+            DeliveryMode = string.Equals(deliveryMode, "streamLive", StringComparison.OrdinalIgnoreCase)
+                ? "streamLive"
+                : "offlineNightly",
+            KeepDays = Math.Max(1, keepDays),
+            Enabled = enabled,
+        };
+        bool ok = _videoWall.Update(doc =>
+        {
+            doc.Feeds.RemoveAll(f => string.Equals(f.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
+            doc.Feeds.Add(entry);
+        });
+        return ok ? entry : null;
+    }
+
+    public bool RemoveFeed(string id) =>
+        _videoWall.Update(doc => doc.Feeds.RemoveAll(f => string.Equals(f.Id, id, StringComparison.OrdinalIgnoreCase)));
+
+    public bool SetFeedEnabled(string id, bool enabled) =>
+        _videoWall.Update(doc =>
+        {
+            var found = doc.Feeds.FirstOrDefault(f => string.Equals(f.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (found is not null)
+            {
+                found.Enabled = enabled;
+            }
+        });
+}
+
+public sealed class TasteProfileDocument
+{
+    public int Version { get; set; } = 1;
+    public Dictionary<string, double> TagScores { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, double> ChannelScores { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// Local-only Video Wall preference scorer persisted atomically in <c>taste-profile.json</c>.
+/// Weights match Apple parity: +2 Favorite, +1 Bookmark, -1 Trash.
+/// </summary>
+public sealed class TasteProfileStore
+{
+    public const double FavoriteWeight = 2.0;
+    public const double BookmarkWeight = 1.0;
+    public const double TrashWeight = -1.0;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly string _mutexName;
+    private readonly TimeSpan _mutexTimeout;
+
+    public string FilePath { get; }
+    public TasteProfileDocument Document { get; private set; } = new();
+    public int SignalCount => Document.TagScores.Count + Document.ChannelScores.Count;
+
+    public TasteProfileStore(AppPreferencesStore prefs, TimeSpan? mutexTimeout = null)
+        : this(Path.Combine(prefs.SupportDirectory, "taste-profile.json"), mutexTimeout)
+    {
+    }
+
+    public TasteProfileStore(string filePath, TimeSpan? mutexTimeout = null)
+    {
+        FilePath = filePath;
+        _mutexTimeout = mutexTimeout ?? TimeSpan.FromSeconds(5);
+        _mutexName = AppPreferencesStore.BuildScopedMutexName("Scena.TasteProfile", FilePath);
+    }
+
+    public bool Load() => WithMutex(() =>
+    {
+        if (!File.Exists(FilePath))
+        {
+            Document = new TasteProfileDocument();
+            return true;
+        }
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<TasteProfileDocument>(File.ReadAllText(FilePath), JsonOptions);
+            if (parsed is null)
+            {
+                return false;
+            }
+            Document = new TasteProfileDocument
+            {
+                Version = parsed.Version,
+                TagScores = new Dictionary<string, double>(parsed.TagScores ?? [], StringComparer.OrdinalIgnoreCase),
+                ChannelScores = new Dictionary<string, double>(parsed.ChannelScores ?? [], StringComparer.OrdinalIgnoreCase),
+            };
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    });
+
+    public bool RecordFavorite(IReadOnlyList<string>? tags, string? channel) => Apply(FavoriteWeight, tags, channel);
+    public bool RecordBookmark(IReadOnlyList<string>? tags, string? channel) => Apply(BookmarkWeight, tags, channel);
+    public bool RecordTrash(IReadOnlyList<string>? tags, string? channel) => Apply(TrashWeight, tags, channel);
+
+    public double ScoreCandidate(IReadOnlyList<string>? tags, string? channel)
+    {
+        double score = 0;
+        string? ch = Normalize(channel);
+        if (ch is not null && Document.ChannelScores.TryGetValue(ch, out double chScore))
+        {
+            score += chScore;
+        }
+        if (tags is not null)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string raw in tags)
+            {
+                string? key = Normalize(raw);
+                if (key is not null && seen.Add(key) && Document.TagScores.TryGetValue(key, out double tScore))
+                {
+                    score += tScore;
+                }
+            }
+        }
+        return score;
+    }
+
+    public bool Reset() => WithMutex(() =>
+    {
+        var empty = new TasteProfileDocument();
+        if (!WriteUnlocked(empty))
+        {
+            return false;
+        }
+        Document = empty;
+        return true;
+    });
+
+    private bool Apply(double delta, IReadOnlyList<string>? tags, string? channel) => WithMutex(() =>
+    {
+        var next = new TasteProfileDocument
+        {
+            Version = 1,
+            TagScores = new Dictionary<string, double>(Document.TagScores, StringComparer.OrdinalIgnoreCase),
+            ChannelScores = new Dictionary<string, double>(Document.ChannelScores, StringComparer.OrdinalIgnoreCase),
+        };
+        string? ch = Normalize(channel);
+        if (ch is not null)
+        {
+            next.ChannelScores[ch] = next.ChannelScores.GetValueOrDefault(ch) + delta;
+        }
+        if (tags is not null)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string raw in tags)
+            {
+                string? key = Normalize(raw);
+                if (key is not null && seen.Add(key))
+                {
+                    next.TagScores[key] = next.TagScores.GetValueOrDefault(key) + delta;
+                }
+            }
+        }
+        if (!WriteUnlocked(next))
+        {
+            return false;
+        }
+        Document = next;
+        return true;
+    });
+
+    private bool WriteUnlocked(TasteProfileDocument doc)
+    {
+        string? dir = Path.GetDirectoryName(FilePath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+        string temp = $"{FilePath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(doc, JsonOptions), Encoding.UTF8);
+            File.Move(temp, FilePath, overwrite: true);
+            return true;
+        }
+        catch
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            return false;
+        }
+    }
+
+    private bool WithMutex(Func<bool> action)
+    {
+        using var mutex = new Mutex(false, _mutexName);
+        bool acquired = false;
+        try
+        {
+            try { acquired = mutex.WaitOne(_mutexTimeout); }
+            catch (AbandonedMutexException) { acquired = true; }
+            return acquired && action();
+        }
+        finally
+        {
+            if (acquired) mutex.ReleaseMutex();
+        }
+    }
+
+    private static string? Normalize(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        string trimmed = raw.Trim().ToLowerInvariant();
+        return trimmed.Length == 0 ? null : trimmed;
+    }
+}
+
+public sealed record FavoriteMediaFile(string FullPath, string FileName, long SizeBytes, bool FromLegacyFolder);
+
+/// <summary>
+/// Scans <c>~/Movies/Scena/Favorites</c> (or configured override) with non-destructive fallback and
+/// migration from legacy <c>WallTube\Favorites</c> directories.
+/// </summary>
+public sealed class FavoritesStore
+{
+    private static readonly HashSet<string> SupportedExts = new(
+        [".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".flv", ".ts", ".m2ts"],
+        StringComparer.OrdinalIgnoreCase);
+
+    public string PrimaryDirectory { get; }
+    public IReadOnlyList<string> LegacyDirectories { get; }
+    public string ActiveDirectory { get; private set; }
+    public bool MigratedFromLegacy { get; private set; }
+    public int LastMigratedFileCount { get; private set; }
+
+    public FavoritesStore(string? configuredDirectory = null, IReadOnlyList<string>? legacyDirectories = null)
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string myVideos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+
+        PrimaryDirectory = !string.IsNullOrWhiteSpace(configuredDirectory)
+            ? configuredDirectory.Trim()
+            : (!string.IsNullOrWhiteSpace(home)
+                ? Path.Combine(home, "Movies", "Scena", "Favorites")
+                : Path.Combine(string.IsNullOrWhiteSpace(myVideos) ? AppContext.BaseDirectory : myVideos, "Scena", "Favorites"));
+
+        if (legacyDirectories is not null)
+        {
+            LegacyDirectories = legacyDirectories;
+        }
+        else
+        {
+            var candidates = new List<string>();
+            if (!string.IsNullOrWhiteSpace(home))
+            {
+                candidates.Add(Path.Combine(home, "Movies", "WallTube", "Favorites"));
+            }
+            if (!string.IsNullOrWhiteSpace(myVideos))
+            {
+                candidates.Add(Path.Combine(myVideos, "WallTube", "Favorites"));
+                candidates.Add(Path.Combine(myVideos, "Scena", "Favorites"));
+            }
+            LegacyDirectories = candidates
+                .Where(p => !string.Equals(p, PrimaryDirectory, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        ActiveDirectory = ResolveActiveDirectory();
+    }
+
+    private string ResolveActiveDirectory()
+    {
+        if (Directory.Exists(PrimaryDirectory))
+        {
+            return PrimaryDirectory;
+        }
+        foreach (string legacy in LegacyDirectories)
+        {
+            if (Directory.Exists(legacy))
+            {
+                return legacy;
+            }
+        }
+        return PrimaryDirectory;
+    }
+
+    /// <summary>
+    /// Scans favorite video files from the primary directory, falling back to legacy <c>WallTube\Favorites</c>
+    /// folders when the primary directory has not yet been populated.
+    /// </summary>
+    public IReadOnlyList<FavoriteMediaFile> ScanFavorites()
+    {
+        var results = new List<FavoriteMediaFile>();
+        var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (Directory.Exists(PrimaryDirectory))
+        {
+            ScanInto(PrimaryDirectory, fromLegacy: false, seenNames, results);
+            ActiveDirectory = PrimaryDirectory;
+        }
+
+        foreach (string legacy in LegacyDirectories)
+        {
+            if (!Directory.Exists(legacy)) continue;
+            if (results.Count == 0 && !Directory.Exists(PrimaryDirectory))
+            {
+                ActiveDirectory = legacy;
+            }
+            ScanInto(legacy, fromLegacy: true, seenNames, results);
+        }
+
+        return results.OrderBy(f => f.FileName, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
+    /// Non-destructively copies video files (and sibling <c>.info.json</c> sidecars) from legacy
+    /// <c>WallTube\Favorites</c> folders into <see cref="PrimaryDirectory"/> without deleting sources.
+    /// </summary>
+    public int MigrateLegacyFavoritesIfNeeded()
+    {
+        if (Directory.Exists(PrimaryDirectory) && Directory.EnumerateFileSystemEntries(PrimaryDirectory).Any())
+        {
+            ActiveDirectory = PrimaryDirectory;
+            return 0;
+        }
+
+        int copied = 0;
+        foreach (string legacy in LegacyDirectories)
+        {
+            if (!Directory.Exists(legacy)) continue;
+            foreach (string file in Directory.EnumerateFiles(legacy, "*", SearchOption.TopDirectoryOnly))
+            {
+                string ext = Path.GetExtension(file);
+                if (!SupportedExts.Contains(ext)) continue;
+
+                try
+                {
+                    Directory.CreateDirectory(PrimaryDirectory);
+                    string name = Path.GetFileName(file);
+                    string dest = Path.Combine(PrimaryDirectory, name);
+                    if (!File.Exists(dest))
+                    {
+                        File.Copy(file, dest, overwrite: false);
+                        copied++;
+                    }
+                    string stem = Path.GetFileNameWithoutExtension(file);
+                    string sidecar = Path.Combine(legacy, stem + ".info.json");
+                    if (File.Exists(sidecar))
+                    {
+                        string destSidecar = Path.Combine(PrimaryDirectory, stem + ".info.json");
+                        if (!File.Exists(destSidecar))
+                        {
+                            File.Copy(sidecar, destSidecar, overwrite: false);
+                        }
+                    }
+                }
+                catch
+                {
+                    // Continue migrating remaining files without destroying legacy source.
+                }
+            }
+        }
+
+        if (copied > 0)
+        {
+            MigratedFromLegacy = true;
+            LastMigratedFileCount = copied;
+            ActiveDirectory = PrimaryDirectory;
+        }
+        return copied;
+    }
+
+    private static void ScanInto(
+        string directory,
+        bool fromLegacy,
+        HashSet<string> seenNames,
+        List<FavoriteMediaFile> output)
+    {
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
+            {
+                string ext = Path.GetExtension(file);
+                if (!SupportedExts.Contains(ext)) continue;
+                string name = Path.GetFileName(file);
+                if (!seenNames.Add(name)) continue;
+                try
+                {
+                    var fi = new FileInfo(file);
+                    output.Add(new FavoriteMediaFile(fi.FullName, name, fi.Length, fromLegacy));
+                }
+                catch
+                {
+                    // Skip unreadable entry.
+                }
+            }
+        }
+        catch
+        {
+            // Ignore inaccessible directory.
+        }
+    }
+}

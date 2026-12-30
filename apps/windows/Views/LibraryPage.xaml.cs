@@ -12,13 +12,13 @@ namespace Scena.Windows.Views;
 
 public sealed partial class LibraryPage : Page, IStagePageActions
 {
-    public static string PlayMenuLabel => LocalizedStrings.Get("library_play", LocalizedStrings.IsChinese ? "播放" : "Play");
-    public static string PlayFromStartMenuLabel => LocalizedStrings.Get("library_playFromStart", LocalizedStrings.IsChinese ? "从头播放" : "Play from Start");
-    public static string FixMatchMenuLabel => LocalizedStrings.Get("library_fixMatch", LocalizedStrings.IsChinese ? "修正匹配…" : "Fix Match…");
-    public static string RevealMenuLabel => LocalizedStrings.IsChinese ? "在资源管理器中显示" : "Reveal in Explorer";
-    public static string OpenInWallMenuLabel => LocalizedStrings.IsChinese ? "在视频墙打开" : "Open in Video Wall";
-    public static string MarkWatchedMenuLabel => LocalizedStrings.Get("library_markWatched", LocalizedStrings.IsChinese ? "标记为已观看" : "Mark as Watched");
-    public static string MarkUnwatchedMenuLabel => LocalizedStrings.Get("library_markUnwatched", LocalizedStrings.IsChinese ? "标记为未观看" : "Mark as Unwatched");
+    public static string PlayMenuLabel => LocalizedStrings.Get("library_play", "Play");
+    public static string PlayFromStartMenuLabel => LocalizedStrings.Get("library_playFromStart", "Play from Start");
+    public static string FixMatchMenuLabel => LocalizedStrings.Get("library_fixMatch", "Fix Match…");
+    public static string RevealMenuLabel => LocalizedStrings.Get("library_winLibrarypageRevealInExplorer", "Reveal in Explorer");
+    public static string OpenInWallMenuLabel => LocalizedStrings.Get("library_winLibrarypageOpenInVideoWall", "Open in Video Wall");
+    public static string MarkWatchedMenuLabel => LocalizedStrings.Get("library_markWatched", "Mark as Watched");
+    public static string MarkUnwatchedMenuLabel => LocalizedStrings.Get("library_markUnwatched", "Mark as Unwatched");
 
     public static Visibility BoolToVis(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
@@ -30,23 +30,20 @@ public sealed partial class LibraryPage : Page, IStagePageActions
         ViewModel.ContextualRatingsChanged = state => DispatcherQueue.TryEnqueue(() =>
             WindowHelper.MainWindow?.SetContextualRatings(state));
         InitializeComponent();
-        bool zh = LocalizedStrings.IsChinese;
-        PageTitleText.Text = LocalizedStrings.Get("nav_localMedia", zh ? "本地媒体" : "Local Media");
-        PageSubtitleText.Text = zh
-            ? "通过 Rust 核心解析文件名与 NFO 元数据，支持本地海报、剧集分组与离线 IMDb 评分。"
-            : "Parsed by Rust core filename & NFO engine with sidecar posters, TV show grouping, and offline IMDb lookups.";
+        PageTitleText.Text = LocalizedStrings.Get("nav_localMedia", "Local Media");
+        PageSubtitleText.Text = LocalizedStrings.Get("library_winLibrarypageParsedByRustCore", "Parsed by Rust core filename & NFO engine with sidecar posters, TV show grouping, and offline IMDb lookups.");
         SearchBox.PlaceholderText = LocalizedStrings.Get("library_searchVideos", "Search library");
         AddFolderLabel.Text = LocalizedStrings.Get("settings_addLibraryFolder", "Add Folder");
         FilterAllItem.Text = LocalizedStrings.Get("library_filterAllMedia", "All");
         FilterMoviesItem.Text = LocalizedStrings.Get("library_filterMovies", "Movies");
         FilterTvItem.Text = LocalizedStrings.Get("library_filterTVShows", "TV Shows");
         FilterAudioItem.Text = LocalizedStrings.Get("library_filterAudio", "Audio");
-        BackFromShowLabel.Text = LocalizedStrings.Get("library_backToLibrary", zh ? "返回" : "Back");
+        BackFromShowLabel.Text = LocalizedStrings.Get("library_backToLibrary", "Back");
         LibraryStatusInfoBar.Title = LocalizedStrings.Get("nav_localMedia", "Library Notice");
         PlayInCinemaLabel.Text = LocalizedStrings.Get("cinema_playInCinema", "Play in Cinema");
         FixMatchButton.Content = LocalizedStrings.Get("library_fixMatch", "Fix Match…");
         GenresHeaderText.Text = LocalizedStrings.Get("library_genres", "Genres");
-        AvailableOnHeaderText.Text = LocalizedStrings.Get("inspector_availableOn", zh ? "可观看平台" : "Available On…");
+        AvailableOnHeaderText.Text = LocalizedStrings.Get("inspector_availableOn", "Available On…");
         TagsHeaderText.Text = LocalizedStrings.Get("library_sourceTags", "Source Tags");
         CastHeaderText.Text = LocalizedStrings.Get("library_cast", "Cast");
         EmptyInspectorText.Text = LocalizedStrings.Get("library_selectItemHint", "Select an item to inspect filename tags, NFO metadata, and offline IMDb rating.");
@@ -278,12 +275,12 @@ public sealed partial class LibraryPage : Page, IStagePageActions
         var existing = ViewModel.GetCurrentPin();
         var searchBox = new TextBox
         {
-            PlaceholderText = LocalizedStrings.IsChinese ? "输入标题搜索 IMDb / TMDb…" : "Search IMDb / TMDb by title…",
+            PlaceholderText = LocalizedStrings.Get("library_winLibrarypageSearchImdbTmdbBy", "Search IMDb / TMDb by title…"),
             Text = item.DisplayTitle,
         };
         var searchBtn = new Button
         {
-            Content = LocalizedStrings.IsChinese ? "搜索" : "Search",
+            Content = LocalizedStrings.Get("podcasts_search", "Search"),
         };
         var searchRow = new Grid { ColumnSpacing = 8 };
         searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -303,7 +300,7 @@ public sealed partial class LibraryPage : Page, IStagePageActions
         {
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            Text = LocalizedStrings.IsChinese ? "使用实时搜索自动填充 ID，或直接手动填写。" : "Use live search to pick a match or enter IDs manually.",
+            Text = LocalizedStrings.Get("library_winLibrarypageUseLiveSearchTo", "Use live search to pick a match or enter IDs manually."),
         };
 
         var imdbBox = new TextBox
@@ -327,7 +324,7 @@ public sealed partial class LibraryPage : Page, IStagePageActions
             string q = searchBox.Text.Trim();
             if (q.Length < 2) return;
             searchBtn.IsEnabled = false;
-            searchStatus.Text = LocalizedStrings.IsChinese ? "正在搜索…" : "Searching…";
+            searchStatus.Text = LocalizedStrings.Get("library_winLibrarypageSearching", "Searching…");
             try
             {
                 var hits = await ViewModel.SearchFixMatchAsync(q);
@@ -338,8 +335,8 @@ public sealed partial class LibraryPage : Page, IStagePageActions
                 }
                 candidatesList.Visibility = hits.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
                 searchStatus.Text = hits.Count > 0
-                    ? (LocalizedStrings.IsChinese ? $"找到 {hits.Count} 条匹配结果，点击即可填入。" : $"Found {hits.Count} match(es); click one to fill IDs.")
-                    : (LocalizedStrings.IsChinese ? "未找到匹配结果。" : "No matching titles found.");
+                    ? (LocalizedStrings.Format("library_winLibrarypageFound0MatchEs", "Found {0} match(es); click one to fill IDs.", hits.Count))
+                    : (LocalizedStrings.Get("library_winLibrarypageNoMatchingTitlesFound", "No matching titles found."));
             }
             catch (Exception ex)
             {

@@ -542,6 +542,13 @@ public sealed class LocalMediaItem
     public long? ImdbVotes { get; init; }
     public string? PosterPath { get; init; }
     public string? NfoPath { get; init; }
+    public double? DurationSeconds { get; set; }
+    public uint? VideoWidth { get; set; }
+    public uint? VideoHeight { get; set; }
+    public string? EmbeddedArtist { get; set; }
+    public string? EmbeddedAlbum { get; set; }
+    public string? ThumbnailCachePath { get; set; }
+    public string? EffectiveArtworkPath => !string.IsNullOrWhiteSpace(PosterPath) ? PosterPath : ThumbnailCachePath;
     public List<string> Genres { get; init; } = [];
     public List<string> SourceTags { get; init; } = [];
     public List<NFOCastMember> Cast { get; init; } = [];
@@ -552,9 +559,9 @@ public sealed class LocalMediaItem
     {
         "episode" when Season is > 0 && Episode is > 0 => $"S{Season:00}E{Episode:00}",
         "movie" when Year is > 0 => Year.Value.ToString(),
-        "audio" => Services.LocalizedStrings.IsChinese ? "音频" : "Audio",
-        "movie" => Services.LocalizedStrings.IsChinese ? "电影" : "MOVIE",
-        "episode" => Services.LocalizedStrings.IsChinese ? "剧集" : "EPISODE",
+        "audio" => Services.LocalizedStrings.Get("inspector_audioTrack", "Audio"),
+        "movie" => Services.LocalizedStrings.Get("library_winScenamodelsMovie", "MOVIE"),
+        "episode" => Services.LocalizedStrings.Get("library_winScenamodelsEpisode", "EPISODE"),
         _ => Kind.ToUpperInvariant(),
     };
 
@@ -808,6 +815,19 @@ public sealed class VideoWallCollectionEntry
     public List<string> TileIds { get; set; } = [];
 }
 
+public sealed class VideoWallFeedEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+    public string Name { get; set; } = string.Empty;
+    public string QueryOrUrl { get; set; } = string.Empty;
+    public List<string> Tags { get; set; } = [];
+    public int DailyCount { get; set; } = 9;
+    public int MaxHeight { get; set; } = 1080;
+    public string DeliveryMode { get; set; } = "offlineNightly"; // offlineNightly | streamLive
+    public int KeepDays { get; set; } = 7;
+    public bool Enabled { get; set; } = true;
+}
+
 public sealed class VideoWallDocument
 {
     public int SchemaVersion { get; set; } = 1;
@@ -816,6 +836,7 @@ public sealed class VideoWallDocument
     public List<VideoWallTileEntry> Tiles { get; set; } = [];
     public List<VideoWallBookmarkEntry> Bookmarks { get; set; } = [];
     public List<VideoWallCollectionEntry> Collections { get; set; } = [];
+    public List<VideoWallFeedEntry> Feeds { get; set; } = [];
 }
 
 public sealed class ChannelsStateDocument

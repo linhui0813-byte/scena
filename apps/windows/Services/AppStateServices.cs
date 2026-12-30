@@ -1314,7 +1314,13 @@ public sealed class LocalLibraryService
         return items[0];
     }
 
-    public List<LocalMediaItem> ScanFolders(IReadOnlyList<string>? extraHiddenFolders = null)
+    public List<LocalMediaItem> ScanFolders(IReadOnlyList<string>? extraHiddenFolders = null) =>
+        ScanFolderList(_prefs.Current.LibraryFolders.ToList(), extraHiddenFolders);
+
+    public List<LocalMediaItem> ScanDirectory(string directory, IReadOnlyList<string>? extraHiddenFolders = null) =>
+        string.IsNullOrWhiteSpace(directory) ? [] : ScanFolderList([directory], extraHiddenFolders);
+
+    private List<LocalMediaItem> ScanFolderList(IReadOnlyList<string> folders, IReadOnlyList<string>? extraHiddenFolders = null)
     {
         var items = new List<LocalMediaItem>();
         if (!_kernel.IsAvailable)
@@ -1350,7 +1356,7 @@ public sealed class LocalLibraryService
         {
             var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (string folder in _prefs.Current.LibraryFolders.ToList())
+            foreach (string folder in folders)
             {
                 if (!Directory.Exists(folder))
                 {
@@ -2263,7 +2269,9 @@ public sealed record ReleaseCheckResult(
     bool HasUpdate,
     string? TagName,
     string? ReleaseUrl,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    bool NotModified = false,
+    string? ETag = null);
 
 /// <summary>
 /// Lightweight GitHub Releases update checker matching Linux parity (no auto-install on Windows).
@@ -2408,7 +2416,10 @@ public static class UpdateCheckerService
         string? currentVersion = null,
         string? apiUrl = null,
         HttpClient? httpClient = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? cachedETag = null,
+        string? cachedTagName = null,
+        string? cachedReleaseUrl = null)
     {
         string activeVersion = string.IsNullOrWhiteSpace(currentVersion) ? CurrentVersion : currentVersion.Trim();
         string endpoint = string.IsNullOrWhiteSpace(apiUrl) ? LatestReleaseApiUrl : apiUrl.Trim();
@@ -2422,8 +2433,27 @@ public static class UpdateCheckerService
             using var req = new HttpRequestMessage(HttpMethod.Get, endpoint);
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
             req.Headers.UserAgent.ParseAdd($"Scena/{activeVersion}");
+            if (!string.IsNullOrWhiteSpace(cachedETag))
+            {
+                req.Headers.TryAddWithoutValidation("If-None-Match", cachedETag.Trim());
+            }
 
             using var resp = await client.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotModified)
+            {
+                bool cachedSafe = IsSafeReleaseUrl(cachedReleaseUrl);
+                bool cachedHasUpdate = cachedSafe
+                    && !string.IsNullOrWhiteSpace(cachedTagName)
+                    && CompareSemver(activeVersion, cachedTagName) < 0;
+                return new ReleaseCheckResult(
+                    Succeeded: true,
+                    HasUpdate: cachedHasUpdate,
+                    TagName: cachedTagName,
+                    ReleaseUrl: cachedSafe ? cachedReleaseUrl : null,
+                    ErrorMessage: null,
+                    NotModified: true,
+                    ETag: resp.Headers.ETag?.Tag ?? cachedETag);
+            }
             if (!resp.IsSuccessStatusCode)
             {
                 return new ReleaseCheckResult(false, false, null, null, $"HTTP {(int)resp.StatusCode}");
@@ -2444,8 +2474,9 @@ public static class UpdateCheckerService
             {
                 return new ReleaseCheckResult(false, false, null, null, "Unsafe release URL");
             }
+            string? etag = resp.Headers.ETag?.Tag;
             bool hasUpdate = CompareSemver(activeVersion, tag) < 0;
-            return new ReleaseCheckResult(true, hasUpdate, tag, htmlUrl, null);
+            return new ReleaseCheckResult(true, hasUpdate, tag, htmlUrl, null, NotModified: false, ETag: etag);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
@@ -2458,5 +2489,44 @@ public static class UpdateCheckerService
                 client.Dispose();
             }
         }
+    }
+
+    public static async Task<ReleaseCheckResult?> CheckInBackgroundIfDueAsync(
+        string supportDir,
+        TimeSpan? minInterval = null,
+        string? currentVersion = null,
+        string? apiUrl = null,
+        HttpClient? httpClient = null,
+        DateTimeOffset? nowUtcOverride = null,
+        CancellationToken cancellationToken = default)
+    {
+        DateTimeOffset now = nowUtcOverride ?? DateTimeOffset.UtcNow;
+        TimeSpan interval = minInterval ?? TimeSpan.FromHours(24);
+        var cached = UpdateCheckCache.Load(supportDir);
+        if (!UpdateCheckCache.IsDue(cached, now, interval))
+        {
+            return null;
+        }
+
+        var result = await CheckLatestReleaseAsync(
+            currentVersion: currentVersion,
+            apiUrl: apiUrl,
+            httpClient: httpClient,
+            cancellationToken: cancellationToken,
+            cachedETag: cached?.ETag,
+            cachedTagName: cached?.LastTagName,
+            cachedReleaseUrl: cached?.LastReleaseUrl).ConfigureAwait(false);
+
+        if (result.Succeeded)
+        {
+            UpdateCheckCache.Save(supportDir, new UpdateCheckCacheEntry
+            {
+                ETag = result.ETag ?? cached?.ETag,
+                LastCheckedIso = now.ToString("O"),
+                LastTagName = result.TagName ?? cached?.LastTagName,
+                LastReleaseUrl = result.ReleaseUrl ?? cached?.LastReleaseUrl,
+            });
+        }
+        return result;
     }
 }

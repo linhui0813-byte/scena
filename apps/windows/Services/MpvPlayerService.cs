@@ -1276,6 +1276,23 @@ public sealed unsafe class MpvPlayerService : IDisposable
         }
     }
 
+    public event EventHandler<AudioDeviceChangeEvent>? AudioDevicesChanged;
+
+    public IReadOnlyList<(string Name, string Description)> CachedAudioDevices { get; private set; } = [];
+
+    public IReadOnlyList<(string Name, string Description)> RefreshAudioDevices()
+    {
+        var devices = GetAudioDevices();
+        CachedAudioDevices = devices;
+        return devices;
+    }
+
+    public void NotifyAudioDevicesChanged(AudioDeviceChangeEvent ev)
+    {
+        _ = RefreshAudioDevices();
+        AudioDevicesChanged?.Invoke(this, ev);
+    }
+
     public IReadOnlyList<(string Name, string Description)> GetAudioDevices()
     {
         string? json;

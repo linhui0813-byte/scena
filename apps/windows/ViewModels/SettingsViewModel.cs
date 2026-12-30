@@ -92,16 +92,16 @@ public sealed class ChannelToggleRow : ObservableObject
     public string StoreUuidShort => Info.DataStoreUuid.Length >= 8 ? Info.DataStoreUuid[..8] : Info.DataStoreUuid;
     public string DrmLabel => Info.DrmProtected
         ? "PlayReady / Widevine DRM"
-        : (LocalizedStrings.IsChinese ? "标准网页" : "Standard Web");
+        : (LocalizedStrings.Get("settings_standardWeb", "Standard Web"));
     public string OriginLabel => Info.IsCustom
-        ? (LocalizedStrings.IsChinese ? "自定义" : "Custom")
+        ? (LocalizedStrings.Get("channels_categoryCustom", "Custom"))
         : (Info.IsBuiltIn
-            ? (LocalizedStrings.IsChinese ? "内置" : "Built-in")
-            : (LocalizedStrings.IsChinese ? "插件" : "Plugin"));
-    public string ToggleOnLabel => LocalizedStrings.IsChinese ? "开" : "On";
-    public string ToggleOffLabel => LocalizedStrings.IsChinese ? "关" : "Off";
-    public string ToggleIsoLabel => LocalizedStrings.IsChinese ? "隔离" : "Iso";
-    public string ToggleSsoLabel => LocalizedStrings.IsChinese ? "共享" : "SSO";
+            ? (LocalizedStrings.Get("plugins_badgeBuiltIn", "Built-in"))
+            : (LocalizedStrings.Get("settings_winSettingsviewmodelPlugin", "Plugin")));
+    public string ToggleOnLabel => LocalizedStrings.Get("a11y_on", "On");
+    public string ToggleOffLabel => LocalizedStrings.Get("a11y_off", "Off");
+    public string ToggleIsoLabel => LocalizedStrings.Get("settings_winSettingsviewmodelIso", "Iso");
+    public string ToggleSsoLabel => LocalizedStrings.Get("settings_winSettingsviewmodelSso", "SSO");
     public bool IsCustom => Info.IsCustom;
     public bool HasExtraHosts => ExtraHosts.Count > 0;
     public string IsolateAutomationName => LocalizedStrings.Format("settings_isolateChannelA11y", "Isolate profile for {0}", Name);
@@ -536,7 +536,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (string.Equals(_doubanCustomEndpoint, cleaned, StringComparison.Ordinal)) return;
             if (!string.IsNullOrEmpty(cleaned) && RatingsUrlHelper.ValidateHttpsUrl(cleaned) is null)
             {
-                ReportError(LocalizedStrings.IsChinese ? "自定义豆瓣接口必须使用 https://。" : "Custom Douban endpoint must use https://.");
+                ReportError(LocalizedStrings.Get("settings_winSettingsviewmodelCustomDoubanEndpointMust", "Custom Douban endpoint must use https://."));
                 return;
             }
             if (!_services.Preferences.Update(p => p.DoubanCustomEndpoint = cleaned)) return;
@@ -604,11 +604,11 @@ public sealed class SettingsViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(HasTmdbKey));
             RefreshStatus();
-            ReportSuccess(LocalizedStrings.IsChinese ? "TMDb API 密钥已使用 Windows DPAPI 安全保存。" : "TMDb key saved securely with Windows DPAPI.");
+            ReportSuccess(LocalizedStrings.Get("settings_winSettingsviewmodelTmdbKeySavedSecurely", "TMDb key saved securely with Windows DPAPI."));
         }
         else
         {
-            ReportError(LocalizedStrings.IsChinese ? "保存 TMDb API 密钥失败。" : "Failed to save TMDb key.");
+            ReportError(LocalizedStrings.Get("settings_winSettingsviewmodelFailedToSaveTmdb", "Failed to save TMDb key."));
         }
     }
 
@@ -617,7 +617,7 @@ public sealed class SettingsViewModel : ObservableObject
         _services.Ratings.ClearTmdbKey();
         OnPropertyChanged(nameof(HasTmdbKey));
         RefreshStatus();
-        ReportSuccess(LocalizedStrings.IsChinese ? "已清除 TMDb API 密钥。" : "TMDb key removed.");
+        ReportSuccess(LocalizedStrings.Get("settings_winSettingsviewmodelTmdbKeyRemoved", "TMDb key removed."));
     }
 
     public void SaveDoubanToken(string token)
@@ -626,11 +626,11 @@ public sealed class SettingsViewModel : ObservableObject
         if (_services.Ratings.SaveDoubanToken(token))
         {
             OnPropertyChanged(nameof(HasDoubanToken));
-            ReportSuccess(LocalizedStrings.IsChinese ? "豆瓣访问令牌已安全保存。" : "Douban token saved securely.");
+            ReportSuccess(LocalizedStrings.Get("settings_winSettingsviewmodelDoubanTokenSavedSecurely", "Douban token saved securely."));
         }
         else
         {
-            ReportError(LocalizedStrings.IsChinese ? "保存豆瓣访问令牌失败。" : "Failed to save Douban token.");
+            ReportError(LocalizedStrings.Get("settings_winSettingsviewmodelFailedToSaveDouban", "Failed to save Douban token."));
         }
     }
 
@@ -638,14 +638,14 @@ public sealed class SettingsViewModel : ObservableObject
     {
         _services.Ratings.ClearDoubanToken();
         OnPropertyChanged(nameof(HasDoubanToken));
-        ReportSuccess(LocalizedStrings.IsChinese ? "已清除豆瓣访问令牌。" : "Douban token removed.");
+        ReportSuccess(LocalizedStrings.Get("settings_winSettingsviewmodelDoubanTokenRemoved", "Douban token removed."));
     }
 
     public void ResetDoubanBreaker()
     {
         _services.Ratings.ResetDoubanBreaker();
         RefreshStatus();
-        ReportSuccess(LocalizedStrings.IsChinese ? "豆瓣 6 小时熔断器已重置。" : "Douban 6-hour circuit breaker reset.");
+        ReportSuccess(LocalizedStrings.Get("settings_winSettingsviewmodelDouban6HourCircuit", "Douban 6-hour circuit breaker reset."));
     }
 
     public async Task DownloadIMDbDatasetAsync()
@@ -1032,6 +1032,36 @@ public sealed class SettingsViewModel : ObservableObject
             if (!_services.Preferences.Update(p => p.TubeWallFavoritesDir = value)) return;
             _wallFavoritesDir = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(WallStoresSummary));
+        }
+    }
+
+    public string WallStoresSummary
+    {
+        get
+        {
+            int feeds = _services.VideoWallFeeds.Feeds.Count;
+            int signals = _services.TasteProfile.SignalCount;
+            int favs = _services.Favorites.ScanFavorites().Count;
+            return LocalizedStrings.Format(
+                "wall_storesSummaryFormat",
+                "{0} feeds · {1} taste signals · {2} favorites",
+                feeds,
+                signals,
+                favs);
+        }
+    }
+
+    public void ResetTasteProfile()
+    {
+        if (_services.TasteProfile.Reset())
+        {
+            OnPropertyChanged(nameof(WallStoresSummary));
+            ReportSuccess(LocalizedStrings.Get("wall_tasteProfileReset", "Taste profile reset."));
+        }
+        else
+        {
+            ReportError(LocalizedStrings.Get("wall_tasteProfileResetFailed", "Failed to reset taste profile."));
         }
     }
 
@@ -1163,10 +1193,8 @@ public sealed class SettingsViewModel : ObservableObject
 
         string? ytdlp = FindYtDlpOnPath();
         YtDlpStatusSummary = ytdlp is not null
-            ? (LocalizedStrings.IsChinese ? $"已检测到：{ytdlp}" : $"Detected: {ytdlp}")
-            : (LocalizedStrings.IsChinese
-                ? "未安装 · 可选外部 stdio JSON-RPC 工具（安装 yt-dlp 后启用）。"
-                : "Not installed · Optional external stdio JSON-RPC tool (install yt-dlp to enable).");
+            ? (LocalizedStrings.Format("settings_winSettingsviewmodelDetected0", "Detected: {0}", ytdlp))
+            : (LocalizedStrings.Get("settings_winSettingsviewmodelNotInstalledOptionalExternal", "Not installed · Optional external stdio JSON-RPC tool (install yt-dlp to enable)."));
 
         var imdb = _services.Ratings.GetIMDbStatus();
         ImdbStatusSummary = imdb.Exists && imdb.RowCount > 0
@@ -1175,16 +1203,14 @@ public sealed class SettingsViewModel : ObservableObject
             : LocalizedStrings.Get("settings_ratingsImdbStatusMissing", "Not Downloaded (offline)");
 
         TmdbStatusSummary = _services.Ratings.HasTmdbKey
-            ? (LocalizedStrings.IsChinese ? "已配置（DPAPI 加密保存，支持海报与观看渠道查询）" : "Configured (DPAPI-protected; posters & Available On enabled)")
-            : (LocalizedStrings.IsChinese ? "未配置 · 可选输入 TMDb v3 密钥或 v4 Bearer 令牌" : "Not configured · Optional v3 API key or v4 Bearer token");
+            ? (LocalizedStrings.Get("settings_winSettingsviewmodelConfiguredDpapiProtectedPost", "Configured (DPAPI-protected; posters & Available On enabled)"))
+            : (LocalizedStrings.Get("settings_winSettingsviewmodelNotConfiguredOptionalV3", "Not configured · Optional v3 API key or v4 Bearer token"));
 
         var breaker = _services.Ratings.GetDoubanBreakerUntil();
         IsDoubanBreakerTripped = breaker is not null;
         DoubanBreakerSummary = breaker is not null
-            ? (LocalizedStrings.IsChinese
-                ? $"6 小时熔断保护中（恢复时间：{breaker.Value.LocalDateTime:HH:mm}）"
-                : $"6h circuit breaker active until {breaker.Value.LocalDateTime:HH:mm}")
-            : (LocalizedStrings.IsChinese ? "熔断器状态正常（无重试、仅礼貌请求）" : "Circuit breaker ready (polite lookup, zero retries)");
+            ? (LocalizedStrings.Format("settings_winSettingsviewmodel6hCircuitBreakerActive", "6h circuit breaker active until {0:HH:mm}", breaker.Value.LocalDateTime))
+            : (LocalizedStrings.Get("settings_winSettingsviewmodelCircuitBreakerReadyPolite", "Circuit breaker ready (polite lookup, zero retries)"));
         OnPropertyChanged(nameof(HasTmdbKey));
         OnPropertyChanged(nameof(HasDoubanToken));
 
@@ -1193,6 +1219,7 @@ public sealed class SettingsViewModel : ObservableObject
 
         _isHistoryPaused = _services.WatchHistory.Document.IsHistoryPaused;
         OnPropertyChanged(nameof(IsHistoryPaused));
+        OnPropertyChanged(nameof(WallStoresSummary));
 
         var isolatedSet = new HashSet<string>(_services.Preferences.Current.IsolatedProfilePluginIds, StringComparer.OrdinalIgnoreCase);
         ShowLegacyProfileNotice = !_services.Preferences.Current.LegacyProfileNoticeDismissed
@@ -1392,22 +1419,21 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void PopulateBuiltInPlugins()
     {
-        bool zh = LocalizedStrings.IsChinese;
         BuiltInPluginRows.Clear();
         BuiltInPluginRows.Add(new BuiltInPluginRow(
             "com.scenaplayer.plugin.library",
-            LocalizedStrings.Get("nav_localMedia", zh ? "本地媒体" : "Local Media"),
-            zh ? "本地文件夹、NFO 元数据、海报与离线 IMDb 查询。" : "Local folders, NFO metadata, posters, and offline IMDb lookup.",
+            LocalizedStrings.Get("nav_localMedia", "Local Media"),
+            LocalizedStrings.Get("settings_winSettingsviewmodelLocalFoldersNfoMetadata", "Local folders, NFO metadata, posters, and offline IMDb lookup."),
             _services, _onCatalogChanged, ReportError));
         BuiltInPluginRows.Add(new BuiltInPluginRow(
             "com.scenaplayer.plugin.podcasts",
-            LocalizedStrings.Get("nav_podcasts", zh ? "播客" : "Podcasts"),
-            zh ? "RSS/Atom 订阅源、OPML 同步、离线下载与人声增强均衡。" : "RSS/Atom feeds, OPML sync, offline downloads, and Voice Clarity EQ.",
+            LocalizedStrings.Get("nav_podcasts", "Podcasts"),
+            LocalizedStrings.Get("settings_winSettingsviewmodelRssAtomFeedsOpml", "RSS/Atom feeds, OPML sync, offline downloads, and Voice Clarity EQ."),
             _services, _onCatalogChanged, ReportError));
         BuiltInPluginRows.Add(new BuiltInPluginRow(
             "com.scenaplayer.plugin.tubewall",
-            LocalizedStrings.Get("nav_tubeWall", zh ? "视频墙" : "Video Wall"),
-            zh ? "多画面网格、Stage+Rail 布局、热度导播、书签与主屏窗口。" : "Multi-tile wall with Stage+Rail, Heat Director, bookmarks, and Hero window.",
+            LocalizedStrings.Get("nav_tubeWall", "Video Wall"),
+            LocalizedStrings.Get("settings_winSettingsviewmodelMultiTileWallWith", "Multi-tile wall with Stage+Rail, Heat Director, bookmarks, and Hero window."),
             _services, _onCatalogChanged, ReportError));
     }
 

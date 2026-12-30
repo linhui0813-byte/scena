@@ -25,24 +25,23 @@ public sealed partial class CinemaInspectorView : UserControl
 
     private void ApplyLocalization()
     {
-        bool zh = LocalizedStrings.IsChinese;
-        InspectorHeaderText.Text = zh ? "检查器" : "Inspector";
-        MediaInfoHeader.Text = zh ? "媒体信息" : "Media Info";
-        AudioHeader.Text = zh ? "音频与 10 段均衡器" : "Audio & 10-Band EQ";
-        AudioBoostLabel.Text = zh ? "音量增益 (0–200%)" : "Audio Boost (0–200%)";
-        AudioDelayLabel.Text = zh ? "音频延迟" : "Audio Delay";
-        OutputDeviceCombo.Header = LocalizedStrings.Get("audio_outputDevice", zh ? "输出设备" : "Output Device");
-        VideoHeader.Text = zh ? "画面变换" : "Video Transform";
-        AspectCombo.Header = zh ? "宽高比" : "Aspect Ratio";
+        InspectorHeaderText.Text = LocalizedStrings.Get("nav_inspector", "Inspector");
+        MediaInfoHeader.Text = LocalizedStrings.Get("inspector_mediaInfo", "Media Info");
+        AudioHeader.Text = LocalizedStrings.Get("inspector_winCinemainspectorviewAudio10BandEq", "Audio & 10-Band EQ");
+        AudioBoostLabel.Text = LocalizedStrings.Get("inspector_winCinemainspectorviewAudioBoost0200", "Audio Boost (0–200%)");
+        AudioDelayLabel.Text = LocalizedStrings.Get("audio_delay", "Audio Delay");
+        OutputDeviceCombo.Header = LocalizedStrings.Get("audio_outputDevice", "Output Device");
+        VideoHeader.Text = LocalizedStrings.Get("inspector_winCinemainspectorviewVideoTransform", "Video Transform");
+        AspectCombo.Header = LocalizedStrings.Get("transform_aspectRatio", "Aspect Ratio");
         if (AspectCombo.Items.Count > 0 && AspectCombo.Items[0] is ComboBoxItem autoItem)
         {
-            autoItem.Content = zh ? "自动" : "Auto";
+            autoItem.Content = LocalizedStrings.Get("aspect_auto", "Auto");
         }
-        LocalizeEqPresetItems(zh);
-        ZoomLabel.Text = zh ? "缩放" : "Zoom";
+        LocalizeEqPresetItems();
+        ZoomLabel.Text = LocalizedStrings.Get("transform_zoom", "Zoom");
         AbHeader.Text = LocalizedStrings.Get("abLoop_sectionTitle", "A–B Loop");
-        ChaptersHeader.Text = zh ? "章节" : "Chapters";
-        QueueHeader.Text = zh ? "接下来播放" : "Up Next";
+        ChaptersHeader.Text = LocalizedStrings.Get("chapters_sectionTitle", "Chapters");
+        QueueHeader.Text = LocalizedStrings.Get("queue_sectionTitle", "Up Next");
     }
 
     private void BuildEqBands()
@@ -162,7 +161,7 @@ public sealed partial class CinemaInspectorView : UserControl
             ZoomValueText.Text = _vm.VideoZoom.ToString("0.00", CultureInfo.InvariantCulture);
             FlipHToggle.IsChecked = _vm.VideoFlipH;
             FlipVToggle.IsChecked = _vm.VideoFlipV;
-            AbStatusText.Text = _vm.HasAbLoop ? _vm.AbLoopBadge : (LocalizedStrings.IsChinese ? "关闭" : "Off");
+            AbStatusText.Text = _vm.HasAbLoop ? _vm.AbLoopBadge : (LocalizedStrings.Get("subtitle_off", "Off"));
 
             PopulateAudioDevices();
             RebuildChapters();
@@ -182,21 +181,21 @@ public sealed partial class CinemaInspectorView : UserControl
             : (Brush)Application.Current.Resources["ScenaCinemaTextBrush"];
     }
 
-    private void LocalizeEqPresetItems(bool zh)
+    private void LocalizeEqPresetItems()
     {
         foreach (var obj in EqPresetCombo.Items)
         {
             if (obj is not ComboBoxItem item || item.Tag is not string tag) continue;
             item.Content = tag switch
             {
-                "flat" => zh ? "平坦" : "Flat",
-                "dialogue" => zh ? "人声 / 对白" : "Dialogue / Voice",
-                "bassBoost" => zh ? "低音增强" : "Bass Boost",
-                "cinema" => zh ? "影院" : "Cinema",
-                "music" => zh ? "音乐" : "Music",
-                "lateNight" => zh ? "深夜" : "Late Night",
-                "trebleLift" => zh ? "高音提升" : "Treble Lift",
-                "custom" => zh ? "自定义" : "Custom",
+                "flat" => LocalizedStrings.Get("audio_eqPreset_flat", "Flat"),
+                "dialogue" => LocalizedStrings.Get("inspector_winCinemainspectorviewDialogueVoice", "Dialogue / Voice"),
+                "bassBoost" => LocalizedStrings.Get("audio_eqPreset_bassBoost", "Bass Boost"),
+                "cinema" => LocalizedStrings.Get("audio_eqPreset_cinema", "Cinema"),
+                "music" => LocalizedStrings.Get("audio_eqPreset_music", "Music"),
+                "lateNight" => LocalizedStrings.Get("audio_eqPreset_lateNight", "Late Night"),
+                "trebleLift" => LocalizedStrings.Get("inspector_winCinemainspectorviewTrebleLift", "Treble Lift"),
+                "custom" => LocalizedStrings.Get("channels_categoryCustom", "Custom"),
                 _ => item.Content,
             };
         }
@@ -204,20 +203,19 @@ public sealed partial class CinemaInspectorView : UserControl
 
     private void PopulateAudioDevices()
     {
-        bool zh = LocalizedStrings.IsChinese;
         OutputDeviceCombo.Items.Clear();
         var devices = App.Services.CinemaPlayer.GetAudioDevices();
         if (devices.Count == 0)
         {
-            OutputDeviceCombo.Items.Add(new ComboBoxItem { Content = zh ? "系统默认" : "System Default", Tag = "auto" });
+            OutputDeviceCombo.Items.Add(new ComboBoxItem { Content = LocalizedStrings.Get("audio_outputSystemDefault", "System Default"), Tag = "auto" });
             OutputDeviceCombo.SelectedIndex = 0;
             return;
         }
         foreach (var (name, desc) in devices)
         {
-            string label = zh && (string.Equals(name, "auto", StringComparison.OrdinalIgnoreCase)
-                                  || string.Equals(desc, "Autoselect device", StringComparison.OrdinalIgnoreCase))
-                ? "自动选择设备"
+            string label = (string.Equals(name, "auto", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(desc, "Autoselect device", StringComparison.OrdinalIgnoreCase))
+                ? LocalizedStrings.Get("audio_autoselectDevice", "Autoselect device")
                 : desc;
             OutputDeviceCombo.Items.Add(new ComboBoxItem { Content = label, Tag = name });
         }

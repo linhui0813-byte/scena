@@ -441,9 +441,7 @@ public sealed class PodcastService
             {
                 return null;
             }
-            StatusMessage = LocalizedStrings.IsChinese
-                ? $"已载入本地订阅源「{show.Title}」（共 {show.Episodes.Count} 集）。"
-                : $"Loaded local feed '{show.Title}' ({show.Episodes.Count} episodes).";
+            StatusMessage = LocalizedStrings.Format("podcasts_winPodcastserviceLoadedLocalFeed0", "Loaded local feed '{0}' ({1} episodes).", show.Title, show.Episodes.Count);
             return show;
         }
         catch (CoreKernelException ex)

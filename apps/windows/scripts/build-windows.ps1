@@ -8,6 +8,7 @@ param(
     [switch]$SkipTests,
     [switch]$AllowMissingCore,
     [switch]$SelfContained,
+    [switch]$FrameworkDependent,
     [switch]$Publish
 )
 
@@ -42,10 +43,18 @@ if (-not $resolvedCoreDll -and -not $AllowMissingCore) {
     exit 2
 }
 
-$scArgs = if ($SelfContained) {
+$useSelfContained = if ($FrameworkDependent) {
+    $false
+} elseif ($SelfContained -or $Publish) {
+    $true
+} else {
+    $false
+}
+
+$scArgs = if ($useSelfContained) {
     @("--self-contained", "-p:WindowsAppSDKSelfContained=true")
 } else {
-    @("--no-self-contained")
+    @("--no-self-contained", "-p:WindowsAppSDKSelfContained=false")
 }
 
 $buildArgs = @("build", $csproj, "-c", $Configuration, "-r", $Runtime) + $scArgs
@@ -56,7 +65,7 @@ if ($LibmpvDir -ne "") {
     $buildArgs += "-p:ScenaLibmpvDir=$LibmpvDir"
 }
 
-Write-Host "==> Building Scena.Windows ($Configuration, $Runtime, SelfContained=$SelfContained)"
+Write-Host "==> Building Scena.Windows ($Configuration, $Runtime, SelfContained=$useSelfContained)"
 & dotnet @buildArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -68,7 +77,7 @@ if ($Publish) {
     if ($LibmpvDir -ne "") {
         $pubArgs += "-p:ScenaLibmpvDir=$LibmpvDir"
     }
-    Write-Host "==> Publishing Scena.Windows ($Configuration, $Runtime)"
+    Write-Host "==> Publishing Scena.Windows ($Configuration, $Runtime, SelfContained=$useSelfContained)"
     & dotnet @pubArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

@@ -219,9 +219,47 @@ public sealed partial class MainWindow : Window
             RootGrid.KeyboardAccelerators.Add(numAccel);
         }
 
+        // Open Stream URL (Ctrl+U)
+        var openStreamAccel = new KeyboardAccelerator
+        {
+            Key = VirtualKey.U,
+            Modifiers = VirtualKeyModifiers.Control,
+        };
+        openStreamAccel.Invoked += async (_, args) =>
+        {
+            args.Handled = true;
+            await ShowOpenStreamDialogAsync();
+        };
+        RootGrid.KeyboardAccelerators.Add(openStreamAccel);
+
         PopulateNavigationItems();
         NavigateToRoute(_initialOptions.Route, _initialOptions.ChannelSlug, _initialOptions.SettingsTabIndex);
         _ = Task.Run(() => _services.Ratings.MaybeAutoRefreshImdbWeeklyAsync());
+        _ = Task.Run(async () =>
+        {
+            var res = await UpdateCheckerService.CheckInBackgroundIfDueAsync(_services.Preferences.SupportDirectory);
+            if (res is { Succeeded: true, HasUpdate: true, TagName: not null })
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                    ShowNotice(LocalizedStrings.Format(
+                        "updates_availableFormat",
+                        "Update Available: {0}…",
+                        res.TagName)));
+            }
+        });
+    }
+
+    public async Task ShowOpenStreamDialogAsync(string? initialUrl = null)
+    {
+        if (Content?.XamlRoot is not { } root)
+        {
+            return;
+        }
+        var resolved = await OpenStreamDialog.ShowAsync(root, initialUrl);
+        if (resolved is { Ok: true, StreamUrl: not null })
+        {
+            OpenCinema(resolved.StreamUrl);
+        }
     }
 
     private void CancelQuitArm(bool hideBanner)
@@ -358,7 +396,7 @@ public sealed partial class MainWindow : Window
 
     private static string FormatChannelSubtitle(ChannelInfo channel) =>
         channel.DrmProtected
-            ? LocalizedStrings.Get("webChannel_drmIsolatedBadge", LocalizedStrings.IsChinese ? "DRM · 隔离" : "DRM · Isolated")
+            ? LocalizedStrings.Get("webChannel_drmIsolatedBadge", "DRM · Isolated")
             : LocalizeChannelSection(channel.Section);
 
     private void RefreshChannelNavIcons(bool isDarkTheme)
@@ -425,7 +463,7 @@ public sealed partial class MainWindow : Window
         SelectNavTag("library");
         ContentFrame.Navigate(typeof(LibraryPage), selectFilePath);
         ViewModel.ActiveTitle = LocalizedStrings.Get("nav_localMedia", "Local Media");
-        ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "文件夹与 NFO 元数据" : "Folders & NFO Metadata";
+        ViewModel.ActiveSubtitle = LocalizedStrings.Get("window_winMainwindowFoldersNfoMetadata", "Folders & NFO Metadata");
         UpdateBackButtonState();
     }
 
@@ -446,7 +484,7 @@ public sealed partial class MainWindow : Window
         ViewModel.ActiveTitle = string.IsNullOrWhiteSpace(mediaPath)
             ? LocalizedStrings.Get("cinema_title", "Cinema Player")
             : Path.GetFileNameWithoutExtension(mediaPath);
-        ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "原生 libmpv 播放器" : "Native libmpv Player";
+        ViewModel.ActiveSubtitle = LocalizedStrings.Get("window_winMainwindowNativeLibmpvPlayer", "Native libmpv Player");
         UpdateBackButtonState();
     }
 
@@ -483,9 +521,7 @@ public sealed partial class MainWindow : Window
         {
             if (!_services.ChannelsState.IsChannelEnabled(channel.PluginId))
             {
-                ShowNotice(LocalizedStrings.IsChinese
-                    ? $"频道“{channel.Name}”已禁用，请在“设置 → 频道”中启用。"
-                    : $"Channel '{channel.Name}' is disabled. Enable it in Settings → Channels to open it.");
+                ShowNotice(LocalizedStrings.Format("window_winMainwindowChannel0IsDisabled", "Channel '{0}' is disabled. Enable it in Settings → Channels to open it.", channel.Name));
                 return;
             }
             SelectNavTag($"channel/{channel.Slug}");
@@ -835,7 +871,6 @@ public sealed partial class MainWindow : Window
         bool isPlaying = PersistentWebStage.IsChannelPlaying(ch.PluginId);
         bool isMuted = PersistentWebStage.IsChannelMuted(ch.PluginId);
         bool isPinned = _services.ChannelsState.IsChannelPinned(ch.PluginId);
-        bool zh = LocalizedStrings.IsChinese;
 
         var row = new Grid { ColumnSpacing = 4 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -869,7 +904,7 @@ public sealed partial class MainWindow : Window
 
         // Right-click Context MenuFlyout
         var flyout = new MenuFlyout();
-        var pinItem = new MenuFlyoutItem { Text = isPinned ? (zh ? "取消置顶" : "Unpin") : (zh ? "置顶到侧栏" : "Pin to Sidebar") };
+        var pinItem = new MenuFlyoutItem { Text = isPinned ? (LocalizedStrings.Get("nav_unpin", "Unpin")) : (LocalizedStrings.Get("window_winMainwindowPinToSidebar", "Pin to Sidebar")) };
         pinItem.Click += (_, _) => { _services.ChannelsState.SetChannelPinned(ch.PluginId, !isPinned); OnCatalogChanged(); };
         var openExtItem = new MenuFlyoutItem { Text = LocalizedStrings.Get("webChannel_openInBrowser", "Open in Browser") };
         openExtItem.Click += (_, _) =>
@@ -884,7 +919,7 @@ public sealed partial class MainWindow : Window
             var pkg = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
             pkg.SetText(url);
             global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
-            ShowNotice(zh ? "已复制链接。" : "Copied link.");
+            ShowNotice(LocalizedStrings.Get("window_winMainwindowCopiedLink", "Copied link."));
         };
         var muteItem = new MenuFlyoutItem { Text = LocalizedStrings.Get(isMuted ? "nav_unmuteSource" : "nav_muteSource", isMuted ? "Unmute" : "Mute") };
         muteItem.Click += (_, _) => PersistentWebStage.ToggleMuteChannel(ch.PluginId);
@@ -892,7 +927,7 @@ public sealed partial class MainWindow : Window
         wallItem.Click += (_, _) =>
         {
             string url = PersistentWebStage.GetActiveUrlForChannel(ch.PluginId) ?? ch.Descriptor.HomeURL;
-            if (_services.VideoWall.AddTile(ch.Name, url, "web") is not null) ShowNotice(zh ? $"已将 {ch.Name} 发送到视频墙。" : $"Sent {ch.Name} to Video Wall.");
+            if (_services.VideoWall.AddTile(ch.Name, url, "web") is not null) ShowNotice(LocalizedStrings.Format("window_winMainwindowSent0ToVideo", "Sent {0} to Video Wall.", ch.Name));
         };
         var signOutItem = new MenuFlyoutItem { Text = LocalizedStrings.Get("webChannel_signOut", "Sign Out / Clear Session") };
         signOutItem.Click += (_, _) => PersistentWebStage.SignOutChannel(ch.PluginId);
@@ -981,9 +1016,7 @@ public sealed partial class MainWindow : Window
             }
             if (!_services.ChannelsState.IsChannelEnabled(ch.PluginId))
             {
-                ShowNotice(LocalizedStrings.IsChinese
-                    ? $"频道“{ch.Name}”已禁用，请在“设置 → 频道”中启用。"
-                    : $"Channel '{ch.Name}' is disabled. Enable it in Settings → Channels to open it.");
+                ShowNotice(LocalizedStrings.Format("window_winMainwindowChannel0IsDisabled", "Channel '{0}' is disabled. Enable it in Settings → Channels to open it.", ch.Name));
                 NavigateToRoute("recently-enjoyed");
                 return;
             }
@@ -1017,7 +1050,7 @@ public sealed partial class MainWindow : Window
                 SelectNavTag("library");
                 ContentFrame.Navigate(typeof(LibraryPage));
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_localMedia", "Local Media");
-                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "文件夹与 NFO 元数据" : "Folders & NFO Metadata";
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("window_winMainwindowFoldersNfoMetadata", "Folders & NFO Metadata");
                 break;
             case "cinema":
                 string? mediaPath = _pendingMediaPath;
@@ -1032,7 +1065,7 @@ public sealed partial class MainWindow : Window
                 SelectNavTag("video-wall");
                 ContentFrame.Navigate(typeof(VideoWallPage));
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
-                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "多画面实时网格" : "Multi-Tile Live Grid";
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("window_winMainwindowMultiTileLiveGrid", "Multi-Tile Live Grid");
                 break;
             case "podcasts":
                 string? podcastXml = _pendingPodcastXmlPath;
@@ -1046,7 +1079,7 @@ public sealed partial class MainWindow : Window
                 SelectNavTag("recently-enjoyed");
                 ContentFrame.Navigate(typeof(RecentlyEnjoyedPage));
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
-                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "统一观看记录" : "Unified History";
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("window_winMainwindowUnifiedHistory", "Unified History");
                 break;
         }
 
@@ -1122,17 +1155,17 @@ public sealed partial class MainWindow : Window
             case RecentlyEnjoyedPage:
                 SelectNavTag("recently-enjoyed");
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
-                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "统一观看记录" : "Unified History";
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("window_winMainwindowUnifiedHistory", "Unified History");
                 break;
             case LibraryPage:
                 SelectNavTag("library");
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_localMedia", "Local Media");
-                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "文件夹与 NFO 元数据" : "Folders & NFO Metadata";
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("window_winMainwindowFoldersNfoMetadata", "Folders & NFO Metadata");
                 break;
             case CinemaStagePage cinemaPage:
                 SelectNavTag("library");
                 ViewModel.ActiveTitle = cinemaPage.ViewModel.Title;
-                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "原生 libmpv 播放器" : "Native libmpv Player";
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("window_winMainwindowNativeLibmpvPlayer", "Native libmpv Player");
                 break;
             case PodcastsPage:
                 SelectNavTag("podcasts");
@@ -1142,7 +1175,7 @@ public sealed partial class MainWindow : Window
             case VideoWallPage:
                 SelectNavTag("video-wall");
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
-                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "多画面实时网格" : "Multi-Tile Live Grid";
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("window_winMainwindowMultiTileLiveGrid", "Multi-Tile Live Grid");
                 break;
             case WebChannelStagePage webPage:
                 var channel = (parameter as WebChannelNavArgs)?.Channel ?? webPage.ActiveChannel;

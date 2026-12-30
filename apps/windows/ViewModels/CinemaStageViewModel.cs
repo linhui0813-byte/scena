@@ -20,7 +20,7 @@ public sealed class CinemaStageViewModel : ObservableObject
     private int _playlistIndex = -1;
 
     private string _title = LocalizedStrings.Get("cinema_title", "Cinema Stage");
-    private string _mediaBadge = LocalizedStrings.IsChinese ? "就绪" : "Ready";
+    private string _mediaBadge = LocalizedStrings.Get("status_ready", "Ready");
     private string _statusMessage = string.Empty;
     private bool _isStatusOpen;
     private string _statusSeverity = "Informational";
@@ -376,8 +376,8 @@ public sealed class CinemaStageViewModel : ObservableObject
 
     public string PlayPauseGlyph => IsPlaying ? "\uE769" : "\uE768";
     public string PlayPauseLabel => IsPlaying
-        ? (LocalizedStrings.IsChinese ? "暂停" : "Pause")
-        : (LocalizedStrings.IsChinese ? "播放" : "Play");
+        ? (LocalizedStrings.Get("action_pause", "Pause"))
+        : (LocalizedStrings.Get("library_play", "Play"));
 
     public bool IsMuted
     {
@@ -630,9 +630,7 @@ public sealed class CinemaStageViewModel : ObservableObject
         _services.CinemaPlayer.SetAbLoop(_abLoopA, _abLoopB);
         OnPropertyChanged(nameof(AbLoopBadge));
         OnPropertyChanged(nameof(HasAbLoop));
-        ShowStatus(LocalizedStrings.IsChinese
-            ? $"A–B 循环起点 A 已设为 {SubtitleOverlayHelper.FormatTimestamp(_abLoopA.Value)}"
-            : $"A–B Loop A set at {SubtitleOverlayHelper.FormatTimestamp(_abLoopA.Value)}", "Informational");
+        ShowStatus(LocalizedStrings.Format("cinema_winCinemastageviewmodelABLoopA", "A–B Loop A set at {0}", SubtitleOverlayHelper.FormatTimestamp(_abLoopA.Value)), "Informational");
     }
 
     public void SetAbLoopB()
@@ -649,9 +647,7 @@ public sealed class CinemaStageViewModel : ObservableObject
         _services.CinemaPlayer.SetAbLoop(_abLoopA, _abLoopB);
         OnPropertyChanged(nameof(AbLoopBadge));
         OnPropertyChanged(nameof(HasAbLoop));
-        ShowStatus(LocalizedStrings.IsChinese
-            ? $"A–B 循环已启用：{AbLoopBadge}"
-            : $"A–B Loop active: {AbLoopBadge}", "Informational");
+        ShowStatus(LocalizedStrings.Format("cinema_winCinemastageviewmodelABLoopActive", "A–B Loop active: {0}", AbLoopBadge), "Informational");
     }
 
     public void ClearAbLoop()

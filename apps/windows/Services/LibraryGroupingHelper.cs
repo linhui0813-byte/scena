@@ -227,40 +227,40 @@ public static class LibraryGroupingHelper
         {
             return string.Empty;
         }
-        bool zh = isChineseOverride ?? LocalizedStrings.IsChinese;
+        bool useChinese = isChineseOverride ?? LocalizedStrings.IsChinese;
         var now = nowOverride ?? DateTimeOffset.UtcNow;
         var age = now - ts;
         if (age.TotalMinutes < 1)
         {
             return isChineseOverride.HasValue
-                ? (zh ? "刚刚" : "Just now")
-                : LocalizedStrings.Get("history_justNow", zh ? "刚刚" : "Just now");
+                ? LocalizedStrings.GetForLanguage(useChinese, "history_justNow", "Just now")
+                : LocalizedStrings.Get("history_justNow", "Just now");
         }
         if (age.TotalHours < 1)
         {
             int m = Math.Max(1, (int)age.TotalMinutes);
             return isChineseOverride.HasValue
-                ? (zh ? $"{m} 分钟前" : $"{m}m ago")
-                : LocalizedStrings.Format("history_minutesAgo", zh ? "{0} 分钟前" : "{0}m ago", m);
+                ? LocalizedStrings.FormatForLanguage(useChinese, "history_minutesAgo", "{0}m ago", m)
+                : LocalizedStrings.Format("history_minutesAgo", "{0}m ago", m);
         }
         if (age.TotalDays < 1)
         {
             int h = Math.Max(1, (int)age.TotalHours);
             return isChineseOverride.HasValue
-                ? (zh ? $"{h} 小时前" : $"{h}h ago")
-                : LocalizedStrings.Format("history_hoursAgo", zh ? "{0} 小时前" : "{0}h ago", h);
+                ? LocalizedStrings.FormatForLanguage(useChinese, "history_hoursAgo", "{0}h ago", h)
+                : LocalizedStrings.Format("history_hoursAgo", "{0}h ago", h);
         }
         if (age.TotalDays < 14)
         {
             int d = Math.Max(1, (int)age.TotalDays);
             return isChineseOverride.HasValue
-                ? (zh ? $"{d} 天前" : $"{d}d ago")
-                : LocalizedStrings.Format("history_daysAgo", zh ? "{0} 天前" : "{0}d ago", d);
+                ? LocalizedStrings.FormatForLanguage(useChinese, "history_daysAgo", "{0}d ago", d)
+                : LocalizedStrings.Format("history_daysAgo", "{0}d ago", d);
         }
         int w = Math.Max(1, (int)(age.TotalDays / 7));
         return isChineseOverride.HasValue
-            ? (zh ? $"{w} 周前" : $"{w}w ago")
-            : LocalizedStrings.Format("history_weeksAgo", zh ? "{0} 周前" : "{0}w ago", w);
+            ? LocalizedStrings.FormatForLanguage(useChinese, "history_weeksAgo", "{0}w ago", w)
+            : LocalizedStrings.Format("history_weeksAgo", "{0}w ago", w);
     }
 
     public static IReadOnlyList<LibraryCardEntry> BuildLibraryCards(
@@ -273,7 +273,7 @@ public static class LibraryGroupingHelper
         int? activeSeasonFilter = null,
         bool? isChineseOverride = null)
     {
-        bool zh = isChineseOverride ?? LocalizedStrings.IsChinese;
+        bool useChinese = isChineseOverride ?? LocalizedStrings.IsChinese;
         string query = searchQuery.Trim();
         var categoryFiltered = items.Where(item =>
         {
@@ -366,9 +366,9 @@ public static class LibraryGroupingHelper
             var seasons = new HashSet<int>();
             foreach (var ep in eps)
             {
-                if (poster is null && !string.IsNullOrWhiteSpace(ep.PosterPath))
+                if (poster is null && !string.IsNullOrWhiteSpace(ep.EffectiveArtworkPath))
                 {
-                    poster = ep.PosterPath;
+                    poster = ep.EffectiveArtworkPath;
                 }
                 if (ep.ImdbRating is > 0 && (bestImdb is null || ep.ImdbRating > bestImdb))
                 {
@@ -389,13 +389,24 @@ public static class LibraryGroupingHelper
             int unwatched = eps.Count - watchedCount;
             string unwatchedPill = unwatched > 0
                 ? (isChineseOverride.HasValue
-                    ? (zh ? $"未看 {unwatched} 集" : $"{unwatched} left")
-                    : LocalizedStrings.Format("library_unwatchedCountFormat", zh ? "未看 {0} 集" : "{0} left", unwatched))
+                    ? LocalizedStrings.FormatForLanguage(useChinese, "library_unwatchedCountFormat", "{0} left", unwatched)
+                    : LocalizedStrings.Format("library_unwatchedCountFormat", "{0} left", unwatched))
                 : string.Empty;
+            string seasonArg = seasons.First().ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+            if (useChinese)
+            {
+                seasonArg = seasons.First().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
             string seasonBadge = seasons.Count > 1
-                ? (zh ? $"{seasons.Count} 季" : $"{seasons.Count}S")
-                : (zh ? $"第 {seasons.First()} 季" : $"S{seasons.First():00}");
-            string epBadge = zh ? $"{seasonBadge} · {eps.Count} 集" : $"{seasonBadge} · {eps.Count} ep";
+                ? (isChineseOverride.HasValue
+                    ? LocalizedStrings.FormatForLanguage(useChinese, "library_winLibrarySeasonsCountFormat", "{0}S", seasons.Count)
+                    : LocalizedStrings.Format("library_winLibrarySeasonsCountFormat", "{0}S", seasons.Count))
+                : (isChineseOverride.HasValue
+                    ? LocalizedStrings.FormatForLanguage(useChinese, "library_winLibrarySeasonShortFormat", "S{0}", seasonArg)
+                    : LocalizedStrings.Format("library_winLibrarySeasonShortFormat", "S{0}", seasonArg));
+            string epBadge = isChineseOverride.HasValue
+                ? LocalizedStrings.FormatForLanguage(useChinese, "library_winLibraryEpisodeBadgeFormat", "{0} · {1} ep", seasonBadge, eps.Count)
+                : LocalizedStrings.Format("library_winLibraryEpisodeBadgeFormat", "{0} · {1} ep", seasonBadge, eps.Count);
 
             cards.Add(new LibraryCardEntry
             {
@@ -443,10 +454,10 @@ public static class LibraryGroupingHelper
             DisplayTitle = item.Kind == "episode" && !string.IsNullOrWhiteSpace(item.EpisodeTitle)
                 ? $"E{item.Episode ?? 0:00} · {item.EpisodeTitle}"
                 : item.DisplayTitle,
-            PosterPath = item.PosterPath,
+            PosterPath = item.EffectiveArtworkPath,
             TopRightBadge = item.BadgeText,
             ImdbBadge = item.FormattedImdbBadge,
-            DurationBadge = FormatShortDuration(h?.DurationSeconds),
+            DurationBadge = FormatShortDuration(h?.DurationSeconds ?? item.DurationSeconds),
             IsWatched = isCompleted,
             IsPinned = isPinned,
             ProgressFraction = progress,

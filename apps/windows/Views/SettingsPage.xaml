@@ -506,7 +506,13 @@
                     <ctk:SettingsCard x:Name="WallCrossfadeCard" Header="">
                         <ToggleSwitch IsOn="{x:Bind ViewModel.WallAudioCrossfade, Mode=TwoWay}" AutomationProperties.AutomationId="WallCrossfadeToggle" AutomationProperties.Name="Audio crossfade" />
                     </ctk:SettingsCard>
-                    <ctk:SettingsCard x:Name="WallFavoritesCard" Header="" />
+                    <ctk:SettingsCard x:Name="WallFavoritesCard" Header="">
+                        <Button x:Name="ResetTasteProfileButton"
+                                Click="ResetTasteProfileButton_Click"
+                                Content=""
+                                AutomationProperties.AutomationId="ResetTasteProfileButton"
+                                AutomationProperties.Name="Reset taste profile" />
+                    </ctk:SettingsCard>
                 </StackPanel>
             </ScrollViewer>
 

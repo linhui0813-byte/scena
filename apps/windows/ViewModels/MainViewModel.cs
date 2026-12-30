@@ -9,7 +9,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly AppServices _services;
     private bool _canGoBack;
     private string _activeTitle = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
-    private string _activeSubtitle = LocalizedStrings.IsChinese ? "统一观看记录" : "Unified History";
+    private string _activeSubtitle = LocalizedStrings.Get("window_winMainwindowUnifiedHistory", "Unified History");
     private string _imdbPillText = string.Empty;
     private string _imdbPillTooltip = string.Empty;
     private bool _isImdbPillVisible;

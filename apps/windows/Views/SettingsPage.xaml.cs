@@ -11,7 +11,7 @@ namespace Scena.Windows.Views;
 public sealed partial class SettingsPage : Page, IStagePageActions
 {
     public static string RemoveHiddenFolderLabel =>
-        LocalizedStrings.Get("settings_removeHiddenFolder", LocalizedStrings.IsChinese ? "移除" : "Remove");
+        LocalizedStrings.Get("settings_removeHiddenFolder", "Remove");
 
     public static Visibility BoolToVis(bool value) =>
         value ? Visibility.Visible : Visibility.Collapsed;
@@ -56,163 +56,154 @@ public sealed partial class SettingsPage : Page, IStagePageActions
 
     private void ApplyLocalization()
     {
-        bool zh = LocalizedStrings.IsChinese;
         PageTitleText.Text = LocalizedStrings.SettingsTitle;
-        PageSubtitleText.Text = zh
-            ? "管理外观、播放、共享频道、插件、视频墙与本地评分。"
-            : "Manage appearance, playback, channels, plugins, video wall, and local ratings.";
+        PageSubtitleText.Text = LocalizedStrings.Get("settings_winSettingspageManageAppearancePlaybackChan", "Manage appearance, playback, channels, plugins, video wall, and local ratings.");
         SettingsStatusInfoBar.Title = LocalizedStrings.SettingsTitle;
 
-        TabGeneral.Text = LocalizedStrings.Get("settings_tab_general", zh ? "通用" : "General");
-        TabPlayback.Text = LocalizedStrings.Get("settings_tab_playback", zh ? "播放" : "Playback");
-        TabChannels.Text = LocalizedStrings.Get("settings_tab_channels", zh ? "频道" : "Channels");
-        TabPlugins.Text = LocalizedStrings.Get("settings_tab_plugins", zh ? "插件" : "Plugins");
-        TabVideoWall.Text = LocalizedStrings.Get("settings_tab_videoWall", zh ? "视频墙" : "Video Wall");
-        TabRatings.Text = LocalizedStrings.Get("settings_tab_ratings", zh ? "评分" : "Ratings");
+        TabGeneral.Text = LocalizedStrings.Get("settings_tab_general", "General");
+        TabPlayback.Text = LocalizedStrings.Get("settings_tab_playback", "Playback");
+        TabChannels.Text = LocalizedStrings.Get("settings_tab_channels", "Channels");
+        TabPlugins.Text = LocalizedStrings.Get("settings_tab_plugins", "Plugins");
+        TabVideoWall.Text = LocalizedStrings.Get("settings_tab_videoWall", "Video Wall");
+        TabRatings.Text = LocalizedStrings.Get("settings_tab_ratings", "Ratings");
 
-        ThemeSystemRadio.Content = LocalizedStrings.Get("settings_appearanceSystem", zh ? "跟随系统" : "System");
-        ThemeDarkRadio.Content = LocalizedStrings.Get("settings_appearanceDark", zh ? "深色" : "Dark");
-        ThemeLightRadio.Content = LocalizedStrings.Get("settings_appearanceLight", zh ? "浅色" : "Light");
-        AppearanceCard.Header = LocalizedStrings.Get("settings_appearance", zh ? "外观" : "Appearance");
-        AppearanceCard.Description = zh
-            ? "选择 Windows 11 Mica 界面主题，并同步 WebView2 网页配色。"
-            : "Choose the active Windows 11 Mica surface theme and sync WebView2 color scheme.";
-        CloseToTrayCard.Header = zh ? "关闭窗口时最小化到托盘" : "Close to System Tray";
-        CloseToTrayCard.Description = zh ? "点击关闭按钮时保持后台播放；从托盘菜单选择退出可完全关闭。" : "Keep playing in background when closing the window; quit from the tray menu to exit.";
-        DockAnimationCard.Header = LocalizedStrings.Get("settings_taskbarAnimationEnabled", zh ? "播放时开启动态任务栏和系统托盘图标" : "Animate taskbar & system tray icon while playing");
-        DockAnimationCard.Description = LocalizedStrings.Get("settings_taskbarAnimationEnabledDesc", zh ? "播放时旋转任务栏和系统托盘中的 Scena 卷盘图标，即使已隐藏至托盘也会保持动画。" : "Spin the Scena reel icon on the taskbar and tray during playback, even when hidden to tray.");
-        HistoryPrivacyExpander.Header = zh ? "观看历史与隐私" : "Watch History & Privacy";
-        HistoryPrivacyExpander.Description = zh ? "暂停记录、清空历史或隐藏私密文件夹。" : "Pause recording, clear history, or hide private folders from Library and Recently Enjoyed.";
-        PauseHistoryCard.Header = LocalizedStrings.Get("settings_pauseHistory", zh ? "暂停记录观看历史" : "Pause Watch History");
-        ClearHistoryCard.Header = LocalizedStrings.Get("settings_clearHistory", zh ? "清空最近观看" : "Clear Recently Watched");
-        HiddenFoldersCard.Header = LocalizedStrings.Get("settings_hiddenFolders", zh ? "隐藏文件夹" : "Hidden Folders");
-        KernelStatusCard.Header = zh ? "共享 Rust 核心内核" : "Shared Rust Core Kernel";
-        UpdatesCard.Header = LocalizedStrings.Get("updates_sectionTitle", zh ? "软件更新" : "Software Updates");
+        ThemeSystemRadio.Content = LocalizedStrings.Get("settings_appearanceSystem", "System");
+        ThemeDarkRadio.Content = LocalizedStrings.Get("settings_appearanceDark", "Dark");
+        ThemeLightRadio.Content = LocalizedStrings.Get("settings_appearanceLight", "Light");
+        AppearanceCard.Header = LocalizedStrings.Get("settings_appearance", "Appearance");
+        AppearanceCard.Description = LocalizedStrings.Get("settings_winSettingspageChooseTheActiveWindows", "Choose the active Windows 11 Mica surface theme and sync WebView2 color scheme.");
+        CloseToTrayCard.Header = LocalizedStrings.Get("settings_winSettingspageCloseToSystemTray", "Close to System Tray");
+        CloseToTrayCard.Description = LocalizedStrings.Get("settings_winSettingspageKeepPlayingInBackground", "Keep playing in background when closing the window; quit from the tray menu to exit.");
+        DockAnimationCard.Header = LocalizedStrings.Get("settings_taskbarAnimationEnabled", "Animate taskbar & system tray icon while playing");
+        DockAnimationCard.Description = LocalizedStrings.Get("settings_taskbarAnimationEnabledDesc", "Spin the Scena reel icon on the taskbar and tray during playback, even when hidden to tray.");
+        HistoryPrivacyExpander.Header = LocalizedStrings.Get("settings_watchHistoryPrivacy", "Watch History & Privacy");
+        HistoryPrivacyExpander.Description = LocalizedStrings.Get("settings_winSettingspagePauseRecordingClearHistory", "Pause recording, clear history, or hide private folders from Library and Recently Enjoyed.");
+        PauseHistoryCard.Header = LocalizedStrings.Get("settings_pauseHistory", "Pause Watch History");
+        ClearHistoryCard.Header = LocalizedStrings.Get("settings_clearHistory", "Clear Recently Watched");
+        HiddenFoldersCard.Header = LocalizedStrings.Get("settings_hiddenFolders", "Hidden Folders");
+        KernelStatusCard.Header = LocalizedStrings.Get("settings_rustCoreKernel", "Shared Rust Core Kernel");
+        UpdatesCard.Header = LocalizedStrings.Get("updates_sectionTitle", "Software Updates");
         UpdatesCard.Description = $"v{UpdateCheckerService.CurrentVersion}";
-        CheckUpdatesButton.Content = LocalizedStrings.Get("updates_checkForUpdates", zh ? "检查更新…" : "Check for Updates…");
-        OpenReleaseButton.Content = LocalizedStrings.Get("updates_openReleasePage", zh ? "查看发布页面" : "View Release");
-        SupportDirCard.Header = LocalizedStrings.Get("settings_appSupportDir", zh ? "应用数据目录" : "App Support Directory");
-        SettingsClearHistoryButton.Content = LocalizedStrings.Get("settings_clearHistory", zh ? "清除最近观看…" : "Clear History…");
-        AddHiddenFolderButton.Content = LocalizedStrings.Get("settings_addHiddenFolder", zh ? "添加文件夹…" : "Add Folder…");
+        CheckUpdatesButton.Content = LocalizedStrings.Get("updates_checkForUpdates", "Check for Updates…");
+        OpenReleaseButton.Content = LocalizedStrings.Get("updates_openReleasePage", "View Release");
+        SupportDirCard.Header = LocalizedStrings.Get("settings_appSupportDir", "App Support Directory");
+        SettingsClearHistoryButton.Content = LocalizedStrings.Get("settings_clearHistory", "Clear History…");
+        AddHiddenFolderButton.Content = LocalizedStrings.Get("settings_addHiddenFolder", "Add Folder…");
 
-        DefaultVolumeCard.Header = zh ? "默认音量" : "Default Volume";
-        DefaultVolumeCard.Description = zh ? "来源于 SpinaDefaults（支持最高 200% 软限幅增益）。" : "Seeded from SpinaDefaults (soft-limiter aware up to 200% boost).";
-        PlaybackSpeedCard.Header = LocalizedStrings.Get("settings_playbackSpeed", zh ? "播放速度" : "Playback Speed");
-        PlaybackSpeedCard.Description = LocalizedStrings.Get("settings_playbackDefaultRate", zh ? "新会话默认倍速。" : "Default speed multiplier for new sessions.");
-        QueueLoopExpander.Header = zh ? "队列与循环" : "Queue & Loop Behavior";
-        AutoNextCard.Header = LocalizedStrings.Get("settings_autoNextEpisode", zh ? "自动播放下一集" : "Auto-Next Episode");
-        LoopCard.Header = zh ? "循环播放" : "Loop Playback";
+        DefaultVolumeCard.Header = LocalizedStrings.Get("settings_defaultVolume", "Default Volume");
+        DefaultVolumeCard.Description = LocalizedStrings.Get("settings_winSettingspageSeededFromSpinadefaultsSoft", "Seeded from SpinaDefaults (soft-limiter aware up to 200% boost).");
+        PlaybackSpeedCard.Header = LocalizedStrings.Get("settings_playbackSpeed", "Playback Speed");
+        PlaybackSpeedCard.Description = LocalizedStrings.Get("settings_playbackDefaultRate", "Default speed multiplier for new sessions.");
+        QueueLoopExpander.Header = LocalizedStrings.Get("settings_winSettingspageQueueLoopBehavior", "Queue & Loop Behavior");
+        AutoNextCard.Header = LocalizedStrings.Get("settings_autoNextEpisode", "Auto-Next Episode");
+        LoopCard.Header = LocalizedStrings.Get("settings_winSettingspageLoopPlayback", "Loop Playback");
         AudioDspExpander.Header = LocalizedStrings.Get("audio_dspSection", "Audio DSP");
-        AudioDspExpander.Description = zh ? "Cinema 与播客实时 10 段均衡与音频延迟。" : "Real-time mpv 10-band EQ preset and audio delay.";
-        AudioEqEnableCard.Header = LocalizedStrings.Get("audio_eqEnable", zh ? "10 段均衡器" : "10-Band EQ");
-        AudioEqPresetCard.Header = LocalizedStrings.Get("audio_eqPreset", zh ? "预设" : "Preset");
-        EqFlatItem.Content = LocalizedStrings.Get("audio_eqPreset_flat", zh ? "平坦" : "Flat");
-        EqDialogueItem.Content = LocalizedStrings.Get("audio_eqPreset_dialogue", zh ? "对白 / 人声" : "Dialogue / Voice");
-        EqBassItem.Content = LocalizedStrings.Get("audio_eqPreset_bassBoost", zh ? "重低音" : "Bass Boost");
-        EqCinemaItem.Content = LocalizedStrings.Get("audio_eqPreset_cinema", zh ? "影院" : "Cinema");
-        EqMusicItem.Content = LocalizedStrings.Get("audio_eqPreset_music", zh ? "音乐" : "Music");
-        EqLateNightItem.Content = LocalizedStrings.Get("audio_eqPreset_lateNight", zh ? "深夜模式" : "Late Night");
-        EqTrebleItem.Content = LocalizedStrings.Get("audio_eqPreset_trebleLift", zh ? "高频提升" : "Treble Lift");
-        AudioDelayCard.Header = LocalizedStrings.Get("audio_delay", zh ? "音频延迟 (ms)" : "Audio Delay (ms)");
-        SubtitleStudioExpander.Header = LocalizedStrings.Get("subtitle_studioTitle", zh ? "字幕工坊" : "Subtitle Studio");
-        SubtitleStudioExpander.Description = zh ? "自定义字体、字号、粗细、颜色、背景样式与位置。" : "Customize font family, size, weight, color, backdrop style, and position.";
-        SubPreviewCard.Header = LocalizedStrings.IsChinese ? "实时预览" : "Live Preview";
-        SubPreviewCard.Description = LocalizedStrings.IsChinese ? "更改立即反映在影院双语字幕中。" : "Updates reflect live on the Cinema dual-subtitle stage.";
-        SubFontSizeCard.Header = LocalizedStrings.Get("subtitle_size", zh ? "字号" : "Size");
-        SubFontFamilyCard.Header = LocalizedStrings.Get("subtitle_fontFamily", zh ? "字体" : "Font Family");
-        SubFontSystemItem.Content = LocalizedStrings.Get("settings_appearanceSystem", zh ? "跟随系统" : "System");
-        SubFontWeightCard.Header = LocalizedStrings.Get("subtitle_fontWeight", zh ? "字重" : "Weight");
-        SubWeightRegularItem.Content = LocalizedStrings.Get("subtitle_weightRegular", zh ? "常规" : "Regular");
-        SubWeightMediumItem.Content = LocalizedStrings.Get("subtitle_weightMedium", zh ? "中等" : "Medium");
-        SubWeightSemiboldItem.Content = LocalizedStrings.Get("subtitle_weightSemibold", zh ? "半粗" : "Semibold");
-        SubWeightBoldItem.Content = LocalizedStrings.Get("subtitle_weightBold", zh ? "粗体" : "Bold");
-        SubTextColorCard.Header = LocalizedStrings.Get("subtitle_textColor", zh ? "颜色" : "Color");
-        SubColorWhiteItem.Content = zh ? "白色" : "White";
-        SubColorYellowItem.Content = zh ? "琥珀黄" : "Yellow";
-        SubColorCyanItem.Content = zh ? "青色" : "Cyan";
-        SubColorGreenItem.Content = zh ? "柔绿" : "Green";
-        SubBackdropCard.Header = LocalizedStrings.Get("subtitle_backdrop", zh ? "背景样式" : "Backdrop");
-        SubShadowItem.Content = LocalizedStrings.Get("subtitle_backdropCinemaShadow", zh ? "影院阴影" : "Cinema Shadow");
-        SubPillItem.Content = LocalizedStrings.Get("subtitle_backdropTranslucentPill", zh ? "半透明胶囊" : "Translucent Pill");
-        SubHighContrastItem.Content = LocalizedStrings.Get("subtitle_backdropHighContrastBox", zh ? "高对比度底框" : "High Contrast Box");
-        SubPositionCard.Header = LocalizedStrings.Get("subtitle_verticalPosition", zh ? "垂直位置" : "Position");
-        SubPosBottomItem.Content = LocalizedStrings.Get("subtitle_positionBottom", zh ? "底部" : "Bottom");
-        SubPosLowerItem.Content = LocalizedStrings.Get("subtitle_positionLower", zh ? "贴近底边" : "Lower");
-        SubPosTopItem.Content = LocalizedStrings.Get("subtitle_positionTop", zh ? "顶部" : "Top");
-        SubMarginCard.Header = LocalizedStrings.Get("subtitle_verticalMargin", zh ? "垂直边距 (%)" : "Vertical Margin (%)");
-        SubSecondaryTopCard.Header = LocalizedStrings.Get("subtitle_secondaryTopAnchored", zh ? "副字幕置于顶部" : "Anchor Secondary Subtitle at Top");
-        ScreenshotSubsCard.Header = zh ? "截图包含字幕" : "Include Subtitles in Screenshots";
+        AudioDspExpander.Description = LocalizedStrings.Get("settings_winSettingspageRealTimeMpv10", "Real-time mpv 10-band EQ preset and audio delay.");
+        AudioEqEnableCard.Header = LocalizedStrings.Get("audio_eqEnable", "10-Band EQ");
+        AudioEqPresetCard.Header = LocalizedStrings.Get("audio_eqPreset", "Preset");
+        EqFlatItem.Content = LocalizedStrings.Get("audio_eqPreset_flat", "Flat");
+        EqDialogueItem.Content = LocalizedStrings.Get("audio_eqPreset_dialogue", "Dialogue / Voice");
+        EqBassItem.Content = LocalizedStrings.Get("audio_eqPreset_bassBoost", "Bass Boost");
+        EqCinemaItem.Content = LocalizedStrings.Get("audio_eqPreset_cinema", "Cinema");
+        EqMusicItem.Content = LocalizedStrings.Get("audio_eqPreset_music", "Music");
+        EqLateNightItem.Content = LocalizedStrings.Get("audio_eqPreset_lateNight", "Late Night");
+        EqTrebleItem.Content = LocalizedStrings.Get("audio_eqPreset_trebleLift", "Treble Lift");
+        AudioDelayCard.Header = LocalizedStrings.Get("audio_delay", "Audio Delay (ms)");
+        SubtitleStudioExpander.Header = LocalizedStrings.Get("subtitle_studioTitle", "Subtitle Studio");
+        SubtitleStudioExpander.Description = LocalizedStrings.Get("settings_winSettingspageCustomizeFontFamilySize", "Customize font family, size, weight, color, backdrop style, and position.");
+        SubPreviewCard.Header = LocalizedStrings.Get("settings_winSettingspageLivePreview", "Live Preview");
+        SubPreviewCard.Description = LocalizedStrings.Get("settings_winSettingspageUpdatesReflectLiveOn", "Updates reflect live on the Cinema dual-subtitle stage.");
+        SubFontSizeCard.Header = LocalizedStrings.Get("subtitle_size", "Size");
+        SubFontFamilyCard.Header = LocalizedStrings.Get("subtitle_fontFamily", "Font Family");
+        SubFontSystemItem.Content = LocalizedStrings.Get("settings_appearanceSystem", "System");
+        SubFontWeightCard.Header = LocalizedStrings.Get("subtitle_fontWeight", "Weight");
+        SubWeightRegularItem.Content = LocalizedStrings.Get("subtitle_weightRegular", "Regular");
+        SubWeightMediumItem.Content = LocalizedStrings.Get("subtitle_weightMedium", "Medium");
+        SubWeightSemiboldItem.Content = LocalizedStrings.Get("subtitle_weightSemibold", "Semibold");
+        SubWeightBoldItem.Content = LocalizedStrings.Get("subtitle_weightBold", "Bold");
+        SubTextColorCard.Header = LocalizedStrings.Get("subtitle_textColor", "Color");
+        SubColorWhiteItem.Content = LocalizedStrings.Get("subtitle_colorWhite", "White");
+        SubColorYellowItem.Content = LocalizedStrings.Get("settings_winSettingspageYellow", "Yellow");
+        SubColorCyanItem.Content = LocalizedStrings.Get("subtitle_colorCyan", "Cyan");
+        SubColorGreenItem.Content = LocalizedStrings.Get("settings_winSettingspageGreen", "Green");
+        SubBackdropCard.Header = LocalizedStrings.Get("subtitle_backdrop", "Backdrop");
+        SubShadowItem.Content = LocalizedStrings.Get("subtitle_backdropCinemaShadow", "Cinema Shadow");
+        SubPillItem.Content = LocalizedStrings.Get("subtitle_backdropTranslucentPill", "Translucent Pill");
+        SubHighContrastItem.Content = LocalizedStrings.Get("subtitle_backdropHighContrastBox", "High Contrast Box");
+        SubPositionCard.Header = LocalizedStrings.Get("subtitle_verticalPosition", "Position");
+        SubPosBottomItem.Content = LocalizedStrings.Get("subtitle_positionBottom", "Bottom");
+        SubPosLowerItem.Content = LocalizedStrings.Get("subtitle_positionLower", "Lower");
+        SubPosTopItem.Content = LocalizedStrings.Get("subtitle_positionTop", "Top");
+        SubMarginCard.Header = LocalizedStrings.Get("subtitle_verticalMargin", "Vertical Margin (%)");
+        SubSecondaryTopCard.Header = LocalizedStrings.Get("subtitle_secondaryTopAnchored", "Anchor Secondary Subtitle at Top");
+        ScreenshotSubsCard.Header = LocalizedStrings.Get("settings_winSettingspageIncludeSubtitlesInScreenshot", "Include Subtitles in Screenshots");
 
-        LegacyProfileInfoBar.Title = zh ? "共享 SSO 配置文件迁移" : "Shared SSO Profile Migration";
-        MasterChannelsCard.Header = LocalizedStrings.Get("settings_masterWebChannels", zh ? "启用网页频道" : "Enable Web Channels");
-        MasterChannelsCard.Description = zh ? "统一控制侧栏所有网页频道，持久化于 channels-state.json。" : "Master toggle persisted via Rust core in channels-state.json.";
-        ChannelsHintText.Text = zh
-            ? "默认频道共享 SSO；可置顶、排序、设为私密（Ctrl+Alt+Shift+H）或按频道开启隔离。"
-            : "Default channels share SSO. Pin, reorder, mark Secret (Ctrl+Alt+Shift+H), or isolate per channel.";
-        ImportChannelButton.Content = zh ? "导入频道 JSON…" : "Import Channel JSON…";
-        ResetSharedProfileButton.Content = LocalizedStrings.Get("settings_resetSharedProfile", zh ? "重置共享配置文件…" : "Reset Shared Profile…");
+        LegacyProfileInfoBar.Title = LocalizedStrings.Get("settings_winSettingspageSharedSsoProfileMigration", "Shared SSO Profile Migration");
+        MasterChannelsCard.Header = LocalizedStrings.Get("settings_masterWebChannels", "Enable Web Channels");
+        MasterChannelsCard.Description = LocalizedStrings.Get("settings_winSettingspageMasterTogglePersistedVia", "Master toggle persisted via Rust core in channels-state.json.");
+        ChannelsHintText.Text = LocalizedStrings.Get("settings_winSettingspageDefaultChannelsShareSso", "Default channels share SSO. Pin, reorder, mark Secret (Ctrl+Alt+Shift+H), or isolate per channel.");
+        ImportChannelButton.Content = LocalizedStrings.Get("settings_winSettingspageImportChannelJson", "Import Channel JSON…");
+        ResetSharedProfileButton.Content = LocalizedStrings.Get("settings_resetSharedProfile", "Reset Shared Profile…");
 
         string windowsScenaDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Scena");
         string pluginsHint = LocalizedStrings.Format(
             "settings_pluginsFooterFormat",
-            zh
-                ? "无需重启播放即可实时切换内置模块；将外部 JSON-RPC 插件放入 {0}\\Plugins。"
-                : "Toggle capabilities live without restarting playback. Drop external JSON-RPC plugins into {0}\\Plugins. Web channels are managed in the Channels tab.",
+            "Toggle capabilities live without restarting playback. Drop external JSON-RPC plugins into {0}\\Plugins. Web channels are managed in the Channels tab.",
             windowsScenaDir);
         PluginsHintText.Text = pluginsHint
             .Replace("Application Support/Scena/Plugins", ChannelCatalogService.DefaultUserPluginsDirectory, StringComparison.OrdinalIgnoreCase)
             .Replace("Application Support/Scena", windowsScenaDir, StringComparison.OrdinalIgnoreCase)
             .Replace("/Plugins", "\\Plugins", StringComparison.OrdinalIgnoreCase);
-        YtDlpPluginCard.Header = zh ? "yt-dlp（外部 JSON-RPC）" : "yt-dlp (External JSON-RPC)";
+        YtDlpPluginCard.Header = LocalizedStrings.Get("settings_winSettingspageYtDlpExternalJson", "yt-dlp (External JSON-RPC)");
 
         WallLayoutCard.Header = LocalizedStrings.Get("wall_directorAndLayoutSection", "Default Layout");
-        WallStageRailItem.Content = LocalizedStrings.Get("wall_layout_stageRail", zh ? "主舞台 + 导轨" : "Stage + Rail");
+        WallStageRailItem.Content = LocalizedStrings.Get("wall_layout_stageRail", "Stage + Rail");
         WallDirectorCard.Header = LocalizedStrings.Get("wall_directorMode", "Director Mode");
-        WallDirectorHeatItem.Content = LocalizedStrings.Get("wall_director_smartHeat", zh ? "智能热度" : "Smart Heat");
-        WallDirectorRandomItem.Content = LocalizedStrings.Get("wall_director_randomCruise", zh ? "随机巡航" : "Random");
-        WallDirectorOffItem.Content = LocalizedStrings.Get("wall_director_off", zh ? "关闭" : "Off");
+        WallDirectorHeatItem.Content = LocalizedStrings.Get("wall_director_smartHeat", "Smart Heat");
+        WallDirectorRandomItem.Content = LocalizedStrings.Get("wall_director_randomCruise", "Random");
+        WallDirectorOffItem.Content = LocalizedStrings.Get("wall_director_off", "Off");
         WallMinHoldCard.Header = LocalizedStrings.Get("wall_minHold", "Min Hold (s)");
         WallMaxHoldCard.Header = LocalizedStrings.Get("wall_maxHold", "Max Hold (s)");
         WallCooldownCard.Header = LocalizedStrings.Get("wall_cooldown", "Cooldown (s)");
         WallPreCueCard.Header = LocalizedStrings.Get("wall_preCueHighlights", "Pre-Cue Highlights");
         WallCrossfadeCard.Header = LocalizedStrings.Get("wall_audioCrossfade", "Audio Crossfade");
         WallFavoritesCard.Header = LocalizedStrings.Get("wall_favoritesFolder", "Favorites Folder");
-        WallFavoritesCard.Description = $"{ViewModel.WallFavoritesDir} · "
-            + (zh ? "视频墙书签与集合保存在本地 video-wall.json 中。" : "Video Wall bookmarks and collections are stored locally in video-wall.json.");
+        WallFavoritesCard.Description = $"{ViewModel.WallFavoritesDir} · {ViewModel.WallStoresSummary}";
+        ResetTasteProfileButton.Content = LocalizedStrings.Get("wall_resetTasteProfile", "Reset Taste Profile");
 
         ImdbIndexExpander.Header = LocalizedStrings.Get("settings_ratingsImdbSection", "IMDb Ratings Index");
-        DownloadImdbButton.Content = zh ? "一键下载更新" : "Download & Update";
-        ImportImdbButton.Content = zh ? "导入本地 .gz…" : "Import .gz…";
-        ImdbProgressCard.Header = zh ? "正在下载 title.ratings.tsv.gz…" : "Downloading title.ratings.tsv.gz…";
-        ImdbWeeklyRefreshCard.Header = zh ? "每周自动检查更新" : "Weekly Auto-Refresh";
-        ImdbWeeklyRefreshCard.Description = zh ? "在后台静默检查并刷新本地离线 IMDb SQLite 索引。" : "Silently refresh the local offline IMDb SQLite index every 7 days.";
-        ImdbPathCard.Header = zh ? "IMDb 数据库路径" : "IMDb Database Path";
-        TmdbExpander.Header = zh ? "TMDb 元数据与观看渠道" : "TMDb Metadata & Availability";
-        TmdbApiKeyCard.Header = zh ? "API 密钥 / Bearer 令牌" : "API Key / Bearer Token";
-        TmdbApiKeyBox.PlaceholderText = zh ? "v3 密钥或 v4 Bearer 令牌" : "v3 key or v4 Bearer token";
-        TmdbApiKeyCard.Description = zh ? "可选；使用 Windows DPAPI 加密保存，绝不写入日志。" : "Optional; stored encrypted via Windows DPAPI and never logged.";
-        SaveTmdbKeyButton.Content = zh ? "保存" : "Save";
-        ClearTmdbKeyButton.Content = zh ? "清除" : "Clear";
-        TmdbLanguageCard.Header = zh ? "元数据语言" : "Metadata Language";
-        TmdbLangAutoItem.Content = LocalizedStrings.Get("settings_appearanceSystem", zh ? "跟随系统" : "Auto");
-        DoubanExpander.Header = LocalizedStrings.Get("inspector_ratingDouban", zh ? "豆瓣评分（可选）" : "Douban Ratings (Optional)");
-        ResetDoubanBreakerButton.Content = zh ? "重置熔断器" : "Reset Breaker";
-        DoubanPillCard.Header = zh ? "在标题栏显示豆瓣评分" : "Show Douban Pill in Toolbar";
+        DownloadImdbButton.Content = LocalizedStrings.Get("settings_winSettingspageDownloadUpdate", "Download & Update");
+        ImportImdbButton.Content = LocalizedStrings.Get("settings_winSettingspageImportGz", "Import .gz…");
+        ImdbProgressCard.Header = LocalizedStrings.Get("settings_imdbDownloading", "Downloading title.ratings.tsv.gz…");
+        ImdbWeeklyRefreshCard.Header = LocalizedStrings.Get("settings_winSettingspageWeeklyAutoRefresh", "Weekly Auto-Refresh");
+        ImdbWeeklyRefreshCard.Description = LocalizedStrings.Get("settings_winSettingspageSilentlyRefreshTheLocal", "Silently refresh the local offline IMDb SQLite index every 7 days.");
+        ImdbPathCard.Header = LocalizedStrings.Get("settings_imdbDatabasePath", "IMDb Database Path");
+        TmdbExpander.Header = LocalizedStrings.Get("settings_winSettingspageTmdbMetadataAvailability", "TMDb Metadata & Availability");
+        TmdbApiKeyCard.Header = LocalizedStrings.Get("settings_winSettingspageApiKeyBearerToken", "API Key / Bearer Token");
+        TmdbApiKeyBox.PlaceholderText = LocalizedStrings.Get("settings_winSettingspageV3KeyOrV4", "v3 key or v4 Bearer token");
+        TmdbApiKeyCard.Description = LocalizedStrings.Get("settings_winSettingspageOptionalStoredEncryptedVia", "Optional; stored encrypted via Windows DPAPI and never logged.");
+        SaveTmdbKeyButton.Content = LocalizedStrings.Get("wall_save", "Save");
+        ClearTmdbKeyButton.Content = LocalizedStrings.Get("toolbar_clearHistory", "Clear");
+        TmdbLanguageCard.Header = LocalizedStrings.Get("settings_tmdbLanguage", "Metadata Language");
+        TmdbLangAutoItem.Content = LocalizedStrings.Get("settings_appearanceSystem", "Auto");
+        DoubanExpander.Header = LocalizedStrings.Get("inspector_ratingDouban", "Douban Ratings (Optional)");
+        ResetDoubanBreakerButton.Content = LocalizedStrings.Get("settings_winSettingspageResetBreaker", "Reset Breaker");
+        DoubanPillCard.Header = LocalizedStrings.Get("settings_winSettingspageShowDoubanPillIn", "Show Douban Pill in Toolbar");
         DoubanPillCard.Description = LocalizedStrings.Get("settings_ratingsDoubanFooter", "Hidden by default. No anti-bot bypass or cookie forging.");
         DoubanLookupCard.Header = LocalizedStrings.Get("settings_ratingsDoubanEnable", "Enable Polite Lookup (Opt-in)");
         DoubanLookupCard.Description = LocalizedStrings.Get("settings_ratingsPolicyNote", "Disabled by default. Offline IMDb stays strictly local.");
-        DoubanEndpointCard.Header = zh ? "自定义 HTTPS 接口（可选）" : "Custom HTTPS Endpoint (Optional)";
-        DoubanEndpointCard.Description = zh ? "留空则使用官方 subject_suggest 礼貌查询。" : "Leave empty to use default polite subject_suggest.";
-        DoubanTokenCard.Header = zh ? "Bearer 访问令牌（可选）" : "Bearer Token (Optional)";
-        DoubanTokenCard.Description = zh ? "仅在自定义兼容端点需要时配置（DPAPI 加密）。" : "Optional token sent to your configured endpoint (DPAPI-protected).";
-        SaveDoubanTokenButton.Content = zh ? "保存" : "Save";
-        ClearDoubanTokenButton.Content = zh ? "清除" : "Clear";
-        RatingsCacheMaintCard.Header = zh ? "评分缓存维护" : "Ratings Cache Maintenance";
-        RatingsCacheMaintCard.Description = zh ? "清理过期记录或清空缓存同时保留手动锁定（Pins）。" : "Clear expired entries or wipe caches while preserving manual Fix Match pins.";
-        ClearExpiredCacheButton.Content = zh ? "清理过期缓存" : "Clear Expired";
-        ClearCacheKeepPinsButton.Content = zh ? "清空缓存（保留锁定）" : "Clear Cache (Keep Pins)";
+        DoubanEndpointCard.Header = LocalizedStrings.Get("settings_winSettingspageCustomHttpsEndpointOptional", "Custom HTTPS Endpoint (Optional)");
+        DoubanEndpointCard.Description = LocalizedStrings.Get("settings_winSettingspageLeaveEmptyToUse", "Leave empty to use default polite subject_suggest.");
+        DoubanTokenCard.Header = LocalizedStrings.Get("settings_winSettingspageBearerTokenOptional", "Bearer Token (Optional)");
+        DoubanTokenCard.Description = LocalizedStrings.Get("settings_winSettingspageOptionalTokenSentTo", "Optional token sent to your configured endpoint (DPAPI-protected).");
+        SaveDoubanTokenButton.Content = LocalizedStrings.Get("wall_save", "Save");
+        ClearDoubanTokenButton.Content = LocalizedStrings.Get("toolbar_clearHistory", "Clear");
+        RatingsCacheMaintCard.Header = LocalizedStrings.Get("settings_winSettingspageRatingsCacheMaintenance", "Ratings Cache Maintenance");
+        RatingsCacheMaintCard.Description = LocalizedStrings.Get("settings_winSettingspageClearExpiredEntriesOr", "Clear expired entries or wipe caches while preserving manual Fix Match pins.");
+        ClearExpiredCacheButton.Content = LocalizedStrings.Get("settings_cacheClearExpired", "Clear Expired");
+        ClearCacheKeepPinsButton.Content = LocalizedStrings.Get("settings_winSettingspageClearCacheKeepPins", "Clear Cache (Keep Pins)");
     }
 
     private void SyncCombosFromViewModel()
@@ -506,6 +497,11 @@ public sealed partial class SettingsPage : Page, IStagePageActions
 
     private void ClearExpiredCacheButton_Click(object sender, RoutedEventArgs e) => ViewModel.ClearExpiredRatingsCache();
     private void ClearCacheKeepPinsButton_Click(object sender, RoutedEventArgs e) => ViewModel.ClearRatingsCachesPreservingPins();
+    private void ResetTasteProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.ResetTasteProfile();
+        WallFavoritesCard.Description = $"{ViewModel.WallFavoritesDir} · {ViewModel.WallStoresSummary}";
+    }
 
     private async void ResetSharedProfileButton_Click(object sender, RoutedEventArgs e)
     {
@@ -583,27 +579,26 @@ public sealed partial class SettingsPage : Page, IStagePageActions
 
     private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
     {
-        bool zh = LocalizedStrings.IsChinese;
         CheckUpdatesButton.IsEnabled = false;
         OpenReleaseButton.Visibility = Visibility.Collapsed;
         _latestReleaseUrl = null;
-        UpdatesCard.Description = LocalizedStrings.Get("updates_checking", zh ? "正在检查更新…" : "Checking for updates…");
+        UpdatesCard.Description = LocalizedStrings.Get("updates_checking", "Checking for updates…");
         try
         {
             var result = await UpdateCheckerService.CheckLatestReleaseAsync();
             if (!result.Succeeded)
             {
-                UpdatesCard.Description = LocalizedStrings.Get("updates_checkFailed", zh ? "无法检查更新" : "Could not check for updates");
+                UpdatesCard.Description = LocalizedStrings.Get("updates_checkFailed", "Could not check for updates");
                 return;
             }
             if (!result.HasUpdate)
             {
-                UpdatesCard.Description = LocalizedStrings.Get("updates_upToDate", zh ? "Scena 已是最新版本" : "Scena is up to date");
+                UpdatesCard.Description = LocalizedStrings.Get("updates_upToDate", "Scena is up to date");
                 return;
             }
             UpdatesCard.Description = LocalizedStrings.Format(
                 "updates_availableFormat",
-                zh ? "有可用更新：{0}…" : "Update Available: {0}…",
+                "Update Available: {0}…",
                 result.TagName ?? string.Empty);
             if (UpdateCheckerService.IsSafeReleaseUrl(result.ReleaseUrl))
             {

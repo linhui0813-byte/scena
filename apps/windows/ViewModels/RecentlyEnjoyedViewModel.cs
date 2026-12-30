@@ -62,7 +62,7 @@ public sealed class HistoryCardItem : ObservableObject
     public string ResumePillText => string.IsNullOrEmpty(ChannelDisplayName)
         ? LocalizedStrings.Get("history_resume", "Resume")
         : LocalizedStrings.Format("history_resumeOnFormat", "Resume on {0}", ChannelDisplayName);
-    public string WatchedBadgeText => LocalizedStrings.Get("library_watched", LocalizedStrings.IsChinese ? "已看" : "Watched");
+    public string WatchedBadgeText => LocalizedStrings.Get("library_watched", "Watched");
     public bool IsPoster => string.Equals(CoverAspect, "poster", StringComparison.OrdinalIgnoreCase);
     public bool IsSquare => string.Equals(CoverAspect, "square", StringComparison.OrdinalIgnoreCase);
     public bool IsLandscape => !IsPoster && !IsSquare;
@@ -115,10 +115,10 @@ public sealed class RecentlyEnjoyedViewModel : ObservableObject
         private set => SetProperty(ref _countReading, value);
     }
 
-    public string FilterAllLabel => $"{LocalizedStrings.Get("history_filterAll", LocalizedStrings.IsChinese ? "全部" : "All")} ({CountAll})";
-    public string FilterWatchingLabel => $"{LocalizedStrings.Get("history_filterVideo", LocalizedStrings.IsChinese ? "观看" : "Watching")} ({CountWatching})";
-    public string FilterListeningLabel => $"{LocalizedStrings.Get("history_filterAudio", LocalizedStrings.IsChinese ? "聆听" : "Listening")} ({CountListening})";
-    public string FilterReadingLabel => $"{LocalizedStrings.Get("history_filterReading", LocalizedStrings.IsChinese ? "阅读" : "Reading")} ({CountReading})";
+    public string FilterAllLabel => $"{LocalizedStrings.Get("history_filterAll", "All")} ({CountAll})";
+    public string FilterWatchingLabel => $"{LocalizedStrings.Get("history_filterVideo", "Watching")} ({CountWatching})";
+    public string FilterListeningLabel => $"{LocalizedStrings.Get("history_filterAudio", "Listening")} ({CountListening})";
+    public string FilterReadingLabel => $"{LocalizedStrings.Get("history_filterReading", "Reading")} ({CountReading})";
 
     public string SelectedFilter
     {
@@ -200,9 +200,7 @@ public sealed class RecentlyEnjoyedViewModel : ObservableObject
             return;
         }
         RemoveEntry(card);
-        StatusMessage = LocalizedStrings.IsChinese
-            ? $"已隐藏文件夹：{dir}"
-            : $"Hidden folder: {dir}";
+        StatusMessage = LocalizedStrings.Format("history_winRecentlyenjoyedviewmodelHiddenFolder0", "Hidden folder: {0}", dir);
         IsStatusOpen = true;
     }
 
@@ -302,10 +300,10 @@ public sealed class RecentlyEnjoyedViewModel : ObservableObject
 
             string sourceDisplay = channel?.Name
                 ?? (isPodcast
-                    ? LocalizedStrings.Get("nav_podcasts", LocalizedStrings.IsChinese ? "播客" : "Podcasts")
+                    ? LocalizedStrings.Get("nav_podcasts", "Podcasts")
                     : (isStream
-                        ? LocalizedStrings.Get("history_urlSource", LocalizedStrings.IsChinese ? "流媒体" : "Stream")
-                        : LocalizedStrings.Get("history_localSource", LocalizedStrings.IsChinese ? "本地" : "Local")));
+                        ? LocalizedStrings.Get("history_urlSource", "Stream")
+                        : LocalizedStrings.Get("history_localSource", "Local")));
             string channelSlug = channel?.Slug ?? (isPodcast || isLocal || isStream ? string.Empty : ChannelIconService.NormalizeSlug(entry.SourcePluginID));
 
             Items.Add(new HistoryCardItem

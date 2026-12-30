@@ -54,25 +54,22 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         ViewModel.LayoutInvalidated += (_, _) => DispatcherQueue.TryEnqueue(RebuildAndLayoutCanvas);
         InitializeComponent();
 
-        bool zh = LocalizedStrings.IsChinese;
-        StatusInfoBar.Title = LocalizedStrings.Get("nav_tubeWall", zh ? "视频墙" : "Video Wall");
-        AddLocalTileLabel.Text = LocalizedStrings.Get("wall_tile_addTitle", zh ? "添加" : "Add Tile");
-        WallLayoutStageRailItem.Content = LocalizedStrings.Get("wall_layout_stageRail", zh ? "主舞台 + 边栏" : "Stage + Rail");
-        EmptyWallTitleText.Text = LocalizedStrings.Get("wall_tile_buildTitle", zh ? "构建广播视频墙" : "Build Your Video Wall");
-        EmptyWallSubtitleText.Text = LocalizedStrings.Get("wall_tile_gridSubtitle", zh
-            ? "Stage + Rail 74%/26% 主舞台、悬停显控、热度曲线与 400ms 平滑音频交叉淡化。"
-            : "74%/26% Stage + Rail broadcast stage, hover-only chrome, heatmap curve, and 400ms audio crossfade.");
-        EmptyWallAddLabel.Text = LocalizedStrings.Get("wall_tile_addLocal", zh ? "添加本地视频" : "Add Local Video");
-        EmptyWallAddUrlLabel.Text = zh ? "添加串流 URL" : "Add Stream URL";
-        BookmarksHeaderText.Text = zh ? "书签" : "Bookmarks";
-        CollectionsHeaderText.Text = zh ? "集合" : "Collections";
-        SaveCollectionLabel.Text = zh ? "保存当前" : "Save";
+        StatusInfoBar.Title = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
+        AddLocalTileLabel.Text = LocalizedStrings.Get("wall_tile_addTitle", "Add Tile");
+        WallLayoutStageRailItem.Content = LocalizedStrings.Get("wall_layout_stageRail", "Stage + Rail");
+        EmptyWallTitleText.Text = LocalizedStrings.Get("wall_tile_buildTitle", "Build Your Video Wall");
+        EmptyWallSubtitleText.Text = LocalizedStrings.Get("wall_tile_gridSubtitle", "74%/26% Stage + Rail broadcast stage, hover-only chrome, heatmap curve, and 400ms audio crossfade.");
+        EmptyWallAddLabel.Text = LocalizedStrings.Get("wall_tile_addLocal", "Add Local Video");
+        EmptyWallAddUrlLabel.Text = LocalizedStrings.Get("wall_winVideowallpageAddStreamUrl", "Add Stream URL");
+        BookmarksHeaderText.Text = LocalizedStrings.Get("inspector_bookmarks", "Bookmarks");
+        CollectionsHeaderText.Text = LocalizedStrings.Get("wall_winVideowallpageCollections", "Collections");
+        SaveCollectionLabel.Text = LocalizedStrings.Get("wall_winVideowallpageSave", "Save");
         ToolTipService.SetToolTip(DirectorToggleButton, LocalizedStrings.Get("wall_heatDirectorAutoSwitch", "Heat Director auto-switching"));
         ToolTipService.SetToolTip(BookmarkTileButton, LocalizedStrings.Get("wall_tile_bookmarkActive", "Bookmark active tile (B)"));
-        ToolTipService.SetToolTip(ToggleDrawerButton, zh ? "书签与集合" : "Bookmarks & Collections");
+        ToolTipService.SetToolTip(ToggleDrawerButton, LocalizedStrings.Get("wall_winVideowallpageBookmarksCollections", "Bookmarks & Collections"));
         ToolTipService.SetToolTip(HeroWindowButton, LocalizedStrings.Get("wall_heroWindow", "Hero Window"));
         ToolTipService.SetToolTip(MuteAllButton, LocalizedStrings.Get("wall_tile_muteAll", "Mute / Restore audio (M)"));
-        ToolTipService.SetToolTip(ShortcutsButton, zh ? "快捷键 (?)" : "Keyboard Shortcuts (?)");
+        ToolTipService.SetToolTip(ShortcutsButton, LocalizedStrings.Get("wall_winVideowallpageKeyboardShortcuts", "Keyboard Shortcuts (?)"));
 
         SyncLayoutSelector(ViewModel.Layout);
     }
@@ -173,7 +170,6 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
 
     private TileSurfaceHost CreateTileHost(VideoWallTileViewModel tile)
     {
-        bool zh = LocalizedStrings.IsChinese;
         var root = new Border
         {
             Background = LookupBrush("ScenaCinemaSurfaceBrush"),
@@ -223,7 +219,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
             Opacity = 0.9,
             Child = new TextBlock
             {
-                Text = zh ? "主舞台" : "On Stage",
+                Text = LocalizedStrings.Get("wall_onStage", "On Stage"),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
                 Foreground = LookupBrush("ScenaCinemaTextBrush"),
             },
@@ -241,7 +237,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
             Visibility = Visibility.Collapsed,
             Child = new TextBlock
             {
-                Text = zh ? "即将切换" : "Up Next",
+                Text = LocalizedStrings.Get("wall_winVideowallpageUpNext", "Up Next"),
                 Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
                 Foreground = LookupBrush("ScenaCinemaSurfaceBrush"),
             },
@@ -620,7 +616,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     {
         if (sender is Button btn && btn.Tag is VideoWallBookmarkEntry bm)
         {
-            string? next = await PromptTextAsync(LocalizedStrings.IsChinese ? "重命名书签" : "Rename Bookmark", bm.Title);
+            string? next = await PromptTextAsync(LocalizedStrings.Get("wall_winVideowallpageRenameBookmark", "Rename Bookmark"), bm.Title);
             if (!string.IsNullOrWhiteSpace(next)) ViewModel.RenameBookmark(bm.Id, next);
         }
     }
@@ -632,7 +628,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
 
     private async void SaveCollectionButton_Click(object sender, RoutedEventArgs e)
     {
-        string? name = await PromptTextAsync(LocalizedStrings.IsChinese ? "保存当前集合" : "Save Current Collection", $"Wall {DateTime.Now:HH:mm}");
+        string? name = await PromptTextAsync(LocalizedStrings.Get("wall_winVideowallpageSaveCurrentCollection", "Save Current Collection"), $"Wall {DateTime.Now:HH:mm}");
         if (!string.IsNullOrWhiteSpace(name)) ViewModel.SaveCurrentCollection(name);
     }
 
@@ -645,7 +641,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     {
         if (sender is Button btn && btn.Tag is VideoWallCollectionEntry col)
         {
-            string? next = await PromptTextAsync(LocalizedStrings.IsChinese ? "重命名集合" : "Rename Collection", col.Name);
+            string? next = await PromptTextAsync(LocalizedStrings.Get("wall_winVideowallpageRenameCollection", "Rename Collection"), col.Name);
             if (!string.IsNullOrWhiteSpace(next)) ViewModel.RenameCollection(col.Id, next);
         }
     }

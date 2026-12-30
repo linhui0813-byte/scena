@@ -5626,5 +5626,725 @@
   "webChannel.zoomOutTooltip": {
     "value": "缩小 (Ctrl+-)",
     "description": "Tooltip for WebChannel zoom out button"
+  },
+  "openURL.streamTitle": {
+    "value": "打开串流 URL",
+    "description": "Title and toolbar button for Open Stream URL dialog"
+  },
+  "openURL.streamUrlLabel": {
+    "value": "串流地址",
+    "description": "URL text box label in Open Stream dialog"
+  },
+  "openURL.streamUrlPlaceholder": {
+    "value": "https://example.com/video.m3u8",
+    "description": "URL placeholder in Open Stream dialog"
+  },
+  "openURL.streamUseYtDlp": {
+    "value": "使用 yt-dlp 解析网页链接",
+    "description": "Toggle to resolve HTTPS page URLs through yt-dlp"
+  },
+  "openURL.streamProbingYtDlp": {
+    "value": "正在检测 yt-dlp 可用性…",
+    "description": "Initial yt-dlp probe status"
+  },
+  "openURL.streamYtDlpReady": {
+    "value": "yt-dlp 就绪（{0}），同时支持直链播放。",
+    "description": "yt-dlp available message"
+  },
+  "openURL.streamYtDlpUnavailable": {
+    "value": "未在 PATH 中检测到 yt-dlp，仍可直接播放 http/https 串流。",
+    "description": "yt-dlp missing fallback message"
+  },
+  "openURL.streamResolving": {
+    "value": "正在解析串流…",
+    "description": "Status while resolving stream URL"
+  },
+  "openURL.streamOpenButton": {
+    "value": "打开串流",
+    "description": "Primary button text in Open Stream dialog"
+  },
+  "openURL.streamInvalidUrl": {
+    "value": "请输入有效的 http:// 或 https:// 串流地址。",
+    "description": "Validation error for invalid stream URL"
+  },
+  "audio.deviceAddedToast": {
+    "value": "音频设备已连接",
+    "description": "OSD toast when an audio output device connects"
+  },
+  "audio.deviceRemovedToast": {
+    "value": "音频设备已断开",
+    "description": "OSD toast when an audio output device disconnects"
+  },
+  "audio.deviceDefaultChangedToast": {
+    "value": "默认音频输出已切换",
+    "description": "OSD toast when default audio output changes"
+  },
+  "audio.deviceUpdatedToast": {
+    "value": "音频设备列表已更新",
+    "description": "OSD toast when audio device state updates"
+  },
+  "wall.storesSummaryFormat": {
+    "value": "{0} 个订阅源 · {1} 条偏好信号 · {2} 个收藏",
+    "description": "Summary of Video Wall stores in Settings"
+  },
+  "wall.resetTasteProfile": {
+    "value": "重置偏好画像",
+    "description": "Button to reset Video Wall taste profile"
+  },
+  "wall.tasteProfileReset": {
+    "value": "偏好画像已重置。",
+    "description": "Success message after resetting taste profile"
+  },
+  "wall.tasteProfileResetFailed": {
+    "value": "重置偏好画像失败。",
+    "description": "Error message when resetting taste profile fails"
+  },
+  "library.winLibrarySeasonsCountFormat": {
+    "value": "{0} 季",
+    "description": "Compact multi-season count badge"
+  },
+  "library.winLibrarySeasonShortFormat": {
+    "value": "第 {0} 季",
+    "description": "Compact single-season badge"
+  },
+  "library.winLibraryEpisodeBadgeFormat": {
+    "value": "{0} · {1} 集",
+    "description": "Show card season and episode count badge"
+  },
+  "window.winMainwindowFoldersNfoMetadata": {
+    "value": "文件夹与 NFO 元数据",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowNativeLibmpvPlayer": {
+    "value": "原生 libmpv 播放器",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowChannel0IsDisabled": {
+    "value": "频道“{0}”已禁用，请在“设置 → 频道”中启用。",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowPinToSidebar": {
+    "value": "置顶到侧栏",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowCopiedLink": {
+    "value": "已复制链接。",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowSent0ToVideo": {
+    "value": "已将 {0} 发送到视频墙。",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowMultiTileLiveGrid": {
+    "value": "多画面实时网格",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowUnifiedHistory": {
+    "value": "统一观看记录",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "library.winScenamodelsMovie": {
+    "value": "电影",
+    "description": "Windows UI string from Models/ScenaModels.cs"
+  },
+  "library.winScenamodelsEpisode": {
+    "value": "剧集",
+    "description": "Windows UI string from Models/ScenaModels.cs"
+  },
+  "podcasts.winPodcastserviceLoadedLocalFeed0": {
+    "value": "已载入本地订阅源「{0}」（共 {1} 集）。",
+    "description": "Windows UI string from Services/PodcastService.cs"
+  },
+  "ratings.winRatingsmetadataserviceRent": {
+    "value": "租赁",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "ratings.winRatingsmetadataserviceStream": {
+    "value": "订阅",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "ratings.winRatingsmetadataservice0Votes": {
+    "value": "{0} 票",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "ratings.winRatingsmetadataserviceClickToOpenIn": {
+    "value": "点击在内置 IMDb 频道打开",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "ratings.winRatingsmetadataserviceSearchThisTitleOn": {
+    "value": "在豆瓣搜索此标题",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "webChannel.winWebchannelpolicyserviceDrmSecret": {
+    "value": "DRM · 私密",
+    "description": "Windows UI string from Services/WebChannelPolicyService.cs"
+  },
+  "webChannel.winWebchannelpolicyserviceDrmShared": {
+    "value": "DRM · 共享",
+    "description": "Windows UI string from Services/WebChannelPolicyService.cs"
+  },
+  "cinema.winCinemastageviewmodelABLoopA": {
+    "value": "A–B 循环起点 A 已设为 {0}",
+    "description": "Windows UI string from ViewModels/CinemaStageViewModel.cs"
+  },
+  "cinema.winCinemastageviewmodelABLoopActive": {
+    "value": "A–B 循环已启用：{0}",
+    "description": "Windows UI string from ViewModels/CinemaStageViewModel.cs"
+  },
+  "library.winLibraryviewmodelSeason0Episode1": {
+    "value": "第 {0} 季 · 第 {1} 集",
+    "description": "Windows UI string from ViewModels/LibraryViewModel.cs"
+  },
+  "library.winLibraryviewmodelNoItemsMatchThe": {
+    "value": "没有符合当前筛选条件或搜索关键词的内容，请尝试清空搜索或切换标签。",
+    "description": "Windows UI string from ViewModels/LibraryViewModel.cs"
+  },
+  "library.winLibraryviewmodelAddAFolderWith": {
+    "value": "添加包含电影、剧集或音频文件的文件夹；本地 .nfo 元数据与海报将通过 Rust 核心解析。",
+    "description": "Windows UI string from ViewModels/LibraryViewModel.cs"
+  },
+  "podcasts.winPodcastsviewmodelMarkUnplayed": {
+    "value": "标为未播放",
+    "description": "Windows UI string from ViewModels/PodcastsViewModel.cs"
+  },
+  "podcasts.winPodcastsviewmodelMarkPlayed": {
+    "value": "标为已播放",
+    "description": "Windows UI string from ViewModels/PodcastsViewModel.cs"
+  },
+  "podcasts.winPodcastsviewmodelResume0": {
+    "value": "续播 {0}",
+    "description": "Windows UI string from ViewModels/PodcastsViewModel.cs"
+  },
+  "history.winRecentlyenjoyedviewmodelHiddenFolder0": {
+    "value": "已隐藏文件夹：{0}",
+    "description": "Windows UI string from ViewModels/RecentlyEnjoyedViewModel.cs"
+  },
+  "settings.winSettingsviewmodelPlugin": {
+    "value": "插件",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelIso": {
+    "value": "隔离",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelSso": {
+    "value": "共享",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelCustomDoubanEndpointMust": {
+    "value": "自定义豆瓣接口必须使用 https://。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelTmdbKeySavedSecurely": {
+    "value": "TMDb API 密钥已使用 Windows DPAPI 安全保存。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelFailedToSaveTmdb": {
+    "value": "保存 TMDb API 密钥失败。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelTmdbKeyRemoved": {
+    "value": "已清除 TMDb API 密钥。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelDoubanTokenSavedSecurely": {
+    "value": "豆瓣访问令牌已安全保存。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelFailedToSaveDouban": {
+    "value": "保存豆瓣访问令牌失败。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelDoubanTokenRemoved": {
+    "value": "已清除豆瓣访问令牌。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelDouban6HourCircuit": {
+    "value": "豆瓣 6 小时熔断器已重置。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelDetected0": {
+    "value": "已检测到：{0}",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelNotInstalledOptionalExternal": {
+    "value": "未安装 · 可选外部 stdio JSON-RPC 工具（安装 yt-dlp 后启用）。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelConfiguredDpapiProtectedPost": {
+    "value": "已配置（DPAPI 加密保存，支持海报与观看渠道查询）",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelNotConfiguredOptionalV3": {
+    "value": "未配置 · 可选输入 TMDb v3 密钥或 v4 Bearer 令牌",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodel6hCircuitBreakerActive": {
+    "value": "6 小时熔断保护中（恢复时间：{0:HH:mm}）",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelCircuitBreakerReadyPolite": {
+    "value": "熔断器状态正常（无重试、仅礼貌请求）",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelLocalFoldersNfoMetadata": {
+    "value": "本地文件夹、NFO 元数据、海报与离线 IMDb 查询。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelRssAtomFeedsOpml": {
+    "value": "RSS/Atom 订阅源、OPML 同步、离线下载与人声增强均衡。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelMultiTileWallWith": {
+    "value": "多画面网格、Stage+Rail 布局、热度导播、书签与主屏窗口。",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "wall.winVideowallviewmodelWebTileOpenIn": {
+    "value": "网页画面 — 请在频道或浏览器中打开（不送入 libmpv）。",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelOpenWeb": {
+    "value": "打开网页",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelAudioActive": {
+    "value": "活动音频",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelWebTile": {
+    "value": "网页画面",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelLibmpvMissing": {
+    "value": "缺少 libmpv",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelLiveAudio": {
+    "value": "直播 · 音频",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelLiveMuted": {
+    "value": "直播 · 静音",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelUnavailable": {
+    "value": "不可用",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelPlaying": {
+    "value": "播放中",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelMuted": {
+    "value": "静音",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "inspector.winCinemainspectorviewAudio10BandEq": {
+    "value": "音频与 10 段均衡器",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "inspector.winCinemainspectorviewAudioBoost0200": {
+    "value": "音量增益 (0–200%)",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "inspector.winCinemainspectorviewVideoTransform": {
+    "value": "画面变换",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "inspector.winCinemainspectorviewDialogueVoice": {
+    "value": "人声 / 对白",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "inspector.winCinemainspectorviewTrebleLift": {
+    "value": "高音提升",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "cinema.winCinemastagepageSub1Offset": {
+    "value": "字幕 1 偏移",
+    "description": "Windows UI string from Views/CinemaStagePage.xaml.cs"
+  },
+  "cinema.winCinemastagepageSub2Offset": {
+    "value": "字幕 2 偏移",
+    "description": "Windows UI string from Views/CinemaStagePage.xaml.cs"
+  },
+  "cinema.winCinemastagepageReset00s": {
+    "value": "重置 (0.0s)",
+    "description": "Windows UI string from Views/CinemaStagePage.xaml.cs"
+  },
+  "cinema.winCinemastagepageSleepTimer0Min": {
+    "value": "睡眠定时器：{0} 分钟",
+    "description": "Windows UI string from Views/CinemaStagePage.xaml.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogSeek10s10sShift": {
+    "value": "快退 / 快进 10 秒（Shift: 30 秒）",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogVolume55Up": {
+    "value": "音量 +5% / -5%（最高 200% 增益）",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogDecreaseIncreaseSpeed0": {
+    "value": "减速 / 加速 0.25×",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogSetASetB": {
+    "value": "设置 A 点 / 设置 B 点 / 清除 A–B 循环",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogToggleInspector10Band": {
+    "value": "展开 / 收起检查器（10 段 EQ 与画面）",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogToggleCompactMiniPlayer": {
+    "value": "切换迷你悬浮窗",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogShowKeyboardShortcuts": {
+    "value": "显示快捷键",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogPlayPauseActiveHero": {
+    "value": "播放 / 暂停当前主舞台",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogAdvanceToNextTile": {
+    "value": "切换到下一个画面",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogCycleLayoutStageRail": {
+    "value": "循环切换布局（Stage+Rail / 1×2 / 2×2 / 2×3）",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogBookmarkActiveTileAt": {
+    "value": "为当前主舞台添加书签",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogMuteAllRestoreActive": {
+    "value": "全部静音 / 恢复音频",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogDismissOverlaysDialogs": {
+    "value": "关闭抽屉与弹窗",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogWebChannelsNavigation": {
+    "value": "网页频道与导航",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogFindInPageFocus": {
+    "value": "在页面内查找 / 搜索列表",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogQuickSwitchSidebarItems": {
+    "value": "快速切换侧栏频道",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogNavigateBackForward": {
+    "value": "后退 / 前进",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogReloadCurrentPage": {
+    "value": "刷新当前页面",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogOpenSettings": {
+    "value": "打开设置",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogRevealHideSecretChannels": {
+    "value": "显示 / 隐藏私密频道",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "panel.close": {
+    "value": "关闭",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "library.winLibrarypageRevealInExplorer": {
+    "value": "在资源管理器中显示",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageOpenInVideoWall": {
+    "value": "在视频墙打开",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageParsedByRustCore": {
+    "value": "通过 Rust 核心解析文件名与 NFO 元数据，支持本地海报、剧集分组与离线 IMDb 评分。",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "inspector.availableOn": {
+    "value": "可观看平台",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageSearchImdbTmdbBy": {
+    "value": "输入标题搜索 IMDb / TMDb…",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageUseLiveSearchTo": {
+    "value": "使用实时搜索自动填充 ID，或直接手动填写。",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageSearching": {
+    "value": "正在搜索…",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageFound0MatchEs": {
+    "value": "找到 {0} 条匹配结果，点击即可填入。",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageNoMatchingTitlesFound": {
+    "value": "未找到匹配结果。",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageCopyLink": {
+    "value": "复制链接",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageDeleteDownload": {
+    "value": "删除离线文件",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageRssAtomOpmlParsed": {
+    "value": "RSS/Atom 与 OPML 本地解析，支持离线下载、单节目倍速与内联节目详情。",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageHttpsFeedUrlOr": {
+    "value": "https:// 订阅源 URL 或 .xml",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageSearchEpisodes": {
+    "value": "搜索剧集…",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageVoice": {
+    "value": "人声增强",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageSubscribeToAnHttps": {
+    "value": "订阅 HTTPS 源、导入 OPML 或打开本地 XML 文件。",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageSelectOrAddA": {
+    "value": "请选择或添加播客节目以浏览剧集。",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageCopiedEpisodeLink": {
+    "value": "已复制音频链接。",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "history.winRecentlyenjoyedpageResumeHistory": {
+    "value": "恢复记录",
+    "description": "Windows UI string from Views/RecentlyEnjoyedPage.xaml.cs"
+  },
+  "settings.winSettingspageManageAppearancePlaybackChan": {
+    "value": "管理外观、播放、共享频道、插件、视频墙与本地评分。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageChooseTheActiveWindows": {
+    "value": "选择 Windows 11 Mica 界面主题，并同步 WebView2 网页配色。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageCloseToSystemTray": {
+    "value": "关闭窗口时最小化到托盘",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageKeepPlayingInBackground": {
+    "value": "点击关闭按钮时保持后台播放；从托盘菜单选择退出可完全关闭。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspagePauseRecordingClearHistory": {
+    "value": "暂停记录、清空历史或隐藏私密文件夹。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageSeededFromSpinadefaultsSoft": {
+    "value": "来源于 SpinaDefaults（支持最高 200% 软限幅增益）。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageQueueLoopBehavior": {
+    "value": "队列与循环",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageLoopPlayback": {
+    "value": "循环播放",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageRealTimeMpv10": {
+    "value": "Cinema 与播客实时 10 段均衡与音频延迟。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageCustomizeFontFamilySize": {
+    "value": "自定义字体、字号、粗细、颜色、背景样式与位置。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageLivePreview": {
+    "value": "实时预览",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageUpdatesReflectLiveOn": {
+    "value": "更改立即反映在影院双语字幕中。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageYellow": {
+    "value": "琥珀黄",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageGreen": {
+    "value": "柔绿",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageIncludeSubtitlesInScreenshot": {
+    "value": "截图包含字幕",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageSharedSsoProfileMigration": {
+    "value": "共享 SSO 配置文件迁移",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageMasterTogglePersistedVia": {
+    "value": "统一控制侧栏所有网页频道，持久化于 channels-state.json。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageDefaultChannelsShareSso": {
+    "value": "默认频道共享 SSO；可置顶、排序、设为私密（Ctrl+Alt+Shift+H）或按频道开启隔离。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageImportChannelJson": {
+    "value": "导入频道 JSON…",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageYtDlpExternalJson": {
+    "value": "yt-dlp（外部 JSON-RPC）",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageDownloadUpdate": {
+    "value": "一键下载更新",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageImportGz": {
+    "value": "导入本地 .gz…",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageWeeklyAutoRefresh": {
+    "value": "每周自动检查更新",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageSilentlyRefreshTheLocal": {
+    "value": "在后台静默检查并刷新本地离线 IMDb SQLite 索引。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageTmdbMetadataAvailability": {
+    "value": "TMDb 元数据与观看渠道",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageApiKeyBearerToken": {
+    "value": "API 密钥 / Bearer 令牌",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageV3KeyOrV4": {
+    "value": "v3 密钥或 v4 Bearer 令牌",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageOptionalStoredEncryptedVia": {
+    "value": "可选；使用 Windows DPAPI 加密保存，绝不写入日志。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageResetBreaker": {
+    "value": "重置熔断器",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageShowDoubanPillIn": {
+    "value": "在标题栏显示豆瓣评分",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageCustomHttpsEndpointOptional": {
+    "value": "自定义 HTTPS 接口（可选）",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageLeaveEmptyToUse": {
+    "value": "留空则使用官方 subject_suggest 礼貌查询。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageBearerTokenOptional": {
+    "value": "Bearer 访问令牌（可选）",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageOptionalTokenSentTo": {
+    "value": "仅在自定义兼容端点需要时配置（DPAPI 加密）。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageRatingsCacheMaintenance": {
+    "value": "评分缓存维护",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageClearExpiredEntriesOr": {
+    "value": "清理过期记录或清空缓存同时保留手动锁定（Pins）。",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageClearCacheKeepPins": {
+    "value": "清空缓存（保留锁定）",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "wall.winVideowallpageAddStreamUrl": {
+    "value": "添加串流 URL",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageCollections": {
+    "value": "集合",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageSave": {
+    "value": "保存当前",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageBookmarksCollections": {
+    "value": "书签与集合",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageKeyboardShortcuts": {
+    "value": "快捷键 (?)",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageUpNext": {
+    "value": "即将切换",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageRenameBookmark": {
+    "value": "重命名书签",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageSaveCurrentCollection": {
+    "value": "保存当前集合",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageRenameCollection": {
+    "value": "重命名集合",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageFindInPage": {
+    "value": "在页面中查找…",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageLightsDownBackdrop": {
+    "value": "关灯影院背景",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageResetZoom100": {
+    "value": "重置缩放 (100%)",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageCopiedLinkToClipboard": {
+    "value": "已复制当前链接。",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageChannelSessionChangedPlease": {
+    "value": "会话状态已变更，请重试退出登录。",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageChannelProfileChangedPlease": {
+    "value": "会话配置已变更，请重试退出登录。",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "audio.autoselectDevice": {
+    "value": "自动选择设备",
+    "description": "Label for default automatic audio output device selection"
   }
 }

@@ -16,45 +16,45 @@ public static class KeyboardShortcutsDialog
 
     public static IReadOnlyList<ShortcutCategory> BuildCatalog(string focus = "all")
     {
-        bool zh = LocalizedStrings.IsChinese;
         var cinema = new ShortcutCategory(
-            zh ? "影院播放器" : "Cinema Player",
+            LocalizedStrings.Get("cinema_title", "Cinema Player"),
             [
-                new("Space", zh ? "播放 / 暂停" : "Play / Pause"),
-                new("← / →", zh ? "快退 / 快进 10 秒（Shift: 30 秒）" : "Seek -10s / +10s (Shift: 30s)"),
-                new("↑ / ↓", zh ? "音量 +5% / -5%（最高 200% 增益）" : "Volume +5% / -5% (up to 200% boost)"),
-                new("M", zh ? "静音 / 取消静音" : "Mute / Unmute"),
-                new("[ / ]", zh ? "减速 / 加速 0.25×" : "Decrease / Increase speed 0.25×"),
-                new("A / B / X", zh ? "设置 A 点 / 设置 B 点 / 清除 A–B 循环" : "Set A / Set B / Clear A–B loop"),
-                new("Ctrl+I", zh ? "展开 / 收起检查器（10 段 EQ 与画面）" : "Toggle Inspector (10-Band EQ & Video)"),
-                new("F / F11", zh ? "切换全屏" : "Toggle fullscreen"),
-                new("P", zh ? "切换迷你悬浮窗" : "Toggle compact Mini-Player"),
-                new("Ctrl+/ · ?", zh ? "显示快捷键" : "Show keyboard shortcuts"),
+                new("Space", LocalizedStrings.Get("tray_playPause", "Play / Pause")),
+                new("← / →", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogSeek10s10sShift", "Seek -10s / +10s (Shift: 30s)")),
+                new("↑ / ↓", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogVolume55Up", "Volume +5% / -5% (up to 200% boost)")),
+                new("M", LocalizedStrings.Get("shortcuts_muteToggle", "Mute / Unmute")),
+                new("[ / ]", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogDecreaseIncreaseSpeed0", "Decrease / Increase speed 0.25×")),
+                new("A / B / X", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogSetASetB", "Set A / Set B / Clear A–B loop")),
+                new("Ctrl+I", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogToggleInspector10Band", "Toggle Inspector (10-Band EQ & Video)")),
+                new("Ctrl+U", LocalizedStrings.Get("openURL_streamTitle", "Open Stream URL")),
+                new("F / F11", LocalizedStrings.Get("a11y_toggleFullscreen", "Toggle fullscreen")),
+                new("P", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogToggleCompactMiniPlayer", "Toggle compact Mini-Player")),
+                new("Ctrl+/ · ?", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogShowKeyboardShortcuts", "Show keyboard shortcuts")),
             ]);
 
         var wall = new ShortcutCategory(
-            zh ? "视频墙" : "Video Wall",
+            LocalizedStrings.Get("history_tubeWallSource", "Video Wall"),
             [
-                new("Space", zh ? "播放 / 暂停当前主舞台" : "Play / Pause active hero tile"),
-                new("N", zh ? "切换到下一个画面" : "Advance to next tile"),
-                new("L", zh ? "循环切换布局（Stage+Rail / 1×2 / 2×2 / 2×3）" : "Cycle layout (Stage+Rail / 1×2 / 2×2 / 2×3)"),
-                new("B", zh ? "为当前主舞台添加书签" : "Bookmark active tile at timestamp"),
-                new("M", zh ? "全部静音 / 恢复音频" : "Mute all / restore active audio"),
-                new("Esc", zh ? "关闭抽屉与弹窗" : "Dismiss overlays & dialogs"),
-                new("?", zh ? "显示快捷键" : "Show keyboard shortcuts"),
+                new("Space", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogPlayPauseActiveHero", "Play / Pause active hero tile")),
+                new("N", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogAdvanceToNextTile", "Advance to next tile")),
+                new("L", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogCycleLayoutStageRail", "Cycle layout (Stage+Rail / 1×2 / 2×2 / 2×3)")),
+                new("B", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogBookmarkActiveTileAt", "Bookmark active tile at timestamp")),
+                new("M", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogMuteAllRestoreActive", "Mute all / restore active audio")),
+                new("Esc", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogDismissOverlaysDialogs", "Dismiss overlays & dialogs")),
+                new("?", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogShowKeyboardShortcuts", "Show keyboard shortcuts")),
             ]);
 
         var web = new ShortcutCategory(
-            zh ? "网页频道与导航" : "Web Channels & Navigation",
+            LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogWebChannelsNavigation", "Web Channels & Navigation"),
             [
-                new("Ctrl+F", zh ? "在页面内查找 / 搜索列表" : "Find in page / focus search"),
-                new("Ctrl+1–9", zh ? "快速切换侧栏频道" : "Quick-switch sidebar items"),
-                new("Alt+← / Alt+→", zh ? "后退 / 前进" : "Navigate Back / Forward"),
-                new("F5", zh ? "刷新当前页面" : "Reload current page"),
-                new("Ctrl+,", zh ? "打开设置" : "Open Settings"),
-                new("Ctrl+W", LocalizedStrings.Get("shortcuts_hideToTray", zh ? "隐藏至托盘 / 关闭窗口" : "Hide to Tray / Close Window")),
-                new("Ctrl+Q (×2)", LocalizedStrings.Get("shortcuts_doubleQuit", zh ? "隐藏至托盘（连按两次退出）" : "Hide to Tray (Press Twice to Quit)")),
-                new("Ctrl+Alt+Shift+H", zh ? "显示 / 隐藏私密频道" : "Reveal / Hide Secret channels"),
+                new("Ctrl+F", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogFindInPageFocus", "Find in page / focus search")),
+                new("Ctrl+1–9", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogQuickSwitchSidebarItems", "Quick-switch sidebar items")),
+                new("Alt+← / Alt+→", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogNavigateBackForward", "Navigate Back / Forward")),
+                new("F5", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogReloadCurrentPage", "Reload current page")),
+                new("Ctrl+,", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogOpenSettings", "Open Settings")),
+                new("Ctrl+W", LocalizedStrings.Get("shortcuts_hideToTray", "Hide to Tray / Close Window")),
+                new("Ctrl+Q (×2)", LocalizedStrings.Get("shortcuts_doubleQuit", "Hide to Tray (Press Twice to Quit)")),
+                new("Ctrl+Alt+Shift+H", LocalizedStrings.Get("shortcuts_winKeyboardshortcutsdialogRevealHideSecretChannels", "Reveal / Hide Secret channels")),
             ]);
 
         return focus.ToLowerInvariant() switch
@@ -107,7 +107,6 @@ public static class KeyboardShortcutsDialog
 
     public static async Task ShowAsync(XamlRoot xamlRoot, string focus = "all")
     {
-        bool zh = LocalizedStrings.IsChinese;
         ElementTheme theme = ResolveDialogTheme(xamlRoot, focus);
         bool dark = theme == ElementTheme.Dark;
 
@@ -205,7 +204,7 @@ public static class KeyboardShortcutsDialog
 
         var dialog = new ContentDialog
         {
-            Title = zh ? "键盘快捷键" : "Keyboard Shortcuts",
+            Title = LocalizedStrings.Get("shortcuts_title", "Keyboard Shortcuts"),
             RequestedTheme = theme,
             Background = dark ? ResolveThemeBrush("ScenaCinemaHudBrush", theme, global::Windows.UI.Color.FromArgb(245, 24, 27, 34), global::Windows.UI.Color.FromArgb(255, 248, 249, 251)) : null,
             Content = new ScrollViewer
@@ -215,7 +214,7 @@ public static class KeyboardShortcutsDialog
                 RequestedTheme = theme,
                 Content = rootStack,
             },
-            CloseButtonText = LocalizedStrings.Get("panel_close", zh ? "关闭" : "Close"),
+            CloseButtonText = LocalizedStrings.Get("panel_close", "Close"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = xamlRoot,
         };

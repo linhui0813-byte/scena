@@ -130,21 +130,20 @@ public static class WebChannelPolicyService
 
     public static string FormatProfileBadge(ChannelInfo channel, bool isSecret, bool useIsolatedProfile)
     {
-        bool zh = LocalizedStrings.IsChinese;
         if (channel.DrmProtected)
         {
             return ResolveProfileMode(isSecret, useIsolatedProfile) switch
             {
-                WebChannelProfileMode.Isolated => LocalizedStrings.Get("webChannel_drmIsolatedBadge", zh ? "DRM · 隔离" : "DRM · Isolated"),
-                WebChannelProfileMode.SharedSecret => zh ? "DRM · 私密" : "DRM · Secret",
-                _ => zh ? "DRM · 共享" : "DRM · Shared",
+                WebChannelProfileMode.Isolated => LocalizedStrings.Get("webChannel_drmIsolatedBadge", "DRM · Isolated"),
+                WebChannelProfileMode.SharedSecret => LocalizedStrings.Get("webChannel_winWebchannelpolicyserviceDrmSecret", "DRM · Secret"),
+                _ => LocalizedStrings.Get("webChannel_winWebchannelpolicyserviceDrmShared", "DRM · Shared"),
             };
         }
         return ResolveProfileMode(isSecret, useIsolatedProfile) switch
         {
-            WebChannelProfileMode.Isolated => $"{LocalizedStrings.Get("webChannel_profileIsolatedBadge", zh ? "隔离" : "Isolated")} · {(channel.DataStoreUuid.Length >= 8 ? channel.DataStoreUuid[..8] : channel.DataStoreUuid)}",
-            WebChannelProfileMode.SharedSecret => LocalizedStrings.Get("webChannel_profileSharedSecret", zh ? "私密配置文件" : "Secret Profile"),
-            _ => LocalizedStrings.Get("webChannel_sharedProfileShort", zh ? "共享配置文件" : "Shared Profile"),
+            WebChannelProfileMode.Isolated => $"{LocalizedStrings.Get("webChannel_profileIsolatedBadge", "Isolated")} · {(channel.DataStoreUuid.Length >= 8 ? channel.DataStoreUuid[..8] : channel.DataStoreUuid)}",
+            WebChannelProfileMode.SharedSecret => LocalizedStrings.Get("webChannel_profileSharedSecret", "Secret Profile"),
+            _ => LocalizedStrings.Get("webChannel_sharedProfileShort", "Shared Profile"),
         };
     }
 

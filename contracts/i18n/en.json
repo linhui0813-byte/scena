@@ -5626,5 +5626,725 @@
   "webChannel.zoomOutTooltip": {
     "value": "Zoom Out (Ctrl+-)",
     "description": "Tooltip for WebChannel zoom out button"
+  },
+  "openURL.streamTitle": {
+    "value": "Open Stream URL",
+    "description": "Title and toolbar button for Open Stream URL dialog"
+  },
+  "openURL.streamUrlLabel": {
+    "value": "Stream URL",
+    "description": "URL text box label in Open Stream dialog"
+  },
+  "openURL.streamUrlPlaceholder": {
+    "value": "https://example.com/video.m3u8",
+    "description": "URL placeholder in Open Stream dialog"
+  },
+  "openURL.streamUseYtDlp": {
+    "value": "Resolve page URLs with yt-dlp",
+    "description": "Toggle to resolve HTTPS page URLs through yt-dlp"
+  },
+  "openURL.streamProbingYtDlp": {
+    "value": "Checking yt-dlp availability…",
+    "description": "Initial yt-dlp probe status"
+  },
+  "openURL.streamYtDlpReady": {
+    "value": "yt-dlp ready ({0}). Direct streams also work.",
+    "description": "yt-dlp available message"
+  },
+  "openURL.streamYtDlpUnavailable": {
+    "value": "yt-dlp not detected on PATH — direct http/https streams remain supported.",
+    "description": "yt-dlp missing fallback message"
+  },
+  "openURL.streamResolving": {
+    "value": "Resolving stream…",
+    "description": "Status while resolving stream URL"
+  },
+  "openURL.streamOpenButton": {
+    "value": "Open Stream",
+    "description": "Primary button text in Open Stream dialog"
+  },
+  "openURL.streamInvalidUrl": {
+    "value": "Enter a valid http:// or https:// stream URL.",
+    "description": "Validation error for invalid stream URL"
+  },
+  "audio.deviceAddedToast": {
+    "value": "Audio device connected",
+    "description": "OSD toast when an audio output device connects"
+  },
+  "audio.deviceRemovedToast": {
+    "value": "Audio device disconnected",
+    "description": "OSD toast when an audio output device disconnects"
+  },
+  "audio.deviceDefaultChangedToast": {
+    "value": "Audio output changed",
+    "description": "OSD toast when default audio output changes"
+  },
+  "audio.deviceUpdatedToast": {
+    "value": "Audio devices updated",
+    "description": "OSD toast when audio device state updates"
+  },
+  "wall.storesSummaryFormat": {
+    "value": "{0} feeds · {1} taste signals · {2} favorites",
+    "description": "Summary of Video Wall stores in Settings"
+  },
+  "wall.resetTasteProfile": {
+    "value": "Reset Taste Profile",
+    "description": "Button to reset Video Wall taste profile"
+  },
+  "wall.tasteProfileReset": {
+    "value": "Taste profile reset.",
+    "description": "Success message after resetting taste profile"
+  },
+  "wall.tasteProfileResetFailed": {
+    "value": "Failed to reset taste profile.",
+    "description": "Error message when resetting taste profile fails"
+  },
+  "library.winLibrarySeasonsCountFormat": {
+    "value": "{0}S",
+    "description": "Compact multi-season count badge"
+  },
+  "library.winLibrarySeasonShortFormat": {
+    "value": "S{0}",
+    "description": "Compact single-season badge"
+  },
+  "library.winLibraryEpisodeBadgeFormat": {
+    "value": "{0} · {1} ep",
+    "description": "Show card season and episode count badge"
+  },
+  "window.winMainwindowFoldersNfoMetadata": {
+    "value": "Folders & NFO Metadata",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowNativeLibmpvPlayer": {
+    "value": "Native libmpv Player",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowChannel0IsDisabled": {
+    "value": "Channel '{0}' is disabled. Enable it in Settings → Channels to open it.",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowPinToSidebar": {
+    "value": "Pin to Sidebar",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowCopiedLink": {
+    "value": "Copied link.",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowSent0ToVideo": {
+    "value": "Sent {0} to Video Wall.",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowMultiTileLiveGrid": {
+    "value": "Multi-Tile Live Grid",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "window.winMainwindowUnifiedHistory": {
+    "value": "Unified History",
+    "description": "Windows UI string from MainWindow.xaml.cs"
+  },
+  "library.winScenamodelsMovie": {
+    "value": "MOVIE",
+    "description": "Windows UI string from Models/ScenaModels.cs"
+  },
+  "library.winScenamodelsEpisode": {
+    "value": "EPISODE",
+    "description": "Windows UI string from Models/ScenaModels.cs"
+  },
+  "podcasts.winPodcastserviceLoadedLocalFeed0": {
+    "value": "Loaded local feed '{0}' ({1} episodes).",
+    "description": "Windows UI string from Services/PodcastService.cs"
+  },
+  "ratings.winRatingsmetadataserviceRent": {
+    "value": "Rent",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "ratings.winRatingsmetadataserviceStream": {
+    "value": "Stream",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "ratings.winRatingsmetadataservice0Votes": {
+    "value": "{0} votes",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "ratings.winRatingsmetadataserviceClickToOpenIn": {
+    "value": "Click to open in IMDb channel",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "ratings.winRatingsmetadataserviceSearchThisTitleOn": {
+    "value": "Search this title on Douban",
+    "description": "Windows UI string from Services/RatingsMetadataService.cs"
+  },
+  "webChannel.winWebchannelpolicyserviceDrmSecret": {
+    "value": "DRM · Secret",
+    "description": "Windows UI string from Services/WebChannelPolicyService.cs"
+  },
+  "webChannel.winWebchannelpolicyserviceDrmShared": {
+    "value": "DRM · Shared",
+    "description": "Windows UI string from Services/WebChannelPolicyService.cs"
+  },
+  "cinema.winCinemastageviewmodelABLoopA": {
+    "value": "A–B Loop A set at {0}",
+    "description": "Windows UI string from ViewModels/CinemaStageViewModel.cs"
+  },
+  "cinema.winCinemastageviewmodelABLoopActive": {
+    "value": "A–B Loop active: {0}",
+    "description": "Windows UI string from ViewModels/CinemaStageViewModel.cs"
+  },
+  "library.winLibraryviewmodelSeason0Episode1": {
+    "value": "Season {0}, Episode {1}",
+    "description": "Windows UI string from ViewModels/LibraryViewModel.cs"
+  },
+  "library.winLibraryviewmodelNoItemsMatchThe": {
+    "value": "No items match the active category filter or search query. Try clearing your search or switching tabs.",
+    "description": "Windows UI string from ViewModels/LibraryViewModel.cs"
+  },
+  "library.winLibraryviewmodelAddAFolderWith": {
+    "value": "Add a folder with movies, TV episodes, or audio files. Sidecar .nfo metadata and poster.jpg artwork are parsed locally via Rust core.",
+    "description": "Windows UI string from ViewModels/LibraryViewModel.cs"
+  },
+  "podcasts.winPodcastsviewmodelMarkUnplayed": {
+    "value": "Mark Unplayed",
+    "description": "Windows UI string from ViewModels/PodcastsViewModel.cs"
+  },
+  "podcasts.winPodcastsviewmodelMarkPlayed": {
+    "value": "Mark Played",
+    "description": "Windows UI string from ViewModels/PodcastsViewModel.cs"
+  },
+  "podcasts.winPodcastsviewmodelResume0": {
+    "value": "Resume {0}",
+    "description": "Windows UI string from ViewModels/PodcastsViewModel.cs"
+  },
+  "history.winRecentlyenjoyedviewmodelHiddenFolder0": {
+    "value": "Hidden folder: {0}",
+    "description": "Windows UI string from ViewModels/RecentlyEnjoyedViewModel.cs"
+  },
+  "settings.winSettingsviewmodelPlugin": {
+    "value": "Plugin",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelIso": {
+    "value": "Iso",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelSso": {
+    "value": "SSO",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelCustomDoubanEndpointMust": {
+    "value": "Custom Douban endpoint must use https://.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelTmdbKeySavedSecurely": {
+    "value": "TMDb key saved securely with Windows DPAPI.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelFailedToSaveTmdb": {
+    "value": "Failed to save TMDb key.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelTmdbKeyRemoved": {
+    "value": "TMDb key removed.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelDoubanTokenSavedSecurely": {
+    "value": "Douban token saved securely.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelFailedToSaveDouban": {
+    "value": "Failed to save Douban token.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelDoubanTokenRemoved": {
+    "value": "Douban token removed.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelDouban6HourCircuit": {
+    "value": "Douban 6-hour circuit breaker reset.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelDetected0": {
+    "value": "Detected: {0}",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelNotInstalledOptionalExternal": {
+    "value": "Not installed · Optional external stdio JSON-RPC tool (install yt-dlp to enable).",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelConfiguredDpapiProtectedPost": {
+    "value": "Configured (DPAPI-protected; posters & Available On enabled)",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelNotConfiguredOptionalV3": {
+    "value": "Not configured · Optional v3 API key or v4 Bearer token",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodel6hCircuitBreakerActive": {
+    "value": "6h circuit breaker active until {0:HH:mm}",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelCircuitBreakerReadyPolite": {
+    "value": "Circuit breaker ready (polite lookup, zero retries)",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelLocalFoldersNfoMetadata": {
+    "value": "Local folders, NFO metadata, posters, and offline IMDb lookup.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelRssAtomFeedsOpml": {
+    "value": "RSS/Atom feeds, OPML sync, offline downloads, and Voice Clarity EQ.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "settings.winSettingsviewmodelMultiTileWallWith": {
+    "value": "Multi-tile wall with Stage+Rail, Heat Director, bookmarks, and Hero window.",
+    "description": "Windows UI string from ViewModels/SettingsViewModel.cs"
+  },
+  "wall.winVideowallviewmodelWebTileOpenIn": {
+    "value": "Web tile — open in channel or browser (not sent to libmpv).",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelOpenWeb": {
+    "value": "Open Web",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelAudioActive": {
+    "value": "Audio Active",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelWebTile": {
+    "value": "Web Tile",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelLibmpvMissing": {
+    "value": "libmpv missing",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelLiveAudio": {
+    "value": "Live · Audio",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelLiveMuted": {
+    "value": "Live · Muted",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelUnavailable": {
+    "value": "Unavailable",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelPlaying": {
+    "value": "Playing",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "wall.winVideowallviewmodelMuted": {
+    "value": "Muted",
+    "description": "Windows UI string from ViewModels/VideoWallViewModel.cs"
+  },
+  "inspector.winCinemainspectorviewAudio10BandEq": {
+    "value": "Audio & 10-Band EQ",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "inspector.winCinemainspectorviewAudioBoost0200": {
+    "value": "Audio Boost (0–200%)",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "inspector.winCinemainspectorviewVideoTransform": {
+    "value": "Video Transform",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "inspector.winCinemainspectorviewDialogueVoice": {
+    "value": "Dialogue / Voice",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "inspector.winCinemainspectorviewTrebleLift": {
+    "value": "Treble Lift",
+    "description": "Windows UI string from Views/CinemaInspectorView.xaml.cs"
+  },
+  "cinema.winCinemastagepageSub1Offset": {
+    "value": "Sub 1 Offset",
+    "description": "Windows UI string from Views/CinemaStagePage.xaml.cs"
+  },
+  "cinema.winCinemastagepageSub2Offset": {
+    "value": "Sub 2 Offset",
+    "description": "Windows UI string from Views/CinemaStagePage.xaml.cs"
+  },
+  "cinema.winCinemastagepageReset00s": {
+    "value": "Reset (0.0s)",
+    "description": "Windows UI string from Views/CinemaStagePage.xaml.cs"
+  },
+  "cinema.winCinemastagepageSleepTimer0Min": {
+    "value": "Sleep timer: {0} min",
+    "description": "Windows UI string from Views/CinemaStagePage.xaml.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogSeek10s10sShift": {
+    "value": "Seek -10s / +10s (Shift: 30s)",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogVolume55Up": {
+    "value": "Volume +5% / -5% (up to 200% boost)",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogDecreaseIncreaseSpeed0": {
+    "value": "Decrease / Increase speed 0.25×",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogSetASetB": {
+    "value": "Set A / Set B / Clear A–B loop",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogToggleInspector10Band": {
+    "value": "Toggle Inspector (10-Band EQ & Video)",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogToggleCompactMiniPlayer": {
+    "value": "Toggle compact Mini-Player",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogShowKeyboardShortcuts": {
+    "value": "Show keyboard shortcuts",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogPlayPauseActiveHero": {
+    "value": "Play / Pause active hero tile",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogAdvanceToNextTile": {
+    "value": "Advance to next tile",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogCycleLayoutStageRail": {
+    "value": "Cycle layout (Stage+Rail / 1×2 / 2×2 / 2×3)",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogBookmarkActiveTileAt": {
+    "value": "Bookmark active tile at timestamp",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogMuteAllRestoreActive": {
+    "value": "Mute all / restore active audio",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogDismissOverlaysDialogs": {
+    "value": "Dismiss overlays & dialogs",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogWebChannelsNavigation": {
+    "value": "Web Channels & Navigation",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogFindInPageFocus": {
+    "value": "Find in page / focus search",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogQuickSwitchSidebarItems": {
+    "value": "Quick-switch sidebar items",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogNavigateBackForward": {
+    "value": "Navigate Back / Forward",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogReloadCurrentPage": {
+    "value": "Reload current page",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogOpenSettings": {
+    "value": "Open Settings",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "shortcuts.winKeyboardshortcutsdialogRevealHideSecretChannels": {
+    "value": "Reveal / Hide Secret channels",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "panel.close": {
+    "value": "Close",
+    "description": "Windows UI string from Views/KeyboardShortcutsDialog.cs"
+  },
+  "library.winLibrarypageRevealInExplorer": {
+    "value": "Reveal in Explorer",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageOpenInVideoWall": {
+    "value": "Open in Video Wall",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageParsedByRustCore": {
+    "value": "Parsed by Rust core filename & NFO engine with sidecar posters, TV show grouping, and offline IMDb lookups.",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "inspector.availableOn": {
+    "value": "Available On…",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageSearchImdbTmdbBy": {
+    "value": "Search IMDb / TMDb by title…",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageUseLiveSearchTo": {
+    "value": "Use live search to pick a match or enter IDs manually.",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageSearching": {
+    "value": "Searching…",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageFound0MatchEs": {
+    "value": "Found {0} match(es); click one to fill IDs.",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "library.winLibrarypageNoMatchingTitlesFound": {
+    "value": "No matching titles found.",
+    "description": "Windows UI string from Views/LibraryPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageCopyLink": {
+    "value": "Copy Link",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageDeleteDownload": {
+    "value": "Delete Download",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageRssAtomOpmlParsed": {
+    "value": "RSS/Atom & OPML parsed locally with offline downloads, per-show speed, and inline Show Notes.",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageHttpsFeedUrlOr": {
+    "value": "https:// feed URL or .xml",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageSearchEpisodes": {
+    "value": "Search episodes…",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageVoice": {
+    "value": "Voice",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageSubscribeToAnHttps": {
+    "value": "Subscribe to an HTTPS feed, import OPML, or open a local XML file.",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageSelectOrAddA": {
+    "value": "Select or add a podcast show to browse episodes.",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "podcasts.winPodcastspageCopiedEpisodeLink": {
+    "value": "Copied episode link.",
+    "description": "Windows UI string from Views/PodcastsPage.xaml.cs"
+  },
+  "history.winRecentlyenjoyedpageResumeHistory": {
+    "value": "Resume History",
+    "description": "Windows UI string from Views/RecentlyEnjoyedPage.xaml.cs"
+  },
+  "settings.winSettingspageManageAppearancePlaybackChan": {
+    "value": "Manage appearance, playback, channels, plugins, video wall, and local ratings.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageChooseTheActiveWindows": {
+    "value": "Choose the active Windows 11 Mica surface theme and sync WebView2 color scheme.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageCloseToSystemTray": {
+    "value": "Close to System Tray",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageKeepPlayingInBackground": {
+    "value": "Keep playing in background when closing the window; quit from the tray menu to exit.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspagePauseRecordingClearHistory": {
+    "value": "Pause recording, clear history, or hide private folders from Library and Recently Enjoyed.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageSeededFromSpinadefaultsSoft": {
+    "value": "Seeded from SpinaDefaults (soft-limiter aware up to 200% boost).",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageQueueLoopBehavior": {
+    "value": "Queue & Loop Behavior",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageLoopPlayback": {
+    "value": "Loop Playback",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageRealTimeMpv10": {
+    "value": "Real-time mpv 10-band EQ preset and audio delay.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageCustomizeFontFamilySize": {
+    "value": "Customize font family, size, weight, color, backdrop style, and position.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageLivePreview": {
+    "value": "Live Preview",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageUpdatesReflectLiveOn": {
+    "value": "Updates reflect live on the Cinema dual-subtitle stage.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageYellow": {
+    "value": "Yellow",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageGreen": {
+    "value": "Green",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageIncludeSubtitlesInScreenshot": {
+    "value": "Include Subtitles in Screenshots",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageSharedSsoProfileMigration": {
+    "value": "Shared SSO Profile Migration",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageMasterTogglePersistedVia": {
+    "value": "Master toggle persisted via Rust core in channels-state.json.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageDefaultChannelsShareSso": {
+    "value": "Default channels share SSO. Pin, reorder, mark Secret (Ctrl+Alt+Shift+H), or isolate per channel.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageImportChannelJson": {
+    "value": "Import Channel JSON…",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageYtDlpExternalJson": {
+    "value": "yt-dlp (External JSON-RPC)",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageDownloadUpdate": {
+    "value": "Download & Update",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageImportGz": {
+    "value": "Import .gz…",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageWeeklyAutoRefresh": {
+    "value": "Weekly Auto-Refresh",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageSilentlyRefreshTheLocal": {
+    "value": "Silently refresh the local offline IMDb SQLite index every 7 days.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageTmdbMetadataAvailability": {
+    "value": "TMDb Metadata & Availability",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageApiKeyBearerToken": {
+    "value": "API Key / Bearer Token",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageV3KeyOrV4": {
+    "value": "v3 key or v4 Bearer token",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageOptionalStoredEncryptedVia": {
+    "value": "Optional; stored encrypted via Windows DPAPI and never logged.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageResetBreaker": {
+    "value": "Reset Breaker",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageShowDoubanPillIn": {
+    "value": "Show Douban Pill in Toolbar",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageCustomHttpsEndpointOptional": {
+    "value": "Custom HTTPS Endpoint (Optional)",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageLeaveEmptyToUse": {
+    "value": "Leave empty to use default polite subject_suggest.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageBearerTokenOptional": {
+    "value": "Bearer Token (Optional)",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageOptionalTokenSentTo": {
+    "value": "Optional token sent to your configured endpoint (DPAPI-protected).",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageRatingsCacheMaintenance": {
+    "value": "Ratings Cache Maintenance",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageClearExpiredEntriesOr": {
+    "value": "Clear expired entries or wipe caches while preserving manual Fix Match pins.",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "settings.winSettingspageClearCacheKeepPins": {
+    "value": "Clear Cache (Keep Pins)",
+    "description": "Windows UI string from Views/SettingsPage.xaml.cs"
+  },
+  "wall.winVideowallpageAddStreamUrl": {
+    "value": "Add Stream URL",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageCollections": {
+    "value": "Collections",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageSave": {
+    "value": "Save",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageBookmarksCollections": {
+    "value": "Bookmarks & Collections",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageKeyboardShortcuts": {
+    "value": "Keyboard Shortcuts (?)",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageUpNext": {
+    "value": "Up Next",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageRenameBookmark": {
+    "value": "Rename Bookmark",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageSaveCurrentCollection": {
+    "value": "Save Current Collection",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "wall.winVideowallpageRenameCollection": {
+    "value": "Rename Collection",
+    "description": "Windows UI string from Views/VideoWallPage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageFindInPage": {
+    "value": "Find in page…",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageLightsDownBackdrop": {
+    "value": "Lights-Down Backdrop",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageResetZoom100": {
+    "value": "Reset Zoom (100%)",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageCopiedLinkToClipboard": {
+    "value": "Copied link to clipboard.",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageChannelSessionChangedPlease": {
+    "value": "Channel session changed; please retry Sign Out.",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "webChannel.winWebchannelstagepageChannelProfileChangedPlease": {
+    "value": "Channel profile changed; please retry Sign Out.",
+    "description": "Windows UI string from Views/WebChannelStagePage.xaml.cs"
+  },
+  "audio.autoselectDevice": {
+    "value": "Autoselect device",
+    "description": "Label for default automatic audio output device selection"
   }
 }

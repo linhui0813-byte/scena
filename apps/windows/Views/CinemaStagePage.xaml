@@ -167,17 +167,27 @@
                                Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
                                TextAlignment="Center"
                                TextWrapping="Wrap" />
-                    <Button x:Name="OpenFileEmptyButton"
-                            Click="OpenMediaButton_Click"
-                            Style="{StaticResource AccentButtonStyle}"
-                            HorizontalAlignment="Center"
-                            AutomationProperties.AutomationId="CinemaOpenFileEmptyButton"
-                            AutomationProperties.Name="Open media file">
-                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
-                            <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource ScenaDimGlyphMd}" />
-                            <TextBlock x:Name="EmptyCinemaOpenLabel" Text="" />
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}" HorizontalAlignment="Center">
+                        <Button x:Name="OpenFileEmptyButton"
+                                Click="OpenMediaButton_Click"
+                                Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.AutomationId="CinemaOpenFileEmptyButton"
+                                AutomationProperties.Name="Open media file">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
+                                <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                                <TextBlock x:Name="EmptyCinemaOpenLabel" Text="" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="OpenStreamEmptyButton"
+                                Click="OpenStreamButton_Click"
+                                AutomationProperties.AutomationId="CinemaOpenStreamEmptyButton"
+                                AutomationProperties.Name="Open stream URL">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
+                                <FontIcon Glyph="&#xE774;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                                <TextBlock x:Name="EmptyCinemaOpenStreamLabel" Text="" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -215,17 +225,25 @@
                                    AutomationProperties.AutomationId="CinemaMediaBadgeText" />
                     </StackPanel>
 
-                    <Button x:Name="OpenMediaButton"
-                            Grid.Column="2"
-                            Click="OpenMediaButton_Click"
-                            Padding="{StaticResource ScenaPadButton}"
-                            AutomationProperties.AutomationId="CinemaOpenMediaButton"
-                            AutomationProperties.Name="Open video file">
-                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
-                            <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
-                            <TextBlock x:Name="CinemaOpenLabel" Text="" Foreground="{ThemeResource ScenaCinemaTextBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceXs}">
+                        <Button x:Name="OpenMediaButton"
+                                Click="OpenMediaButton_Click"
+                                Padding="{StaticResource ScenaPadButton}"
+                                AutomationProperties.AutomationId="CinemaOpenMediaButton"
+                                AutomationProperties.Name="Open video file">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
+                                <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                <TextBlock x:Name="CinemaOpenLabel" Text="" Foreground="{ThemeResource ScenaCinemaTextBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="OpenStreamButton"
+                                Click="OpenStreamButton_Click"
+                                Padding="{StaticResource ScenaPadIconButton}"
+                                AutomationProperties.AutomationId="CinemaOpenStreamButton"
+                                AutomationProperties.Name="Open stream URL (Ctrl+U)">
+                            <FontIcon Glyph="&#xE774;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                        </Button>
+                    </StackPanel>
 
                     <Button x:Name="LoadSubPrimaryButton"
                             Grid.Column="3"
@@ -551,17 +569,31 @@
                         <Grid Grid.Column="1" VerticalAlignment="Center">
                             <Canvas x:Name="ScrubPreviewHost" Height="0" VerticalAlignment="Top" IsHitTestVisible="False">
                                 <Border x:Name="ScrubPreviewBubble"
-                                        Canvas.Top="-34"
-                                        Padding="8,3"
+                                        Canvas.Top="-36"
+                                        Padding="6,4"
                                         CornerRadius="8"
                                         Background="{ThemeResource ScenaCardOverlayPillBrush}"
                                         BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
                                         BorderThickness="1"
                                         Visibility="Collapsed">
-                                    <TextBlock x:Name="ScrubPreviewText"
-                                               Text="00:00"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                    <StackPanel Spacing="4" HorizontalAlignment="Center">
+                                        <Border x:Name="ScrubPreviewImageFrame"
+                                                Width="160"
+                                                Height="90"
+                                                CornerRadius="4"
+                                                Background="{ThemeResource ScenaCinemaSurfaceBrush}"
+                                                Visibility="Collapsed">
+                                            <Image x:Name="ScrubPreviewImage"
+                                                   Width="160"
+                                                   Height="90"
+                                                   Stretch="UniformToFill" />
+                                        </Border>
+                                        <TextBlock x:Name="ScrubPreviewText"
+                                                   Text="00:00"
+                                                   HorizontalAlignment="Center"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                    </StackPanel>
                                 </Border>
                             </Canvas>
                             <Canvas x:Name="ScrubberOverlayCanvas"

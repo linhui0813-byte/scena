@@ -19,7 +19,7 @@ public static class LocalizedStrings
     public static bool IsChinese =>
         CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
 
-    public static string SettingsTitle => Get("nav_settings", IsChinese ? "设置" : "Settings");
+    public static string SettingsTitle => Get("nav_settings", "Settings");
 
     public static string Get(string key, string fallback)
     {
@@ -108,16 +108,57 @@ public static class LocalizedStrings
 
     private static Dictionary<string, string> LoadReswTable()
     {
-        var table = new Dictionary<string, string>(StringComparer.Ordinal);
-        string culture = IsChinese ? "zh-Hans" : "en-US";
+        string culture = "en-US";
+        if (IsChinese)
+        {
+            culture = "zh-Hans";
+        }
+        return LoadReswTableForCulture(culture, allowRepoWalk: false);
+    }
 
-        string[] candidates =
-        [
+    private static readonly Lazy<Dictionary<string, string>> ReswZh = new(() => LoadReswTableForCulture("zh-Hans", allowRepoWalk: true));
+    private static readonly Lazy<Dictionary<string, string>> ReswEn = new(() => LoadReswTableForCulture("en-US", allowRepoWalk: true));
+
+    public static string GetForLanguage(bool useChinese, string key, string fallback)
+    {
+        var table = useChinese ? ReswZh.Value : ReswEn.Value;
+        if (table.TryGetValue(key, out string? val) && !string.IsNullOrWhiteSpace(val))
+        {
+            return val;
+        }
+        return fallback;
+    }
+
+    public static string FormatForLanguage(bool useChinese, string key, string fallback, params object[] args)
+    {
+        string template = GetForLanguage(useChinese, key, fallback);
+        if (args.Length == 0) return template;
+        try { return string.Format(CultureInfo.CurrentCulture, template, args); }
+        catch (FormatException) { return fallback; }
+    }
+
+    private static Dictionary<string, string> LoadReswTableForCulture(string culture, bool allowRepoWalk)
+    {
+        var table = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        var candidates = new List<string>
+        {
             Path.Combine(AppContext.BaseDirectory, "Strings", culture, "Resources.resw"),
             Path.Combine(AppContext.BaseDirectory, "Generated", "Strings", culture, "Resources.resw"),
             Path.Combine(AppContext.BaseDirectory, "Strings", "en-US", "Resources.resw"),
             Path.Combine(AppContext.BaseDirectory, "Generated", "Strings", "en-US", "Resources.resw"),
-        ];
+        };
+
+        if (allowRepoWalk)
+        {
+            DirectoryInfo? dir = new(AppContext.BaseDirectory);
+            for (int i = 0; i < 8 && dir is not null; i++)
+            {
+                candidates.Add(Path.Combine(dir.FullName, "Generated", "Strings", culture, "Resources.resw"));
+                candidates.Add(Path.Combine(dir.FullName, "apps", "windows", "Generated", "Strings", culture, "Resources.resw"));
+                dir = dir.Parent;
+            }
+        }
 
         string? path = candidates.FirstOrDefault(File.Exists);
         if (path is null)

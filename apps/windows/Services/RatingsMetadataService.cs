@@ -29,11 +29,11 @@ public sealed record WatchAvailabilityProvider(
 {
     public string OfferLabel => OfferKind switch
     {
-        "local" => LocalizedStrings.IsChinese ? "本地" : "Local",
-        "free" => LocalizedStrings.IsChinese ? "免费" : "Free",
-        "rent" => LocalizedStrings.IsChinese ? "租赁" : "Rent",
-        "buy" => LocalizedStrings.IsChinese ? "购买" : "Buy",
-        _ => LocalizedStrings.IsChinese ? "订阅" : "Stream",
+        "local" => LocalizedStrings.Get("history_localSource", "Local"),
+        "free" => LocalizedStrings.Get("availability_offerFree", "Free"),
+        "rent" => LocalizedStrings.Get("ratings_winRatingsmetadataserviceRent", "Rent"),
+        "buy" => LocalizedStrings.Get("availability_offerBuy", "Buy"),
+        _ => LocalizedStrings.Get("ratings_winRatingsmetadataserviceStream", "Stream"),
     };
 
     public string IconSlug => string.IsNullOrWhiteSpace(SymbolKey) ? string.Empty : SymbolKey!;
@@ -105,22 +105,20 @@ public sealed record ContextualRatingState(
             }
             if (ImdbVotes is > 0)
             {
-                parts.Add(LocalizedStrings.IsChinese
-                    ? $"{FormatVoteCount(ImdbVotes.Value)} 票"
-                    : $"{FormatVoteCount(ImdbVotes.Value)} votes");
+                parts.Add(LocalizedStrings.Format("ratings_winRatingsmetadataservice0Votes", "{0} votes", FormatVoteCount(ImdbVotes.Value)));
             }
             if (!string.IsNullOrWhiteSpace(ImdbId))
             {
                 parts.Add(ImdbId!);
             }
-            parts.Add(LocalizedStrings.IsChinese ? "点击在内置 IMDb 频道打开" : "Click to open in IMDb channel");
+            parts.Add(LocalizedStrings.Get("ratings_winRatingsmetadataserviceClickToOpenIn", "Click to open in IMDb channel"));
             return string.Join(" · ", parts);
         }
     }
 
     public string DoubanPillLabel => DoubanRating is > 0
         ? DoubanRating.Value.ToString("0.0", CultureInfo.InvariantCulture)
-        : (LocalizedStrings.IsChinese ? "豆瓣" : "Douban");
+        : (LocalizedStrings.Get("ratings_doubanShort", "Douban"));
 
     public string DoubanTooltip
     {
@@ -131,7 +129,7 @@ public sealed record ContextualRatingState(
                 string votes = DoubanVotes is > 0 ? $" · {FormatVoteCount(DoubanVotes.Value)}" : string.Empty;
                 return $"{LocalizedStrings.Get("inspector_ratingDouban", "Douban")} {DoubanRating.Value:0.0}/10{votes}";
             }
-            return LocalizedStrings.IsChinese ? "在豆瓣搜索此标题" : "Search this title on Douban";
+            return LocalizedStrings.Get("ratings_winRatingsmetadataserviceSearchThisTitleOn", "Search this title on Douban");
         }
     }
 
@@ -972,7 +970,11 @@ public sealed class TMDbClient
     {
         if (!string.IsNullOrWhiteSpace(configured) && !string.Equals(configured, "auto", StringComparison.OrdinalIgnoreCase))
             return configured.Trim();
-        return LocalizedStrings.IsChinese ? "zh-CN" : "en-US";
+        if (LocalizedStrings.IsChinese)
+        {
+            return "zh-CN";
+        }
+        return "en-US";
     }
 }
 

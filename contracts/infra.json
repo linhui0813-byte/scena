@@ -202,6 +202,11 @@
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
     },
     {
+      "path": "apps/linux/assets/ScenaReelFrames.png",
+      "kind": "asset_bundle",
+      "reason": "Linux StatusNotifierItem animated tray reel sprite sheet asset."
+    },
+    {
       "path": "apps/linux/assets/channel-symbols/apple-music.svg",
       "kind": "asset_bundle",
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
@@ -362,11 +367,6 @@
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
     },
     {
-      "path": "apps/linux/assets/ScenaReelFrames.png",
-      "kind": "asset_bundle",
-      "reason": "Linux StatusNotifierItem animated tray reel sprite sheet asset."
-    },
-    {
       "path": "apps/linux/assets/embed.go",
       "kind": "asset_bundle",
       "reason": "Go go:embed wrapper bundling Linux hicolor application and tray icons."
@@ -512,9 +512,54 @@
       "reason": "Freedesktop desktop entry manifest for Linux packaging."
     },
     {
+      "path": "apps/windows/Assets/ChannelSymbols/apple-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/apple-podcasts.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/appletv.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/audible.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/bilibili.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/crunchyroll.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/disneyplus.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
       "path": "apps/windows/Assets/ChannelSymbols/douban.svg",
       "kind": "asset_bundle",
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/douyin.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/hulu.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
     },
     {
       "path": "apps/windows/Assets/ChannelSymbols/imdb.svg",
@@ -522,14 +567,109 @@
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
     },
     {
+      "path": "apps/windows/Assets/ChannelSymbols/iqiyi.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/kindle.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/max.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/mgtv.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/migu.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/mini4k.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/netease-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
       "path": "apps/windows/Assets/ChannelSymbols/netflix.svg",
       "kind": "asset_bundle",
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
     },
     {
+      "path": "apps/windows/Assets/ChannelSymbols/paramountplus.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
       "path": "apps/windows/Assets/ChannelSymbols/primevideo.svg",
       "kind": "asset_bundle",
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/qq-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/soundcloud.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/spotify.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/tencent-video.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/twitch.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/weread.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/xigua.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/ximalaya.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/youku.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/youtube-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/youtube.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside Scena Windows."
     },
     {
       "path": "apps/windows/Assets/Icons/BadgeLogo.scale-100.png",
@@ -555,6 +695,11 @@
       "path": "apps/windows/Assets/Icons/BadgeLogo.scale-400.png",
       "kind": "asset_bundle",
       "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/ScenaReelFrames.png",
+      "kind": "asset_bundle",
+      "reason": "Windows taskbar and system tray animated reel sprite sheet asset."
     },
     {
       "path": "apps/windows/Assets/Icons/Square150x150Logo.png",
@@ -667,11 +812,6 @@
       "reason": "Windows MSIX tile, app, and system tray icon asset."
     },
     {
-      "path": "apps/windows/Assets/Icons/ScenaReelFrames.png",
-      "kind": "asset_bundle",
-      "reason": "Windows taskbar and system tray animated reel sprite sheet asset."
-    },
-    {
       "path": "apps/windows/Assets/Icons/tray-dark.ico",
       "kind": "asset_bundle",
       "reason": "Windows MSIX tile, app, and system tray icon asset."
@@ -697,6 +837,11 @@
       "reason": "Windows WinUI 3 executable entry point and CLI dispatch bootstrap."
     },
     {
+      "path": "apps/windows/Scena.Windows.Tests/RemR4WindowsTests.cs",
+      "kind": "tooling",
+      "reason": "xUnit tests for Track R4 Windows parity, stores, CLI, ETag cache, SVGs, and i18n lint."
+    },
+    {
       "path": "apps/windows/Scena.Windows.Tests/Scena.Windows.Tests.csproj",
       "kind": "tooling",
       "reason": "MSBuild project configuration for the Windows xUnit test suite."
@@ -705,6 +850,51 @@
       "path": "apps/windows/Scena.Windows.csproj",
       "kind": "config",
       "reason": "MSBuild project configuration for the Windows WinUI 3 client."
+    },
+    {
+      "path": "apps/windows/Services/AudioDeviceMonitorService.cs",
+      "kind": "native_glue",
+      "reason": "CoreAudio IMMNotificationClient hot-plug audio device monitor."
+    },
+    {
+      "path": "apps/windows/Services/LocalMediaMetadataExtractor.cs",
+      "kind": "tooling",
+      "reason": "Local Library metadata merge and thumbnail cache path helper."
+    },
+    {
+      "path": "apps/windows/Services/ScrubThumbnailService.cs",
+      "kind": "tooling",
+      "reason": "Bounded LRU scrub-bar frame thumbnail extractor worker."
+    },
+    {
+      "path": "apps/windows/Services/StreamUrlResolver.cs",
+      "kind": "tooling",
+      "reason": "Stream URL validator and ExternalStdioPluginService resolver."
+    },
+    {
+      "path": "apps/windows/Services/TrayAnimationPolicy.cs",
+      "kind": "tooling",
+      "reason": "Pure tray animation suspension policy covering lock, sleep, reduced motion, and battery saver."
+    },
+    {
+      "path": "apps/windows/Services/UpdateCheckCache.cs",
+      "kind": "tooling",
+      "reason": "Conditional ETag persistence cache for background update checks."
+    },
+    {
+      "path": "apps/windows/Services/VideoWallStores.cs",
+      "kind": "tooling",
+      "reason": "Video Wall FeedConfigStore, TasteProfileStore, and FavoritesStore with legacy migration."
+    },
+    {
+      "path": "apps/windows/Services/WindowsMediaPropertyReader.cs",
+      "kind": "native_glue",
+      "reason": "WinRT StorageFile video/music properties and thumbnail reader."
+    },
+    {
+      "path": "apps/windows/Views/OpenStreamDialog.cs",
+      "kind": "tooling",
+      "reason": "Native Fluent 2 Open Stream URL ContentDialog wired to ExternalStdioPluginService."
     },
     {
       "path": "apps/windows/app.manifest",

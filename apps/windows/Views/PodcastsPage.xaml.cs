@@ -22,9 +22,9 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
     private bool _suppressSeek;
     private bool _suppressSpeedChange;
 
-    public static string CopyLinkLabel => LocalizedStrings.IsChinese ? "复制链接" : "Copy Link";
-    public static string DeleteDownloadLabel => LocalizedStrings.IsChinese ? "删除离线文件" : "Delete Download";
-    public static string RevealLabel => LocalizedStrings.IsChinese ? "在资源管理器中显示" : "Reveal in Explorer";
+    public static string CopyLinkLabel => LocalizedStrings.Get("podcasts_winPodcastspageCopyLink", "Copy Link");
+    public static string DeleteDownloadLabel => LocalizedStrings.Get("podcasts_winPodcastspageDeleteDownload", "Delete Download");
+    public static string RevealLabel => LocalizedStrings.Get("library_winLibrarypageRevealInExplorer", "Reveal in Explorer");
     public static Visibility BoolToVis(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
     public static double UnplayedDotOpacity(bool isUnplayed) => isUnplayed ? 1.0 : 0.0;
 
@@ -34,25 +34,22 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
     {
         ViewModel = new PodcastsViewModel(App.Services);
         InitializeComponent();
-        bool zh = LocalizedStrings.IsChinese;
-        string pageTitle = LocalizedStrings.Get("nav_podcasts", zh ? "播客" : "Podcasts");
+        string pageTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
         PageTitleText.Text = pageTitle;
         StatusInfoBar.Title = pageTitle;
-        PageSubtitleText.Text = zh
-            ? "RSS/Atom 与 OPML 本地解析，支持离线下载、单节目倍速与内联节目详情。"
-            : "RSS/Atom & OPML parsed locally with offline downloads, per-show speed, and inline Show Notes.";
-        FeedUrlBox.PlaceholderText = zh ? "https:// 订阅源 URL 或 .xml" : "https:// feed URL or .xml";
-        SubscribeLabel.Text = LocalizedStrings.Get("podcasts_addFeed", zh ? "添加订阅" : "Subscribe");
-        ImportLabel.Text = LocalizedStrings.Get("podcasts_importShort", zh ? "导入…" : "Import");
-        ExportLabel.Text = LocalizedStrings.Get("podcasts_exportShort", zh ? "导出…" : "Export");
-        ShowsHeaderText.Text = LocalizedStrings.Get("podcasts_showsTitle", zh ? "节目" : "Shows");
-        FilterAllEpItem.Text = zh ? "全部" : "All";
-        FilterUnplayedEpItem.Text = zh ? "未播放" : "Unplayed";
-        FilterDownloadedEpItem.Text = zh ? "已下载" : "Downloaded";
-        EpisodeSearchBox.PlaceholderText = zh ? "搜索剧集…" : "Search episodes…";
-        VoiceClarityLabel.Text = zh ? "人声增强" : "Voice";
-        EmptyShowsText.Text = zh ? "订阅 HTTPS 源、导入 OPML 或打开本地 XML 文件。" : "Subscribe to an HTTPS feed, import OPML, or open a local XML file.";
-        SelectShowHintText.Text = zh ? "请选择或添加播客节目以浏览剧集。" : "Select or add a podcast show to browse episodes.";
+        PageSubtitleText.Text = LocalizedStrings.Get("podcasts_winPodcastspageRssAtomOpmlParsed", "RSS/Atom & OPML parsed locally with offline downloads, per-show speed, and inline Show Notes.");
+        FeedUrlBox.PlaceholderText = LocalizedStrings.Get("podcasts_winPodcastspageHttpsFeedUrlOr", "https:// feed URL or .xml");
+        SubscribeLabel.Text = LocalizedStrings.Get("podcasts_addFeed", "Subscribe");
+        ImportLabel.Text = LocalizedStrings.Get("podcasts_importShort", "Import");
+        ExportLabel.Text = LocalizedStrings.Get("podcasts_exportShort", "Export");
+        ShowsHeaderText.Text = LocalizedStrings.Get("podcasts_showsTitle", "Shows");
+        FilterAllEpItem.Text = LocalizedStrings.Get("history_filterAll", "All");
+        FilterUnplayedEpItem.Text = LocalizedStrings.Get("podcasts_filterUnplayed", "Unplayed");
+        FilterDownloadedEpItem.Text = LocalizedStrings.Get("podcasts_filterDownloaded", "Downloaded");
+        EpisodeSearchBox.PlaceholderText = LocalizedStrings.Get("podcasts_winPodcastspageSearchEpisodes", "Search episodes…");
+        VoiceClarityLabel.Text = LocalizedStrings.Get("podcasts_winPodcastspageVoice", "Voice");
+        EmptyShowsText.Text = LocalizedStrings.Get("podcasts_winPodcastspageSubscribeToAnHttps", "Subscribe to an HTTPS feed, import OPML, or open a local XML file.");
+        SelectShowHintText.Text = LocalizedStrings.Get("podcasts_winPodcastspageSelectOrAddA", "Select or add a podcast show to browse episodes.");
         PodcastOverflowImportItem.Text = LocalizedStrings.Get("podcasts_importOPML", "Import OPML…");
         PodcastOverflowExportItem.Text = LocalizedStrings.Get("podcasts_exportOPML", "Export OPML…");
         PodcastOverflowSearchItem.Text = LocalizedStrings.Get("podcasts_searchTitle", "Search Podcasts");
@@ -189,7 +186,7 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
             var pkg = new DataPackage();
             pkg.SetText(ep.AudioUrl);
             Clipboard.SetContent(pkg);
-            ViewModel.StatusMessage = LocalizedStrings.IsChinese ? "已复制音频链接。" : "Copied episode link.";
+            ViewModel.StatusMessage = LocalizedStrings.Get("podcasts_winPodcastspageCopiedEpisodeLink", "Copied episode link.");
             ViewModel.IsStatusOpen = true;
         }
     }

@@ -15,10 +15,21 @@ public sealed class TrayIconService : IDisposable
     private const uint WmSetIcon = 0x0080;
     private const uint WmAppTrayCallback = 0x8000 + 0x41;
     private const uint WmCommand = 0x0111;
+    private const uint WmSettingChange = 0x001A;
+    private const uint WmPowerBroadcast = 0x0218;
+    private const uint WmWtsSessionChange = 0x02B1;
     private const uint WmLButtonUp = 0x0202;
     private const uint WmLButtonDblClk = 0x0203;
     private const uint WmRButtonUp = 0x0205;
     private const uint WmContextMenu = 0x007B;
+    private const int WtsNotifyForThisSession = 0;
+    private const int WtsSessionLock = 0x7;
+    private const int WtsSessionUnlock = 0x8;
+    private const int PbtApmSuspend = 0x4;
+    private const int PbtApmResumeSuspend = 0x7;
+    private const int PbtApmResumeAutomatic = 0x12;
+    private const int PbtPowerSettingChange = 0x8013;
+    private const uint SpiGetClientAreaAnimation = 0x1042;
     private const int IconSmall = 0;
     private const int IconBig = 1;
     private const int AnimIconSize = 32;
@@ -77,6 +88,11 @@ public sealed class TrayIconService : IDisposable
     private bool _isDarkTheme;
     private bool _animationEnabled;
     private bool _isFullscreenSuspended;
+    private bool _isSessionLocked;
+    private bool _isSystemSuspended;
+    private bool _reducedMotion;
+    private bool _isBatterySaver;
+    private bool _wtsRegistered;
     private bool _isPlaying;
     private bool _framesLoadAttempted;
     private List<byte[]>? _maskFrames;
@@ -140,6 +156,18 @@ public sealed class TrayIconService : IDisposable
             }
 
             _prevWndProc = SetWindowLongPtrW(_ownerHwnd, GwlpWndProc, Marshal.GetFunctionPointerForDelegate(_wndProc));
+            RefreshEnvironmentSuspensionFlags();
+            if (OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    _wtsRegistered = WTSRegisterSessionNotification(_ownerHwnd, WtsNotifyForThisSession);
+                }
+                catch
+                {
+                    _wtsRegistered = false;
+                }
+            }
             AddNotifyIcon();
         }
         catch (Exception ex)
@@ -270,10 +298,47 @@ public sealed class TrayIconService : IDisposable
         });
     }
 
+    private TrayAnimationSuspensionState CurrentSuspensionState => new(
+        IsPlaying: _isPlaying,
+        UserEnabled: _animationEnabled,
+        IsFullscreen: _isFullscreenSuspended,
+        IsSessionLocked: _isSessionLocked,
+        IsSystemSuspended: _isSystemSuspended,
+        ReducedMotion: _reducedMotion,
+        IsBatterySaver: _isBatterySaver);
+
+    private void RefreshEnvironmentSuspensionFlags()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            bool clientAnimEnabled = true;
+            if (SystemParametersInfoW(SpiGetClientAreaAnimation, 0, ref clientAnimEnabled, 0))
+            {
+                _reducedMotion = !clientAnimEnabled;
+            }
+        }
+        catch
+        {
+            _reducedMotion = false;
+        }
+        try
+        {
+            if (GetSystemPowerStatus(out var status))
+            {
+                _isBatterySaver = status.SystemStatusFlag == 1;
+            }
+        }
+        catch
+        {
+            _isBatterySaver = false;
+        }
+    }
+
     private void ReconcileAnimation()
     {
         if (!_added || _disposed) return;
-        if (_isPlaying && _animationEnabled && !_isFullscreenSuspended)
+        if (CurrentSuspensionState.ShouldAnimate)
         {
             if (!EnsureAnimIconsLoaded()) return;
             if (_animTimer is null)
@@ -283,7 +348,7 @@ public sealed class TrayIconService : IDisposable
                 _animTimer.IsRepeating = true;
                 _animTimer.Tick += (_, _) =>
                 {
-                    if (_disposed || !_added || !_isPlaying || !_animationEnabled || _isFullscreenSuspended || _trayAnimIcons.Count == 0)
+                    if (_disposed || !_added || !CurrentSuspensionState.ShouldAnimate || _trayAnimIcons.Count == 0)
                     {
                         StopAnimationAndRestoreStatic();
                         return;
@@ -475,6 +540,45 @@ public sealed class TrayIconService : IDisposable
             uint cmd = (uint)(wParam.ToInt64() & 0xFFFF);
             if (HandleCommand(cmd)) return IntPtr.Zero;
         }
+        else if (msg == WmWtsSessionChange && !_disposed)
+        {
+            int evt = (int)wParam.ToInt64();
+            if (evt == WtsSessionLock)
+            {
+                _isSessionLocked = true;
+                ReconcileAnimation();
+            }
+            else if (evt == WtsSessionUnlock)
+            {
+                _isSessionLocked = false;
+                ReconcileAnimation();
+            }
+        }
+        else if (msg == WmPowerBroadcast && !_disposed)
+        {
+            int evt = (int)wParam.ToInt64();
+            if (evt == PbtApmSuspend)
+            {
+                _isSystemSuspended = true;
+                ReconcileAnimation();
+            }
+            else if (evt is PbtApmResumeSuspend or PbtApmResumeAutomatic)
+            {
+                _isSystemSuspended = false;
+                RefreshEnvironmentSuspensionFlags();
+                ReconcileAnimation();
+            }
+            else if (evt == PbtPowerSettingChange)
+            {
+                RefreshEnvironmentSuspensionFlags();
+                ReconcileAnimation();
+            }
+        }
+        else if (msg == WmSettingChange && !_disposed)
+        {
+            RefreshEnvironmentSuspensionFlags();
+            ReconcileAnimation();
+        }
         return CallWindowProcW(_prevWndProc, hwnd, msg, wParam, lParam);
     }
 
@@ -595,6 +699,11 @@ public sealed class TrayIconService : IDisposable
             _ = Shell_NotifyIconW(NimDelete, ref nid);
             _added = false;
         }
+        if (_wtsRegistered && OperatingSystem.IsWindows())
+        {
+            try { _ = WTSUnRegisterSessionNotification(_ownerHwnd); } catch { }
+            _wtsRegistered = false;
+        }
         if (_prevWndProc != IntPtr.Zero)
         {
             SetWindowLongPtrW(_ownerHwnd, GwlpWndProc, _prevWndProc);
@@ -711,6 +820,29 @@ public sealed class TrayIconService : IDisposable
     private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BitmapInfoHeader pbmi, uint usage, out IntPtr ppvBits, IntPtr hSection, uint offset);
     [DllImport("gdi32.dll")]
     private static extern IntPtr CreateBitmap(int nWidth, int nHeight, uint nPlanes, uint nBitCount, byte[] lpBits);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemPowerStatus
+    {
+        public byte ACLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public uint BatteryLifeTime;
+        public uint BatteryFullLifeTime;
+    }
+
+    [DllImport("wtsapi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WTSRegisterSessionNotification(IntPtr hWnd, int dwFlags);
+    [DllImport("wtsapi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WTSUnRegisterSessionNotification(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, [MarshalAs(UnmanagedType.Bool)] ref bool pvParam, uint fWinIni);
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetSystemPowerStatus(out SystemPowerStatus lpSystemPowerStatus);
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DeleteObject(IntPtr ho);

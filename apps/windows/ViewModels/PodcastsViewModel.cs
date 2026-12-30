@@ -93,8 +93,8 @@ public sealed class PodcastEpisodeItemVm : ObservableObject
     public bool IsUnplayed => !IsPlayed;
     public double RowOpacity => IsPlayed ? 0.62 : 1.0;
     public string MarkPlayedMenuLabel => IsPlayed
-        ? (LocalizedStrings.IsChinese ? "标为未播放" : "Mark Unplayed")
-        : (LocalizedStrings.IsChinese ? "标为已播放" : "Mark Played");
+        ? (LocalizedStrings.Get("podcasts_winPodcastsviewmodelMarkUnplayed", "Mark Unplayed"))
+        : (LocalizedStrings.Get("podcasts_winPodcastsviewmodelMarkPlayed", "Mark Played"));
 
     public double ResumeSeconds
     {
@@ -110,9 +110,7 @@ public sealed class PodcastEpisodeItemVm : ObservableObject
     }
 
     public bool HasResumeBadge => !IsPlayed && ResumeSeconds > 10;
-    public string ResumeBadgeLabel => LocalizedStrings.IsChinese
-        ? $"续播 {SubtitleOverlayHelper.FormatTimestamp(ResumeSeconds)}"
-        : $"Resume {SubtitleOverlayHelper.FormatTimestamp(ResumeSeconds)}";
+    public string ResumeBadgeLabel => LocalizedStrings.Format("podcasts_winPodcastsviewmodelResume0", "Resume {0}", SubtitleOverlayHelper.FormatTimestamp(ResumeSeconds));
 
     public bool IsDownloaded
     {

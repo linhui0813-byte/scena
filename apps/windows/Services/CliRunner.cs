@@ -5,8 +5,9 @@ namespace Scena.Windows.Services;
 
 /// <summary>
 /// Headless CLI command runner providing <c>--json</c> parity for Scena Windows:
-/// <c>--version</c>, <c>--doctor</c>, <c>plugin list|enable|disable</c>,
-/// <c>channel list|enable|disable|import|remove</c>.
+/// <c>--version</c>, <c>--doctor</c>, <c>--ratings &lt;title&gt;</c>, <c>--library-scan &lt;dir&gt;</c>,
+/// <c>--podcasts-list</c>, <c>--add-channel &lt;name&gt; &lt;url&gt;</c>,
+/// <c>plugin list|enable|disable</c>, <c>channel list|enable|disable|import|remove</c>.
 /// Pure WinUI-free so every command is directly exercisable in xUnit tests.
 /// </summary>
 public static class CliRunner
@@ -28,7 +29,9 @@ public static class CliRunner
     {
         if (args.Count == 0) return false;
         string first = args[0].Trim().ToLowerInvariant();
-        return first is "--version" or "-v" or "--doctor" or "plugin" or "channel";
+        return first is "--version" or "-v" or "--doctor" or "--ratings"
+            or "--library-scan" or "--podcasts-list" or "--add-channel"
+            or "plugin" or "channel";
     }
 
     public static int Execute(
@@ -125,6 +128,18 @@ public static class CliRunner
                     $"kernel={payload.kernelAvailable} abi={payload.kernelAbi} mpv={payload.mpvAvailable} render={payload.renderBackend} channels={payload.channelsCount} imdb={payload.imdbRowCount}");
                 return kernel.IsAvailable ? 0 : 1;
             }
+
+            case "--ratings":
+                return HandleRatingsCommand(filtered, kernel, prefs, stdout, stderr, asJson);
+
+            case "--library-scan":
+                return HandleLibraryScanCommand(filtered, kernel, prefs, stdout, stderr, asJson);
+
+            case "--podcasts-list":
+                return HandlePodcastsListCommand(kernel, prefs, stdout, stderr, asJson);
+
+            case "--add-channel":
+                return HandleAddChannelCommand(filtered, kernel, channelsState, catalog, stdout, stderr, asJson);
 
             case "plugin":
                 return HandlePluginCommand(filtered, prefs, stdout, stderr, asJson);
@@ -272,6 +287,215 @@ public static class CliRunner
                 WriteError(stderr, stdout, asJson, $"Unknown channel action: {action}");
                 return 2;
         }
+    }
+
+    private static int HandleRatingsCommand(
+        List<string> args,
+        CoreKernelService kernel,
+        AppPreferencesStore prefs,
+        TextWriter stdout,
+        TextWriter stderr,
+        bool asJson)
+    {
+        if (args.Count < 2 || string.IsNullOrWhiteSpace(args[1]))
+        {
+            WriteError(stderr, stdout, asJson, "Usage: --ratings <title> [--year <yyyy>] [--kind movie|tv]");
+            return 2;
+        }
+        if (!kernel.IsAvailable)
+        {
+            WriteError(stderr, stdout, asJson, kernel.UnavailableReason ?? "Native Rust core unavailable.");
+            return 1;
+        }
+
+        string title = args[1].Trim();
+        int? year = null;
+        string kind = "movie";
+        for (int i = 2; i < args.Count; i++)
+        {
+            if (string.Equals(args[i], "--year", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count
+                && int.TryParse(args[++i], out int parsedYear) && parsedYear > 1800)
+            {
+                year = parsedYear;
+            }
+            else if (string.Equals(args[i], "--kind", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count)
+            {
+                kind = string.Equals(args[++i], "tv", StringComparison.OrdinalIgnoreCase) ? "tv" : "movie";
+            }
+        }
+
+        var ratings = new RatingsService(kernel, prefs);
+        var state = ratings.ResolveMediaRatingsAsync(title, year, kind).GetAwaiter().GetResult();
+        var payload = new
+        {
+            ok = true,
+            query = title,
+            year,
+            kind,
+            found = state.ImdbRating is > 0 || state.DoubanRating is > 0 || !string.IsNullOrWhiteSpace(state.ImdbId),
+            imdbId = state.ImdbId,
+            imdbRating = state.ImdbRating,
+            imdbVotes = state.ImdbVotes,
+            doubanId = state.DoubanId,
+            doubanRating = state.DoubanRating,
+            doubanVotes = state.DoubanVotes,
+            doubanSearchUrl = state.DoubanSearchUrl,
+        };
+        string summary = payload.found
+            ? $"{title}: imdb={state.ImdbRating?.ToString("0.0") ?? "-"} douban={state.DoubanRating?.ToString("0.0") ?? "-"}"
+            : $"{title}: no cached/offline ratings found";
+        WriteOutput(stdout, asJson, payload, summary);
+        return 0;
+    }
+
+    private static int HandleLibraryScanCommand(
+        List<string> args,
+        CoreKernelService kernel,
+        AppPreferencesStore prefs,
+        TextWriter stdout,
+        TextWriter stderr,
+        bool asJson)
+    {
+        if (args.Count < 2 || string.IsNullOrWhiteSpace(args[1]))
+        {
+            WriteError(stderr, stdout, asJson, "Usage: --library-scan <dir>");
+            return 2;
+        }
+        string dir = args[1].Trim();
+        if (!Directory.Exists(dir))
+        {
+            WriteError(stderr, stdout, asJson, $"Directory not found: {dir}");
+            return 1;
+        }
+        if (!kernel.IsAvailable)
+        {
+            WriteError(stderr, stdout, asJson, kernel.UnavailableReason ?? "Native Rust core unavailable.");
+            return 1;
+        }
+
+        var lib = new LocalLibraryService(kernel, prefs);
+        var items = lib.ScanDirectory(dir);
+        var projected = items.Select(i => new
+        {
+            filePath = i.FilePath,
+            fileName = i.FileName,
+            title = i.DisplayTitle,
+            kind = i.Kind,
+            year = i.Year,
+            season = i.Season,
+            episode = i.Episode,
+            imdbId = i.ImdbId,
+            imdbRating = i.ImdbRating,
+            posterPath = i.EffectiveArtworkPath,
+            sizeBytes = i.FileSizeBytes,
+        }).ToList();
+        WriteOutput(
+            stdout,
+            asJson,
+            new { ok = true, directory = Path.GetFullPath(dir), count = projected.Count, items = projected },
+            string.Join(Environment.NewLine, projected.Select(p => $"{p.kind}\t{p.title}\t{p.filePath}")));
+        return 0;
+    }
+
+    private static int HandlePodcastsListCommand(
+        CoreKernelService kernel,
+        AppPreferencesStore prefs,
+        TextWriter stdout,
+        TextWriter stderr,
+        bool asJson)
+    {
+        var podcasts = new PodcastService(kernel, prefs);
+        bool loaded = podcasts.Load();
+        if (!loaded && podcasts.IsCorruptStore)
+        {
+            WriteError(stderr, stdout, asJson, podcasts.StatusMessage ?? "Podcast store is corrupt.");
+            return 1;
+        }
+        var shows = podcasts.Document.Shows.Select(s => new
+        {
+            id = s.Id,
+            title = s.Title,
+            feedUrl = s.FeedUrl,
+            episodeCount = s.Episodes.Count,
+        }).ToList();
+        WriteOutput(
+            stdout,
+            asJson,
+            new { ok = true, count = shows.Count, shows },
+            string.Join(Environment.NewLine, shows.Select(s => $"{s.id}\t{s.episodeCount}\t{s.title}")));
+        return 0;
+    }
+
+    private static int HandleAddChannelCommand(
+        List<string> args,
+        CoreKernelService kernel,
+        ChannelsStateService state,
+        ChannelCatalogService catalog,
+        TextWriter stdout,
+        TextWriter stderr,
+        bool asJson)
+    {
+        if (args.Count < 3 || string.IsNullOrWhiteSpace(args[1]) || string.IsNullOrWhiteSpace(args[2]))
+        {
+            WriteError(stderr, stdout, asJson, "Usage: --add-channel <name> <url>");
+            return 2;
+        }
+        if (!kernel.IsAvailable)
+        {
+            WriteError(stderr, stdout, asJson, kernel.UnavailableReason ?? "Native Rust core unavailable.");
+            return 1;
+        }
+
+        string name = args[1].Trim();
+        string rawUrl = args[2].Trim();
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            WriteError(stderr, stdout, asJson, "Channel URL must be a valid https:// URL.");
+            return 2;
+        }
+
+        string slug = new string(name.ToLowerInvariant()
+            .Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-')
+            .ToArray())
+            .Trim('-');
+        while (slug.Contains("--", StringComparison.Ordinal))
+        {
+            slug = slug.Replace("--", "-", StringComparison.Ordinal);
+        }
+        if (string.IsNullOrEmpty(slug))
+        {
+            slug = $"site-{Guid.NewGuid():N}"[..13];
+        }
+
+        string pluginId = $"com.scenaplayer.plugin.custom.{slug}";
+        var manifest = new
+        {
+            id = pluginId,
+            name,
+            homeURL = uri.AbsoluteUri,
+            allowedHosts = new[] { uri.Host },
+            category = "watching",
+            isolatedDataStoreID = Guid.NewGuid().ToString("D"),
+        };
+        string json = JsonSerializer.Serialize(manifest);
+        var desc = state.ImportCustomChannelJson(
+            json,
+            catalog.Channels.Select(c => c.PluginId).ToList(),
+            catalog.Channels.Select(c => c.DataStoreUuid).ToList(),
+            out string? err);
+        if (desc is null)
+        {
+            WriteError(stderr, stdout, asJson, err ?? "Failed to add custom channel.");
+            return 1;
+        }
+        WriteOutput(
+            stdout,
+            asJson,
+            new { ok = true, id = desc.Id, name = desc.Name, homeUrl = desc.HomeURL },
+            $"Added {desc.Name} ({desc.Id})");
+        return 0;
     }
 
     private static void WriteOutput(TextWriter stdout, bool asJson, object payload, string textLine) =>
