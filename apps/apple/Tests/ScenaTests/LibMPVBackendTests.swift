@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import QuartzCore
 import Testing
 @testable import ScenaEngine
 
@@ -287,5 +288,219 @@ struct LibMPVBackendTests {
         #expect(session.statusError?.contains("VP9") == true)
         #expect(session.statusError?.contains("brew install mpv") == true)
         session.close()
+    }
+
+    @Test("P0 regression: back-to-back MKV -> MKV auto-next inside drainEvents never reuses freed handle")
+    @MainActor
+    func autoNextBackToBackMKVNoUseAfterFree() async throws {
+        guard LibMPVLoader.probe().available, let ffmpeg = Self.findFFmpeg() else {
+            return
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("scena-autonext-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let clip1 = dir.appendingPathComponent("clip1.mkv")
+        let clip2 = dir.appendingPathComponent("clip2.mkv")
+        for (url, color) in [(clip1, "blue"), (clip2, "green")] {
+            try Self.runFFmpeg(ffmpeg, args: [
+                "-f", "lavfi", "-i", "color=c=\(color):s=160x90:r=24:d=0.6",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=0.6",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                url.path
+            ])
+        }
+
+        final class AutoNextDelegate: MediaEngineDelegate {
+            weak var backend: LibMPVBackend?
+            var nextURL: URL?
+            var eofCount = 0
+            var duration: Double = 0
+            var error: String?
+            func engineDidUpdateTime(_ time: Double) {}
+            func engineDidUpdateDuration(_ duration: Double) { self.duration = duration }
+            func engineDidUpdatePlaying(_ isPlaying: Bool) {}
+            func engineDidUpdateMetadata(info: MediaInfo, tracks: [MediaTrack]) {
+                if info.duration > 0 { self.duration = info.duration }
+            }
+            func engineDidReachEnd() {
+                eofCount += 1
+                if let next = nextURL {
+                    nextURL = nil
+                    duration = 0
+                    backend?.load(url: next, autoPlay: false, rate: 1.0, volume: 0.0, isMuted: true)
+                }
+            }
+            func engineDidEncounterError(_ message: String) { error = message }
+        }
+
+        let backend = LibMPVBackend()
+        let delegate = AutoNextDelegate()
+        delegate.backend = backend
+        delegate.nextURL = clip2
+        backend.delegate = delegate
+
+        backend.load(url: clip1, autoPlay: true, rate: 2.0, volume: 0.0, isMuted: true, startAt: 0.25)
+        _ = backend.renderSoftwareFrame(width: 160, height: 90)
+
+        var renderedSecond: CGImage?
+        for _ in 0..<80 {
+            backend.drainEvents()
+            if delegate.eofCount == 1 {
+                if let img = backend.renderSoftwareFrame(width: 160, height: 90),
+                   Self.countNonBlackPixels(in: img) > 5000 {
+                    renderedSecond = img
+                }
+                if delegate.duration > 0.3 && renderedSecond != nil {
+                    break
+                }
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        #expect(delegate.error == nil)
+        #expect(delegate.eofCount == 1)
+        #expect(delegate.duration > 0.3)
+        #expect(renderedSecond != nil)
+        backend.stop()
+    }
+
+    @Test("P1 regression: video loadfile stays pending until SW/GL render context attaches")
+    @MainActor
+    func pendingVideoLoadWaitsForRenderContext() async throws {
+        guard LibMPVLoader.probe().available, let ffmpeg = Self.findFFmpeg() else {
+            return
+        }
+        guard !MPVRenderBridge.shouldForceSoftwareRender() else {
+            return
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("scena-pending-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let mkv = dir.appendingPathComponent("deferred.mkv")
+        try Self.runFFmpeg(ffmpeg, args: [
+            "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24:duration=1.0",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            mkv.path
+        ])
+
+        final class Capture: MediaEngineDelegate {
+            var duration: Double = 0
+            var error: String?
+            func engineDidUpdateTime(_ time: Double) {}
+            func engineDidUpdateDuration(_ duration: Double) { self.duration = duration }
+            func engineDidUpdatePlaying(_ isPlaying: Bool) {}
+            func engineDidUpdateMetadata(info: MediaInfo, tracks: [MediaTrack]) {
+                if info.duration > 0 { self.duration = info.duration }
+            }
+            func engineDidReachEnd() {}
+            func engineDidEncounterError(_ message: String) { error = message }
+        }
+
+        let backend = LibMPVBackend()
+        let capture = Capture()
+        backend.delegate = capture
+        backend.load(url: mkv, autoPlay: false, rate: 1.0, volume: 0.0, isMuted: true)
+
+        #expect(backend.hasPendingLoad)
+        #expect(!backend.isRenderReady)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(backend.hasPendingLoad)
+
+        _ = backend.renderSoftwareFrame(width: 320, height: 180)
+        #expect(!backend.hasPendingLoad)
+        #expect(backend.isRenderReady)
+
+        var rendered: CGImage?
+        for _ in 0..<40 {
+            backend.drainEvents()
+            if let img = backend.renderSoftwareFrame(width: 320, height: 180),
+               Self.countNonBlackPixels(in: img) > 5000 {
+                rendered = img
+            }
+            if capture.duration > 0.5 && rendered != nil {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(capture.error == nil)
+        #expect(capture.duration > 0.5)
+        #expect(rendered != nil)
+        backend.stop()
+    }
+
+    @Test("P1 regression: 6 surface ownership handoffs reset restore budget and ignore stale detaches")
+    @MainActor
+    func surfaceOwnershipTransfersResetRestoreBudgetAndIgnoreStaleDetach() async throws {
+        guard LibMPVLoader.probe().available, let ffmpeg = Self.findFFmpeg() else {
+            return
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("scena-handoff-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let mkv = dir.appendingPathComponent("handoff.mkv")
+        try Self.runFFmpeg(ffmpeg, args: [
+            "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24:duration=2.0",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            mkv.path
+        ])
+
+        final class Owner {
+            let gl = MPVVideoLayer()
+            let sw = CALayer()
+        }
+
+        let backend = LibMPVBackend()
+        let ownerA = Owner()
+        let ownerB = Owner()
+        let token0 = backend.attachSurface(glLayer: ownerA.gl, softwareLayer: ownerA.sw, owner: ownerA, forceSoftware: true)
+        #expect(token0 > 0)
+        backend.load(url: mkv, autoPlay: false, rate: 1.0, volume: 0.0, isMuted: true)
+
+        // Wait for initial frame before handoffs
+        var sawInitial = false
+        for _ in 0..<30 {
+            backend.drainEvents()
+            if let img = backend.renderSoftwareFrame(width: 320, height: 180),
+               Self.countNonBlackPixels(in: img) > 5000 {
+                sawInitial = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(sawInitial)
+
+        var prevOwner = ownerA
+        var prevToken = token0
+        for step in 1...6 {
+            let nextOwner = (step % 2 == 1) ? ownerB : ownerA
+            let nextToken = backend.attachSurface(glLayer: nextOwner.gl, softwareLayer: nextOwner.sw, owner: nextOwner, forceSoftware: true)
+            #expect(nextToken > prevToken)
+            // Stale detach from previous owner MUST be ignored.
+            backend.detachSurface(owner: prevOwner, token: prevToken)
+            #expect(backend.hasActiveSurfaceOwner())
+            #expect(backend.isSurfaceAttached(owner: nextOwner))
+            #expect(backend.activeSurfaceToken == nextToken)
+
+            var rendered = false
+            for _ in 0..<25 {
+                backend.drainEvents()
+                if let img = backend.renderSoftwareFrame(width: 320, height: 180),
+                   Self.countNonBlackPixels(in: img) > 5000 {
+                    rendered = true
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            #expect(rendered)
+            prevOwner = nextOwner
+            prevToken = nextToken
+        }
+
+        backend.detachSurface(owner: prevOwner, token: prevToken)
+        #expect(!backend.hasActiveSurfaceOwner())
+        backend.stop()
     }
 }

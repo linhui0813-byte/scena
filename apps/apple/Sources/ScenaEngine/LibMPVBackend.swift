@@ -67,11 +67,24 @@ public final class LibMPVBackend: MediaEngine {
     private var wakeupBox: MPVWakeupCallbackBox?
     private nonisolated(unsafe) var wakeupOpaque: UnsafeMutableRawPointer?
 
+    private struct PendingLoad {
+        let url: URL
+        var startAt: Double
+        var autoPlay: Bool
+        let httpHeaders: [String: String]?
+        let generation: UInt64
+    }
+
     private let renderBridge: MPVRenderBridge
     private let weakSelfBox = MPVBackendWeakBox()
     private weak var attachedOwner: AnyObject?
     private weak var attachedGLLayer: MPVVideoLayer?
     private weak var attachedSWLayer: CALayer?
+    private var surfaceOwnershipGeneration: UInt64 = 0
+    public private(set) var activeSurfaceToken: UInt64 = 0
+    private var loadGeneration: UInt64 = 0
+    private var pendingLoad: PendingLoad?
+    private var pendingLoadFallbackTask: Task<Void, Never>?
     private var isSWFallbackActive: Bool = false
     private var swRenderScheduled: Bool = false
     private var lastVideoAspectFitMode: Bool = true
@@ -123,6 +136,14 @@ public final class LibMPVBackend: MediaEngine {
 
     public var isUsingSoftwareFallback: Bool {
         isSWFallbackActive
+    }
+
+    public var hasPendingLoad: Bool {
+        pendingLoad != nil
+    }
+
+    public func hasActiveSurfaceOwner() -> Bool {
+        attachedOwner != nil && activeSurfaceToken != 0
     }
 
     public init(searchPaths: [String] = LibMPVLoader.defaultSearchPaths()) {
@@ -181,18 +202,28 @@ public final class LibMPVBackend: MediaEngine {
     /// Safe to call before or after `load(...)`. Tracks owner identity so a closing view never
     /// clobbers a newly attached owner (e.g. Cinema <-> Mini-Player handoff).
     public func isSurfaceAttached(owner: AnyObject) -> Bool {
-        attachedOwner === owner
+        attachedOwner === owner && activeSurfaceToken != 0
     }
 
+    @discardableResult
     public func attachSurface(
         glLayer: MPVVideoLayer,
         softwareLayer: CALayer,
         owner: AnyObject,
-        aspectFill: Bool = false
-    ) {
-        let sameOwner = (attachedOwner === owner)
+        aspectFill: Bool = false,
+        forceSoftware: Bool = false
+    ) -> UInt64 {
+        if forceSoftware {
+            isSWFallbackActive = true
+        }
+        let sameOwner = (attachedOwner === owner && activeSurfaceToken != 0 && attachedGLLayer === glLayer && attachedSWLayer === softwareLayer)
         lastVideoAspectFitMode = !aspectFill
-        if !sameOwner, let prevGL = attachedGLLayer {
+        if sameOwner {
+            syncLayerVisibilityAndGravity()
+            return activeSurfaceToken
+        }
+
+        if let prevGL = attachedGLLayer {
             prevGL.bridge = nil
             prevGL.onOpenGLUnavailable = nil
             if let prevSW = attachedSWLayer {
@@ -204,6 +235,9 @@ public final class LibMPVBackend: MediaEngine {
             renderBridge.detachRenderContext()
         }
 
+        surfaceOwnershipGeneration &+= 1
+        activeSurfaceToken = surfaceOwnershipGeneration
+        videoRestoreAttempts = 0
         attachedOwner = owner
         attachedGLLayer = glLayer
         attachedSWLayer = softwareLayer
@@ -218,27 +252,31 @@ public final class LibMPVBackend: MediaEngine {
 
         if let loader, let handle = mpvHandle {
             let forceSW = MPVRenderBridge.shouldForceSoftwareRender() || isSWFallbackActive
-            if !sameOwner || !renderBridge.hasBoundHandle() {
+            if !renderBridge.hasBoundHandle() {
                 renderBridge.bind(loader: loader, mpvHandle: handle, forceSW: forceSW)
             }
             if forceSW {
                 isSWFallbackActive = true
                 _ = renderBridge.ensureSoftwareContext()
+                logActiveRenderBackend(.software)
                 syncLayerVisibilityAndGravity()
+                flushPendingLoadIfNeeded()
+                if hasFileLoaded {
+                    restoreVideoTrackIfNeeded(loader: loader, handle: handle)
+                }
+                scheduleSoftwareFrameRender()
             } else {
                 renderBridge.markNeedsRedraw()
                 glLayer.setNeedsDisplay()
             }
-            if hasFileLoaded {
-                restoreVideoTrackIfNeeded(loader: loader, handle: handle)
-            }
-            if forceSW {
-                scheduleSoftwareFrameRender()
-            }
         }
+        return activeSurfaceToken
     }
 
-    public func detachSurface(owner: AnyObject) {
+    public func detachSurface(owner: AnyObject, token: UInt64? = nil) {
+        if let token, token != activeSurfaceToken {
+            return
+        }
         guard attachedOwner == nil || attachedOwner === owner else { return }
         attachedGLLayer?.bridge = nil
         attachedGLLayer?.onOpenGLUnavailable = nil
@@ -251,6 +289,8 @@ public final class LibMPVBackend: MediaEngine {
         attachedOwner = nil
         attachedGLLayer = nil
         attachedSWLayer = nil
+        activeSurfaceToken = 0
+        videoRestoreAttempts = 0
         renderBridge.detachRenderContext()
     }
 
@@ -298,6 +338,8 @@ public final class LibMPVBackend: MediaEngine {
                 renderBridge.bind(loader: loader, mpvHandle: handle, forceSW: true)
             }
             _ = renderBridge.ensureSoftwareContext()
+            logActiveRenderBackend(.software)
+            flushPendingLoadIfNeeded()
             if hasFileLoaded {
                 restoreVideoTrackIfNeeded(loader: loader, handle: handle)
             }
@@ -305,6 +347,12 @@ public final class LibMPVBackend: MediaEngine {
         syncLayerVisibilityAndGravity()
         scheduleSoftwareFrameRender()
         _ = reason
+    }
+
+    private func logActiveRenderBackend(_ kind: MPVRenderBackendKind) {
+        guard ProcessInfo.processInfo.environment["SCENA_MPV_LOG_BACKEND"] == "1" else { return }
+        fputs("[ScenaMPV] activeRenderBackend=\(kind.rawValue)\n", stderr)
+        fflush(stderr)
     }
 
     private func handleRenderFrameAvailable() {
@@ -353,15 +401,27 @@ public final class LibMPVBackend: MediaEngine {
         }
         if !hadContext {
             guard renderBridge.ensureSoftwareContext() else { return nil }
+            logActiveRenderBackend(.software)
+            flushPendingLoadIfNeeded()
             if hasFileLoaded {
                 restoreVideoTrackIfNeeded(loader: loader, handle: handle)
             }
+        } else {
+            flushPendingLoadIfNeeded()
         }
         return renderBridge.renderSoftwareFrame(width: width, height: height)
     }
 
     private func handleRenderContextCreated() {
+        let kind = renderBridge.activeBackendKind
+        if kind != .none {
+            logActiveRenderBackend(kind)
+        }
         guard let loader, let handle = mpvHandle, currentURL != nil else { return }
+        if pendingLoad != nil {
+            flushPendingLoadIfNeeded()
+            return
+        }
         if hasFileLoaded {
             restoreVideoTrackIfNeeded(loader: loader, handle: handle)
         } else {
@@ -470,6 +530,8 @@ public final class LibMPVBackend: MediaEngine {
         }
 
         mpvHandle = handle
+        loadGeneration &+= 1
+        let activeGen = loadGeneration
         currentURL = url
         currentRate = PlaybackRatePreset.clamp(rate)
         currentDSPSettings.volume = AudioDSPSettings.clampVolume(volume)
@@ -540,29 +602,52 @@ public final class LibMPVBackend: MediaEngine {
             applyAudioOutputDeviceToHandle(loader: loader, handle: handle, uid: currentAudioDeviceUID)
         }
 
-        // Bind render bridge before issuing loadfile when a surface is attached.
+        // Bind render bridge BEFORE loadfile so vo=libmpv never races ahead of GL/SW context creation.
         let forceSW = MPVRenderBridge.shouldForceSoftwareRender() || isSWFallbackActive
         isSWFallbackActive = forceSW
         renderBridge.bind(loader: loader, mpvHandle: handle, forceSW: forceSW)
         if attachedOwner != nil {
             syncLayerVisibilityAndGravity()
-            if forceSW {
-                _ = renderBridge.ensureSoftwareContext()
-            } else {
-                renderBridge.markNeedsRedraw()
-                attachedGLLayer?.setNeedsDisplay()
-            }
+        }
+        if forceSW {
+            _ = renderBridge.ensureSoftwareContext()
+            logActiveRenderBackend(.software)
+        } else if attachedOwner != nil {
+            renderBridge.markNeedsRedraw()
+            attachedGLLayer?.setNeedsDisplay()
         }
 
-        let target = url.isFileURL ? url.path : url.absoluteString
-        let args = Self.loadFileCommandArgs(apiVersion: loader.clientAPIVersionRaw, target: target, startAt: startAt ?? 0)
-        let cmdRC = loader.commandAsync(handle, args)
-        if cmdRC < 0 {
-            let msg = "Failed to load \(label): \(loader.errorDescription(cmdRC))"
-            lastError = msg
-            delegate?.engineDidUpdatePlaying(false)
-            delegate?.engineDidEncounterError(msg)
-            return
+        let isAudioOnly = PlaybackFormatSupport.isAudioOnlyExtension(ext)
+        pendingLoad = PendingLoad(
+            url: url,
+            startAt: startAt ?? 0,
+            autoPlay: autoPlay,
+            httpHeaders: httpHeaders,
+            generation: activeGen
+        )
+        if isAudioOnly || renderBridge.isRenderReady {
+            flushPendingLoadIfNeeded()
+        } else {
+            pendingLoadFallbackTask?.cancel()
+            pendingLoadFallbackTask = Task { @MainActor [weak self] in
+                do {
+                    try await Task.sleep(for: .seconds(1.0))
+                } catch {
+                    return
+                }
+                guard let self,
+                      !Task.isCancelled,
+                      self.loadGeneration == activeGen,
+                      self.pendingLoad != nil else {
+                    return
+                }
+                // Headless caller with no surface/SW attach after 1s: proceed so non-UI metadata/audio callers never hang.
+                if !self.renderBridge.isRenderReady && self.attachedOwner == nil {
+                    _ = self.renderBridge.ensureSoftwareContext()
+                    self.logActiveRenderBackend(.software)
+                }
+                self.flushPendingLoadIfNeeded()
+            }
         }
 
         delegate?.engineDidUpdateMetadata(info: info, tracks: [])
@@ -570,22 +655,68 @@ public final class LibMPVBackend: MediaEngine {
         delegate?.engineDidUpdatePlaying(false)
     }
 
+    private func flushPendingLoadIfNeeded() {
+        guard let pending = pendingLoad,
+              pending.generation == loadGeneration,
+              let loader,
+              let handle = mpvHandle else {
+            return
+        }
+        pendingLoad = nil
+        pendingLoadFallbackTask?.cancel()
+        pendingLoadFallbackTask = nil
+
+        if let httpHeaders = pending.httpHeaders, !httpHeaders.isEmpty, !pending.url.isFileURL {
+            let formatted = httpHeaders.map { "\($0.key): \($0.value)" }.joined(separator: ",")
+            _ = loader.setPropertyString(handle, name: "http-header-fields", value: formatted)
+        } else {
+            _ = loader.setPropertyString(handle, name: "http-header-fields", value: "")
+        }
+        _ = loader.setPropertyDouble(handle, name: "speed", value: currentRate)
+        _ = loader.setPropertyFlag(handle, name: "mute", value: currentMuted)
+        _ = loader.setPropertyFlag(handle, name: "pause", value: !pending.autoPlay)
+        isPausedFlag = !pending.autoPlay
+        lastKnownTime = max(0, pending.startAt)
+
+        let ext = pending.url.pathExtension.lowercased()
+        let label = ext.isEmpty ? "this format" : ".\(ext)"
+        let target = pending.url.isFileURL ? pending.url.path : pending.url.absoluteString
+        let args = Self.loadFileCommandArgs(apiVersion: loader.clientAPIVersionRaw, target: target, startAt: pending.startAt)
+        let cmdRC = loader.commandAsync(handle, args)
+        if cmdRC < 0 {
+            let msg = "Failed to load \(label): \(loader.errorDescription(cmdRC))"
+            lastError = msg
+            delegate?.engineDidUpdatePlaying(false)
+            delegate?.engineDidEncounterError(msg)
+        }
+    }
+
     public func play(rate: Double) {
         currentRate = PlaybackRatePreset.clamp(rate)
+        isPausedFlag = false
+        if pendingLoad != nil {
+            pendingLoad?.autoPlay = true
+        }
         guard let loader, let handle = mpvHandle else { return }
         _ = loader.setPropertyDouble(handle, name: "speed", value: currentRate)
         if isEOFFlag {
             isEOFFlag = false
             didEmitEOFForCurrentLoad = false
-            _ = loader.commandAsync(handle, ["seek", "0", "absolute"])
+            if pendingLoad != nil {
+                pendingLoad?.startAt = 0
+            } else {
+                _ = loader.commandAsync(handle, ["seek", "0", "absolute"])
+            }
         }
-        isPausedFlag = false
         _ = loader.setPropertyFlag(handle, name: "pause", value: false)
         syncPlayingState()
     }
 
     public func pause() {
         isPausedFlag = true
+        if pendingLoad != nil {
+            pendingLoad?.autoPlay = false
+        }
         guard let loader, let handle = mpvHandle else { return }
         _ = loader.setPropertyFlag(handle, name: "pause", value: true)
         syncPlayingState()
@@ -595,6 +726,11 @@ public final class LibMPVBackend: MediaEngine {
         guard seconds.isFinite else { return }
         let clamped = max(0, seconds)
         lastKnownTime = clamped
+        if pendingLoad != nil {
+            pendingLoad?.startAt = clamped
+            delegate?.engineDidUpdateTime(clamped)
+            return
+        }
         if lastKnownDuration > 0 && clamped < max(0, lastKnownDuration - 0.5) {
             isEOFFlag = false
             didEmitEOFForCurrentLoad = false
@@ -684,6 +820,11 @@ public final class LibMPVBackend: MediaEngine {
     }
 
     public func stop() {
+        loadGeneration &+= 1
+        pendingLoadFallbackTask?.cancel()
+        pendingLoadFallbackTask = nil
+        pendingLoad = nil
+
         // Order invariant (render.h): ALWAYS free render context before mpv_terminate_destroy.
         renderBridge.detach()
 
@@ -789,24 +930,28 @@ public final class LibMPVBackend: MediaEngine {
     /// Synchronously drains queued `mpv_wait_event(0)` events on `@MainActor`.
     public func drainEvents() {
         wakeupBox?.markDrainComplete()
-        guard let loader, let handle = mpvHandle else { return }
+        guard let loader, let expectedHandle = mpvHandle else { return }
+        let expectedGen = loadGeneration
 
         var needsReschedule = false
         for idx in 0..<512 {
-            guard let evPtr = loader.waitEventFn(handle, 0) else { break }
+            guard mpvHandle == expectedHandle, loadGeneration == expectedGen else {
+                return
+            }
+            guard let evPtr = loader.waitEventFn(expectedHandle, 0) else { break }
             let ev = evPtr.assumingMemoryBound(to: MPVEvent.self).pointee
             if ev.eventID == MPVEventID.none {
                 break
             }
-            handleEvent(ev, loader: loader, handle: handle)
-            if mpvHandle == nil {
+            handleEvent(ev, loader: loader, handle: expectedHandle)
+            guard mpvHandle == expectedHandle, loadGeneration == expectedGen else {
                 return
             }
             if idx == 511 {
                 needsReschedule = true
             }
         }
-        if needsReschedule {
+        if needsReschedule, mpvHandle == expectedHandle, loadGeneration == expectedGen {
             DispatchQueue.main.async { [weak self] in
                 self?.drainEvents()
             }

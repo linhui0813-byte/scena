@@ -213,7 +213,12 @@ public final class MPVRenderBridge: @unchecked Sendable {
 
     /// Ensures the `MPV_RENDER_API_TYPE_OPENGL` context is initialized for `cglContext` (must be current)
     /// and renders the current video frame into the currently bound Core Animation FBO.
-    public func drawOpenGL(cglContext: CGLContextObj, fallbackWidth: Int32, fallbackHeight: Int32) -> Bool {
+    public func drawOpenGL(
+        cglContext: CGLContextObj,
+        fallbackWidth: Int32,
+        fallbackHeight: Int32,
+        reportSwap: Bool = true
+    ) -> Bool {
         lock.lock()
         defer { lock.unlock() }
 
@@ -257,8 +262,21 @@ public final class MPVRenderBridge: @unchecked Sendable {
                 }
             }
         }
-        loader.renderContextReportSwapFn(renderCtx)
+        if reportSwap {
+            loader.renderContextReportSwapFn(renderCtx)
+        }
         return rc >= 0
+    }
+
+    public func reportSwap() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let loader = state.loader,
+              let renderCtx = state.renderContext,
+              state.backendKind == .openGL else {
+            return
+        }
+        loader.renderContextReportSwapFn(renderCtx)
     }
 
     private func createOpenGLContextLocked(loader: LibMPVLoader, mpv: OpaquePointer, cglContext: CGLContextObj) -> Bool {
@@ -624,11 +642,18 @@ public final class MPVVideoLayer: CAOpenGLLayer {
         forLayerTime t: CFTimeInterval,
         displayTime ts: UnsafePointer<CVTimeStamp>?
     ) {
-        guard let bridge else { return }
+        guard let bridge else {
+            super.draw(inCGLContext: ctx, pixelFormat: pf, forLayerTime: t, displayTime: ts)
+            return
+        }
         let scale = max(1.0, contentsScale)
         let w = Int32((bounds.width * scale).rounded())
         let h = Int32((bounds.height * scale).rounded())
-        _ = bridge.drawOpenGL(cglContext: ctx, fallbackWidth: w, fallbackHeight: h)
+        let rendered = bridge.drawOpenGL(cglContext: ctx, fallbackWidth: w, fallbackHeight: h, reportSwap: false)
+        super.draw(inCGLContext: ctx, pixelFormat: pf, forLayerTime: t, displayTime: ts)
+        if rendered {
+            bridge.reportSwap()
+        }
     }
 
     public override func releaseCGLContext(_ ctx: CGLContextObj) {

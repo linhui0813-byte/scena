@@ -95,6 +95,7 @@ public final class PlayerLayerContainerView: NSView {
     private var lastNaturalAspectRatio: Double?
     private var activeBackendKind: BackendKind = .avFoundation
     private weak var boundMPVBackend: LibMPVBackend?
+    private var ownershipToken: UInt64 = 0
 
     public override var acceptsFirstResponder: Bool { true }
 
@@ -138,7 +139,7 @@ public final class PlayerLayerContainerView: NSView {
         if window == nil {
             detachMPVIfNeeded()
         } else if activeBackendKind == .libmpv, let mpv = boundMPVBackend {
-            mpv.attachSurface(
+            ownershipToken = mpv.attachSurface(
                 glLayer: mpvLayer,
                 softwareLayer: mpvSoftwareLayer,
                 owner: self,
@@ -173,23 +174,27 @@ public final class PlayerLayerContainerView: NSView {
         }
         CATransaction.commit()
 
-        if kind == .libmpv, let mpv = mpvBackend, window != nil,
-           backendChanged || !mpv.isSurfaceAttached(owner: self) {
-            let scale = window?.backingScaleFactor ?? 1.0
-            mpvLayer.contentsScale = scale
-            mpvSoftwareLayer.contentsScale = scale
-            mpv.attachSurface(
-                glLayer: mpvLayer,
-                softwareLayer: mpvSoftwareLayer,
-                owner: self,
-                aspectFill: lastTransform.aspect == .fill
-            )
+        if kind == .libmpv, let mpv = mpvBackend, window != nil {
+            let canClaim = !mpv.hasActiveSurfaceOwner()
+                || (backendChanged && window?.isKeyWindow == true)
+            if canClaim {
+                let scale = window?.backingScaleFactor ?? 1.0
+                mpvLayer.contentsScale = scale
+                mpvSoftwareLayer.contentsScale = scale
+                ownershipToken = mpv.attachSurface(
+                    glLayer: mpvLayer,
+                    softwareLayer: mpvSoftwareLayer,
+                    owner: self,
+                    aspectFill: lastTransform.aspect == .fill
+                )
+            }
         }
         updatePlayerLayerFrameAndTransform()
     }
 
     public func detachMPVIfNeeded() {
-        boundMPVBackend?.detachSurface(owner: self)
+        boundMPVBackend?.detachSurface(owner: self, token: ownershipToken)
+        ownershipToken = 0
     }
 
     public func applyTransform(_ transform: VideoTransform, naturalAspectRatio: Double?) {
