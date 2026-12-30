@@ -111,8 +111,8 @@ func NewCinemaInspector(c *CinemaView) *CinemaInspector {
 	title.SetXalign(0)
 	closeBtn := gtk.NewButtonFromIconName("window-close-symbolic")
 	closeBtn.AddCssClass("flat")
-	closeBtn.SetTooltipText("Close Inspector (Ctrl+I)")
-	setA11yLabel(closeBtn, "Close Inspector")
+	closeBtn.SetTooltipText(state.Tr("inspector.close", "Close Inspector") + " (Ctrl+I)")
+	setA11yLabel(closeBtn, state.Tr("inspector.close", "Close Inspector"))
 	ins.onClose = func(_ gtk.Button) { c.SetInspectorVisible(false) }
 	closeBtn.ConnectClicked(&ins.onClose)
 	hdr.Append(&title.Widget)
@@ -203,7 +203,7 @@ func (ins *CinemaInspector) buildEQColumn(idx int, grid *gtk.Grid) {
 	scl.SetDrawValue(false)
 	scl.SetValue(0)
 	scl.AddCssClass("scena-eq-slider")
-	setA11yLabel(scl, fmt.Sprintf("EQ %s Hz", mpv.EQBandLabels[idx]))
+	setA11yLabel(scl, trFmt("a11y.eqBandFormat", "EQ %@ Hz", mpv.EQBandLabels[idx]))
 	hzLbl := gtk.NewLabel(mpv.EQBandLabels[idx])
 	hzLbl.AddCssClass("scena-eq-label")
 	hzLbl.AddCssClass("numeric")
@@ -258,7 +258,7 @@ func (ins *CinemaInspector) buildAudioTab() *gtk.Box {
 	eqCard.Append(&eqHdr.Widget)
 
 	presets := []string{"flat", "dialogue", "cinema", "music", "bassBoost", "trebleLift", "lateNight", "custom"}
-	pDrop := gtk.NewDropDown(gtk.NewStringList([]string{"Flat", "Dialogue", "Cinema", "Music", "Bass Boost", "Treble Lift", "Late Night", "Custom"}), nil)
+	pDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("audio.eqPreset.flat", "Flat"), state.Tr("audio.eqPreset.dialogue", "Dialogue"), state.Tr("audio.eqPreset.cinema", "Cinema"), state.Tr("audio.eqPreset.music", "Music"), state.Tr("audio.eqPreset.bassBoost", "Bass Boost"), state.Tr("audio.eqPreset.trebleLift", "Treble Lift"), state.Tr("audio.eqPreset.lateNight", "Late Night"), state.Tr("audio.eqPreset.custom", "Custom")}), nil)
 	ins.eqPreset = pDrop
 	ins.eqPresetNotify.watchUint(&pDrop.Object, pDrop.GetSelected, func(sel uint32) {
 		if ins.suppress || int(sel) >= len(presets) {
@@ -393,7 +393,7 @@ func (ins *CinemaInspector) adjustAudioDelay(deltaMS int) {
 	}
 	lbl := formatAudioDelayLabel(next)
 	ins.delayLbl.SetText(lbl)
-	ins.cinema.ShowOSD("Audio Delay " + lbl)
+	ins.cinema.ShowOSD(state.Tr("audio.delay", "Audio Delay") + " " + lbl)
 }
 
 func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
@@ -405,14 +405,14 @@ func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
 	aLbl := gtk.NewLabel(state.Tr("inspector.aspectRatio", "Aspect Ratio"))
 	aLbl.SetXalign(0)
 	aLbl.AddCssClass("caption")
-	aDrop := gtk.NewDropDown(gtk.NewStringList([]string{"Auto", "16:9", "4:3", "2.39:1 Cinema", "1:1"}), nil)
+	aDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("aspect.auto", "Auto"), "16:9", "4:3", state.Tr("transform.aspectCinema", "2.39:1 Cinema"), "1:1"}), nil)
 	ins.aspectDrop = aDrop
 	ins.aspectNotify.watchUint(&aDrop.Object, aDrop.GetSelected, func(sel uint32) {
 		if ins.suppress || int(sel) >= len(aspects) || ins.cinema.player == nil {
 			return
 		}
 		ins.cinema.player.SetAspectRatio(aspects[sel])
-		ins.cinema.ShowOSD("Aspect " + aspects[sel])
+		ins.cinema.ShowOSD(state.Tr("transform.aspect", "Aspect") + " " + aspects[sel])
 	})
 	card.Append(&aLbl.Widget)
 	card.Append(&aDrop.Widget)
@@ -444,25 +444,25 @@ func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
 	card.Append(&zScl.Widget)
 
 	xfRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	rotBtn := gtk.NewButtonWithLabel("Rotate 90°")
+	rotBtn := gtk.NewButtonWithLabel(state.Tr("transform.rotate", "Rotate 90°"))
 	rotBtn.SetHexpand(true)
 	ins.onRotate = func(_ gtk.Button) {
 		ins.rotateDeg = (ins.rotateDeg + 90) % 360
 		if ins.cinema.player != nil {
 			ins.cinema.player.SetVideoRotate(ins.rotateDeg)
 		}
-		ins.cinema.ShowOSD(fmt.Sprintf("Rotate %d°", ins.rotateDeg))
+		ins.cinema.ShowOSD(fmt.Sprintf(state.Tr("transform.rotateFormat", "Rotate %d°"), ins.rotateDeg))
 	}
 	rotBtn.ConnectClicked(&ins.onRotate)
 
 	fh := gtk.NewToggleButton()
-	fh.SetLabel("Flip H")
+	fh.SetLabel(state.Tr("transform.flipHShort", "Flip H"))
 	ins.flipHBtn = fh
 	ins.onFlipH = func(_ gtk.ToggleButton) { ins.applyVideoFlip() }
 	fh.ConnectToggled(&ins.onFlipH)
 
 	fv := gtk.NewToggleButton()
-	fv.SetLabel("Flip V")
+	fv.SetLabel(state.Tr("transform.flipVShort", "Flip V"))
 	ins.flipVBtn = fv
 	ins.onFlipV = func(_ gtk.ToggleButton) { ins.applyVideoFlip() }
 	fv.ConnectToggled(&ins.onFlipV)
@@ -472,7 +472,7 @@ func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
 	card.Append(&xfRow.Widget)
 
 	actRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	resetBtn := gtk.NewButtonWithLabel("Reset Transform")
+	resetBtn := gtk.NewButtonWithLabel(state.Tr("transform.reset", "Reset Transform"))
 	resetBtn.SetHexpand(true)
 	ins.onResetVid = func(_ gtk.Button) {
 		ins.rotateDeg = 0
@@ -489,7 +489,7 @@ func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
 			ins.cinema.player.SetVideoRotate(0)
 			ins.cinema.player.SetVideoFilter("")
 		}
-		ins.cinema.ShowOSD("Transform Reset")
+		ins.cinema.ShowOSD(state.Tr("transform.resetDone", "Transform Reset"))
 	}
 	resetBtn.ConnectClicked(&ins.onResetVid)
 
@@ -519,11 +519,11 @@ func (ins *CinemaInspector) captureScreenshot() {
 	_ = os.MkdirAll(dir, 0o700)
 	dest := filepath.Join(dir, fmt.Sprintf("scena-%s.png", time.Now().Format("20060102-150405")))
 	if err := ins.cinema.player.ScreenshotToFile(dest); err != nil {
-		ins.cinema.mw.ShowToast("Screenshot failed: " + err.Error())
+		ins.cinema.mw.ShowToast(state.Tr("screenshot.failedPrefix", "Screenshot failed: ") + err.Error())
 		return
 	}
-	ins.cinema.ShowOSD("Screenshot Saved")
-	ins.cinema.mw.ShowToast("Saved " + filepath.Base(dest))
+	ins.cinema.ShowOSD(state.Tr("screenshot.saved", "Screenshot Saved"))
+	ins.cinema.mw.ShowToast(state.Tr("screenshot.savedPrefix", "Saved ") + filepath.Base(dest))
 }
 
 func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
@@ -533,7 +533,7 @@ func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
 	prevStage := gtk.NewBox(gtk.OrientationVerticalValue, 0)
 	prevStage.AddCssClass("scena-sub-preview-stage")
 	prevStage.SetValign(gtk.AlignCenterValue)
-	prevLbl := gtk.NewLabel("The quick brown fox jumps · 字幕实时预览")
+	prevLbl := gtk.NewLabel(state.Tr("subtitle.linuxPreviewSample", "The quick brown fox jumps · 字幕实时预览"))
 	prevLbl.AddCssClass("scena-subtitle-overlay")
 	prevLbl.SetHalign(gtk.AlignCenterValue)
 	prevLbl.SetValign(gtk.AlignEndValue)
@@ -574,7 +574,7 @@ func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
 	card.Append(&fDrop.Widget)
 
 	sRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	sLbl := gtk.NewLabel("Size")
+	sLbl := gtk.NewLabel(state.Tr("subtitle.size", "Size"))
 	sScl := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 70, 180, 5)
 	sScl.SetDrawValue(false)
 	sScl.SetHexpand(true)
@@ -594,7 +594,7 @@ func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
 	card.Append(&sRow.Widget)
 
 	weights := []int{400, 500, 700}
-	wDrop := gtk.NewDropDown(gtk.NewStringList([]string{"Regular", "Medium", "Bold"}), nil)
+	wDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("subtitle.weightRegular", "Regular"), state.Tr("subtitle.weightMedium", "Medium"), state.Tr("subtitle.weightBold", "Bold")}), nil)
 	ins.subWtDrop = wDrop
 	ins.subWtNotify.watchUint(&wDrop.Object, wDrop.GetSelected, func(sel uint32) {
 		if ins.suppress || int(sel) >= len(weights) {
@@ -606,7 +606,7 @@ func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
 	})
 
 	colors := []string{"white", "yellow", "cyan", "amber"}
-	cDrop := gtk.NewDropDown(gtk.NewStringList([]string{"White", "Yellow", "Cyan", "Amber"}), nil)
+	cDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("subtitle.colorWhite", "White"), state.Tr("subtitle.colorYellow", "Yellow"), state.Tr("subtitle.colorCyan", "Cyan"), state.Tr("subtitle.colorAmber", "Amber")}), nil)
 	ins.subColDrop = cDrop
 	ins.subColNotify.watchUint(&cDrop.Object, cDrop.GetSelected, func(sel uint32) {
 		if ins.suppress || int(sel) >= len(colors) {
@@ -618,7 +618,7 @@ func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
 	})
 
 	bgs := []string{"pill", "soft", "outline", "none"}
-	bgDrop := gtk.NewDropDown(gtk.NewStringList([]string{"Dark Pill", "Soft Box", "Outline", "None"}), nil)
+	bgDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("subtitle.bgDarkPill", "Dark Pill"), state.Tr("subtitle.bgSoftBox", "Soft Box"), state.Tr("subtitle.bgOutline", "Outline"), state.Tr("subtitle.bgNone", "None")}), nil)
 	ins.subBgDrop = bgDrop
 	ins.subBgNotify.watchUint(&bgDrop.Object, bgDrop.GetSelected, func(sel uint32) {
 		if ins.suppress || int(sel) >= len(bgs) {
@@ -636,7 +636,7 @@ func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
 	card.Append(&stRow.Widget)
 
 	pRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	pLbl := gtk.NewLabel("Vertical")
+	pLbl := gtk.NewLabel(state.Tr("subtitle.verticalPosition", "Vertical"))
 	pScl := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 0, 40, 2)
 	pScl.SetDrawValue(false)
 	pScl.SetHexpand(true)
@@ -655,7 +655,7 @@ func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
 	card.Append(&pRow.Widget)
 
 	mRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	mLbl := gtk.NewLabel("Margin")
+	mLbl := gtk.NewLabel(state.Tr("subtitle.verticalMargin", "Margin"))
 	mScl := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 4, 96, 2)
 	mScl.SetDrawValue(false)
 	mScl.SetHexpand(true)
@@ -675,7 +675,7 @@ func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
 	card.Append(&mRow.Widget)
 
 	offRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	offTitle := gtk.NewLabel("Sub 2 Offset")
+	offTitle := gtk.NewLabel(state.Tr("subtitle.secondaryOffset", "Sub 2 Offset"))
 	offTitle.SetHexpand(true)
 	offTitle.SetXalign(0)
 	oMinus := gtk.NewButtonWithLabel("−0.5s")
@@ -706,7 +706,7 @@ func (ins *CinemaInspector) adjustSub2Offset(delta float64) {
 		cur = p.SecondarySubtitleOffsetSec
 	})
 	ins.sub2OffLbl.SetText(fmt.Sprintf("%+.1fs", cur))
-	ins.cinema.ShowOSD(fmt.Sprintf("Sub 2 Offset %+.1fs", cur))
+	ins.cinema.ShowOSD(fmt.Sprintf(state.Tr("subtitle.secondaryOffsetFormat", "Sub 2 Offset %+.1fs"), cur))
 }
 
 func (ins *CinemaInspector) applySubtitlePreview() {
@@ -718,7 +718,7 @@ func (ins *CinemaInspector) applySubtitlePreview() {
 
 func (ins *CinemaInspector) buildQueueTab() *gtk.Box {
 	box := gtk.NewBox(gtk.OrientationVerticalValue, SpaceSM)
-	cHdr := gtk.NewLabel("Chapters")
+	cHdr := gtk.NewLabel(state.Tr("chapters.sectionTitle", "Chapters"))
 	cHdr.AddCssClass("heading")
 	cHdr.SetXalign(0)
 	cList := gtk.NewListBox()
@@ -737,14 +737,14 @@ func (ins *CinemaInspector) buildQueueTab() *gtk.Box {
 		idx := int(row.GetIndex())
 		if idx >= 0 && idx < len(ins.chapTimes) {
 			ins.cinema.SeekAbsolute(ins.chapTimes[idx])
-			ins.cinema.ShowOSD("Chapter " + formatClock(ins.chapTimes[idx]))
+			ins.cinema.ShowOSD(state.Tr("chapters.osdPrefix", "Chapter ") + formatClock(ins.chapTimes[idx]))
 		}
 	}
 	cList.ConnectRowActivated(&ins.onChapAct)
 	box.Append(&cHdr.Widget)
 	box.Append(&cList.Widget)
 
-	qHdr := gtk.NewLabel("Up Next")
+	qHdr := gtk.NewLabel(state.Tr("queue.sectionTitle", "Up Next"))
 	qHdr.AddCssClass("heading")
 	qHdr.SetXalign(0)
 	qList := gtk.NewListBox()
@@ -800,18 +800,18 @@ func (ins *CinemaInspector) buildInfoTab() *gtk.Box {
 
 	abCard := gtk.NewBox(gtk.OrientationVerticalValue, SpaceXS)
 	abCard.AddCssClass("scena-inspector-card")
-	abHdr := gtk.NewLabel("A–B Loop")
+	abHdr := gtk.NewLabel(state.Tr("abLoop.sectionTitle", "A–B Loop"))
 	abHdr.AddCssClass("heading")
 	abHdr.SetXalign(0)
-	abLbl := gtk.NewLabel("Inactive")
+	abLbl := gtk.NewLabel(state.Tr("inspector.abLoopInactive", "Inactive"))
 	abLbl.AddCssClass("caption")
 	abLbl.AddCssClass("numeric")
 	abLbl.SetXalign(0)
 	ins.abLbl = abLbl
 	abBtns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	btnA := gtk.NewButtonWithLabel("Set A")
-	btnB := gtk.NewButtonWithLabel("Set B")
-	btnC := gtk.NewButtonWithLabel("Clear")
+	btnA := gtk.NewButtonWithLabel(state.Tr("abLoop.setA", "Set A"))
+	btnB := gtk.NewButtonWithLabel(state.Tr("abLoop.setB", "Set B"))
+	btnC := gtk.NewButtonWithLabel(state.Tr("abLoop.clearShort", "Clear"))
 	btnA.SetHexpand(true)
 	btnB.SetHexpand(true)
 	btnC.SetHexpand(true)

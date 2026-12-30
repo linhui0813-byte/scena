@@ -753,7 +753,7 @@ func (mw *MainWindow) handleSidebarContextAction(action string, it sidebarItem) 
 	case "send-wall":
 		if it.homeURL != "" && mw.VideoWall != nil {
 			mw.VideoWall.AddTile(it.homeURL, it.label)
-			mw.ShowToast("Sent " + it.label + " to Video Wall")
+			mw.ShowToast(trFmt("wall.sentToWallFormat", "Sent %s to Video Wall", it.label))
 		}
 	case "sign-out":
 		if it.route.Kind == "channel" && mw.WebChannel != nil {
@@ -885,13 +885,14 @@ func (mw *MainWindow) RefreshHeaderRatingsVisibility() {
 		return
 	}
 	if res.IMDbScore != nil || res.IMDbID != "" {
-		txt := "IMDb"
+		txt := state.Tr("ratings.imdbShort", "IMDb")
 		if res.IMDbScore != nil {
 			txt = fmt.Sprintf("%.1f", *res.IMDbScore)
 		}
 		mw.imdbPillLbl.SetText(txt)
-		mw.imdbPillBtn.SetTooltipText(formatVotesTooltip("IMDb", res.IMDbScore, res.IMDbVotes, "Open in IMDb channel"))
-		setA11yLabel(mw.imdbPillBtn, formatVotesTooltip("IMDb", res.IMDbScore, res.IMDbVotes, "Open in IMDb channel"))
+		imdbTip := formatVotesTooltip(state.Tr("ratings.imdbShort", "IMDb"), res.IMDbScore, res.IMDbVotes, state.Tr("ratings.openInIMDbChannel", "Open in IMDb channel"))
+		mw.imdbPillBtn.SetTooltipText(imdbTip)
+		setA11yLabel(mw.imdbPillBtn, imdbTip)
 		mw.imdbPillBtn.SetVisible(true)
 	} else {
 		mw.imdbPillBtn.SetVisible(false)
@@ -904,9 +905,9 @@ func (mw *MainWindow) RefreshHeaderRatingsVisibility() {
 			txt = fmt.Sprintf("%.1f", *res.DoubanScore)
 		}
 		mw.doubanPillLbl.SetText(txt)
-		tip := formatVotesTooltip("Douban", res.DoubanScore, res.DoubanVotes, "Open on Douban")
+		tip := formatVotesTooltip(state.Tr("ratings.doubanShort", "Douban"), res.DoubanScore, res.DoubanVotes, state.Tr("ratings.openOnDouban", "Open on Douban"))
 		if res.DoubanBlocked {
-			tip = "Douban cooling down (6h breaker) — Open search"
+			tip = state.Tr("ratings.doubanCooldownTooltip", "Douban cooling down (6h breaker) — Open search")
 		}
 		mw.doubanPillBtn.SetTooltipText(tip)
 		setA11yLabel(mw.doubanPillBtn, tip)

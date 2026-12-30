@@ -24,7 +24,7 @@ func (v *CinemaView) OpenMedia(uriOrPath, title, subtitlePath string, seekSec fl
 
 func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artworkPath string, seekSec float64) {
 	if v.player == nil {
-		v.mw.ShowToast("libmpv unavailable: " + v.playerErr)
+		v.mw.ShowToast(state.Tr("cinema.libmpvUnavailablePrefix", "libmpv unavailable: ") + v.playerErr)
 		return
 	}
 	if title == "" {
@@ -39,9 +39,9 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.titleLabel.SetText(title)
 	if v.sourcePill != nil {
 		if _, isLocal := canonicalLocalPath(uriOrPath); isLocal {
-			v.sourcePill.SetText("Local")
+			v.sourcePill.SetText(state.Tr("history.localSource", "Local"))
 		} else {
-			v.sourcePill.SetText("Stream")
+			v.sourcePill.SetText(state.Tr("history.urlSource", "Stream"))
 		}
 	}
 	v.lastScrubKey = ""
@@ -207,18 +207,18 @@ func (v *CinemaView) recordInitialHistory(posSec float64) {
 
 func (v *CinemaView) LoadSubtitleFile(path string, secondary, notify bool) {
 	if v.app.Kernel == nil {
-		v.mw.ShowToast("Rust core unavailable — cannot parse subtitle")
+		v.mw.ShowToast(state.Tr("subtitle.coreUnavailable", "Rust core unavailable — cannot parse subtitle"))
 		return
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		v.mw.ShowToast("Subtitle read failed: " + err.Error())
+		v.mw.ShowToast(state.Tr("subtitle.readFailedPrefix", "Subtitle read failed: ") + err.Error())
 		return
 	}
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
 	cues, err := v.app.Kernel.ParseSubtitleBytes(raw, ext)
 	if err != nil {
-		v.mw.ShowToast("Subtitle parse error: " + err.Error())
+		v.mw.ShowToast(state.Tr("subtitle.parseErrorPrefix", "Subtitle parse error: ") + err.Error())
 		return
 	}
 	if secondary {
@@ -227,7 +227,7 @@ func (v *CinemaView) LoadSubtitleFile(path string, secondary, notify bool) {
 		v.cues = cues
 	}
 	if notify {
-		v.mw.ShowToast(fmt.Sprintf("Loaded %d subtitle cue(s)", len(cues)))
+		v.mw.ShowToast(fmt.Sprintf(state.Tr("subtitle.loadedCuesFormat", "Loaded %d subtitle cue(s)"), len(cues)))
 	}
 }
 
@@ -272,7 +272,7 @@ func (v *CinemaView) refreshTracksIfChanged() {
 			label = tr.Lang
 		}
 		if label == "" {
-			label = fmt.Sprintf("Track %d", tr.ID)
+			label = fmt.Sprintf(state.Tr("cinema.trackNumberFormat", "Track %d"), tr.ID)
 		}
 		switch tr.Type {
 		case "audio":

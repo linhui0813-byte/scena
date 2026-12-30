@@ -270,7 +270,7 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 	heroCtrl.Append(&speedDrop.Widget)
 
 	voiceBtn := gtk.NewToggleButton()
-	voiceBtn.SetLabel("Voice EQ")
+	voiceBtn.SetLabel(state.Tr("podcasts.voiceEQ", "Voice EQ"))
 	voiceBtn.SetActive(app.Prefs.Snapshot().PodcastVoiceClarity)
 	v.voiceBtn = voiceBtn
 	v.onVoiceToggle = func(b gtk.ToggleButton) {
@@ -288,14 +288,14 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 	heroCtrl.Append(&voiceBtn.Widget)
 
 	rfShowBtn := gtk.NewButtonFromIconName("view-refresh-symbolic")
-	rfShowBtn.SetTooltipText("Refresh Feed")
+	rfShowBtn.SetTooltipText(state.Tr("podcasts.refreshFeed", "Refresh Feed"))
 	v.onRefreshShow = func(_ gtk.Button) { v.refreshActiveShow() }
 	rfShowBtn.ConnectClicked(&v.onRefreshShow)
 	heroCtrl.Append(&rfShowBtn.Widget)
 
 	unsubBtn := gtk.NewButtonFromIconName("user-trash-symbolic")
 	unsubBtn.AddCssClass("destructive-action")
-	unsubBtn.SetTooltipText("Unsubscribe")
+	unsubBtn.SetTooltipText(state.Tr("podcasts.unsubscribe", "Unsubscribe"))
 	v.onUnsubscribe = func(_ gtk.Button) { v.confirmUnsubscribeActive() }
 	unsubBtn.ConnectClicked(&v.onUnsubscribe)
 	heroCtrl.Append(&unsubBtn.Widget)
@@ -305,7 +305,11 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 
 	// Filter bar: All / Unplayed / Downloaded + search.
 	filtRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	labels := []string{"All", "Unplayed", "Downloaded"}
+	labels := []string{
+		state.Tr("podcasts.filterAll", "All"),
+		state.Tr("podcasts.filterUnplayed", "Unplayed"),
+		state.Tr("podcasts.filterDownloaded", "Downloaded"),
+	}
 	for i := 0; i < 3; i++ {
 		tb := gtk.NewToggleButton()
 		tb.SetLabel(labels[i])
@@ -327,7 +331,7 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 	filtRow.Append(&fSpacer.Widget)
 
 	epSearch := gtk.NewSearchEntry()
-	epSearch.SetPlaceholderText("Filter episodes…")
+	epSearch.SetPlaceholderText(state.Tr("podcasts.filterEpisodesPlaceholder", "Filter episodes…"))
 	v.onEpSearch = func(e gtk.SearchEntry) {
 		v.epQuery = strings.ToLower(strings.TrimSpace(e.GetText()))
 		v.rebuildEpisodeRows()
@@ -408,19 +412,19 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 		}
 		hit := v.searchHits[idx]
 		if !strings.HasPrefix(strings.ToLower(hit.FeedURL), "https://") {
-			v.mw.ShowToast("Feed URL is not HTTPS")
+			v.mw.ShowToast(state.Tr("podcasts.urlNotHTTPS", "Feed URL is not HTTPS"))
 			return
 		}
 		go func() {
 			show, err := v.app.Podcasts.FetchAndSubscribeHTTPS(hit.FeedURL)
 			v.app.dispatchUI(func() {
 				if err != nil {
-					v.mw.ShowToast("Subscribe failed: " + err.Error())
+					v.mw.ShowToast(state.Tr("podcasts.subscribeFailedPrefix", "Subscribe failed: ") + err.Error())
 					return
 				}
 				v.activeShow = &show
 				v.Refresh()
-				v.mw.ShowToast("Subscribed to " + show.Title)
+				v.mw.ShowToast(state.Tr("podcasts.subscribedPrefix", "Subscribed to ") + show.Title)
 			})
 		}()
 	}
@@ -540,20 +544,20 @@ func (v *PodcastsView) refreshActiveShow() {
 	}
 	target := *v.activeShow
 	if !strings.HasPrefix(strings.ToLower(target.FeedURL), "https://") || strings.Contains(target.FeedURL, "local.invalid/") {
-		v.mw.ShowToast("Local XML feeds cannot be refreshed over HTTPS.")
+		v.mw.ShowToast(state.Tr("podcasts.localRefreshUnsupported", "Local XML feeds cannot be refreshed over HTTPS."))
 		return
 	}
-	v.mw.ShowToast("Refreshing " + target.Title + "…")
+	v.mw.ShowToast(state.Tr("podcasts.refreshingPrefix", "Refreshing ") + target.Title + "…")
 	go func() {
 		updated, err := v.app.Podcasts.RefreshShowHTTPS(target.FeedURL)
 		v.app.dispatchUI(func() {
 			if err != nil {
-				v.mw.ShowToast("Refresh failed: " + err.Error())
+				v.mw.ShowToast(state.Tr("podcasts.refreshFailedPrefix", "Refresh failed: ") + err.Error())
 				return
 			}
 			v.shows = v.app.Podcasts.Shows()
 			v.selectShow(updated)
-			v.mw.ShowToast("Updated " + updated.Title)
+			v.mw.ShowToast(state.Tr("podcasts.updatedPrefix", "Updated ") + updated.Title)
 		})
 	}()
 }
@@ -570,12 +574,12 @@ func (v *PodcastsView) confirmUnsubscribeActive() {
 		func() {
 			_, err := v.app.Podcasts.RemoveShowByIDOrFeed(show.ID, show.FeedURL)
 			if err != nil {
-				v.mw.ShowToast("Unsubscribe failed: " + err.Error())
+				v.mw.ShowToast(state.Tr("podcasts.unsubscribeFailedPrefix", "Unsubscribe failed: ") + err.Error())
 				return
 			}
 			v.activeShow = nil
 			v.Refresh()
-			v.mw.ShowToast("Unsubscribed from " + show.Title)
+			v.mw.ShowToast(state.Tr("podcasts.unsubscribedPrefix", "Unsubscribed from ") + show.Title)
 		},
 	)
 }
@@ -588,7 +592,7 @@ func (v *PodcastsView) selectShow(show coreabi.PodcastShow) {
 	if sub == "" {
 		sub = show.FeedURL
 	}
-	v.epShowSub.SetText(fmt.Sprintf("%s · %d episode(s)", sub, len(show.Episodes)))
+	v.epShowSub.SetText(fmt.Sprintf(state.Tr("podcasts.showMetaFormat", "%s · %d episode(s)"), sub, len(show.Episodes)))
 	v.epShowDesc.SetText(show.Summary)
 	v.epHeroArt.SetVisible(false)
 	if show.ArtworkURL != nil && *show.ArtworkURL != "" {
@@ -697,7 +701,7 @@ func (v *PodcastsView) Refresh() {
 
 func (v *PodcastsView) PromptSearchDirectory() {
 	if v.searchDlg == nil {
-		dlg := adw.NewAlertDialog(state.Tr("podcasts.search", "Search Podcasts"), "Search the Apple Podcasts directory via HTTPS:")
+		dlg := adw.NewAlertDialog(state.Tr("podcasts.search", "Search Podcasts"), state.Tr("podcasts.searchDirectoryPrompt", "Search the Apple Podcasts directory via HTTPS:"))
 		ent := gtk.NewEntry()
 		ent.SetPlaceholderText(state.Tr("podcasts.searchPlaceholder", "Search podcasts…"))
 		dlg.SetExtraChild(&ent.Widget)
@@ -729,7 +733,7 @@ func (v *PodcastsView) runITunesSearch(term string) {
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Get(u)
 	if err != nil {
-		v.app.dispatchUI(func() { v.mw.ShowToast("Search failed: " + err.Error()) })
+		v.app.dispatchUI(func() { v.mw.ShowToast(state.Tr("podcasts.searchFailedPrefix", "Search failed: ") + err.Error()) })
 		return
 	}
 	defer resp.Body.Close()
@@ -737,7 +741,7 @@ func (v *PodcastsView) runITunesSearch(term string) {
 		Results []itunesSearchResult `json:"results"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 2*1024*1024)).Decode(&payload); err != nil {
-		v.app.dispatchUI(func() { v.mw.ShowToast("Search decode failed: " + err.Error()) })
+		v.app.dispatchUI(func() { v.mw.ShowToast(state.Tr("podcasts.searchDecodeFailedPrefix", "Search decode failed: ") + err.Error()) })
 		return
 	}
 	v.app.dispatchUI(func() {
@@ -759,7 +763,7 @@ func (v *PodcastsView) runITunesSearch(term string) {
 func (v *PodcastsView) PromptExportOPML() {
 	shows := v.app.Podcasts.Shows()
 	if len(shows) == 0 {
-		v.mw.ShowToast("No podcast subscriptions to export")
+		v.mw.ShowToast(state.Tr("podcasts.exportEmpty", "No podcast subscriptions to export"))
 		return
 	}
 	dlg := gtk.NewFileDialog()
@@ -771,7 +775,7 @@ func (v *PodcastsView) PromptExportOPML() {
 			return
 		}
 		if err := os.WriteFile(f.GetPath(), BuildOPML(shows), 0o644); err != nil {
-			v.mw.ShowToast("Export failed: " + err.Error())
+			v.mw.ShowToast(state.Tr("podcasts.exportFailedPrefix", "Export failed: ") + err.Error())
 			return
 		}
 		v.mw.ShowToast(fmt.Sprintf(state.Tr("podcasts.exportedFormat", "Exported %d show(s)"), len(shows)))
@@ -807,7 +811,7 @@ func BuildOPML(shows []coreabi.PodcastShow) []byte {
 
 func (v *PodcastsView) PromptSubscribeURL() {
 	if v.subscribeDlg == nil {
-		dlg := adw.NewAlertDialog(state.Tr("podcasts.addFeedTitle", "Subscribe to Podcast"), "Enter an https:// RSS or Atom feed URL:")
+		dlg := adw.NewAlertDialog(state.Tr("podcasts.addFeedTitle", "Subscribe to Podcast"), state.Tr("podcasts.addFeedPrompt", "Enter an https:// RSS or Atom feed URL:"))
 		ent := gtk.NewEntry()
 		ent.SetPlaceholderText(state.Tr("podcasts.feedURLPlaceholder", "https://example.com/feed.xml"))
 		dlg.SetExtraChild(&ent.Widget)
@@ -823,19 +827,19 @@ func (v *PodcastsView) PromptSubscribeURL() {
 			}
 			feedURL := strings.TrimSpace(v.subscribeEnt.GetText())
 			if !strings.HasPrefix(strings.ToLower(feedURL), "https://") {
-				v.mw.ShowToast("Feed URL must start with https://")
+				v.mw.ShowToast(state.Tr("podcasts.urlMustStartHTTPS", "Feed URL must start with https://"))
 				return
 			}
 			go func() {
 				show, err := v.app.Podcasts.FetchAndSubscribeHTTPS(feedURL)
 				v.app.dispatchUI(func() {
 					if err != nil {
-						v.mw.ShowToast("Subscribe failed: " + err.Error())
+						v.mw.ShowToast(state.Tr("podcasts.subscribeFailedPrefix", "Subscribe failed: ") + err.Error())
 						return
 					}
 					v.activeShow = &show
 					v.Refresh()
-					v.mw.ShowToast("Subscribed to " + show.Title)
+					v.mw.ShowToast(state.Tr("podcasts.subscribedPrefix", "Subscribed to ") + show.Title)
 				})
 			}()
 		}
@@ -857,17 +861,17 @@ func (v *PodcastsView) PromptImportRSS() {
 		path := f.GetPath()
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			v.mw.ShowToast("Read failed: " + err.Error())
+			v.mw.ShowToast(state.Tr("podcasts.readFailedPrefix", "Read failed: ") + err.Error())
 			return
 		}
 		show, err := v.app.Podcasts.AddFeedBytes(raw, state.LocalFeedSyntheticURL(path, raw), true)
 		if err != nil {
-			v.mw.ShowToast("Feed import failed: " + err.Error())
+			v.mw.ShowToast(state.Tr("podcasts.feedImportFailedPrefix", "Feed import failed: ") + err.Error())
 			return
 		}
 		v.activeShow = &show
 		v.Refresh()
-		v.mw.ShowToast("Subscribed to " + show.Title)
+		v.mw.ShowToast(state.Tr("podcasts.subscribedPrefix", "Subscribed to ") + show.Title)
 	})
 	dlg.Open(&v.mw.Win.Window, nil, cb, token)
 }
@@ -882,16 +886,16 @@ func (v *PodcastsView) PromptImportOPML() {
 		}
 		raw, err := os.ReadFile(f.GetPath())
 		if err != nil {
-			v.mw.ShowToast("Read failed: " + err.Error())
+			v.mw.ShowToast(state.Tr("podcasts.readFailedPrefix", "Read failed: ") + err.Error())
 			return
 		}
 		subs, added, err := v.app.Podcasts.ImportOPMLBytes(raw)
 		if err != nil {
-			v.mw.ShowToast("OPML import failed: " + err.Error())
+			v.mw.ShowToast(state.Tr("podcasts.opmlImportFailedPrefix", "OPML import failed: ") + err.Error())
 			return
 		}
 		v.Refresh()
-		v.mw.ShowToast(fmt.Sprintf("Imported %d new of %d OPML subscription(s)", added, len(subs)))
+		v.mw.ShowToast(fmt.Sprintf(state.Tr("podcasts.importedOPMLFormat", "Imported %d new of %d OPML subscription(s)"), added, len(subs)))
 		v.RefreshRemoteAll()
 	})
 	dlg.Open(&v.mw.Win.Window, nil, cb, token)
@@ -907,9 +911,9 @@ func (v *PodcastsView) RefreshRemoteAll() {
 		v.app.dispatchUI(func() {
 			v.Refresh()
 			if len(failed) > 0 {
-				v.mw.ShowToast(fmt.Sprintf("Refreshed %d feed(s), %d failed", updated, len(failed)))
+				v.mw.ShowToast(fmt.Sprintf(state.Tr("podcasts.refreshedWithFailuresFormat", "Refreshed %d feed(s), %d failed"), updated, len(failed)))
 			} else if updated > 0 {
-				v.mw.ShowToast(fmt.Sprintf("Refreshed %d podcast feed(s)", updated))
+				v.mw.ShowToast(fmt.Sprintf(state.Tr("podcasts.refreshedFormat", "Refreshed %d podcast feed(s)"), updated))
 			}
 		})
 	}()

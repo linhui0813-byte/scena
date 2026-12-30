@@ -65,7 +65,7 @@ func buildAvailableOnChips(flow *gtk.FlowBox, providers []state.AvailableOnProvi
 		btn.SetActionTargetValue(v)
 		tip := p.Name + " · " + offerDisplayLabel(p.Offer)
 		if p.OpensInScena && p.Offer != "local" {
-			tip += " — Open in Scena"
+			tip += " — " + state.Tr("availability.openInScena", "Open in Scena")
 		}
 		btn.SetTooltipText(tip)
 		setA11yLabel(btn, tip)
@@ -96,7 +96,7 @@ func formatVotesTooltip(label string, score *float64, votes *int, actionHint str
 		parts = append(parts, fmt.Sprintf("%.1f/10", *score))
 	}
 	if votes != nil && *votes > 0 {
-		parts = append(parts, fmt.Sprintf("(%s votes)", formatCompactCount(*votes)))
+		parts = append(parts, fmt.Sprintf(state.Tr("ratings.votesFormat", "(%s votes)"), formatCompactCount(*votes)))
 	}
 	if actionHint != "" {
 		parts = append(parts, "— "+actionHint)

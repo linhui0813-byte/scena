@@ -1380,7 +1380,7 @@
     "description": "Toggle top-anchoring for secondary dual subtitles"
   },
   "subtitle.dualEmbeddedWarning": {
-    "value": "同时显示两条内嵌字幕需要 libmpv（M3）",
+    "value": "同时显示两条内嵌字幕需要 libmpv",
     "description": "Honest AVFoundation single embedded subtitle limit notice"
   },
   "transform.sectionTitle": {
@@ -4598,5 +4598,1033 @@
   "updates.disabledInDev": {
     "value": "仅在已签名的发布版本中支持自动更新",
     "description": "Caption shown when Sparkle updater is disabled in dev or test runs"
+  },
+  "abLoop.clearShort": {
+    "value": "清除",
+    "description": "Short label for clearing A-B loop"
+  },
+  "action.copied": {
+    "value": "已拷贝链接",
+    "description": "Toast confirming link copied to clipboard"
+  },
+  "action.copyLink": {
+    "value": "拷贝链接",
+    "description": "Context menu action to copy link"
+  },
+  "aspect.auto": {
+    "value": "自动",
+    "description": "Automatic video aspect ratio option"
+  },
+  "availability.loading": {
+    "value": "正在查询流媒体片源…",
+    "description": "Status while loading streaming availability"
+  },
+  "chapters.osdPrefix": {
+    "value": "章节 ",
+    "description": "OSD prefix when jumping to a chapter"
+  },
+  "cinema.libmpvUnavailablePrefix": {
+    "value": "libmpv 不可用：",
+    "description": "Error prefix when libmpv cannot be initialized"
+  },
+  "cinema.loadFailed": {
+    "value": "加载媒体失败：",
+    "description": "Toast error prefix when media load fails"
+  },
+  "cinema.miniWaylandPinTip": {
+    "value": "提示：在 Wayland 下可使用窗口管理器置顶快捷键固定小窗。",
+    "description": "Wayland pin hint in mini player"
+  },
+  "cinema.openURLHTTPSOnly": {
+    "value": "仅支持 https:// 流媒体链接。",
+    "description": "Error when non-HTTPS stream URL is entered"
+  },
+  "cinema.openURLHint": {
+    "value": "输入 https:// 流媒体或视频页面链接：",
+    "description": "Prompt for opening stream URL dialog"
+  },
+  "cinema.osdLoopAFormat": {
+    "value": "循环 A 点 · %s",
+    "description": "OSD feedback when setting A loop point"
+  },
+  "cinema.osdLoopBFormat": {
+    "value": "循环 B 点 · %s",
+    "description": "OSD feedback when setting B loop point"
+  },
+  "cinema.osdLoopCleared": {
+    "value": "已清除 A–B 循环",
+    "description": "OSD feedback when clearing A-B loop"
+  },
+  "cinema.osdLoopTooShort": {
+    "value": "循环区间过短",
+    "description": "OSD warning when B point is too close to A"
+  },
+  "cinema.osdSeekBack10": {
+    "value": "快退 10 秒",
+    "description": "OSD feedback for seeking back 10 seconds"
+  },
+  "cinema.osdSeekFormat": {
+    "value": "跳转 %+.0f 秒",
+    "description": "OSD feedback for relative seek"
+  },
+  "cinema.osdSeekForward10": {
+    "value": "快进 10 秒",
+    "description": "OSD feedback for seeking forward 10 seconds"
+  },
+  "cinema.osdSpeedFormat": {
+    "value": "倍速 %.2gx",
+    "description": "OSD feedback for playback speed change"
+  },
+  "cinema.playbackFailed": {
+    "value": "播放失败：",
+    "description": "Toast error prefix on playback failure"
+  },
+  "cinema.sourcePill": {
+    "value": "影院",
+    "description": "Default source badge in Cinema top bar"
+  },
+  "cinema.trackNumberFormat": {
+    "value": "轨道 %d",
+    "description": "Fallback track label with numeric index"
+  },
+  "inspector.abLoopInactive": {
+    "value": "未启用",
+    "description": "A-B loop status when inactive"
+  },
+  "inspector.abLoopWaitBFormat": {
+    "value": "A 点：%s（按 B 设终点）",
+    "description": "A-B loop status waiting for B point"
+  },
+  "inspector.aspectRatio": {
+    "value": "画面比例",
+    "description": "Inspector aspect ratio label"
+  },
+  "inspector.close": {
+    "value": "关闭检查器",
+    "description": "Close Cinema inspector button label"
+  },
+  "inspector.tabAudio": {
+    "value": "音频",
+    "description": "Cinema inspector Audio tab"
+  },
+  "inspector.tabInfo": {
+    "value": "信息",
+    "description": "Cinema inspector Info tab"
+  },
+  "inspector.tabQueue": {
+    "value": "队列",
+    "description": "Cinema inspector Queue tab"
+  },
+  "inspector.tabSubs": {
+    "value": "字幕",
+    "description": "Cinema inspector Subtitles tab"
+  },
+  "inspector.tabVideo": {
+    "value": "视频",
+    "description": "Cinema inspector Video tab"
+  },
+  "library.episodeCountShortFormat": {
+    "value": "%d 集",
+    "description": "Compact episode count badge on library card"
+  },
+  "library.subtitleCountShortFormat": {
+    "value": "%d 条字幕",
+    "description": "Compact subtitle count badge on library card"
+  },
+  "nav.pin": {
+    "value": "置顶到顶部",
+    "description": "Sidebar context action to pin channel"
+  },
+  "nav.unpin": {
+    "value": "取消置顶",
+    "description": "Sidebar context action to unpin channel"
+  },
+  "podcasts.addFeedPrompt": {
+    "value": "输入 https:// RSS 或 Atom 订阅源链接：",
+    "description": "Prompt for podcast feed URL dialog"
+  },
+  "podcasts.deletedOfflinePrefix": {
+    "value": "已删除离线副本：",
+    "description": "Toast prefix after deleting downloaded episode"
+  },
+  "podcasts.downloadFailedPrefix": {
+    "value": "下载失败：",
+    "description": "Toast prefix on podcast download error"
+  },
+  "podcasts.downloadHTTPSOnly": {
+    "value": "离线下载需要 https:// 音频链接",
+    "description": "Error when podcast audio URL is not HTTPS"
+  },
+  "podcasts.downloadOffline": {
+    "value": "离线下载",
+    "description": "Action to download podcast episode offline"
+  },
+  "podcasts.downloaded": {
+    "value": "已下载",
+    "description": "Badge indicating downloaded podcast episode"
+  },
+  "podcasts.downloadedPrefix": {
+    "value": "已下载：",
+    "description": "Toast prefix after podcast download finishes"
+  },
+  "podcasts.downloadingPrefix": {
+    "value": "正在下载 ",
+    "description": "Toast prefix while downloading episode"
+  },
+  "podcasts.emptyFilterEpisodes": {
+    "value": "没有符合筛选条件的单集。",
+    "description": "Empty state for filtered podcast episodes"
+  },
+  "podcasts.exportEmpty": {
+    "value": "没有可导出的播客订阅",
+    "description": "Toast when exporting empty podcast list"
+  },
+  "podcasts.exportFailedPrefix": {
+    "value": "导出失败：",
+    "description": "Toast prefix on OPML export error"
+  },
+  "podcasts.feedImportFailedPrefix": {
+    "value": "订阅源导入失败：",
+    "description": "Toast prefix on RSS import error"
+  },
+  "podcasts.filterEpisodesPlaceholder": {
+    "value": "筛选单集…",
+    "description": "Placeholder for podcast episode search"
+  },
+  "podcasts.importedOPMLFormat": {
+    "value": "已从 OPML 导入 %d 个新订阅（共 %d 个）",
+    "description": "Toast after importing OPML subscriptions"
+  },
+  "podcasts.localRefreshUnsupported": {
+    "value": "本地 XML 订阅源无法通过 HTTPS 刷新。",
+    "description": "Toast when trying to refresh local fixture feed"
+  },
+  "podcasts.opmlImportFailedPrefix": {
+    "value": "OPML 导入失败：",
+    "description": "Toast prefix on OPML import error"
+  },
+  "podcasts.readFailedPrefix": {
+    "value": "读取失败：",
+    "description": "Toast prefix on file read error"
+  },
+  "podcasts.refreshFailedPrefix": {
+    "value": "刷新失败：",
+    "description": "Toast prefix on podcast refresh error"
+  },
+  "podcasts.refreshedFormat": {
+    "value": "已刷新 %d 个播客订阅",
+    "description": "Toast after refreshing podcast feeds"
+  },
+  "podcasts.refreshedWithFailuresFormat": {
+    "value": "已刷新 %d 个订阅，%d 个失败",
+    "description": "Toast after partial podcast refresh"
+  },
+  "podcasts.refreshingPrefix": {
+    "value": "正在刷新 ",
+    "description": "Toast prefix while refreshing podcast feed"
+  },
+  "podcasts.resumePrefix": {
+    "value": "续播 ",
+    "description": "Prefix before episode resume timestamp"
+  },
+  "podcasts.searchDecodeFailedPrefix": {
+    "value": "搜索解析失败：",
+    "description": "Toast prefix on directory decode error"
+  },
+  "podcasts.searchDirectoryPrompt": {
+    "value": "通过 HTTPS 搜索 Apple Podcasts 目录：",
+    "description": "Prompt for podcast directory search dialog"
+  },
+  "podcasts.searchFailedPrefix": {
+    "value": "搜索失败：",
+    "description": "Toast prefix on podcast search error"
+  },
+  "podcasts.selectShowSubtitle": {
+    "value": "在左侧选择一个节目以浏览单集、节目简介与离线下载。",
+    "description": "Podcast detail empty selection subtitle"
+  },
+  "podcasts.selectShowTitle": {
+    "value": "选择一个播客",
+    "description": "Podcast detail empty selection title"
+  },
+  "podcasts.showMetaFormat": {
+    "value": "%s · %d 集",
+    "description": "Podcast show subtitle with author and episode count"
+  },
+  "podcasts.showNotesAction": {
+    "value": "查看简介",
+    "description": "Episode button tooltip to toggle show notes"
+  },
+  "podcasts.subscribeFailedPrefix": {
+    "value": "订阅失败：",
+    "description": "Toast prefix on podcast subscribe error"
+  },
+  "podcasts.subscribedPrefix": {
+    "value": "已订阅 ",
+    "description": "Toast prefix after subscribing to podcast"
+  },
+  "podcasts.toggleShowNotes": {
+    "value": "展开 / 收起简介",
+    "description": "Context menu item for episode show notes"
+  },
+  "podcasts.unsubscribeFailedPrefix": {
+    "value": "取消订阅失败：",
+    "description": "Toast prefix on unsubscribe error"
+  },
+  "podcasts.unsubscribedPrefix": {
+    "value": "已取消订阅 ",
+    "description": "Toast prefix after unsubscribing"
+  },
+  "podcasts.updatedPrefix": {
+    "value": "已更新 ",
+    "description": "Toast prefix after refreshing show"
+  },
+  "podcasts.urlMustStartHTTPS": {
+    "value": "订阅源链接必须以 https:// 开头",
+    "description": "Validation message for non-HTTPS feed URL"
+  },
+  "podcasts.urlNotHTTPS": {
+    "value": "订阅源链接不是 HTTPS",
+    "description": "Validation message for non-HTTPS directory hit"
+  },
+  "podcasts.voiceEQ": {
+    "value": "人声增强",
+    "description": "Podcast voice clarity EQ toggle label"
+  },
+  "ratings.doubanCooldownTooltip": {
+    "value": "豆瓣冷却中（6 小时熔断）— 打开搜索",
+    "description": "Tooltip when Douban circuit breaker is cooling down"
+  },
+  "ratings.openInIMDbChannel": {
+    "value": "在 IMDb 频道打开",
+    "description": "Header IMDb pill tooltip hint"
+  },
+  "ratings.openOnDouban": {
+    "value": "在豆瓣打开",
+    "description": "Header Douban pill tooltip hint"
+  },
+  "ratings.votesFormat": {
+    "value": "（%s 人评分）",
+    "description": "Compact vote count in rating pill tooltip"
+  },
+  "screenshot.failedPrefix": {
+    "value": "截图失败：",
+    "description": "Toast prefix when screenshot capture fails"
+  },
+  "screenshot.savedPrefix": {
+    "value": "已保存 ",
+    "description": "Toast prefix showing saved screenshot filename"
+  },
+  "settings.cacheClearExpiredA11y": {
+    "value": "清除已过期的评分缓存条目",
+    "description": "Accessibility label for Clear Expired button"
+  },
+  "settings.cacheClearExpiredFailedPrefix": {
+    "value": "清除过期缓存失败：",
+    "description": "Toast prefix when clearing expired cache fails"
+  },
+  "settings.cacheClearedExpiredFormat": {
+    "value": "已清除过期缓存（映射=%d，豆瓣=%d，TMDb=%d）",
+    "description": "Toast summarizing expired cache entries removed"
+  },
+  "settings.cachePinsPreservedFormat": {
+    "value": "已保留 %d 条手动固定记录",
+    "description": "Ratings cache row subtitle showing pin count"
+  },
+  "settings.cachePurgeFailedPrefix": {
+    "value": "清理缓存失败：",
+    "description": "Toast prefix when purging ratings cache fails"
+  },
+  "settings.cefNotBuilt": {
+    "value": "尚未构建（请设置 CEF_ROOT 并运行 scripts/build-linux.sh）",
+    "description": "Diagnostics subtitle when CEF helper is missing"
+  },
+  "settings.closeToTray": {
+    "value": "关闭窗口时最小化到系统托盘",
+    "description": "Preferences switch title for close-to-tray"
+  },
+  "settings.closeToTrayDesc": {
+    "value": "关闭主窗口时保持 Scena 在托盘中运行",
+    "description": "Preferences switch subtitle for close-to-tray"
+  },
+  "settings.doubanBreakerTitle": {
+    "value": "熔断器状态",
+    "description": "Douban circuit breaker row title"
+  },
+  "settings.doubanCacheSubtitle": {
+    "value": "通过本地 Rust SQLite 缓存（命中 30 天 / 未命中 24 小时 / 冷却 6 小时）。",
+    "description": "Douban cache policy subtitle"
+  },
+  "settings.doubanCooldownReset": {
+    "value": "已重置豆瓣冷却状态",
+    "description": "Toast after resetting Douban circuit breaker"
+  },
+  "settings.doubanCoolingDownFormat": {
+    "value": "冷却中（剩余 %s）",
+    "description": "Douban breaker subtitle while cooling down"
+  },
+  "settings.doubanEndpointA11y": {
+    "value": "自定义豆瓣 HTTPS 接口地址",
+    "description": "Accessibility label for custom Douban endpoint"
+  },
+  "settings.doubanEndpointTitle": {
+    "value": "自定义豆瓣接口地址（可选 HTTPS）",
+    "description": "Title for custom Douban endpoint field"
+  },
+  "settings.doubanGroupDesc": {
+    "value": "默认关闭。遇到 HTTP 403/418/429 或验证码时触发 6 小时持久化熔断。",
+    "description": "Douban preferences group description"
+  },
+  "settings.doubanReadySubtitle": {
+    "value": "就绪（近期无拦截）",
+    "description": "Douban breaker subtitle when ready"
+  },
+  "settings.doubanResetCooldown": {
+    "value": "重置冷却",
+    "description": "Button resetting Douban circuit breaker cooldown"
+  },
+  "settings.doubanSaveFailedPrefix": {
+    "value": "保存豆瓣设置失败：",
+    "description": "Toast prefix when saving Douban toggle fails"
+  },
+  "settings.doubanTokenA11y": {
+    "value": "可选豆瓣 Bearer 令牌",
+    "description": "Accessibility label for Douban bearer token"
+  },
+  "settings.doubanTokenTitle": {
+    "value": "豆瓣 Bearer 令牌（可选）",
+    "description": "Title for Douban bearer token field"
+  },
+  "settings.imdbAutoRefresh": {
+    "value": "每周自动刷新",
+    "description": "IMDb weekly refresh switch title"
+  },
+  "settings.imdbAutoRefreshA11y": {
+    "value": "每周自动刷新 IMDb 评分",
+    "description": "Accessibility label for IMDb auto-refresh"
+  },
+  "settings.imdbAutoRefreshDesc": {
+    "value": "启动时每周检查并自动更新 title.ratings.tsv.gz。",
+    "description": "IMDb weekly refresh switch subtitle"
+  },
+  "settings.imdbDownloadA11y": {
+    "value": "下载 IMDb title.ratings.tsv.gz",
+    "description": "Accessibility label for IMDb download button"
+  },
+  "settings.imdbDownloadNow": {
+    "value": "下载并同步",
+    "description": "Button to download and import IMDb ratings"
+  },
+  "settings.imdbDownloading": {
+    "value": "正在下载 title.ratings.tsv.gz…",
+    "description": "Status subtitle while downloading IMDb dataset"
+  },
+  "settings.imdbOfflineDbDesc": {
+    "value": "直接下载 IMDb 免费的 title.ratings.tsv.gz 数据集到本地 SQLite 数据库。",
+    "description": "IMDb offline ratings group description"
+  },
+  "settings.imdbOfflineDbTitle": {
+    "value": "离线评分数据库",
+    "description": "IMDb offline ratings group title suffix"
+  },
+  "settings.imdbRowsFormat": {
+    "value": "%d 行 · %s",
+    "description": "IMDb row count and database path subtitle"
+  },
+  "settings.imdbSyncFailedPrefix": {
+    "value": "IMDb 同步失败：",
+    "description": "Toast prefix when IMDb sync fails"
+  },
+  "settings.imdbSyncedFormat": {
+    "value": "已同步 %d 条 IMDb 评分",
+    "description": "Toast after syncing IMDb ratings"
+  },
+  "settings.imdbSyncedPrefix": {
+    "value": "已同步 ",
+    "description": "Prefix before last IMDb sync date"
+  },
+  "settings.optInSuffix": {
+    "value": "（可选开启）",
+    "description": "Suffix indicating opt-in preferences group"
+  },
+  "settings.ratingsCacheUnavailable": {
+    "value": "评分缓存不可用",
+    "description": "Toast when ratings cache handle is unavailable"
+  },
+  "settings.ratingsServiceUnavailable": {
+    "value": "评分服务不可用",
+    "description": "Toast when ratings service is unavailable"
+  },
+  "settings.removeFolderFailedPrefix": {
+    "value": "移除文件夹失败：",
+    "description": "Toast prefix when removing library folder fails"
+  },
+  "settings.rustCoreKernelCabi": {
+    "value": "Rust 核心内核 (cabi-bytes)",
+    "description": "Diagnostics row title for Rust core"
+  },
+  "settings.saveAutoNextFailedPrefix": {
+    "value": "保存自动连播设置失败：",
+    "description": "Toast prefix when saving auto-next fails"
+  },
+  "settings.saveFailed": {
+    "value": "保存设置失败：",
+    "description": "Generic save setting failure toast prefix"
+  },
+  "settings.saveLibraryFolderFailedPrefix": {
+    "value": "保存媒体库文件夹失败：",
+    "description": "Toast prefix when saving library folder fails"
+  },
+  "settings.saveLoopFailedPrefix": {
+    "value": "保存循环设置失败：",
+    "description": "Toast prefix when saving loop toggle fails"
+  },
+  "settings.saveSpeedFailedPrefix": {
+    "value": "保存播放倍速失败：",
+    "description": "Toast prefix when saving default speed fails"
+  },
+  "settings.saveThemeFailedPrefix": {
+    "value": "保存主题失败：",
+    "description": "Toast prefix when saving theme fails"
+  },
+  "settings.saveTrayAnimFailedPrefix": {
+    "value": "保存托盘图标动画设置失败：",
+    "description": "Toast prefix when saving tray animation toggle fails"
+  },
+  "settings.saveWidevineFailedPrefix": {
+    "value": "保存 Widevine CDM 路径失败：",
+    "description": "Toast prefix when saving Widevine path fails"
+  },
+  "settings.showDoubanPillDesc": {
+    "value": "默认隐藏；浏览或播放片源时在 IMDb 旁显示豆瓣评分。",
+    "description": "Subtitle for Show Douban Pill toggle"
+  },
+  "settings.tmdbGroupDesc": {
+    "value": "可选填写免费的 TMDb v3 API 密钥或 v4 Bearer 令牌，用于海报、简介与片源可用性标签。",
+    "description": "TMDb preferences group description"
+  },
+  "settings.tmdbGroupTitle": {
+    "value": "TMDb 元数据与流媒体片源",
+    "description": "TMDb preferences group title"
+  },
+  "settings.tmdbKeyEntryA11y": {
+    "value": "TMDb API 密钥或 Bearer 令牌",
+    "description": "Accessibility label for TMDb key entry"
+  },
+  "settings.tmdbKeyEntryTitle": {
+    "value": "TMDb API 密钥 / Bearer 令牌",
+    "description": "Title for TMDb key entry row"
+  },
+  "settings.tmdbKeyUpdated": {
+    "value": "TMDb API 密钥已更新",
+    "description": "Toast after applying TMDb API key"
+  },
+  "settings.updateChannelsFailedPrefix": {
+    "value": "更新频道状态失败：",
+    "description": "Toast prefix when toggling master channels fails"
+  },
+  "settings.watchProviderRegion": {
+    "value": "流媒体地区",
+    "description": "TMDb watch provider region row title"
+  },
+  "settings.watchProviderRegionA11y": {
+    "value": "TMDb 流媒体地区",
+    "description": "Accessibility label for watch provider region"
+  },
+  "settings.ytDlpNotInstalled": {
+    "value": "未安装（plugins/yt-dlp/bin/scena-ytdlp）",
+    "description": "Diagnostics subtitle when yt-dlp plugin is absent"
+  },
+  "settings.ytDlpPluginTitle": {
+    "value": "yt-dlp JSON-RPC 插件",
+    "description": "Diagnostics row title for yt-dlp plugin"
+  },
+  "shortcuts.abLoop": {
+    "value": "设置 A 点 / B 点 / 清除 A–B 循环",
+    "description": "Shortcuts row for A-B loop keys"
+  },
+  "shortcuts.findOrSearch": {
+    "value": "页面内查找 / 搜索视图",
+    "description": "Shortcuts row for Ctrl+F"
+  },
+  "shortcuts.groupCinemaPlayback": {
+    "value": "影院播放",
+    "description": "Shortcuts group title for Cinema playback"
+  },
+  "shortcuts.groupWebChannels": {
+    "value": "网页频道",
+    "description": "Shortcuts group title for Web Channels"
+  },
+  "shortcuts.muteToggle": {
+    "value": "静音 / 取消静音",
+    "description": "Shortcuts row for mute toggle"
+  },
+  "shortcuts.openLocalFile": {
+    "value": "打开本地媒体文件…",
+    "description": "Shortcuts row for Ctrl+O"
+  },
+  "shortcuts.pinnedChannels": {
+    "value": "置顶频道",
+    "description": "Shortcuts row for Ctrl+6-9"
+  },
+  "shortcuts.resetZoom": {
+    "value": "重置缩放（100%）",
+    "description": "Shortcuts row for Ctrl+0"
+  },
+  "shortcuts.seek10": {
+    "value": "快退 / 快进 10 秒",
+    "description": "Shortcuts row for arrow seek"
+  },
+  "shortcuts.seek30": {
+    "value": "快退 / 快进 30 秒",
+    "description": "Shortcuts row for shift+arrow seek"
+  },
+  "shortcuts.showDialog": {
+    "value": "显示键盘快捷键",
+    "description": "Shortcuts row for Ctrl+/"
+  },
+  "shortcuts.toggleInspector": {
+    "value": "切换影院检查器",
+    "description": "Shortcuts row and a11y label for Inspector"
+  },
+  "shortcuts.toggleSecretChannels": {
+    "value": "显示 / 隐藏私密频道",
+    "description": "Shortcuts row for secret channels toggle"
+  },
+  "shortcuts.wallBookmark": {
+    "value": "收藏当前画面时间点",
+    "description": "Shortcuts row for Video Wall bookmark"
+  },
+  "shortcuts.wallCycleLayout": {
+    "value": "切换布局（1×2 / 2×2 / 2×3 / 主舞台+边栏）",
+    "description": "Shortcuts row for cycling Video Wall layout"
+  },
+  "shortcuts.wallExitHero": {
+    "value": "退出主舞台大屏 / 全屏",
+    "description": "Shortcuts row for Esc in Video Wall"
+  },
+  "shortcuts.wallMuteAll": {
+    "value": "全部静音",
+    "description": "Shortcuts row for muting all Video Wall tiles"
+  },
+  "shortcuts.wallNextTile": {
+    "value": "切换下一个画面到主舞台",
+    "description": "Shortcuts row for promoting next tile"
+  },
+  "shortcuts.wallPlayPause": {
+    "value": "播放 / 暂停当前视频墙",
+    "description": "Shortcuts row for Video Wall spacebar"
+  },
+  "shortcuts.zoomInOut": {
+    "value": "放大 / 缩小",
+    "description": "Shortcuts row for Ctrl++/Ctrl+-"
+  },
+  "subtitle.bgDarkPill": {
+    "value": "深色胶囊",
+    "description": "Subtitle backdrop option: dark pill"
+  },
+  "subtitle.bgNone": {
+    "value": "无",
+    "description": "Subtitle backdrop option: none"
+  },
+  "subtitle.bgOutline": {
+    "value": "描边",
+    "description": "Subtitle backdrop option: outline"
+  },
+  "subtitle.bgSoftBox": {
+    "value": "柔和底框",
+    "description": "Subtitle backdrop option: soft box"
+  },
+  "subtitle.colorAmber": {
+    "value": "琥珀色",
+    "description": "Subtitle color option: amber"
+  },
+  "subtitle.colorYellow": {
+    "value": "黄色",
+    "description": "Subtitle color option: yellow"
+  },
+  "subtitle.coreUnavailable": {
+    "value": "Rust 核心不可用 — 无法解析字幕",
+    "description": "Toast when Rust core is missing for subtitle parsing"
+  },
+  "subtitle.linuxPreviewSample": {
+    "value": "欢迎使用 Scena · 字幕实时预览",
+    "description": "Live subtitle preview sample text"
+  },
+  "subtitle.loadedCuesFormat": {
+    "value": "已加载 %d 条字幕",
+    "description": "Toast confirming loaded subtitle cue count"
+  },
+  "subtitle.parseErrorPrefix": {
+    "value": "字幕解析错误：",
+    "description": "Toast prefix on subtitle parse failure"
+  },
+  "subtitle.readFailedPrefix": {
+    "value": "字幕读取失败：",
+    "description": "Toast prefix on subtitle read failure"
+  },
+  "subtitle.secondaryOffset": {
+    "value": "副字幕偏移",
+    "description": "Label for secondary subtitle timing offset"
+  },
+  "subtitle.secondaryOffsetFormat": {
+    "value": "副字幕偏移 %+.1f 秒",
+    "description": "OSD text for secondary subtitle offset"
+  },
+  "transform.aspectCinema": {
+    "value": "2.39:1 宽银幕",
+    "description": "Cinema widescreen aspect ratio option"
+  },
+  "transform.flipHShort": {
+    "value": "水平翻转",
+    "description": "Short toggle label for horizontal flip"
+  },
+  "transform.flipVShort": {
+    "value": "垂直翻转",
+    "description": "Short toggle label for vertical flip"
+  },
+  "transform.resetDone": {
+    "value": "已重置画面变换",
+    "description": "OSD text after resetting video transform"
+  },
+  "transform.rotateFormat": {
+    "value": "旋转 %d°",
+    "description": "OSD text showing current rotation angle"
+  },
+  "wall.addStreamURLAction": {
+    "value": "添加流媒体链接…",
+    "description": "Empty state button to add stream URL"
+  },
+  "wall.addStreamURLPrompt": {
+    "value": "输入 https:// HLS（.m3u8）或直连视频流链接：",
+    "description": "Prompt for adding stream URL tile"
+  },
+  "wall.addStreamURLTitle": {
+    "value": "添加流媒体链接",
+    "description": "Dialog title and tooltip for adding stream URL"
+  },
+  "wall.addTileButton": {
+    "value": "添加画面",
+    "description": "Dialog submit button for adding a tile"
+  },
+  "wall.addVideoAction": {
+    "value": "添加视频…",
+    "description": "Empty state button to add local video"
+  },
+  "wall.audioOn": {
+    "value": "音频开启",
+    "description": "Badge indicating active audio tile"
+  },
+  "wall.bookmarkActiveTooltip": {
+    "value": "收藏当前画面时间点 (B)",
+    "description": "Dock tooltip for bookmarking active tile"
+  },
+  "wall.bookmarkedFormat": {
+    "value": "已收藏 %s @ %s",
+    "description": "Toast confirming saved Video Wall bookmark"
+  },
+  "wall.bookmarksAndCollections": {
+    "value": "书签与合集",
+    "description": "Dialog title and dock tooltip for wall library"
+  },
+  "wall.collectionsAction": {
+    "value": "合集…",
+    "description": "Empty state button to open wall collections"
+  },
+  "wall.defaultCollectionNameFormat": {
+    "value": "视频墙 %s",
+    "description": "Default name for newly saved wall collection"
+  },
+  "wall.deleteBookmark": {
+    "value": "删除书签",
+    "description": "Tooltip and a11y label to delete wall bookmark"
+  },
+  "wall.emptyDescription": {
+    "value": "最多可同时加载 6 路视频或流媒体至 74% 主舞台 + 26% 竖排边栏，支持热度导播与 400ms 音频交叉淡入淡出。",
+    "description": "Video Wall empty state description"
+  },
+  "wall.emptyTitle": {
+    "value": "多画面视频墙",
+    "description": "Video Wall empty state title"
+  },
+  "wall.heatDirectorTooltip": {
+    "value": "热度导播（自动切换高能画面）",
+    "description": "Dock tooltip for Heat Director toggle"
+  },
+  "wall.heroDisplayTitle": {
+    "value": "主舞台大屏 — 视频墙",
+    "description": "Title for detached Video Wall hero window"
+  },
+  "wall.heroStage": {
+    "value": "主舞台",
+    "description": "Label for Video Wall hero stage slot"
+  },
+  "wall.jumpedToFormat": {
+    "value": "已跳转至 %s",
+    "description": "Toast after jumping to a heat peak"
+  },
+  "wall.layoutToastPrefix": {
+    "value": "视频墙布局：",
+    "description": "Toast prefix when cycling Video Wall layout"
+  },
+  "wall.loadErrorPrefix": {
+    "value": "加载错误：",
+    "description": "Subtitle prefix on Video Wall tile load error"
+  },
+  "wall.loadFolderAction": {
+    "value": "加载文件夹…",
+    "description": "Empty state button to load folder into wall"
+  },
+  "wall.loadFolderTitle": {
+    "value": "加载文件夹到视频墙",
+    "description": "File dialog title for loading folder into wall"
+  },
+  "wall.loadFolderTooltip": {
+    "value": "加载文件夹到视频墙",
+    "description": "Dock tooltip for loading folder into wall"
+  },
+  "wall.loadedCollectionFormat": {
+    "value": "已载入合集 %q（%d 路画面）",
+    "description": "Toast confirming loaded wall collection"
+  },
+  "wall.loadedFolderFormat": {
+    "value": "已载入 %d 路画面，来源：%s",
+    "description": "Toast confirming tiles loaded from folder"
+  },
+  "wall.maxTilesError": {
+    "value": "视频墙最多支持同时播放 6 路画面。",
+    "description": "Toast when trying to exceed 6 wall tiles"
+  },
+  "wall.muteAllTooltip": {
+    "value": "全部静音 (M)",
+    "description": "Dock tooltip for Mute All button"
+  },
+  "wall.muted": {
+    "value": "已静音",
+    "description": "Badge for muted Video Wall tile"
+  },
+  "wall.nextTileTooltip": {
+    "value": "将下一路画面切至主舞台 (N)",
+    "description": "Dock tooltip for promoting next tile"
+  },
+  "wall.noBookmarksSubtitle": {
+    "value": "按 B 或点击视频墙底部工具栏中的书签按钮添加。",
+    "description": "Empty state subtitle for wall bookmarks"
+  },
+  "wall.noBookmarksTitle": {
+    "value": "暂无已保存的书签",
+    "description": "Empty state title for wall bookmarks"
+  },
+  "wall.noCollectionsSubtitle": {
+    "value": "点击视频墙底部工具栏中的保存合集按钮创建。",
+    "description": "Empty state subtitle for wall collections"
+  },
+  "wall.noCollectionsTitle": {
+    "value": "暂无已保存的合集",
+    "description": "Empty state title for wall collections"
+  },
+  "wall.noTilesForCollection": {
+    "value": "当前没有可保存为合集的画面",
+    "description": "Toast when saving empty wall collection"
+  },
+  "wall.noTilesToBookmark": {
+    "value": "当前没有可添加书签的视频墙画面",
+    "description": "Toast when bookmarking with no wall tiles"
+  },
+  "wall.noVideosInFolder": {
+    "value": "该文件夹中未找到受支持的视频文件。",
+    "description": "Toast when selected folder has no videos"
+  },
+  "wall.onHeroDisplay": {
+    "value": "正在大屏显示",
+    "description": "Badge when tile is shown in detached hero window"
+  },
+  "wall.onStage": {
+    "value": "主舞台",
+    "description": "Badge when tile is currently on main stage"
+  },
+  "wall.onStagePrefix": {
+    "value": "主舞台：",
+    "description": "Prefix for currently active stage tile"
+  },
+  "wall.openHeroWindowTooltip": {
+    "value": "打开实时主舞台独立窗口",
+    "description": "Dock tooltip for opening hero window"
+  },
+  "wall.openViaWebChannel": {
+    "value": "通过网页频道打开",
+    "description": "Button label for web tiles in Video Wall"
+  },
+  "wall.preCue": {
+    "value": "预备",
+    "description": "Button label to pre-cue next Video Wall tile"
+  },
+  "wall.preCued": {
+    "value": "已预备",
+    "description": "Badge when tile is pre-cued for next stage"
+  },
+  "wall.readFolderFailedPrefix": {
+    "value": "读取文件夹失败：",
+    "description": "Toast prefix when reading folder fails"
+  },
+  "wall.removeTile": {
+    "value": "从视频墙移除画面",
+    "description": "Tooltip for removing a wall tile"
+  },
+  "wall.removeTileFailedPrefix": {
+    "value": "移除画面失败：",
+    "description": "Toast prefix when removing wall tile fails"
+  },
+  "wall.renameButton": {
+    "value": "重命名",
+    "description": "Submit button in rename collection dialog"
+  },
+  "wall.renameCollectionPrompt": {
+    "value": "输入新的合集名称：",
+    "description": "Prompt in rename collection dialog"
+  },
+  "wall.renameCollectionTitle": {
+    "value": "重命名合集",
+    "description": "Dialog title for renaming wall collection"
+  },
+  "wall.saveCollection": {
+    "value": "保存合集",
+    "description": "Dock tooltip for saving wall collection"
+  },
+  "wall.saveTileFailedPrefix": {
+    "value": "保存视频墙画面失败：",
+    "description": "Toast prefix when saving wall tile fails"
+  },
+  "wall.savedBookmarks": {
+    "value": "已保存的书签",
+    "description": "Group title for saved wall bookmarks"
+  },
+  "wall.savedCollectionFormat": {
+    "value": "已保存合集 %q（%d 路画面）",
+    "description": "Toast confirming saved wall collection"
+  },
+  "wall.seekAction": {
+    "value": "跳转",
+    "description": "Button label to seek to saved bookmark"
+  },
+  "wall.seekedFormat": {
+    "value": "已跳转 %s @ %s",
+    "description": "Toast confirming seek to bookmark"
+  },
+  "wall.sentToWallFormat": {
+    "value": "已将 %s 发送至视频墙",
+    "description": "Toast confirming source sent to Video Wall"
+  },
+  "wall.streamURLSchemeError": {
+    "value": "流媒体链接必须以 https:// 或 http:// 开头",
+    "description": "Validation error for stream URL scheme"
+  },
+  "wall.tileCountFormat": {
+    "value": "%d 路画面",
+    "description": "Collection row subtitle showing tile count"
+  },
+  "wall.toggleTileAudio": {
+    "value": "切换该画面的音频",
+    "description": "Tooltip for wall tile audio button"
+  },
+  "wall.upNext": {
+    "value": "下一路",
+    "description": "Label for pre-cued Video Wall tile"
+  },
+  "wall.webTileNotice": {
+    "value": "网页画面请通过侧边栏对应的网页频道打开。",
+    "description": "Notice for web tiles inside Video Wall"
+  },
+  "webChannel.allowedHostPrefix": {
+    "value": "已允许域名：",
+    "description": "Toast prefix after allowing a blocked host"
+  },
+  "webChannel.blockedHostFormat": {
+    "value": "已阻止不在频道白名单内的域名 '%s'。",
+    "description": "Banner when WebChannel blocks an external host"
+  },
+  "webChannel.cannotClearNotOpenFormat": {
+    "value": "无法清除会话：%s 当前未打开。",
+    "description": "Toast when clearing session for closed channel"
+  },
+  "webChannel.cefCommandFailed": {
+    "value": "CEF 命令执行失败：",
+    "description": "Toast prefix when sending IPC to CEF fails"
+  },
+  "webChannel.clearSessionFailedPrefix": {
+    "value": "清除会话失败：",
+    "description": "Toast prefix when clearing channel session fails"
+  },
+  "webChannel.clearingSessionFormat": {
+    "value": "正在清除 %s 的会话（等待确认）…",
+    "description": "Toast while clearing channel session"
+  },
+  "webChannel.cookiesClearedFormat": {
+    "value": "已清除 %s 的 Cookie（已保留其他站点存储）",
+    "description": "Toast confirming cookie-only clear"
+  },
+  "webChannel.findCloseA11y": {
+    "value": "关闭查找栏",
+    "description": "Accessibility label for closing find bar"
+  },
+  "webChannel.findCloseTooltip": {
+    "value": "关闭查找栏 (Esc)",
+    "description": "Tooltip for closing find bar"
+  },
+  "webChannel.findInPageTooltip": {
+    "value": "在页面中查找 (Ctrl+F)",
+    "description": "Tooltip for find-in-page button"
+  },
+  "webChannel.findMatchCase": {
+    "value": "区分大小写",
+    "description": "Tooltip for match-case toggle in find bar"
+  },
+  "webChannel.ipcConnectionClosed": {
+    "value": "IPC 连接已断开",
+    "description": "Fallback detail when CEF helper disconnects"
+  },
+  "webChannel.loadFailedFormat": {
+    "value": "频道加载失败（%s）。如遇网络限制请使用“在浏览器中打开”。",
+    "description": "Banner when WebChannel load fails"
+  },
+  "webChannel.noDomainsToClear": {
+    "value": "没有可安全清除的频道专属域名。",
+    "description": "Toast when channel has no exclusive domains"
+  },
+  "webChannel.openBrowserFailed": {
+    "value": "无法在系统浏览器中打开链接",
+    "description": "Toast when system browser launch fails"
+  },
+  "webChannel.openedInPrefix": {
+    "value": "已在 ",
+    "description": "Toast prefix when cross-routing to another channel"
+  },
+  "webChannel.popupOpened": {
+    "value": "已打开登录弹窗",
+    "description": "Toast when WebChannel opens a sign-in popup"
+  },
+  "webChannel.profileDefault": {
+    "value": "默认",
+    "description": "Badge label for shared default browser profile"
+  },
+  "webChannel.saveAllowedHostFailedPrefix": {
+    "value": "保存允许的域名失败：",
+    "description": "Toast prefix when saving allowed host fails"
+  },
+  "webChannel.saveRegionFailedPrefix": {
+    "value": "保存地区设置失败：",
+    "description": "Toast prefix when saving channel region fails"
+  },
+  "webChannel.sessionClearedAllPrefix": {
+    "value": "已清除会话（Cookie 与存储）：",
+    "description": "Toast confirming full host data clear"
+  },
+  "webChannel.zoomInTooltip": {
+    "value": "放大 (Ctrl++)",
+    "description": "Tooltip for WebChannel zoom in button"
+  },
+  "webChannel.zoomOutTooltip": {
+    "value": "缩小 (Ctrl+-)",
+    "description": "Tooltip for WebChannel zoom out button"
   }
 }

@@ -62,7 +62,7 @@ func (v *PodcastsView) setupEpisodeActions() {
 	v.onEpCopyLink = func(_ gio.SimpleAction, p uintptr) {
 		if ep := v.episodeByFilteredIdx(p); ep != nil && ep.AudioURL != "" {
 			v.mw.CopyTextToClipboard(ep.AudioURL)
-			v.mw.ShowToast("Copied episode link")
+			v.mw.ShowToast(state.Tr("podcasts.copiedEpisodeLink", "Copied episode link"))
 		}
 	}
 	reg("play", &v.onEpPlay)
@@ -116,7 +116,7 @@ func (v *PodcastsView) unplayedCountForShow(show coreabi.PodcastShow, played []s
 func (v *PodcastsView) deleteEpisodeDownload(ep coreabi.PodcastEpisode) {
 	if local := v.localEpisodePath(ep.ID); local != "" {
 		_ = os.Remove(local)
-		v.mw.ShowToast("Deleted offline copy of " + ep.Title)
+		v.mw.ShowToast(state.Tr("podcasts.deletedOfflinePrefix", "Deleted offline copy of ") + ep.Title)
 		v.rebuildEpisodeRows()
 	}
 }
@@ -447,12 +447,12 @@ func (v *PodcastsView) appendEpisodeRow(idx int, ep coreabi.PodcastEpisode, snap
 		b.SetActionTargetValue(tv)
 		return b
 	}
-	actions.Append(&makeBtn("media-playback-start-symbolic", "Play episode", "ep.play").Widget)
-	actions.Append(&makeBtn("document-properties-symbolic", "Show notes", "ep.notes").Widget)
+	actions.Append(&makeBtn("media-playback-start-symbolic", state.Tr("podcasts.playEpisode", "Play episode"), "ep.play").Widget)
+	actions.Append(&makeBtn("document-properties-symbolic", state.Tr("podcasts.showNotesAction", "Show notes"), "ep.notes").Widget)
 	if local != "" {
-		actions.Append(&makeBtn("user-trash-symbolic", "Delete download", "ep.delete").Widget)
+		actions.Append(&makeBtn("user-trash-symbolic", state.Tr("podcasts.deleteDownload", "Delete download"), "ep.delete").Widget)
 	} else {
-		actions.Append(&makeBtn("folder-download-symbolic", "Download offline", "ep.download").Widget)
+		actions.Append(&makeBtn("folder-download-symbolic", state.Tr("podcasts.downloadOffline", "Download offline"), "ep.download").Widget)
 	}
 	main.Append(&actions.Widget)
 	outer.Append(&main.Widget)

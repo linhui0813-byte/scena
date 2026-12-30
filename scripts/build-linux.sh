@@ -88,11 +88,13 @@ if [[ -f "$OUT_DIR/cef-helper/scena-cef-helper" ]]; then
     exit 1
   fi
   cp -f "$OUT_DIR/cef-helper/scena-cef-helper" "$OUT_DIR/scena-cef-helper"
-  # Symlink CEF runtime assets (zero Widevine binaries) so libcef resolves icudtl.dat/pak/locales next to executable.
+  # Copy CEF runtime assets (zero Widevine binaries) so libcef resolves icudtl.dat/pak/locales next to executable without absolute symlinks.
   CEF_STAGE="${CEF_ROOT:-$HOME/scena-deps/cef}"
   if [[ -d "$CEF_STAGE/Resources" ]]; then
     for f in "$CEF_STAGE/Resources/"* "$CEF_STAGE/Release/libcef.so" "$CEF_STAGE/Release/v8_context_snapshot.bin" "$CEF_STAGE/Release/libvk_swiftshader.so" "$CEF_STAGE/Release/libvulkan.so.1" "$CEF_STAGE/Release/vk_swiftshader_icd.json"; do
-      [[ -e "$f" ]] && ln -sf "$f" "$OUT_DIR/"
+      if [[ -e "$f" ]]; then
+        rm -rf "$OUT_DIR/$(basename "$f")" && cp -aL "$f" "$OUT_DIR/"
+      fi
     done
   fi
 elif [[ ${#CEF_ARGS[@]} -gt 0 ]]; then
@@ -100,6 +102,10 @@ elif [[ ${#CEF_ARGS[@]} -gt 0 ]]; then
   exit 1
 elif [[ "${SCENA_REQUIRE_CEF:-0}" == "1" ]]; then
   echo "ERROR: SCENA_REQUIRE_CEF=1 but scena-cef-helper was not built (CEF_ROOT / libcef.so missing)." >&2
+  exit 1
+fi
+if find "$OUT_DIR" -maxdepth 1 -type l -lname '/*' | grep -q .; then
+  echo "ERROR: absolute symlink found in $OUT_DIR" >&2
   exit 1
 fi
 "$OUT_DIR/cef-helper/scena_cef_helper_tests"

@@ -369,7 +369,7 @@ public enum ScenaLocalized {
     public static let subtitlePrimarySection = string("subtitle.primarySection", fallback: "Primary")
     public static let subtitleSecondarySection = string("subtitle.secondarySection", fallback: "Secondary")
     public static let subtitleSecondaryTopAnchored = string("subtitle.secondaryTopAnchored", fallback: "Anchor secondary subtitles at top")
-    public static let subtitleDualEmbeddedWarning = string("subtitle.dualEmbeddedWarning", fallback: "Two embedded tracks require libmpv (M3)")
+    public static let subtitleDualEmbeddedWarning = string("subtitle.dualEmbeddedWarning", fallback: "Two embedded tracks require libmpv")
     public static let transformSectionTitle = string("transform.sectionTitle", fallback: "Video")
     public static let transformAspect = string("transform.aspect", fallback: "Aspect")
     public static let transformZoom = string("transform.zoom", fallback: "Zoom")

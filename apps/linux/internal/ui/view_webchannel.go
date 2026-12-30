@@ -193,14 +193,14 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 		}
 		rid := v.regionIDs[idx]
 		if err := v.app.Prefs.SetSelectedRegion(v.activeChannel.PluginID(), rid); err != nil {
-			v.mw.ShowToast("Failed to save region: " + err.Error())
+			v.mw.ShowToast(state.Tr("webChannel.saveRegionFailedPrefix", "Failed to save region: ") + err.Error())
 			return
 		}
 		ch := *v.activeChannel
 		v.OpenChannel(ch, v.effectiveHomeURL(ch))
 	})
 
-	iso := gtk.NewLabel("Default")
+	iso := gtk.NewLabel(state.Tr("webChannel.profileDefault", "Default"))
 	iso.SetEllipsize(pango.EllipsizeEndValue)
 	iso.AddCssClass("scena-chip-badge")
 	v.isoBadge = iso
@@ -227,18 +227,18 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 
 	copyBtn := gtk.NewButtonFromIconName("edit-copy-symbolic")
 	copyBtn.AddCssClass("flat")
-	copyBtn.SetTooltipText("Copy Link")
+	copyBtn.SetTooltipText(state.Tr("webChannel.copyLink", "Copy Link"))
 	v.onCopyLink = func(_ gtk.Button) {
 		if v.currentURL != "" {
 			v.mw.CopyTextToClipboard(v.currentURL)
-			v.mw.ShowToast("Copied link")
+			v.mw.ShowToast(state.Tr("action.copied", "Copied link"))
 		}
 	}
 	copyBtn.ConnectClicked(&v.onCopyLink)
 
 	wallBtn := gtk.NewButtonFromIconName("view-grid-symbolic")
 	wallBtn.AddCssClass("flat")
-	wallBtn.SetTooltipText("Send to Video Wall")
+	wallBtn.SetTooltipText(state.Tr("webChannel.sendToVideoWall", "Send to Video Wall"))
 	v.onSendWall = func(_ gtk.Button) {
 		if v.currentURL != "" {
 			name := v.currentURL
@@ -246,26 +246,26 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 				name = v.activeChannel.Name()
 			}
 			v.mw.VideoWall.AddTile(v.currentURL, name)
-			v.mw.ShowToast("Sent " + name + " to Video Wall")
+			v.mw.ShowToast(trFmt("wall.sentToWallFormat", "Sent %s to Video Wall", name))
 		}
 	}
 	wallBtn.ConnectClicked(&v.onSendWall)
 
 	findBtn := gtk.NewButtonFromIconName("edit-find-symbolic")
 	findBtn.AddCssClass("flat")
-	findBtn.SetTooltipText("Find in Page (Ctrl+F)")
+	findBtn.SetTooltipText(state.Tr("webChannel.findInPageTooltip", "Find in Page (Ctrl+F)"))
 	v.onFindOpen = func(_ gtk.Button) { v.ShowFindBar() }
 	findBtn.ConnectClicked(&v.onFindOpen)
 
 	zOutBtn := gtk.NewButtonFromIconName("zoom-out-symbolic")
 	zOutBtn.AddCssClass("flat")
-	zOutBtn.SetTooltipText("Zoom Out (Ctrl+-)")
+	zOutBtn.SetTooltipText(state.Tr("webChannel.zoomOutTooltip", "Zoom Out (Ctrl+-)"))
 	v.onZoomOut = func(_ gtk.Button) { v.AdjustZoom(-0.5) }
 	zOutBtn.ConnectClicked(&v.onZoomOut)
 
 	zInBtn := gtk.NewButtonFromIconName("zoom-in-symbolic")
 	zInBtn.AddCssClass("flat")
-	zInBtn.SetTooltipText("Zoom In (Ctrl++)")
+	zInBtn.SetTooltipText(state.Tr("webChannel.zoomInTooltip", "Zoom In (Ctrl++)"))
 	v.onZoomIn = func(_ gtk.Button) { v.AdjustZoom(0.5) }
 	zInBtn.ConnectClicked(&v.onZoomIn)
 
@@ -320,7 +320,7 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 		targetURL := v.pendingBlockURL
 		if v.app.ChannelsState != nil {
 			if err := v.app.ChannelsState.AddExtraAllowedHost(v.activeChannel.PluginID(), host); err != nil {
-				v.mw.ShowToast("Failed to save allowed host: " + err.Error())
+				v.mw.ShowToast(state.Tr("webChannel.saveAllowedHostFailedPrefix", "Failed to save allowed host: ") + err.Error())
 				return
 			}
 		}
@@ -336,7 +336,7 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 		} else {
 			v.OpenChannel(*v.activeChannel, targetURL)
 		}
-		v.mw.ShowToast("Allowed host: " + host)
+		v.mw.ShowToast(state.Tr("webChannel.allowedHostPrefix", "Allowed host: ") + host)
 	}
 	blockedBanner.ConnectButtonClicked(&v.onAllowHost)
 	v.blockedBanner = blockedBanner
@@ -543,7 +543,7 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	findBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 	findBox.AddCssClass("scena-find-bar")
 	fEnt := gtk.NewSearchEntry()
-	fEnt.SetPlaceholderText("Find in page…")
+	fEnt.SetPlaceholderText(state.Tr("webChannel.findPlaceholder", "Find in page…"))
 	fEnt.SetWidthChars(18)
 	v.findEntry = fEnt
 	v.onFindChanged = func(e gtk.SearchEntry) {
@@ -552,25 +552,25 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	fEnt.ConnectSearchChanged(&v.onFindChanged)
 	fPrev := gtk.NewButtonFromIconName("go-up-symbolic")
 	fPrev.AddCssClass("flat")
-	fPrev.SetTooltipText("Previous match")
-	setA11yLabel(fPrev, "Previous match")
+	fPrev.SetTooltipText(state.Tr("webChannel.findPreviousMatch", "Previous match"))
+	setA11yLabel(fPrev, state.Tr("webChannel.findPreviousMatch", "Previous match"))
 	v.onFindPrev = func(_ gtk.Button) { v.runFindInPage(v.findEntry.GetText(), false, true) }
 	fPrev.ConnectClicked(&v.onFindPrev)
 	fNext := gtk.NewButtonFromIconName("go-down-symbolic")
 	fNext.AddCssClass("flat")
-	fNext.SetTooltipText("Next match")
-	setA11yLabel(fNext, "Next match")
+	fNext.SetTooltipText(state.Tr("webChannel.findNextMatch", "Next match"))
+	setA11yLabel(fNext, state.Tr("webChannel.findNextMatch", "Next match"))
 	v.onFindNext = func(_ gtk.Button) { v.runFindInPage(v.findEntry.GetText(), true, true) }
 	fNext.ConnectClicked(&v.onFindNext)
 	fCase := gtk.NewToggleButton()
 	fCase.SetLabel("Aa")
 	fCase.AddCssClass("flat")
-	fCase.SetTooltipText("Match case")
+	fCase.SetTooltipText(state.Tr("webChannel.findMatchCase", "Match case"))
 	v.findMatchCase = fCase
 	fClose := gtk.NewButtonFromIconName("window-close-symbolic")
 	fClose.AddCssClass("flat")
-	fClose.SetTooltipText("Close find bar (Esc)")
-	setA11yLabel(fClose, "Close find bar")
+	fClose.SetTooltipText(state.Tr("webChannel.findCloseTooltip", "Close find bar (Esc)"))
+	setA11yLabel(fClose, state.Tr("webChannel.findCloseA11y", "Close find bar"))
 	v.onFindClose = func(_ gtk.Button) { v.HideFindBar() }
 	fClose.ConnectClicked(&v.onFindClose)
 	findBox.Append(&fEnt.Widget)
@@ -796,7 +796,7 @@ func (v *WebChannelView) ConfirmClearChannelSession() {
 	selRegion := v.app.Prefs.GetSelectedRegion(ch.PluginID(), ch.Descriptor.DefaultRegionID)
 	owned := state.OwnedNonSharedHosts(ch, selRegion)
 	if len(owned) == 0 {
-		v.mw.ShowToast("No channel-specific domains available to clear safely.")
+		v.mw.ShowToast(state.Tr("webChannel.noDomainsToClear", "No channel-specific domains available to clear safely."))
 		return
 	}
 	v.mw.ConfirmDestructive(
@@ -805,15 +805,15 @@ func (v *WebChannelView) ConfirmClearChannelSession() {
 		state.Tr("webChannel.signOutShort", "Sign Out"),
 		func() {
 			if v.client == nil {
-				v.mw.ShowToast("Cannot clear session: " + ch.Name() + " is not currently open.")
+				v.mw.ShowToast(fmt.Sprintf(state.Tr("webChannel.cannotClearNotOpenFormat", "Cannot clear session: %s is not currently open."), ch.Name()))
 				return
 			}
 			if err := v.client.Send(cefclient.Command{Type: "clear_host_data", Hosts: owned}); err != nil {
-				v.mw.ShowToast("Failed to clear session: " + err.Error())
+				v.mw.ShowToast(state.Tr("webChannel.clearSessionFailedPrefix", "Failed to clear session: ") + err.Error())
 				return
 			}
 			_ = v.client.Send(cefclient.Command{Type: "reload"})
-			v.mw.ShowToast("Clearing session for " + ch.Name() + " (awaiting confirmation)…")
+			v.mw.ShowToast(fmt.Sprintf(state.Tr("webChannel.clearingSessionFormat", "Clearing session for %s (awaiting confirmation)…"), ch.Name()))
 		},
 	)
 }
@@ -862,7 +862,7 @@ func (v *WebChannelView) AdjustZoom(delta float64) {
 		_ = v.client.Send(cefclient.Command{Type: "set_zoom", ZoomLevel: &z})
 	}
 	pct := 100 + int(v.zoomLevel*15)
-	v.mw.ShowToast(fmt.Sprintf("Zoom %d%%", pct))
+	v.mw.ShowToast(fmt.Sprintf(state.Tr("webChannel.zoomFormat", "Zoom %d%%"), pct))
 }
 
 func (v *WebChannelView) ResetZoom() {
@@ -871,5 +871,5 @@ func (v *WebChannelView) ResetZoom() {
 		z := 0.0
 		_ = v.client.Send(cefclient.Command{Type: "set_zoom", ZoomLevel: &z})
 	}
-	v.mw.ShowToast("Zoom 100%")
+	v.mw.ShowToast(fmt.Sprintf(state.Tr("webChannel.zoomFormat", "Zoom %d%%"), 100))
 }

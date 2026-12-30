@@ -222,7 +222,7 @@ func (sv *SidebarView) showContextMenu(it sidebarItem, x, y int32) {
 		} else {
 			menu.Append(state.Tr("nav.muteSource", "Mute"), "sb.mute")
 		}
-		menu.Append("Send to Video Wall", "sb.send-wall")
+		menu.Append(state.Tr("webChannel.sendToVideoWall", "Send to Video Wall"), "sb.send-wall")
 		menu.Append(state.Tr("webChannel.signOutShort", "Sign Out"), "sb.sign-out")
 	} else {
 		if it.isMuted {

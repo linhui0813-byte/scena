@@ -201,7 +201,7 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 			mode = "dark"
 		}
 		if err := h.app.Prefs.Update(func(p *models.Preferences) { p.Theme = mode }); err != nil {
-			h.mw.ShowToast("Failed to save theme: " + err.Error())
+			h.mw.ShowToast(state.Tr("settings.saveThemeFailedPrefix", "Failed to save theme: ") + err.Error())
 			return
 		}
 		h.app.ApplyTheme(mode)
@@ -217,7 +217,7 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 			return
 		}
 		if err := h.app.Prefs.SetDockAnimationEnabled(on); err != nil {
-			h.mw.ShowToast("Failed to save tray icon animation setting: " + err.Error())
+			h.mw.ShowToast(state.Tr("settings.saveTrayAnimFailedPrefix", "Failed to save tray icon animation setting: ") + err.Error())
 			return
 		}
 		h.app.SNI.SetAnimationEnabled(on)
@@ -266,7 +266,7 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 					p.LibraryFolders = append(p.LibraryFolders, folder)
 				}
 			}); err != nil {
-				h.mw.ShowToast("Failed to save library folder: " + err.Error())
+				h.mw.ShowToast(state.Tr("settings.saveLibraryFolderFailedPrefix", "Failed to save library folder: ") + err.Error())
 				return
 			}
 			h.Refresh()
@@ -302,7 +302,7 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 			state.Tr("library.removeSource", "Remove"),
 			func() {
 				if err := h.app.Prefs.RemoveLibraryFolder(target); err != nil {
-					h.mw.ShowToast("Failed to remove folder: " + err.Error())
+					h.mw.ShowToast(state.Tr("settings.removeFolderFailedPrefix", "Failed to remove folder: ") + err.Error())
 					return
 				}
 				h.Refresh()
@@ -360,7 +360,7 @@ func (h *PreferencesDialogHolder) buildPlaybackPage(dlg *adw.PreferencesDialog) 
 			return
 		}
 		if err := h.app.Prefs.Update(func(p *models.Preferences) { p.AutoNextEpisode = v }); err != nil {
-			h.mw.ShowToast("Failed to save auto-next: " + err.Error())
+			h.mw.ShowToast(state.Tr("settings.saveAutoNextFailedPrefix", "Failed to save auto-next: ") + err.Error())
 		}
 	})
 	playGrp.Add(&autoNextRow.Widget)
@@ -374,7 +374,7 @@ func (h *PreferencesDialogHolder) buildPlaybackPage(dlg *adw.PreferencesDialog) 
 			return
 		}
 		if err := h.app.Prefs.Update(func(p *models.Preferences) { p.LoopEnabled = v }); err != nil {
-			h.mw.ShowToast("Failed to save loop setting: " + err.Error())
+			h.mw.ShowToast(state.Tr("settings.saveLoopFailedPrefix", "Failed to save loop setting: ") + err.Error())
 			return
 		}
 		h.mw.Cinema.SetLoop(v)
@@ -395,7 +395,7 @@ func (h *PreferencesDialogHolder) buildPlaybackPage(dlg *adw.PreferencesDialog) 
 		if idx >= 0 && idx < len(speeds) {
 			sp := speeds[idx]
 			if err := h.app.Prefs.Update(func(p *models.Preferences) { p.PlaybackSpeed = sp }); err != nil {
-				h.mw.ShowToast("Failed to save playback speed: " + err.Error())
+				h.mw.ShowToast(state.Tr("settings.saveSpeedFailedPrefix", "Failed to save playback speed: ") + err.Error())
 				return
 			}
 			h.mw.Cinema.SetSpeed(sp)
@@ -484,7 +484,7 @@ func (h *PreferencesDialogHolder) buildChannelsPage(dlg *adw.PreferencesDialog) 
 		}
 		if h.app.ChannelsState != nil {
 			if err := h.app.ChannelsState.SetMasterEnabled(active); err != nil {
-				h.mw.ShowToast("Failed to update channels state: " + err.Error())
+				h.mw.ShowToast(state.Tr("settings.updateChannelsFailedPrefix", "Failed to update channels state: ") + err.Error())
 				return
 			}
 		}
@@ -666,7 +666,7 @@ func (h *PreferencesDialogHolder) buildPluginsPage(dlg *adw.PreferencesDialog) {
 				return
 			}
 			if err := h.app.Prefs.Update(func(p *models.Preferences) { p.WidevineCDMPath = chosen }); err != nil {
-				h.mw.ShowToast("Failed to save Widevine CDM path: " + err.Error())
+				h.mw.ShowToast(state.Tr("settings.saveWidevineFailedPrefix", "Failed to save Widevine CDM path: ") + err.Error())
 				return
 			}
 			h.Refresh()
@@ -705,7 +705,7 @@ func (h *PreferencesDialogHolder) buildPluginsPage(dlg *adw.PreferencesDialog) {
 		_ = h.app.Prefs.RemoveExtraAllowedHost(pair[0], pair[1])
 		h.mw.WebChannel.RebindActiveIfMatches(pair[0])
 		h.Refresh()
-		h.mw.ShowToast("Revoked host: " + pair[1])
+		h.mw.ShowToast(trFmt("settings.revokedHostFormat", "Revoked host: %@", pair[1]))
 	}
 	extraBox.ConnectRowActivated(&h.onExtraHostRevoke)
 	extraGrp.Add(&extraBox.Widget)
@@ -716,20 +716,20 @@ func (h *PreferencesDialogHolder) buildPluginsPage(dlg *adw.PreferencesDialog) {
 	diagGrp := adw.NewPreferencesGroup()
 	diagGrp.SetTitle(escMarkup(state.Tr("plugins.sectionCore", "Core & External Plugins")))
 	coreRow := adw.NewActionRow()
-	coreRow.SetTitle("Rust Core Kernel (cabi-bytes)")
+	coreRow.SetTitle(state.Tr("settings.rustCoreKernelCabi", "Rust Core Kernel (cabi-bytes)"))
 	if h.app.Kernel != nil {
-		coreRow.SetSubtitle(fmt.Sprintf("Connected · ABI v%d · %s", h.app.Kernel.ABIVersion(), h.app.Kernel.ResolvedPath()))
+		coreRow.SetSubtitle(trFmt("settings.coreConnectedFormat", "Connected · ABI v%d · %@", h.app.Kernel.ABIVersion(), h.app.Kernel.ResolvedPath()))
 	} else {
 		coreRow.SetSubtitle(state.Tr("settings.coreUnavailable", "Unavailable (fail-closed)") + " · " + h.app.KernelError())
 	}
 	diagGrp.Add(&coreRow.Widget)
 
 	ytRow := adw.NewActionRow()
-	ytRow.SetTitle("yt-dlp JSON-RPC Plugin")
+	ytRow.SetTitle(state.Tr("settings.ytDlpPluginTitle", "yt-dlp JSON-RPC Plugin"))
 	if bin := extplugin.LocateYtDlpExecutable(); bin != "" {
 		ytRow.SetSubtitle(bin)
 	} else {
-		ytRow.SetSubtitle("Not installed (plugins/yt-dlp/bin/scena-ytdlp)")
+		ytRow.SetSubtitle(state.Tr("settings.ytDlpNotInstalled", "Not installed (plugins/yt-dlp/bin/scena-ytdlp)"))
 	}
 	diagGrp.Add(&ytRow.Widget)
 
@@ -738,7 +738,7 @@ func (h *PreferencesDialogHolder) buildPluginsPage(dlg *adw.PreferencesDialog) {
 	if bin := cefclient.ResolveHelperBinary(); bin != "" {
 		cefRow.SetSubtitle(bin)
 	} else {
-		cefRow.SetSubtitle("Not built yet (run scripts/build-linux.sh with CEF_ROOT)")
+		cefRow.SetSubtitle(state.Tr("settings.cefNotBuilt", "Not built yet (run scripts/build-linux.sh with CEF_ROOT)"))
 	}
 	diagGrp.Add(&cefRow.Widget)
 
@@ -763,7 +763,7 @@ func (h *PreferencesDialogHolder) buildVideoWallPage(dlg *adw.PreferencesDialog)
 	layouts := []string{"1x2", "2x2", "2x3", "stageRail"}
 	layoutRow := adw.NewComboRow()
 	layoutRow.SetTitle(state.Tr("wall.layout", "Grid Layout"))
-	layoutRow.SetModel(gtk.NewStringList([]string{"1×2", "2×2", "2×3", "Stage + Rail"}))
+	layoutRow.SetModel(gtk.NewStringList([]string{"1×2", "2×2", "2×3", state.Tr("wall.layout.stageRail", "Stage + Rail")}))
 	setA11yLabel(layoutRow, state.Tr("wall.layout", "Video Wall layout"))
 	h.wallLayoutRow = layoutRow
 	h.wallLayoutNotify.watchUint(&layoutRow.Object, layoutRow.GetSelected, func(sel uint32) {

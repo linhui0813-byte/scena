@@ -395,7 +395,7 @@ func (d *libraryDetailDialog) populate(item models.LocalMediaItem) {
 	d.reqSeq++
 	seq := d.reqSeq
 	if d.view.app.Ratings != nil {
-		d.availGrp.SetDescription("Checking streaming availability…")
+		d.availGrp.SetDescription(state.Tr("availability.loading", "Checking streaming availability…"))
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
@@ -406,7 +406,7 @@ func (d *libraryDetailDialog) populate(item models.LocalMediaItem) {
 				}
 				if res.IMDbScore != nil {
 					d.imdbBadge.SetText(fmt.Sprintf("%s %.1f", state.Tr("ratings.imdbShort", "IMDb"), *res.IMDbScore))
-					d.imdbBadge.SetTooltipText(formatVotesTooltip("IMDb", res.IMDbScore, res.IMDbVotes, ""))
+					d.imdbBadge.SetTooltipText(formatVotesTooltip(state.Tr("ratings.imdbShort", "IMDb"), res.IMDbScore, res.IMDbVotes, ""))
 					d.imdbBadge.SetVisible(true)
 					d.ratingRow.SetVisible(true)
 				}

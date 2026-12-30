@@ -20,8 +20,8 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 
 	// 1. IMDb local SQLite database + one-click download + weekly auto-refresh.
 	imdbGrp := adw.NewPreferencesGroup()
-	imdbGrp.SetTitle(state.Tr("ratings.imdbShort", "IMDb") + " — Offline Ratings Database")
-	imdbGrp.SetDescription("Download IMDb's free title.ratings.tsv.gz dataset directly into the local SQLite database.")
+	imdbGrp.SetTitle(state.Tr("ratings.imdbShort", "IMDb") + " — " + state.Tr("settings.imdbOfflineDbTitle", "Offline Ratings Database"))
+	imdbGrp.SetDescription(state.Tr("settings.imdbOfflineDbDesc", "Download IMDb's free title.ratings.tsv.gz dataset directly into the local SQLite database."))
 
 	imdbRow := adw.NewActionRow()
 	imdbRow.SetTitle(state.Tr("ratings.imdbShort", "IMDb"))
@@ -30,7 +30,7 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 
 	dlBtn := gtk.NewButtonWithLabel(state.Tr("settings.imdbDownloadNow", "Download & Sync"))
 	dlBtn.AddCssClass("suggested-action")
-	setA11yLabel(dlBtn, "Download IMDb title.ratings.tsv.gz")
+	setA11yLabel(dlBtn, state.Tr("settings.imdbDownloadA11y", "Download IMDb title.ratings.tsv.gz"))
 	h.onDownloadIMDb = func(_ gtk.Button) { h.startIMDbDownload() }
 	dlBtn.ConnectClicked(&h.onDownloadIMDb)
 
@@ -47,8 +47,8 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 
 	imdbAutoRow := adw.NewSwitchRow()
 	imdbAutoRow.SetTitle(state.Tr("settings.imdbAutoRefresh", "Weekly Auto-Refresh"))
-	imdbAutoRow.SetSubtitle("Check weekly on startup and refresh title.ratings.tsv.gz automatically.")
-	setA11yLabel(imdbAutoRow, "Weekly IMDb auto-refresh")
+	imdbAutoRow.SetSubtitle(state.Tr("settings.imdbAutoRefreshDesc", "Check weekly on startup and refresh title.ratings.tsv.gz automatically."))
+	setA11yLabel(imdbAutoRow, state.Tr("settings.imdbAutoRefreshA11y", "Weekly IMDb auto-refresh"))
 	h.imdbAutoRow = imdbAutoRow
 	h.imdbAutoNotify.watchBool(&imdbAutoRow.Object, imdbAutoRow.GetActive, func(on bool) {
 		if h.suppressEvents {
@@ -61,17 +61,17 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 
 	// 2. TMDb API key, language & region for posters, overview, IMDb ID mapping & Available On chips.
 	tmdbGrp := adw.NewPreferencesGroup()
-	tmdbGrp.SetTitle(escMarkup("TMDb Metadata & Streaming Availability"))
-	tmdbGrp.SetDescription("Optional free TMDb v3 API key or v4 Bearer token for posters, metadata, and Available On chips.")
+	tmdbGrp.SetTitle(escMarkup(state.Tr("settings.tmdbGroupTitle", "TMDb Metadata & Streaming Availability")))
+	tmdbGrp.SetDescription(state.Tr("settings.tmdbGroupDesc", "Optional free TMDb v3 API key or v4 Bearer token for posters, metadata, and Available On chips."))
 
 	tmdbKeyRow := adw.NewPasswordEntryRow()
-	tmdbKeyRow.SetTitle("TMDb API Key / Bearer Token")
-	setA11yLabel(tmdbKeyRow, "TMDb API Key or Bearer Token")
+	tmdbKeyRow.SetTitle(state.Tr("settings.tmdbKeyEntryTitle", "TMDb API Key / Bearer Token"))
+	setA11yLabel(tmdbKeyRow, state.Tr("settings.tmdbKeyEntryA11y", "TMDb API Key or Bearer Token"))
 	h.tmdbKeyRow = tmdbKeyRow
 	h.onTMDBKeyApply = func(_ adw.EntryRow) {
 		val := strings.TrimSpace(h.tmdbKeyRow.GetText())
 		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.TMDBAPIKey = val })
-		h.mw.ShowToast("TMDb API key updated")
+		h.mw.ShowToast(state.Tr("settings.tmdbKeyUpdated", "TMDb API key updated"))
 	}
 	tmdbKeyRow.ConnectApply(&h.onTMDBKeyApply)
 	h.tmdbKeyNotify.watchString(&tmdbKeyRow.Object, tmdbKeyRow.GetText, func(raw string) {
@@ -85,9 +85,9 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 
 	tmdbLangs := []string{"en-US", "zh-CN", "ja-JP", "ko-KR", "fr-FR", "de-DE"}
 	tmdbLangRow := adw.NewComboRow()
-	tmdbLangRow.SetTitle("Metadata Language")
+	tmdbLangRow.SetTitle(state.Tr("settings.tmdbLanguage", "Metadata Language"))
 	tmdbLangRow.SetModel(gtk.NewStringList(tmdbLangs))
-	setA11yLabel(tmdbLangRow, "TMDb Metadata Language")
+	setA11yLabel(tmdbLangRow, state.Tr("settings.tmdbLanguageLabel", "TMDb Metadata Language"))
 	h.tmdbLangRow = tmdbLangRow
 	h.tmdbLangNotify.watchUint(&tmdbLangRow.Object, tmdbLangRow.GetSelected, func(sel uint32) {
 		if h.suppressEvents || int(sel) >= len(tmdbLangs) {
@@ -100,9 +100,9 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 
 	tmdbRegions := []string{"US", "CN", "JP", "GB", "DE", "CA", "AU"}
 	tmdbRegionRow := adw.NewComboRow()
-	tmdbRegionRow.SetTitle("Watch Provider Region")
+	tmdbRegionRow.SetTitle(state.Tr("settings.watchProviderRegion", "Watch Provider Region"))
 	tmdbRegionRow.SetModel(gtk.NewStringList(tmdbRegions))
-	setA11yLabel(tmdbRegionRow, "TMDb Watch Provider Region")
+	setA11yLabel(tmdbRegionRow, state.Tr("settings.watchProviderRegionA11y", "TMDb Watch Provider Region"))
 	h.tmdbRegionRow = tmdbRegionRow
 	h.tmdbRegionNotify.watchUint(&tmdbRegionRow.Object, tmdbRegionRow.GetSelected, func(sel uint32) {
 		if h.suppressEvents || int(sel) >= len(tmdbRegions) {
@@ -116,12 +116,12 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 
 	// 3. Opt-in Douban lookup, toolbar visibility & polite 6h circuit breaker.
 	doubanGrp := adw.NewPreferencesGroup()
-	doubanGrp.SetTitle(escMarkup(state.Tr("ratings.doubanShort", "Douban")) + " (Opt-In)")
-	doubanGrp.SetDescription("Disabled by default. Respects rate limits with a persistent 6-hour circuit breaker on HTTP 403/418/429 or CAPTCHA.")
+	doubanGrp.SetTitle(escMarkup(state.Tr("ratings.doubanShort", "Douban") + " " + state.Tr("settings.optInSuffix", "(Opt-In)")))
+	doubanGrp.SetDescription(state.Tr("settings.doubanGroupDesc", "Disabled by default. Respects rate limits with a persistent 6-hour circuit breaker on HTTP 403/418/429 or CAPTCHA."))
 
 	doubanRow := adw.NewSwitchRow()
 	doubanRow.SetTitle(state.Tr("settings.doubanRatingsEnabled", "Enable Douban Ratings Lookup"))
-	doubanRow.SetSubtitle("Cached locally via Rust SQLite cache (30-day hit / 24h miss / 6h cooldown).")
+	doubanRow.SetSubtitle(state.Tr("settings.doubanCacheSubtitle", "Cached locally via Rust SQLite cache (30-day hit / 24h miss / 6h cooldown)."))
 	setA11yLabel(doubanRow, state.Tr("settings.doubanRatingsEnabled", "Enable Douban Ratings Lookup"))
 	h.doubanRow = doubanRow
 	h.doubanNotify.watchBool(&doubanRow.Object, doubanRow.GetActive, func(on bool) {
@@ -129,15 +129,15 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 			return
 		}
 		if err := h.app.Prefs.Update(func(p *models.Preferences) { p.DoubanEnabled = on }); err != nil {
-			h.mw.ShowToast("Failed to save Douban setting: " + err.Error())
+			h.mw.ShowToast(state.Tr("settings.doubanSaveFailedPrefix", "Failed to save Douban setting: ") + err.Error())
 		}
 	})
 	doubanGrp.Add(&doubanRow.Widget)
 
 	showDoubanRow := adw.NewSwitchRow()
-	showDoubanRow.SetTitle("Show Douban Pill in Header Bar")
-	showDoubanRow.SetSubtitle("Hidden by default; shows live Douban score next to IMDb when browsing or playing a title.")
-	setA11yLabel(showDoubanRow, "Show Douban pill in toolbar")
+	showDoubanRow.SetTitle(state.Tr("settings.showDoubanPillInTitleBar", "Show Douban Pill in Header Bar"))
+	showDoubanRow.SetSubtitle(state.Tr("settings.showDoubanPillDesc", "Hidden by default; shows live Douban score next to IMDb when browsing or playing a title."))
+	setA11yLabel(showDoubanRow, state.Tr("settings.showDoubanPillInTitleBar", "Show Douban pill in toolbar"))
 	h.showDoubanBarRow = showDoubanRow
 	h.showDoubanNotify.watchBool(&showDoubanRow.Object, showDoubanRow.GetActive, func(on bool) {
 		if h.suppressEvents {
@@ -151,8 +151,8 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 	doubanGrp.Add(&showDoubanRow.Widget)
 
 	doubanEP := adw.NewEntryRow()
-	doubanEP.SetTitle("Custom Douban Endpoint (optional HTTPS)")
-	setA11yLabel(doubanEP, "Custom Douban HTTPS endpoint")
+	doubanEP.SetTitle(state.Tr("settings.doubanEndpointTitle", "Custom Douban Endpoint (optional HTTPS)"))
+	setA11yLabel(doubanEP, state.Tr("settings.doubanEndpointA11y", "Custom Douban HTTPS endpoint"))
 	h.doubanEndpointRow = doubanEP
 	h.doubanEPNotify.watchString(&doubanEP.Object, doubanEP.GetText, func(raw string) {
 		if h.suppressEvents {
@@ -182,8 +182,8 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 	doubanGrp.Add(&doubanEP.Widget)
 
 	doubanTok := adw.NewPasswordEntryRow()
-	doubanTok.SetTitle("Douban Bearer Token (optional)")
-	setA11yLabel(doubanTok, "Optional Douban Bearer token")
+	doubanTok.SetTitle(state.Tr("settings.doubanTokenTitle", "Douban Bearer Token (optional)"))
+	setA11yLabel(doubanTok, state.Tr("settings.doubanTokenA11y", "Optional Douban Bearer token"))
 	h.doubanTokenRow = doubanTok
 	h.doubanTokNotify.watchString(&doubanTok.Object, doubanTok.GetText, func(raw string) {
 		if h.suppressEvents {
@@ -210,13 +210,13 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 	doubanGrp.Add(&doubanTok.Widget)
 
 	breakerRow := adw.NewActionRow()
-	breakerRow.SetTitle("Circuit Breaker Status")
-	resetBrk := gtk.NewButtonWithLabel("Reset Cooldown")
+	breakerRow.SetTitle(state.Tr("settings.doubanBreakerTitle", "Circuit Breaker Status"))
+	resetBrk := gtk.NewButtonWithLabel(state.Tr("settings.doubanResetCooldown", "Reset Cooldown"))
 	resetBrk.SetValign(gtk.AlignCenterValue)
 	h.onResetBreaker = func(_ gtk.Button) {
 		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.DoubanBreakerUntilUnix = 0 })
 		h.Refresh()
-		h.mw.ShowToast("Douban cooldown reset")
+		h.mw.ShowToast(state.Tr("settings.doubanCooldownReset", "Douban cooldown reset"))
 	}
 	resetBrk.ConnectClicked(&h.onResetBreaker)
 	breakerRow.AddSuffix(&resetBrk.Widget)
@@ -232,18 +232,18 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 	cacheBtns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 	cacheBtns.SetValign(gtk.AlignCenterValue)
 	expBtn := gtk.NewButtonWithLabel(state.Tr("settings.cacheClearExpired", "Clear Expired"))
-	setA11yLabel(expBtn, "Clear expired ratings cache entries")
+	setA11yLabel(expBtn, state.Tr("settings.cacheClearExpiredA11y", "Clear expired ratings cache entries"))
 	h.onClearExpired = func(_ gtk.Button) {
 		if h.app.Kernel == nil || h.app.RatingsCacheHandle == "" {
-			h.mw.ShowToast("Ratings cache unavailable")
+			h.mw.ShowToast(state.Tr("settings.ratingsCacheUnavailable", "Ratings cache unavailable"))
 			return
 		}
 		res, err := h.app.Kernel.ClearExpiredRatingsCache(h.app.RatingsCacheHandle)
 		if err != nil {
-			h.mw.ShowToast("Clear expired failed: " + err.Error())
+			h.mw.ShowToast(state.Tr("settings.cacheClearExpiredFailedPrefix", "Clear expired failed: ") + err.Error())
 			return
 		}
-		h.mw.ShowToast(fmt.Sprintf("Cleared expired (idMap=%d, douban=%d, tmdb=%d)", res.Deleted.IDMap, res.Deleted.DoubanCache, res.Deleted.TMDBCache))
+		h.mw.ShowToast(fmt.Sprintf(state.Tr("settings.cacheClearedExpiredFormat", "Cleared expired (idMap=%d, douban=%d, tmdb=%d)"), res.Deleted.IDMap, res.Deleted.DoubanCache, res.Deleted.TMDBCache))
 		h.Refresh()
 	}
 	expBtn.ConnectClicked(&h.onClearExpired)
@@ -256,7 +256,7 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 			return
 		}
 		if err := h.app.Kernel.ClearRatingsCachePreservingPins(h.app.RatingsCacheHandle); err != nil {
-			h.mw.ShowToast("Purge cache failed: " + err.Error())
+			h.mw.ShowToast(state.Tr("settings.cachePurgeFailedPrefix", "Purge cache failed: ") + err.Error())
 			return
 		}
 		h.mw.ShowToast(state.Tr("settings.tmdbCachePurged", "Metadata cache cleared (manual pins preserved)."))
@@ -275,20 +275,20 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 
 func (h *PreferencesDialogHolder) startIMDbDownload() {
 	if h.app.Ratings == nil {
-		h.mw.ShowToast("Ratings service unavailable")
+		h.mw.ShowToast(state.Tr("settings.ratingsServiceUnavailable", "Ratings service unavailable"))
 		return
 	}
 	dbPath := h.app.Prefs.Snapshot().ImdbDatabasePath
-	h.imdbStatusRow.SetSubtitle("Downloading title.ratings.tsv.gz…")
+	h.imdbStatusRow.SetSubtitle(state.Tr("settings.imdbDownloading", "Downloading title.ratings.tsv.gz…"))
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 		defer cancel()
 		rows, err := h.app.Ratings.DownloadAndImportIMDb(ctx, dbPath, state.IMDbDatasetURL)
 		h.app.dispatchUI(func() {
 			if err != nil {
-				h.mw.ShowToast("IMDb sync failed: " + err.Error())
+				h.mw.ShowToast(state.Tr("settings.imdbSyncFailedPrefix", "IMDb sync failed: ") + err.Error())
 			} else {
-				h.mw.ShowToast(fmt.Sprintf("Synced %d IMDb ratings", rows))
+				h.mw.ShowToast(fmt.Sprintf(state.Tr("settings.imdbSyncedFormat", "Synced %d IMDb ratings"), rows))
 			}
 			h.Refresh()
 		})
@@ -336,26 +336,26 @@ func (h *PreferencesDialogHolder) refreshRatingsFields(snap models.Preferences) 
 		now := time.Now().Unix()
 		if snap.DoubanBreakerUntilUnix > now {
 			rem := time.Duration(snap.DoubanBreakerUntilUnix-now) * time.Second
-			h.doubanBreakerRow.SetSubtitle(fmt.Sprintf("Cooling down (%s remaining)", rem.Round(time.Minute)))
+			h.doubanBreakerRow.SetSubtitle(fmt.Sprintf(state.Tr("settings.doubanCoolingDownFormat", "Cooling down (%s remaining)"), rem.Round(time.Minute)))
 		} else {
-			h.doubanBreakerRow.SetSubtitle("Ready (zero recent blocks)")
+			h.doubanBreakerRow.SetSubtitle(state.Tr("settings.doubanReadySubtitle", "Ready (zero recent blocks)"))
 		}
 	}
 	if h.imdbStatusRow != nil {
 		sub := snap.ImdbDatabasePath
 		if h.app.Kernel != nil {
 			if st, err := h.app.Kernel.GetIMDbStatus(snap.ImdbDatabasePath); err == nil && st.Exists {
-				sub = fmt.Sprintf("%d rows · %s", st.RowCount, snap.ImdbDatabasePath)
+				sub = fmt.Sprintf(state.Tr("settings.imdbRowsFormat", "%d rows · %s"), st.RowCount, snap.ImdbDatabasePath)
 			}
 		}
 		if snap.IMDbLastSyncUnix > 0 {
-			sub += " · Synced " + time.Unix(snap.IMDbLastSyncUnix, 0).Format("2006-01-02")
+			sub += " · " + state.Tr("settings.imdbSyncedPrefix", "Synced ") + time.Unix(snap.IMDbLastSyncUnix, 0).Format("2006-01-02")
 		}
 		h.imdbStatusRow.SetSubtitle(sub)
 	}
 	if h.cacheStatusRow != nil && h.app.Kernel != nil && h.app.RatingsCacheHandle != "" {
 		if pins, err := h.app.Kernel.ListRatingsPins(h.app.RatingsCacheHandle); err == nil {
-			h.cacheStatusRow.SetSubtitle(fmt.Sprintf("%d manual pin(s) preserved", len(pins)))
+			h.cacheStatusRow.SetSubtitle(fmt.Sprintf(state.Tr("settings.cachePinsPreservedFormat", "%d manual pin(s) preserved"), len(pins)))
 		}
 	}
 }

@@ -256,7 +256,7 @@ func (v *WebChannelView) drainPendingOnUI() {
 				if target := v.app.Catalog.FindChannelForURL(ev.URL, v.activeChannel.PluginID(), v.app.IsChannelVisible); target != nil {
 					v.lastCrossURL = ev.URL
 					v.mw.OpenChannelAtURL(target.Slug, ev.URL)
-					v.mw.ShowToast("Opened in " + target.Name())
+					v.mw.ShowToast(state.Tr("webChannel.openedInPrefix", "Opened in ") + target.Name())
 					return
 				}
 			}
@@ -280,9 +280,9 @@ func (v *WebChannelView) drainPendingOnUI() {
 				name = v.activeChannel.Name()
 			}
 			if ev.Reason == "cookies_and_storage" {
-				v.mw.ShowToast("Session cleared (cookies & storage) for " + name)
+				v.mw.ShowToast(state.Tr("webChannel.sessionClearedAllPrefix", "Session cleared (cookies & storage) for ") + name)
 			} else {
-				v.mw.ShowToast("Cookies cleared for " + name + " (other origin storage preserved)")
+				v.mw.ShowToast(fmt.Sprintf(state.Tr("webChannel.cookiesClearedFormat", "Cookies cleared for %s (other origin storage preserved)"), name))
 			}
 		case "disconnected":
 			// Clear crash/disconnect recovery UI instead of frozen black frame (P1-8).
@@ -295,7 +295,7 @@ func (v *WebChannelView) drainPendingOnUI() {
 			v.app.SyncSNIPlayback()
 			detail := ev.ErrorText
 			if detail == "" {
-				detail = "IPC connection closed"
+				detail = state.Tr("webChannel.ipcConnectionClosed", "IPC connection closed")
 			}
 			v.crashBanner.SetTitle(state.Tr("webChannel.cefProcessStopped", "WebChannel Process Stopped") + " (" + detail + ")")
 			v.crashBanner.SetRevealed(true)
@@ -409,7 +409,7 @@ func (v *WebChannelView) OpenInSystemBrowser() {
 	cb, token := registerAsyncCallback(func(resPtr uintptr) {
 		ok, err := launcher.LaunchFinish(wrapAsyncResult(resPtr))
 		if err != nil || !ok {
-			msg := "Could not open URL in system browser"
+			msg := state.Tr("webChannel.openBrowserFailed", "Could not open URL in system browser")
 			if err != nil {
 				msg += ": " + err.Error()
 			}

@@ -175,7 +175,7 @@ func (v *CinemaView) ShowMiniPlayer() {
 		row.Append(&mVol.Widget)
 		row.Append(&expBtn.Widget)
 
-		hint := gtk.NewLabel("Tip: use your compositor's Keep Above shortcut to pin on Wayland.")
+		hint := gtk.NewLabel(state.Tr("cinema.miniWaylandPinTip", "Tip: use your compositor's Keep Above shortcut to pin on Wayland."))
 		hint.AddCssClass("caption")
 		hint.AddCssClass("dim-label")
 		hint.SetXalign(0)

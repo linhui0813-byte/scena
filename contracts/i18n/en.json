@@ -1380,7 +1380,7 @@
     "description": "Toggle top-anchoring for secondary dual subtitles"
   },
   "subtitle.dualEmbeddedWarning": {
-    "value": "Two embedded tracks require libmpv (M3)",
+    "value": "Two embedded tracks require libmpv",
     "description": "Honest AVFoundation single embedded subtitle limit notice"
   },
   "transform.sectionTitle": {
@@ -4598,5 +4598,1033 @@
   "updates.disabledInDev": {
     "value": "Updates are available in signed release builds",
     "description": "Caption shown when Sparkle updater is disabled in dev or test runs"
+  },
+  "abLoop.clearShort": {
+    "value": "Clear",
+    "description": "Short label for clearing A-B loop"
+  },
+  "action.copied": {
+    "value": "Copied link",
+    "description": "Toast confirming link copied to clipboard"
+  },
+  "action.copyLink": {
+    "value": "Copy Link",
+    "description": "Context menu action to copy link"
+  },
+  "aspect.auto": {
+    "value": "Auto",
+    "description": "Automatic video aspect ratio option"
+  },
+  "availability.loading": {
+    "value": "Checking streaming availability…",
+    "description": "Status while loading streaming availability"
+  },
+  "chapters.osdPrefix": {
+    "value": "Chapter ",
+    "description": "OSD prefix when jumping to a chapter"
+  },
+  "cinema.libmpvUnavailablePrefix": {
+    "value": "libmpv unavailable: ",
+    "description": "Error prefix when libmpv cannot be initialized"
+  },
+  "cinema.loadFailed": {
+    "value": "Failed to load media: ",
+    "description": "Toast error prefix when media load fails"
+  },
+  "cinema.miniWaylandPinTip": {
+    "value": "Tip: use your compositor's Keep Above shortcut to pin on Wayland.",
+    "description": "Wayland pin hint in mini player"
+  },
+  "cinema.openURLHTTPSOnly": {
+    "value": "Only https:// stream URLs are allowed.",
+    "description": "Error when non-HTTPS stream URL is entered"
+  },
+  "cinema.openURLHint": {
+    "value": "Enter an https:// stream or video page URL:",
+    "description": "Prompt for opening stream URL dialog"
+  },
+  "cinema.osdLoopAFormat": {
+    "value": "Loop A · %s",
+    "description": "OSD feedback when setting A loop point"
+  },
+  "cinema.osdLoopBFormat": {
+    "value": "Loop B · %s",
+    "description": "OSD feedback when setting B loop point"
+  },
+  "cinema.osdLoopCleared": {
+    "value": "A–B Loop Cleared",
+    "description": "OSD feedback when clearing A-B loop"
+  },
+  "cinema.osdLoopTooShort": {
+    "value": "Loop range too short",
+    "description": "OSD warning when B point is too close to A"
+  },
+  "cinema.osdSeekBack10": {
+    "value": "Seek −10s",
+    "description": "OSD feedback for seeking back 10 seconds"
+  },
+  "cinema.osdSeekFormat": {
+    "value": "Seek %+.0fs",
+    "description": "OSD feedback for relative seek"
+  },
+  "cinema.osdSeekForward10": {
+    "value": "Seek +10s",
+    "description": "OSD feedback for seeking forward 10 seconds"
+  },
+  "cinema.osdSpeedFormat": {
+    "value": "Speed %.2gx",
+    "description": "OSD feedback for playback speed change"
+  },
+  "cinema.playbackFailed": {
+    "value": "Playback failed: ",
+    "description": "Toast error prefix on playback failure"
+  },
+  "cinema.sourcePill": {
+    "value": "Cinema",
+    "description": "Default source badge in Cinema top bar"
+  },
+  "cinema.trackNumberFormat": {
+    "value": "Track %d",
+    "description": "Fallback track label with numeric index"
+  },
+  "inspector.abLoopInactive": {
+    "value": "Inactive",
+    "description": "A-B loop status when inactive"
+  },
+  "inspector.abLoopWaitBFormat": {
+    "value": "A: %s (press B)",
+    "description": "A-B loop status waiting for B point"
+  },
+  "inspector.aspectRatio": {
+    "value": "Aspect Ratio",
+    "description": "Inspector aspect ratio label"
+  },
+  "inspector.close": {
+    "value": "Close Inspector",
+    "description": "Close Cinema inspector button label"
+  },
+  "inspector.tabAudio": {
+    "value": "Audio",
+    "description": "Cinema inspector Audio tab"
+  },
+  "inspector.tabInfo": {
+    "value": "Info",
+    "description": "Cinema inspector Info tab"
+  },
+  "inspector.tabQueue": {
+    "value": "Queue",
+    "description": "Cinema inspector Queue tab"
+  },
+  "inspector.tabSubs": {
+    "value": "Subs",
+    "description": "Cinema inspector Subtitles tab"
+  },
+  "inspector.tabVideo": {
+    "value": "Video",
+    "description": "Cinema inspector Video tab"
+  },
+  "library.episodeCountShortFormat": {
+    "value": "%d ep",
+    "description": "Compact episode count badge on library card"
+  },
+  "library.subtitleCountShortFormat": {
+    "value": "%d sub",
+    "description": "Compact subtitle count badge on library card"
+  },
+  "nav.pin": {
+    "value": "Pin to Top",
+    "description": "Sidebar context action to pin channel"
+  },
+  "nav.unpin": {
+    "value": "Unpin",
+    "description": "Sidebar context action to unpin channel"
+  },
+  "podcasts.addFeedPrompt": {
+    "value": "Enter an https:// RSS or Atom feed URL:",
+    "description": "Prompt for podcast feed URL dialog"
+  },
+  "podcasts.deletedOfflinePrefix": {
+    "value": "Deleted offline copy of ",
+    "description": "Toast prefix after deleting downloaded episode"
+  },
+  "podcasts.downloadFailedPrefix": {
+    "value": "Download failed: ",
+    "description": "Toast prefix on podcast download error"
+  },
+  "podcasts.downloadHTTPSOnly": {
+    "value": "Offline download requires an https:// audio URL",
+    "description": "Error when podcast audio URL is not HTTPS"
+  },
+  "podcasts.downloadOffline": {
+    "value": "Download Offline",
+    "description": "Action to download podcast episode offline"
+  },
+  "podcasts.downloaded": {
+    "value": "Downloaded",
+    "description": "Badge indicating downloaded podcast episode"
+  },
+  "podcasts.downloadedPrefix": {
+    "value": "Downloaded: ",
+    "description": "Toast prefix after podcast download finishes"
+  },
+  "podcasts.downloadingPrefix": {
+    "value": "Downloading ",
+    "description": "Toast prefix while downloading episode"
+  },
+  "podcasts.emptyFilterEpisodes": {
+    "value": "No episodes match this filter.",
+    "description": "Empty state for filtered podcast episodes"
+  },
+  "podcasts.exportEmpty": {
+    "value": "No podcast subscriptions to export",
+    "description": "Toast when exporting empty podcast list"
+  },
+  "podcasts.exportFailedPrefix": {
+    "value": "Export failed: ",
+    "description": "Toast prefix on OPML export error"
+  },
+  "podcasts.feedImportFailedPrefix": {
+    "value": "Feed import failed: ",
+    "description": "Toast prefix on RSS import error"
+  },
+  "podcasts.filterEpisodesPlaceholder": {
+    "value": "Filter episodes…",
+    "description": "Placeholder for podcast episode search"
+  },
+  "podcasts.importedOPMLFormat": {
+    "value": "Imported %d new of %d OPML subscription(s)",
+    "description": "Toast after importing OPML subscriptions"
+  },
+  "podcasts.localRefreshUnsupported": {
+    "value": "Local XML feeds cannot be refreshed over HTTPS.",
+    "description": "Toast when trying to refresh local fixture feed"
+  },
+  "podcasts.opmlImportFailedPrefix": {
+    "value": "OPML import failed: ",
+    "description": "Toast prefix on OPML import error"
+  },
+  "podcasts.readFailedPrefix": {
+    "value": "Read failed: ",
+    "description": "Toast prefix on file read error"
+  },
+  "podcasts.refreshFailedPrefix": {
+    "value": "Refresh failed: ",
+    "description": "Toast prefix on podcast refresh error"
+  },
+  "podcasts.refreshedFormat": {
+    "value": "Refreshed %d podcast feed(s)",
+    "description": "Toast after refreshing podcast feeds"
+  },
+  "podcasts.refreshedWithFailuresFormat": {
+    "value": "Refreshed %d feed(s), %d failed",
+    "description": "Toast after partial podcast refresh"
+  },
+  "podcasts.refreshingPrefix": {
+    "value": "Refreshing ",
+    "description": "Toast prefix while refreshing podcast feed"
+  },
+  "podcasts.resumePrefix": {
+    "value": "Resume ",
+    "description": "Prefix before episode resume timestamp"
+  },
+  "podcasts.searchDecodeFailedPrefix": {
+    "value": "Search decode failed: ",
+    "description": "Toast prefix on directory decode error"
+  },
+  "podcasts.searchDirectoryPrompt": {
+    "value": "Search the Apple Podcasts directory via HTTPS:",
+    "description": "Prompt for podcast directory search dialog"
+  },
+  "podcasts.searchFailedPrefix": {
+    "value": "Search failed: ",
+    "description": "Toast prefix on podcast search error"
+  },
+  "podcasts.selectShowSubtitle": {
+    "value": "Choose a show on the left to browse episodes, notes, and offline downloads.",
+    "description": "Podcast detail empty selection subtitle"
+  },
+  "podcasts.selectShowTitle": {
+    "value": "Select a Podcast",
+    "description": "Podcast detail empty selection title"
+  },
+  "podcasts.showMetaFormat": {
+    "value": "%s · %d episode(s)",
+    "description": "Podcast show subtitle with author and episode count"
+  },
+  "podcasts.showNotesAction": {
+    "value": "Show notes",
+    "description": "Episode button tooltip to toggle show notes"
+  },
+  "podcasts.subscribeFailedPrefix": {
+    "value": "Subscribe failed: ",
+    "description": "Toast prefix on podcast subscribe error"
+  },
+  "podcasts.subscribedPrefix": {
+    "value": "Subscribed to ",
+    "description": "Toast prefix after subscribing to podcast"
+  },
+  "podcasts.toggleShowNotes": {
+    "value": "Toggle Show Notes",
+    "description": "Context menu item for episode show notes"
+  },
+  "podcasts.unsubscribeFailedPrefix": {
+    "value": "Unsubscribe failed: ",
+    "description": "Toast prefix on unsubscribe error"
+  },
+  "podcasts.unsubscribedPrefix": {
+    "value": "Unsubscribed from ",
+    "description": "Toast prefix after unsubscribing"
+  },
+  "podcasts.updatedPrefix": {
+    "value": "Updated ",
+    "description": "Toast prefix after refreshing show"
+  },
+  "podcasts.urlMustStartHTTPS": {
+    "value": "Feed URL must start with https://",
+    "description": "Validation message for non-HTTPS feed URL"
+  },
+  "podcasts.urlNotHTTPS": {
+    "value": "Feed URL is not HTTPS",
+    "description": "Validation message for non-HTTPS directory hit"
+  },
+  "podcasts.voiceEQ": {
+    "value": "Voice EQ",
+    "description": "Podcast voice clarity EQ toggle label"
+  },
+  "ratings.doubanCooldownTooltip": {
+    "value": "Douban cooling down (6h breaker) — Open search",
+    "description": "Tooltip when Douban circuit breaker is cooling down"
+  },
+  "ratings.openInIMDbChannel": {
+    "value": "Open in IMDb channel",
+    "description": "Header IMDb pill tooltip hint"
+  },
+  "ratings.openOnDouban": {
+    "value": "Open on Douban",
+    "description": "Header Douban pill tooltip hint"
+  },
+  "ratings.votesFormat": {
+    "value": "(%s votes)",
+    "description": "Compact vote count in rating pill tooltip"
+  },
+  "screenshot.failedPrefix": {
+    "value": "Screenshot failed: ",
+    "description": "Toast prefix when screenshot capture fails"
+  },
+  "screenshot.savedPrefix": {
+    "value": "Saved ",
+    "description": "Toast prefix showing saved screenshot filename"
+  },
+  "settings.cacheClearExpiredA11y": {
+    "value": "Clear expired ratings cache entries",
+    "description": "Accessibility label for Clear Expired button"
+  },
+  "settings.cacheClearExpiredFailedPrefix": {
+    "value": "Clear expired failed: ",
+    "description": "Toast prefix when clearing expired cache fails"
+  },
+  "settings.cacheClearedExpiredFormat": {
+    "value": "Cleared expired (idMap=%d, douban=%d, tmdb=%d)",
+    "description": "Toast summarizing expired cache entries removed"
+  },
+  "settings.cachePinsPreservedFormat": {
+    "value": "%d manual pin(s) preserved",
+    "description": "Ratings cache row subtitle showing pin count"
+  },
+  "settings.cachePurgeFailedPrefix": {
+    "value": "Purge cache failed: ",
+    "description": "Toast prefix when purging ratings cache fails"
+  },
+  "settings.cefNotBuilt": {
+    "value": "Not built yet (run scripts/build-linux.sh with CEF_ROOT)",
+    "description": "Diagnostics subtitle when CEF helper is missing"
+  },
+  "settings.closeToTray": {
+    "value": "Close window to system tray",
+    "description": "Preferences switch title for close-to-tray"
+  },
+  "settings.closeToTrayDesc": {
+    "value": "Keep Scena running in the tray when closing the main window",
+    "description": "Preferences switch subtitle for close-to-tray"
+  },
+  "settings.doubanBreakerTitle": {
+    "value": "Circuit Breaker Status",
+    "description": "Douban circuit breaker row title"
+  },
+  "settings.doubanCacheSubtitle": {
+    "value": "Cached locally via Rust SQLite cache (30-day hit / 24h miss / 6h cooldown).",
+    "description": "Douban cache policy subtitle"
+  },
+  "settings.doubanCooldownReset": {
+    "value": "Douban cooldown reset",
+    "description": "Toast after resetting Douban circuit breaker"
+  },
+  "settings.doubanCoolingDownFormat": {
+    "value": "Cooling down (%s remaining)",
+    "description": "Douban breaker subtitle while cooling down"
+  },
+  "settings.doubanEndpointA11y": {
+    "value": "Custom Douban HTTPS endpoint",
+    "description": "Accessibility label for custom Douban endpoint"
+  },
+  "settings.doubanEndpointTitle": {
+    "value": "Custom Douban Endpoint (optional HTTPS)",
+    "description": "Title for custom Douban endpoint field"
+  },
+  "settings.doubanGroupDesc": {
+    "value": "Disabled by default. Respects rate limits with a persistent 6-hour circuit breaker on HTTP 403/418/429 or CAPTCHA.",
+    "description": "Douban preferences group description"
+  },
+  "settings.doubanReadySubtitle": {
+    "value": "Ready (zero recent blocks)",
+    "description": "Douban breaker subtitle when ready"
+  },
+  "settings.doubanResetCooldown": {
+    "value": "Reset Cooldown",
+    "description": "Button resetting Douban circuit breaker cooldown"
+  },
+  "settings.doubanSaveFailedPrefix": {
+    "value": "Failed to save Douban setting: ",
+    "description": "Toast prefix when saving Douban toggle fails"
+  },
+  "settings.doubanTokenA11y": {
+    "value": "Optional Douban Bearer token",
+    "description": "Accessibility label for Douban bearer token"
+  },
+  "settings.doubanTokenTitle": {
+    "value": "Douban Bearer Token (optional)",
+    "description": "Title for Douban bearer token field"
+  },
+  "settings.imdbAutoRefresh": {
+    "value": "Weekly Auto-Refresh",
+    "description": "IMDb weekly refresh switch title"
+  },
+  "settings.imdbAutoRefreshA11y": {
+    "value": "Weekly IMDb auto-refresh",
+    "description": "Accessibility label for IMDb auto-refresh"
+  },
+  "settings.imdbAutoRefreshDesc": {
+    "value": "Check weekly on startup and refresh title.ratings.tsv.gz automatically.",
+    "description": "IMDb weekly refresh switch subtitle"
+  },
+  "settings.imdbDownloadA11y": {
+    "value": "Download IMDb title.ratings.tsv.gz",
+    "description": "Accessibility label for IMDb download button"
+  },
+  "settings.imdbDownloadNow": {
+    "value": "Download & Sync",
+    "description": "Button to download and import IMDb ratings"
+  },
+  "settings.imdbDownloading": {
+    "value": "Downloading title.ratings.tsv.gz…",
+    "description": "Status subtitle while downloading IMDb dataset"
+  },
+  "settings.imdbOfflineDbDesc": {
+    "value": "Download IMDb's free title.ratings.tsv.gz dataset directly into the local SQLite database.",
+    "description": "IMDb offline ratings group description"
+  },
+  "settings.imdbOfflineDbTitle": {
+    "value": "Offline Ratings Database",
+    "description": "IMDb offline ratings group title suffix"
+  },
+  "settings.imdbRowsFormat": {
+    "value": "%d rows · %s",
+    "description": "IMDb row count and database path subtitle"
+  },
+  "settings.imdbSyncFailedPrefix": {
+    "value": "IMDb sync failed: ",
+    "description": "Toast prefix when IMDb sync fails"
+  },
+  "settings.imdbSyncedFormat": {
+    "value": "Synced %d IMDb ratings",
+    "description": "Toast after syncing IMDb ratings"
+  },
+  "settings.imdbSyncedPrefix": {
+    "value": "Synced ",
+    "description": "Prefix before last IMDb sync date"
+  },
+  "settings.optInSuffix": {
+    "value": "(Opt-In)",
+    "description": "Suffix indicating opt-in preferences group"
+  },
+  "settings.ratingsCacheUnavailable": {
+    "value": "Ratings cache unavailable",
+    "description": "Toast when ratings cache handle is unavailable"
+  },
+  "settings.ratingsServiceUnavailable": {
+    "value": "Ratings service unavailable",
+    "description": "Toast when ratings service is unavailable"
+  },
+  "settings.removeFolderFailedPrefix": {
+    "value": "Failed to remove folder: ",
+    "description": "Toast prefix when removing library folder fails"
+  },
+  "settings.rustCoreKernelCabi": {
+    "value": "Rust Core Kernel (cabi-bytes)",
+    "description": "Diagnostics row title for Rust core"
+  },
+  "settings.saveAutoNextFailedPrefix": {
+    "value": "Failed to save auto-next: ",
+    "description": "Toast prefix when saving auto-next fails"
+  },
+  "settings.saveFailed": {
+    "value": "Failed to save setting: ",
+    "description": "Generic save setting failure toast prefix"
+  },
+  "settings.saveLibraryFolderFailedPrefix": {
+    "value": "Failed to save library folder: ",
+    "description": "Toast prefix when saving library folder fails"
+  },
+  "settings.saveLoopFailedPrefix": {
+    "value": "Failed to save loop setting: ",
+    "description": "Toast prefix when saving loop toggle fails"
+  },
+  "settings.saveSpeedFailedPrefix": {
+    "value": "Failed to save playback speed: ",
+    "description": "Toast prefix when saving default speed fails"
+  },
+  "settings.saveThemeFailedPrefix": {
+    "value": "Failed to save theme: ",
+    "description": "Toast prefix when saving theme fails"
+  },
+  "settings.saveTrayAnimFailedPrefix": {
+    "value": "Failed to save tray icon animation setting: ",
+    "description": "Toast prefix when saving tray animation toggle fails"
+  },
+  "settings.saveWidevineFailedPrefix": {
+    "value": "Failed to save Widevine CDM path: ",
+    "description": "Toast prefix when saving Widevine path fails"
+  },
+  "settings.showDoubanPillDesc": {
+    "value": "Hidden by default; shows live Douban score next to IMDb when browsing or playing a title.",
+    "description": "Subtitle for Show Douban Pill toggle"
+  },
+  "settings.tmdbGroupDesc": {
+    "value": "Optional free TMDb v3 API key or v4 Bearer token for posters, metadata, and Available On chips.",
+    "description": "TMDb preferences group description"
+  },
+  "settings.tmdbGroupTitle": {
+    "value": "TMDb Metadata & Streaming Availability",
+    "description": "TMDb preferences group title"
+  },
+  "settings.tmdbKeyEntryA11y": {
+    "value": "TMDb API Key or Bearer Token",
+    "description": "Accessibility label for TMDb key entry"
+  },
+  "settings.tmdbKeyEntryTitle": {
+    "value": "TMDb API Key / Bearer Token",
+    "description": "Title for TMDb key entry row"
+  },
+  "settings.tmdbKeyUpdated": {
+    "value": "TMDb API key updated",
+    "description": "Toast after applying TMDb API key"
+  },
+  "settings.updateChannelsFailedPrefix": {
+    "value": "Failed to update channels state: ",
+    "description": "Toast prefix when toggling master channels fails"
+  },
+  "settings.watchProviderRegion": {
+    "value": "Watch Provider Region",
+    "description": "TMDb watch provider region row title"
+  },
+  "settings.watchProviderRegionA11y": {
+    "value": "TMDb Watch Provider Region",
+    "description": "Accessibility label for watch provider region"
+  },
+  "settings.ytDlpNotInstalled": {
+    "value": "Not installed (plugins/yt-dlp/bin/scena-ytdlp)",
+    "description": "Diagnostics subtitle when yt-dlp plugin is absent"
+  },
+  "settings.ytDlpPluginTitle": {
+    "value": "yt-dlp JSON-RPC Plugin",
+    "description": "Diagnostics row title for yt-dlp plugin"
+  },
+  "shortcuts.abLoop": {
+    "value": "Set Loop A / Loop B / Clear A–B Loop",
+    "description": "Shortcuts row for A-B loop keys"
+  },
+  "shortcuts.findOrSearch": {
+    "value": "Find in Page / Search View",
+    "description": "Shortcuts row for Ctrl+F"
+  },
+  "shortcuts.groupCinemaPlayback": {
+    "value": "Cinema Playback",
+    "description": "Shortcuts group title for Cinema playback"
+  },
+  "shortcuts.groupWebChannels": {
+    "value": "Web Channels",
+    "description": "Shortcuts group title for Web Channels"
+  },
+  "shortcuts.muteToggle": {
+    "value": "Mute / Unmute",
+    "description": "Shortcuts row for mute toggle"
+  },
+  "shortcuts.openLocalFile": {
+    "value": "Open Local Media File…",
+    "description": "Shortcuts row for Ctrl+O"
+  },
+  "shortcuts.pinnedChannels": {
+    "value": "Pinned Channels",
+    "description": "Shortcuts row for Ctrl+6-9"
+  },
+  "shortcuts.resetZoom": {
+    "value": "Reset Zoom (100%)",
+    "description": "Shortcuts row for Ctrl+0"
+  },
+  "shortcuts.seek10": {
+    "value": "Seek ±10 seconds",
+    "description": "Shortcuts row for arrow seek"
+  },
+  "shortcuts.seek30": {
+    "value": "Seek ±30 seconds",
+    "description": "Shortcuts row for shift+arrow seek"
+  },
+  "shortcuts.showDialog": {
+    "value": "Show Keyboard Shortcuts",
+    "description": "Shortcuts row for Ctrl+/"
+  },
+  "shortcuts.toggleInspector": {
+    "value": "Toggle Cinema Inspector",
+    "description": "Shortcuts row and a11y label for Inspector"
+  },
+  "shortcuts.toggleSecretChannels": {
+    "value": "Reveal / Hide Secret Channels",
+    "description": "Shortcuts row for secret channels toggle"
+  },
+  "shortcuts.wallBookmark": {
+    "value": "Bookmark Active Tile",
+    "description": "Shortcuts row for Video Wall bookmark"
+  },
+  "shortcuts.wallCycleLayout": {
+    "value": "Cycle Layout (1×2 / 2×2 / 2×3 / Stage+Rail)",
+    "description": "Shortcuts row for cycling Video Wall layout"
+  },
+  "shortcuts.wallExitHero": {
+    "value": "Exit Hero / Fullscreen",
+    "description": "Shortcuts row for Esc in Video Wall"
+  },
+  "shortcuts.wallMuteAll": {
+    "value": "Mute All Tiles",
+    "description": "Shortcuts row for muting all Video Wall tiles"
+  },
+  "shortcuts.wallNextTile": {
+    "value": "Send Next Tile to Stage",
+    "description": "Shortcuts row for promoting next tile"
+  },
+  "shortcuts.wallPlayPause": {
+    "value": "Play / Pause Active Wall",
+    "description": "Shortcuts row for Video Wall spacebar"
+  },
+  "shortcuts.zoomInOut": {
+    "value": "Zoom In / Zoom Out",
+    "description": "Shortcuts row for Ctrl++/Ctrl+-"
+  },
+  "subtitle.bgDarkPill": {
+    "value": "Dark Pill",
+    "description": "Subtitle backdrop option: dark pill"
+  },
+  "subtitle.bgNone": {
+    "value": "None",
+    "description": "Subtitle backdrop option: none"
+  },
+  "subtitle.bgOutline": {
+    "value": "Outline",
+    "description": "Subtitle backdrop option: outline"
+  },
+  "subtitle.bgSoftBox": {
+    "value": "Soft Box",
+    "description": "Subtitle backdrop option: soft box"
+  },
+  "subtitle.colorAmber": {
+    "value": "Amber",
+    "description": "Subtitle color option: amber"
+  },
+  "subtitle.colorYellow": {
+    "value": "Yellow",
+    "description": "Subtitle color option: yellow"
+  },
+  "subtitle.coreUnavailable": {
+    "value": "Rust core unavailable — cannot parse subtitle",
+    "description": "Toast when Rust core is missing for subtitle parsing"
+  },
+  "subtitle.linuxPreviewSample": {
+    "value": "The quick brown fox jumps · 字幕实时预览",
+    "description": "Live subtitle preview sample text"
+  },
+  "subtitle.loadedCuesFormat": {
+    "value": "Loaded %d subtitle cue(s)",
+    "description": "Toast confirming loaded subtitle cue count"
+  },
+  "subtitle.parseErrorPrefix": {
+    "value": "Subtitle parse error: ",
+    "description": "Toast prefix on subtitle parse failure"
+  },
+  "subtitle.readFailedPrefix": {
+    "value": "Subtitle read failed: ",
+    "description": "Toast prefix on subtitle read failure"
+  },
+  "subtitle.secondaryOffset": {
+    "value": "Sub 2 Offset",
+    "description": "Label for secondary subtitle timing offset"
+  },
+  "subtitle.secondaryOffsetFormat": {
+    "value": "Sub 2 Offset %+.1fs",
+    "description": "OSD text for secondary subtitle offset"
+  },
+  "transform.aspectCinema": {
+    "value": "2.39:1 Cinema",
+    "description": "Cinema widescreen aspect ratio option"
+  },
+  "transform.flipHShort": {
+    "value": "Flip H",
+    "description": "Short toggle label for horizontal flip"
+  },
+  "transform.flipVShort": {
+    "value": "Flip V",
+    "description": "Short toggle label for vertical flip"
+  },
+  "transform.resetDone": {
+    "value": "Transform Reset",
+    "description": "OSD text after resetting video transform"
+  },
+  "transform.rotateFormat": {
+    "value": "Rotate %d°",
+    "description": "OSD text showing current rotation angle"
+  },
+  "wall.addStreamURLAction": {
+    "value": "Add Stream URL…",
+    "description": "Empty state button to add stream URL"
+  },
+  "wall.addStreamURLPrompt": {
+    "value": "Enter an https:// HLS (.m3u8) or direct video stream URL:",
+    "description": "Prompt for adding stream URL tile"
+  },
+  "wall.addStreamURLTitle": {
+    "value": "Add Stream URL",
+    "description": "Dialog title and tooltip for adding stream URL"
+  },
+  "wall.addTileButton": {
+    "value": "Add Tile",
+    "description": "Dialog submit button for adding a tile"
+  },
+  "wall.addVideoAction": {
+    "value": "Add Video…",
+    "description": "Empty state button to add local video"
+  },
+  "wall.audioOn": {
+    "value": "Audio ON",
+    "description": "Badge indicating active audio tile"
+  },
+  "wall.bookmarkActiveTooltip": {
+    "value": "Bookmark Active Tile (B)",
+    "description": "Dock tooltip for bookmarking active tile"
+  },
+  "wall.bookmarkedFormat": {
+    "value": "Bookmarked %s @ %s",
+    "description": "Toast confirming saved Video Wall bookmark"
+  },
+  "wall.bookmarksAndCollections": {
+    "value": "Bookmarks & Collections",
+    "description": "Dialog title and dock tooltip for wall library"
+  },
+  "wall.collectionsAction": {
+    "value": "Collections…",
+    "description": "Empty state button to open wall collections"
+  },
+  "wall.defaultCollectionNameFormat": {
+    "value": "Wall %s",
+    "description": "Default name for newly saved wall collection"
+  },
+  "wall.deleteBookmark": {
+    "value": "Delete bookmark",
+    "description": "Tooltip and a11y label to delete wall bookmark"
+  },
+  "wall.emptyDescription": {
+    "value": "Load up to 6 simultaneous streams or videos into a 74% Hero Stage + 26% Vertical Rail with heatmap director and 400ms audio crossfade.",
+    "description": "Video Wall empty state description"
+  },
+  "wall.emptyTitle": {
+    "value": "Broadcast Video Wall",
+    "description": "Video Wall empty state title"
+  },
+  "wall.heatDirectorTooltip": {
+    "value": "Heat Director (auto-focus peak moments)",
+    "description": "Dock tooltip for Heat Director toggle"
+  },
+  "wall.heroDisplayTitle": {
+    "value": "Hero Display — Video Wall",
+    "description": "Title for detached Video Wall hero window"
+  },
+  "wall.heroStage": {
+    "value": "Hero Stage",
+    "description": "Label for Video Wall hero stage slot"
+  },
+  "wall.jumpedToFormat": {
+    "value": "Jumped to %s",
+    "description": "Toast after jumping to a heat peak"
+  },
+  "wall.layoutToastPrefix": {
+    "value": "Wall Layout: ",
+    "description": "Toast prefix when cycling Video Wall layout"
+  },
+  "wall.loadErrorPrefix": {
+    "value": "Load error: ",
+    "description": "Subtitle prefix on Video Wall tile load error"
+  },
+  "wall.loadFolderAction": {
+    "value": "Load Folder…",
+    "description": "Empty state button to load folder into wall"
+  },
+  "wall.loadFolderTitle": {
+    "value": "Load Folder into Video Wall",
+    "description": "File dialog title for loading folder into wall"
+  },
+  "wall.loadFolderTooltip": {
+    "value": "Load Folder into Wall",
+    "description": "Dock tooltip for loading folder into wall"
+  },
+  "wall.loadedCollectionFormat": {
+    "value": "Loaded collection %q (%d tiles)",
+    "description": "Toast confirming loaded wall collection"
+  },
+  "wall.loadedFolderFormat": {
+    "value": "Loaded %d tile(s) from %s",
+    "description": "Toast confirming tiles loaded from folder"
+  },
+  "wall.maxTilesError": {
+    "value": "Video Wall supports up to 6 active tiles.",
+    "description": "Toast when trying to exceed 6 wall tiles"
+  },
+  "wall.muteAllTooltip": {
+    "value": "Mute All (M)",
+    "description": "Dock tooltip for Mute All button"
+  },
+  "wall.muted": {
+    "value": "Muted",
+    "description": "Badge for muted Video Wall tile"
+  },
+  "wall.nextTileTooltip": {
+    "value": "Send Next Tile to Stage (N)",
+    "description": "Dock tooltip for promoting next tile"
+  },
+  "wall.noBookmarksSubtitle": {
+    "value": "Press B or click Bookmark in the Video Wall dock.",
+    "description": "Empty state subtitle for wall bookmarks"
+  },
+  "wall.noBookmarksTitle": {
+    "value": "No bookmarks saved yet",
+    "description": "Empty state title for wall bookmarks"
+  },
+  "wall.noCollectionsSubtitle": {
+    "value": "Click Save Collection in the Video Wall dock.",
+    "description": "Empty state subtitle for wall collections"
+  },
+  "wall.noCollectionsTitle": {
+    "value": "No collections saved yet",
+    "description": "Empty state title for wall collections"
+  },
+  "wall.noTilesForCollection": {
+    "value": "No tiles to save in collection",
+    "description": "Toast when saving empty wall collection"
+  },
+  "wall.noTilesToBookmark": {
+    "value": "No Video Wall tiles to bookmark",
+    "description": "Toast when bookmarking with no wall tiles"
+  },
+  "wall.noVideosInFolder": {
+    "value": "No supported video files found in folder.",
+    "description": "Toast when selected folder has no videos"
+  },
+  "wall.onHeroDisplay": {
+    "value": "On Hero Display",
+    "description": "Badge when tile is shown in detached hero window"
+  },
+  "wall.onStage": {
+    "value": "On Stage",
+    "description": "Badge when tile is currently on main stage"
+  },
+  "wall.onStagePrefix": {
+    "value": "On Stage: ",
+    "description": "Prefix for currently active stage tile"
+  },
+  "wall.openHeroWindowTooltip": {
+    "value": "Open Live Hero Display Window",
+    "description": "Dock tooltip for opening hero window"
+  },
+  "wall.openViaWebChannel": {
+    "value": "Open via WebChannel",
+    "description": "Button label for web tiles in Video Wall"
+  },
+  "wall.preCue": {
+    "value": "Pre-Cue",
+    "description": "Button label to pre-cue next Video Wall tile"
+  },
+  "wall.preCued": {
+    "value": "Pre-Cued",
+    "description": "Badge when tile is pre-cued for next stage"
+  },
+  "wall.readFolderFailedPrefix": {
+    "value": "Read folder failed: ",
+    "description": "Toast prefix when reading folder fails"
+  },
+  "wall.removeTile": {
+    "value": "Remove tile from Video Wall",
+    "description": "Tooltip for removing a wall tile"
+  },
+  "wall.removeTileFailedPrefix": {
+    "value": "Failed to remove tile: ",
+    "description": "Toast prefix when removing wall tile fails"
+  },
+  "wall.renameButton": {
+    "value": "Rename",
+    "description": "Submit button in rename collection dialog"
+  },
+  "wall.renameCollectionPrompt": {
+    "value": "Enter a new collection name:",
+    "description": "Prompt in rename collection dialog"
+  },
+  "wall.renameCollectionTitle": {
+    "value": "Rename Collection",
+    "description": "Dialog title for renaming wall collection"
+  },
+  "wall.saveCollection": {
+    "value": "Save Collection",
+    "description": "Dock tooltip for saving wall collection"
+  },
+  "wall.saveTileFailedPrefix": {
+    "value": "Failed to save Video Wall tile: ",
+    "description": "Toast prefix when saving wall tile fails"
+  },
+  "wall.savedBookmarks": {
+    "value": "Saved Bookmarks",
+    "description": "Group title for saved wall bookmarks"
+  },
+  "wall.savedCollectionFormat": {
+    "value": "Saved collection %q (%d tiles)",
+    "description": "Toast confirming saved wall collection"
+  },
+  "wall.seekAction": {
+    "value": "Seek",
+    "description": "Button label to seek to saved bookmark"
+  },
+  "wall.seekedFormat": {
+    "value": "Seeked %s @ %s",
+    "description": "Toast confirming seek to bookmark"
+  },
+  "wall.sentToWallFormat": {
+    "value": "Sent %s to Video Wall",
+    "description": "Toast confirming source sent to Video Wall"
+  },
+  "wall.streamURLSchemeError": {
+    "value": "Stream URL must start with https:// or http://",
+    "description": "Validation error for stream URL scheme"
+  },
+  "wall.tileCountFormat": {
+    "value": "%d tile(s)",
+    "description": "Collection row subtitle showing tile count"
+  },
+  "wall.toggleTileAudio": {
+    "value": "Toggle active audio for this tile",
+    "description": "Tooltip for wall tile audio button"
+  },
+  "wall.upNext": {
+    "value": "Up Next",
+    "description": "Label for pre-cued Video Wall tile"
+  },
+  "wall.webTileNotice": {
+    "value": "Web tiles open via their WebChannel sidebar item.",
+    "description": "Notice for web tiles inside Video Wall"
+  },
+  "webChannel.allowedHostPrefix": {
+    "value": "Allowed host: ",
+    "description": "Toast prefix after allowing a blocked host"
+  },
+  "webChannel.blockedHostFormat": {
+    "value": "Blocked host '%s' outside channel allowlist.",
+    "description": "Banner when WebChannel blocks an external host"
+  },
+  "webChannel.cannotClearNotOpenFormat": {
+    "value": "Cannot clear session: %s is not currently open.",
+    "description": "Toast when clearing session for closed channel"
+  },
+  "webChannel.cefCommandFailed": {
+    "value": "CEF command failed: ",
+    "description": "Toast prefix when sending IPC to CEF fails"
+  },
+  "webChannel.clearSessionFailedPrefix": {
+    "value": "Failed to clear session: ",
+    "description": "Toast prefix when clearing channel session fails"
+  },
+  "webChannel.clearingSessionFormat": {
+    "value": "Clearing session for %s (awaiting confirmation)…",
+    "description": "Toast while clearing channel session"
+  },
+  "webChannel.cookiesClearedFormat": {
+    "value": "Cookies cleared for %s (other origin storage preserved)",
+    "description": "Toast confirming cookie-only clear"
+  },
+  "webChannel.findCloseA11y": {
+    "value": "Close find bar",
+    "description": "Accessibility label for closing find bar"
+  },
+  "webChannel.findCloseTooltip": {
+    "value": "Close find bar (Esc)",
+    "description": "Tooltip for closing find bar"
+  },
+  "webChannel.findInPageTooltip": {
+    "value": "Find in Page (Ctrl+F)",
+    "description": "Tooltip for find-in-page button"
+  },
+  "webChannel.findMatchCase": {
+    "value": "Match case",
+    "description": "Tooltip for match-case toggle in find bar"
+  },
+  "webChannel.ipcConnectionClosed": {
+    "value": "IPC connection closed",
+    "description": "Fallback detail when CEF helper disconnects"
+  },
+  "webChannel.loadFailedFormat": {
+    "value": "Channel load failed (%s). Use Open in Browser if network-restricted.",
+    "description": "Banner when WebChannel load fails"
+  },
+  "webChannel.noDomainsToClear": {
+    "value": "No channel-specific domains available to clear safely.",
+    "description": "Toast when channel has no exclusive domains"
+  },
+  "webChannel.openBrowserFailed": {
+    "value": "Could not open URL in system browser",
+    "description": "Toast when system browser launch fails"
+  },
+  "webChannel.openedInPrefix": {
+    "value": "Opened in ",
+    "description": "Toast prefix when cross-routing to another channel"
+  },
+  "webChannel.popupOpened": {
+    "value": "Sign-in popup opened",
+    "description": "Toast when WebChannel opens a sign-in popup"
+  },
+  "webChannel.profileDefault": {
+    "value": "Default",
+    "description": "Badge label for shared default browser profile"
+  },
+  "webChannel.saveAllowedHostFailedPrefix": {
+    "value": "Failed to save allowed host: ",
+    "description": "Toast prefix when saving allowed host fails"
+  },
+  "webChannel.saveRegionFailedPrefix": {
+    "value": "Failed to save region: ",
+    "description": "Toast prefix when saving channel region fails"
+  },
+  "webChannel.sessionClearedAllPrefix": {
+    "value": "Session cleared (cookies & storage) for ",
+    "description": "Toast confirming full host data clear"
+  },
+  "webChannel.zoomInTooltip": {
+    "value": "Zoom In (Ctrl++)",
+    "description": "Tooltip for WebChannel zoom in button"
+  },
+  "webChannel.zoomOutTooltip": {
+    "value": "Zoom Out (Ctrl+-)",
+    "description": "Tooltip for WebChannel zoom out button"
   }
 }

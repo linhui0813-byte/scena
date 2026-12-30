@@ -127,12 +127,12 @@ func PickRandomHeatPoint(curve []float64, seed int64) float64 {
 
 func (v *VideoWallView) promptAddStreamURL() {
 	if v.streamDlg == nil {
-		dlg := adw.NewAlertDialog("Add Stream URL", "Enter an https:// HLS (.m3u8) or direct video stream URL:")
+		dlg := adw.NewAlertDialog(state.Tr("wall.addStreamURLTitle", "Add Stream URL"), state.Tr("wall.addStreamURLPrompt", "Enter an https:// HLS (.m3u8) or direct video stream URL:"))
 		ent := gtk.NewEntry()
 		ent.SetPlaceholderText("https://example.com/stream.m3u8")
 		dlg.SetExtraChild(&ent.Widget)
 		dlg.AddResponse("cancel", state.Tr("panel.cancel", "Cancel"))
-		dlg.AddResponse("add", "Add Tile")
+		dlg.AddResponse("add", state.Tr("wall.addTileButton", "Add Tile"))
 		dlg.SetResponseAppearance("add", adw.ResponseSuggestedValue)
 		dlg.SetDefaultResponse("add")
 		dlg.SetCloseResponse("cancel")
@@ -143,7 +143,7 @@ func (v *VideoWallView) promptAddStreamURL() {
 			}
 			raw := strings.TrimSpace(v.streamEnt.GetText())
 			if !strings.HasPrefix(strings.ToLower(raw), "https://") && !strings.HasPrefix(strings.ToLower(raw), "http://") {
-				v.mw.ShowToast("Stream URL must start with https:// or http://")
+				v.mw.ShowToast(state.Tr("wall.streamURLSchemeError", "Stream URL must start with https:// or http://"))
 				return
 			}
 			v.AddTile(raw, filepath.Base(raw))
@@ -157,7 +157,7 @@ func (v *VideoWallView) promptAddStreamURL() {
 
 func (v *VideoWallView) promptLoadFolder() {
 	dlg := gtk.NewFileDialog()
-	dlg.SetTitle("Load Folder into Video Wall")
+	dlg.SetTitle(state.Tr("wall.loadFolderTitle", "Load Folder into Video Wall"))
 	cb, token := registerAsyncCallback(func(resPtr uintptr) {
 		f, err := dlg.SelectFolderFinish(wrapAsyncResult(resPtr))
 		if err != nil || f == nil {
@@ -166,7 +166,7 @@ func (v *VideoWallView) promptLoadFolder() {
 		dir := f.GetPath()
 		entries, err := os.ReadDir(dir)
 		if err != nil {
-			v.mw.ShowToast("Read folder failed: " + err.Error())
+			v.mw.ShowToast(state.Tr("wall.readFolderFailedPrefix", "Read folder failed: ") + err.Error())
 			return
 		}
 		videoExts := map[string]bool{".mp4": true, ".mkv": true, ".mov": true, ".webm": true, ".m4v": true, ".avi": true, ".ts": true}
@@ -184,9 +184,9 @@ func (v *VideoWallView) promptLoadFolder() {
 			}
 		}
 		if added == 0 {
-			v.mw.ShowToast("No supported video files found in folder.")
+			v.mw.ShowToast(state.Tr("wall.noVideosInFolder", "No supported video files found in folder."))
 		} else {
-			v.mw.ShowToast(fmt.Sprintf("Loaded %d tile(s) from %s", added, filepath.Base(dir)))
+			v.mw.ShowToast(fmt.Sprintf(state.Tr("wall.loadedFolderFormat", "Loaded %d tile(s) from %s"), added, filepath.Base(dir)))
 		}
 	})
 	dlg.SelectFolder(&v.mw.Win.Window, nil, cb, token)
@@ -195,7 +195,7 @@ func (v *VideoWallView) promptLoadFolder() {
 func (v *VideoWallView) showWallLibraryDialog() {
 	if v.libDlg == nil {
 		dlg := adw.NewDialog()
-		dlg.SetTitle("Bookmarks & Collections")
+		dlg.SetTitle(state.Tr("wall.bookmarksAndCollections", "Bookmarks & Collections"))
 		dlg.SetContentWidth(600)
 		dlg.SetContentHeight(520)
 
@@ -215,7 +215,7 @@ func (v *VideoWallView) showWallLibraryDialog() {
 		v.setupWallLibraryActions(&body.Widget)
 
 		bmGrp := adw.NewPreferencesGroup()
-		bmGrp.SetTitle("Saved Bookmarks")
+		bmGrp.SetTitle(state.Tr("wall.savedBookmarks", "Saved Bookmarks"))
 		bmList := gtk.NewListBox()
 		bmList.AddCssClass("boxed-list")
 		bmList.SetSelectionMode(gtk.SelectionNoneValue)
@@ -224,7 +224,7 @@ func (v *VideoWallView) showWallLibraryDialog() {
 		body.Append(&bmGrp.Widget)
 
 		collGrp := adw.NewPreferencesGroup()
-		collGrp.SetTitle("Collections")
+		collGrp.SetTitle(state.Tr("wall.collections", "Collections"))
 		collList := gtk.NewListBox()
 		collList.AddCssClass("boxed-list")
 		collList.SetSelectionMode(gtk.SelectionNoneValue)
@@ -321,8 +321,8 @@ func (v *VideoWallView) refreshWallLibraryDialog() {
 	clearListBoxChildren(v.bmList)
 	if len(snap.WallBookmarks) == 0 {
 		r := adw.NewActionRow()
-		r.SetTitle("No bookmarks saved yet")
-		r.SetSubtitle("Press B or click Bookmark in the Video Wall dock.")
+		r.SetTitle(state.Tr("wall.noBookmarksTitle", "No bookmarks saved yet"))
+		r.SetSubtitle(state.Tr("wall.noBookmarksSubtitle", "Press B or click Bookmark in the Video Wall dock."))
 		v.bmList.Append(&r.Widget)
 	} else {
 		for i, bm := range snap.WallBookmarks {
@@ -331,15 +331,15 @@ func (v *VideoWallView) refreshWallLibraryDialog() {
 			r.SetSubtitle(fmt.Sprintf("@ %s · %s", formatClock(bm.Position), filepath.Base(bm.Source)))
 			btns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 			btns.SetValign(gtk.AlignCenterValue)
-			seekBtn := gtk.NewButtonWithLabel("Seek")
+			seekBtn := gtk.NewButtonWithLabel(state.Tr("wall.seekAction", "Seek"))
 			seekBtn.AddCssClass("suggested-action")
 			seekBtn.SetActionName("walllib.bm-seek")
 			sv := glib.NewVariantInt32(int32(i))
 			seekBtn.SetActionTargetValue(sv)
 			delBtn := gtk.NewButtonFromIconName("user-trash-symbolic")
 			delBtn.AddCssClass("flat")
-			delBtn.SetTooltipText("Delete bookmark")
-			setA11yLabel(delBtn, "Delete bookmark")
+			delBtn.SetTooltipText(state.Tr("wall.deleteBookmark", "Delete bookmark"))
+			setA11yLabel(delBtn, state.Tr("wall.deleteBookmark", "Delete bookmark"))
 			delBtn.SetActionName("walllib.bm-del")
 			dv := glib.NewVariantInt32(int32(i))
 			delBtn.SetActionTargetValue(dv)
@@ -353,32 +353,32 @@ func (v *VideoWallView) refreshWallLibraryDialog() {
 	clearListBoxChildren(v.collList)
 	if len(snap.WallCollections) == 0 {
 		r := adw.NewActionRow()
-		r.SetTitle("No collections saved yet")
-		r.SetSubtitle("Click Save Collection in the Video Wall dock.")
+		r.SetTitle(state.Tr("wall.noCollectionsTitle", "No collections saved yet"))
+		r.SetSubtitle(state.Tr("wall.noCollectionsSubtitle", "Click Save Collection in the Video Wall dock."))
 		v.collList.Append(&r.Widget)
 	} else {
 		for i, coll := range snap.WallCollections {
 			r := adw.NewActionRow()
 			r.SetTitle(coll.Name)
-			r.SetSubtitle(fmt.Sprintf("%d tile(s)", len(coll.Sources)))
+			r.SetSubtitle(fmt.Sprintf(state.Tr("wall.tileCountFormat", "%d tile(s)"), len(coll.Sources)))
 			btns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 			btns.SetValign(gtk.AlignCenterValue)
-			loadBtn := gtk.NewButtonWithLabel("Load")
+			loadBtn := gtk.NewButtonWithLabel(state.Tr("panel.load", "Load"))
 			loadBtn.AddCssClass("suggested-action")
 			loadBtn.SetActionName("walllib.coll-load")
 			lv := glib.NewVariantInt32(int32(i))
 			loadBtn.SetActionTargetValue(lv)
 			renBtn := gtk.NewButtonFromIconName("document-edit-symbolic")
 			renBtn.AddCssClass("flat")
-			renBtn.SetTooltipText("Rename collection")
-			setA11yLabel(renBtn, "Rename collection")
+			renBtn.SetTooltipText(state.Tr("wall.renameCollection", "Rename collection"))
+			setA11yLabel(renBtn, state.Tr("wall.renameCollection", "Rename collection"))
 			renBtn.SetActionName("walllib.coll-rename")
 			rv := glib.NewVariantInt32(int32(i))
 			renBtn.SetActionTargetValue(rv)
 			delBtn := gtk.NewButtonFromIconName("user-trash-symbolic")
 			delBtn.AddCssClass("flat")
-			delBtn.SetTooltipText("Delete collection")
-			setA11yLabel(delBtn, "Delete collection")
+			delBtn.SetTooltipText(state.Tr("wall.deleteCollection", "Delete collection"))
+			setA11yLabel(delBtn, state.Tr("wall.deleteCollection", "Delete collection"))
 			delBtn.SetActionName("walllib.coll-del")
 			dv := glib.NewVariantInt32(int32(i))
 			delBtn.SetActionTargetValue(dv)
@@ -398,11 +398,11 @@ func (v *VideoWallView) promptRenameCollection(idx int) {
 	}
 	v.renameCollIdx = idx
 	if v.renameDlg == nil {
-		dlg := adw.NewAlertDialog("Rename Collection", "Enter a new collection name:")
+		dlg := adw.NewAlertDialog(state.Tr("wall.renameCollectionTitle", "Rename Collection"), state.Tr("wall.renameCollectionPrompt", "Enter a new collection name:"))
 		ent := gtk.NewEntry()
 		dlg.SetExtraChild(&ent.Widget)
 		dlg.AddResponse("cancel", state.Tr("panel.cancel", "Cancel"))
-		dlg.AddResponse("save", "Rename")
+		dlg.AddResponse("save", state.Tr("wall.renameButton", "Rename"))
 		dlg.SetResponseAppearance("save", adw.ResponseSuggestedValue)
 		dlg.SetDefaultResponse("save")
 		dlg.SetCloseResponse("cancel")
@@ -437,7 +437,7 @@ func (v *VideoWallView) jumpToBookmark(bm models.WallBookmark) {
 			if i < maxWallSlots && v.slots[i].player != nil {
 				v.slots[i].player.SeekAbsolute(bm.Position)
 			}
-			v.mw.ShowToast(fmt.Sprintf("Seeked %s @ %s", bm.Title, formatClock(bm.Position)))
+			v.mw.ShowToast(fmt.Sprintf(state.Tr("wall.seekedFormat", "Seeked %s @ %s"), bm.Title, formatClock(bm.Position)))
 			return
 		}
 	}
@@ -479,7 +479,7 @@ func (v *VideoWallView) loadCollection(coll models.WallCollection) {
 	if heroOpen && len(v.tiles) > 0 {
 		v.attachActiveToHeroWindow()
 	}
-	v.mw.ShowToast(fmt.Sprintf("Loaded collection %q (%d tiles)", coll.Name, len(next)))
+	v.mw.ShowToast(fmt.Sprintf(state.Tr("wall.loadedCollectionFormat", "Loaded collection %q (%d tiles)"), coll.Name, len(next)))
 }
 
 func (v *VideoWallView) bookmarkFractionsForTile(tile models.TubeWallTile, duration float64) []float64 {

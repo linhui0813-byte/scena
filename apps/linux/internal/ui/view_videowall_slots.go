@@ -304,7 +304,7 @@ func (v *VideoWallView) renderAllSlots() {
 				s.hasError = true
 				v.syncSNIPlayback()
 			}
-			s.subLbl.SetText("Load error: " + ev.ErrorMsg)
+			s.subLbl.SetText(state.Tr("wall.loadErrorPrefix", "Load error: ") + ev.ErrorMsg)
 			continue
 		}
 		if v.heroTileIdx != i && s.surface != nil {
@@ -344,7 +344,7 @@ func (v *VideoWallView) HandleKey(keyval uint32, _ gdk.ModifierType) bool {
 			if l == v.layout {
 				next := order[(i+1)%len(order)]
 				v.SetLayout(next)
-				v.mw.ShowToast("Wall Layout: " + next)
+				v.mw.ShowToast(state.Tr("wall.layoutToastPrefix", "Wall Layout: ") + next)
 				return true
 			}
 		}

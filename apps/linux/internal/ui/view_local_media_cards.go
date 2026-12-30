@@ -187,9 +187,9 @@ func (v *LocalMediaView) appendPosterCard(ge libraryGridEntry, idx int) {
 		meta = append(meta, strconv.Itoa(*it.Year))
 	}
 	if ge.isShow {
-		meta = append(meta, fmt.Sprintf("%d ep", len(ge.episodes)))
+		meta = append(meta, fmt.Sprintf(state.Tr("library.episodeCountShortFormat", "%d ep"), len(ge.episodes)))
 	} else if len(it.SubtitlePaths) > 0 {
-		meta = append(meta, fmt.Sprintf("%d sub", len(it.SubtitlePaths)))
+		meta = append(meta, fmt.Sprintf(state.Tr("library.subtitleCountShortFormat", "%d sub"), len(it.SubtitlePaths)))
 	} else if strings.ToLower(it.Kind) == "audio" {
 		meta = append(meta, state.Tr("library.tabAudio", "Audio"))
 	} else {

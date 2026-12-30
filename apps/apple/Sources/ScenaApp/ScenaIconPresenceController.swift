@@ -39,7 +39,6 @@ final class ScenaIconPresenceController: NSObject {
     private var isScreenSleeping = false
     private var isSessionInactive = false
     private var isAnyWindowFullScreen = false
-    static let didFailToEnterFullScreenNotification = Notification.Name("NSWindowDidFailToEnterFullScreenNotification")
     private var enteringFullScreenWindowID: ObjectIdentifier?
     private var fullScreenEnterTimeoutTask: Task<Void, Never>?
     private var trayFrameTickCounter = 0
@@ -133,12 +132,6 @@ final class ScenaIconPresenceController: NSObject {
             self,
             selector: #selector(windowDidEnterFullScreen(_:)),
             name: NSWindow.didEnterFullScreenNotification,
-            object: nil
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(windowDidFailToEnterFullScreen(_:)),
-            name: Self.didFailToEnterFullScreenNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
@@ -310,19 +303,17 @@ final class ScenaIconPresenceController: NSObject {
         syncFromSystem()
     }
 
-    func handleWillEnterFullScreen(windowID: ObjectIdentifier?) {
+    func handleWillEnterFullScreen(windowID: ObjectIdentifier?, timeout: Duration = .seconds(2)) {
         enteringFullScreenWindowID = windowID
         fullScreenEnterTimeoutTask?.cancel()
         fullScreenEnterTimeoutTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(for: .seconds(2.0))
+                try await Task.sleep(for: timeout)
             } catch {
                 return
             }
             guard let self, !Task.isCancelled, self.enteringFullScreenWindowID == windowID else { return }
-            self.enteringFullScreenWindowID = nil
-            let stillFullScreen = Self.hasActiveFullScreenWindow(presentationOptions: [])
-            self.handleFullScreenStateChange(stillFullScreen)
+            self.handleFullScreenEnterTimeout(windowID: windowID)
         }
         handleFullScreenStateChange(true)
     }
@@ -336,14 +327,14 @@ final class ScenaIconPresenceController: NSObject {
         handleFullScreenStateChange(true)
     }
 
-    func handleDidFailToEnterFullScreen(windowID: ObjectIdentifier?, windows: [NSWindow]? = nil) {
+    func handleFullScreenEnterTimeout(windowID: ObjectIdentifier?, windows: [NSWindow]? = nil) {
         if windowID == nil || enteringFullScreenWindowID == windowID {
             enteringFullScreenWindowID = nil
             fullScreenEnterTimeoutTask?.cancel()
             fullScreenEnterTimeoutTask = nil
         }
         let stillFullScreen = enteringFullScreenWindowID != nil
-            || Self.hasActiveFullScreenWindow(in: windows, excludingWindowID: windowID, presentationOptions: [])
+            || Self.hasActiveFullScreenWindow(in: windows, presentationOptions: [])
         handleFullScreenStateChange(stillFullScreen)
     }
 
@@ -374,13 +365,6 @@ final class ScenaIconPresenceController: NSObject {
         let winID = (note.object as? NSWindow).map(ObjectIdentifier.init)
         Task { @MainActor [weak self] in
             self?.handleDidEnterFullScreen(windowID: winID)
-        }
-    }
-
-    @objc nonisolated private func windowDidFailToEnterFullScreen(_ note: Notification) {
-        let failedID = (note.object as? NSWindow).map(ObjectIdentifier.init)
-        Task { @MainActor [weak self] in
-            self?.handleDidFailToEnterFullScreen(windowID: failedID)
         }
     }
 

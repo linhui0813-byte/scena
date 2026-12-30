@@ -161,24 +161,24 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 	eIcon := gtk.NewImageFromIconName("view-grid-symbolic")
 	eIcon.AddCssClass("scena-cinema-title")
 	eIcon.SetPixelSize(52)
-	eTitle := gtk.NewLabel("Broadcast Video Wall")
+	eTitle := gtk.NewLabel(state.Tr("wall.emptyTitle", "Broadcast Video Wall"))
 	eTitle.AddCssClass("title-2")
 	eTitle.AddCssClass("scena-cinema-title")
-	eDesc := gtk.NewLabel("Load up to 6 simultaneous streams or videos into a 74% Hero Stage + 26% Vertical Rail with heatmap director and 400ms audio crossfade.")
+	eDesc := gtk.NewLabel(state.Tr("wall.emptyDescription", "Load up to 6 simultaneous streams or videos into a 74% Hero Stage + 26% Vertical Rail with heatmap director and 400ms audio crossfade."))
 	eDesc.AddCssClass("scena-cinema-dim")
 	eDesc.SetWrap(true)
 	eDesc.SetJustify(gtk.JustifyCenterValue)
 	eDesc.SetMaxWidthChars(54)
 	ctaRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
 	ctaRow.SetHalign(gtk.AlignCenterValue)
-	ctaAdd := gtk.NewButtonWithLabel("Add Video…")
+	ctaAdd := gtk.NewButtonWithLabel(state.Tr("wall.addVideoAction", "Add Video…"))
 	ctaAdd.AddCssClass("pill")
 	ctaAdd.AddCssClass("suggested-action")
-	ctaURL := gtk.NewButtonWithLabel("Add Stream URL…")
+	ctaURL := gtk.NewButtonWithLabel(state.Tr("wall.addStreamURLAction", "Add Stream URL…"))
 	ctaURL.AddCssClass("pill")
-	ctaDir := gtk.NewButtonWithLabel("Load Folder…")
+	ctaDir := gtk.NewButtonWithLabel(state.Tr("wall.loadFolderAction", "Load Folder…"))
 	ctaDir.AddCssClass("pill")
-	ctaLib := gtk.NewButtonWithLabel("Collections…")
+	ctaLib := gtk.NewButtonWithLabel(state.Tr("wall.collectionsAction", "Collections…"))
 	ctaLib.AddCssClass("pill")
 	v.onAdd = func(_ gtk.Button) { v.PromptAddTile() }
 	v.onStream = func(_ gtk.Button) { v.promptAddStreamURL() }
@@ -253,7 +253,7 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 	dock.AddCssClass("scena-hud-glass")
 
 	layouts := []string{"1x2", "2x2", "2x3", "stageRail"}
-	layoutDrop := gtk.NewDropDown(gtk.NewStringList([]string{"1×2", "2×2", "2×3", "Stage+Rail"}), nil)
+	layoutDrop := gtk.NewDropDown(gtk.NewStringList([]string{"1×2", "2×2", "2×3", state.Tr("wall.layout.stageRail", "Stage+Rail")}), nil)
 	for i, l := range layouts {
 		if l == lay {
 			layoutDrop.SetSelected(uint32(i))
@@ -269,8 +269,8 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 	dock.Append(&layoutDrop.Widget)
 
 	heatBtn := gtk.NewToggleButton()
-	heatBtn.SetLabel("Director")
-	heatBtn.SetTooltipText("Heat Director (auto-focus peak moments)")
+	heatBtn.SetLabel(state.Tr("tubeWall.director", "Director"))
+	heatBtn.SetTooltipText(state.Tr("wall.heatDirectorTooltip", "Heat Director (auto-focus peak moments)"))
 	heatBtn.SetActive(v.heatDirector)
 	v.heatBtn = heatBtn
 	v.onHeatToggle = func(b gtk.ToggleButton) { v.SetHeatDirector(b.GetActive()) }
@@ -279,80 +279,80 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 
 	nextBtn := gtk.NewButtonFromIconName("media-skip-forward-symbolic")
 	nextBtn.AddCssClass("flat")
-	nextBtn.SetTooltipText("Send Next Tile to Stage (N)")
+	nextBtn.SetTooltipText(state.Tr("wall.nextTileTooltip", "Send Next Tile to Stage (N)"))
 	v.onPreCueNext = func(_ gtk.Button) { v.PromoteNextToStage() }
 	nextBtn.ConnectClicked(&v.onPreCueNext)
 	dock.Append(&nextBtn.Widget)
 
 	peakBtn := gtk.NewButtonFromIconName("starred-symbolic")
 	peakBtn.AddCssClass("flat")
-	peakBtn.SetTooltipText("Start at First Peak")
+	peakBtn.SetTooltipText(state.Tr("wall.startAtFirstPeak", "Start at First Peak"))
 	v.onPeakJump = func(_ gtk.Button) { v.JumpActiveToPeak(false) }
 	peakBtn.ConnectClicked(&v.onPeakJump)
 	dock.Append(&peakBtn.Widget)
 
 	randBtn := gtk.NewButtonFromIconName("media-playlist-shuffle-symbolic")
 	randBtn.AddCssClass("flat")
-	randBtn.SetTooltipText("Random Heat Point")
+	randBtn.SetTooltipText(state.Tr("wall.randomHeatPoint", "Random Heat Point"))
 	v.onRandPeak = func(_ gtk.Button) { v.JumpActiveToPeak(true) }
 	randBtn.ConnectClicked(&v.onRandPeak)
 	dock.Append(&randBtn.Widget)
 
 	bmBtn := gtk.NewButtonFromIconName("bookmark-new-symbolic")
 	bmBtn.AddCssClass("flat")
-	bmBtn.SetTooltipText("Bookmark Active Tile (B)")
+	bmBtn.SetTooltipText(state.Tr("wall.bookmarkActiveTooltip", "Bookmark Active Tile (B)"))
 	v.onBookmark = func(_ gtk.Button) { v.BookmarkActiveTile() }
 	bmBtn.ConnectClicked(&v.onBookmark)
 	dock.Append(&bmBtn.Widget)
 
 	saveBtn := gtk.NewButtonFromIconName("document-save-symbolic")
 	saveBtn.AddCssClass("flat")
-	saveBtn.SetTooltipText("Save Collection")
+	saveBtn.SetTooltipText(state.Tr("wall.saveCollection", "Save Collection"))
 	v.onSaveColl = func(_ gtk.Button) { v.SaveCollection() }
 	saveBtn.ConnectClicked(&v.onSaveColl)
 	dock.Append(&saveBtn.Widget)
 
 	libBtn := gtk.NewButtonFromIconName("folder-saved-search-symbolic")
 	libBtn.AddCssClass("flat")
-	libBtn.SetTooltipText("Bookmarks & Collections")
+	libBtn.SetTooltipText(state.Tr("wall.bookmarksAndCollections", "Bookmarks & Collections"))
 	libBtn.ConnectClicked(&v.onOpenLib)
 	dock.Append(&libBtn.Widget)
 
 	addBtn := gtk.NewButtonFromIconName("list-add-symbolic")
 	addBtn.AddCssClass("suggested-action")
-	addBtn.SetTooltipText("Add Local Video Tile")
+	addBtn.SetTooltipText(state.Tr("wall.tile.addLocal", "Add Local Video Tile"))
 	addBtn.ConnectClicked(&v.onAdd)
 	dock.Append(&addBtn.Widget)
 
 	urlBtn := gtk.NewButtonFromIconName("network-workgroup-symbolic")
 	urlBtn.AddCssClass("flat")
-	urlBtn.SetTooltipText("Add Stream URL")
+	urlBtn.SetTooltipText(state.Tr("wall.addStreamURLTitle", "Add Stream URL"))
 	urlBtn.ConnectClicked(&v.onStream)
 	dock.Append(&urlBtn.Widget)
 
 	dirBtn := gtk.NewButtonFromIconName("folder-open-symbolic")
 	dirBtn.AddCssClass("flat")
-	dirBtn.SetTooltipText("Load Folder into Wall")
+	dirBtn.SetTooltipText(state.Tr("wall.loadFolderTooltip", "Load Folder into Wall"))
 	dirBtn.ConnectClicked(&v.onFolder)
 	dock.Append(&dirBtn.Widget)
 
 	muteBtn := gtk.NewButtonFromIconName("audio-volume-muted-symbolic")
 	muteBtn.AddCssClass("flat")
-	muteBtn.SetTooltipText("Mute All (M)")
+	muteBtn.SetTooltipText(state.Tr("wall.muteAllTooltip", "Mute All (M)"))
 	v.onMuteAll = func(_ gtk.Button) { v.MuteAll() }
 	muteBtn.ConnectClicked(&v.onMuteAll)
 	dock.Append(&muteBtn.Widget)
 
 	heroBtn := gtk.NewButtonFromIconName("video-display-symbolic")
 	heroBtn.AddCssClass("flat")
-	heroBtn.SetTooltipText("Open Live Hero Display Window")
+	heroBtn.SetTooltipText(state.Tr("wall.openHeroWindowTooltip", "Open Live Hero Display Window"))
 	v.onHero = func(_ gtk.Button) { v.OpenHeroWindow() }
 	heroBtn.ConnectClicked(&v.onHero)
 	dock.Append(&heroBtn.Widget)
 
 	helpBtn := gtk.NewButtonFromIconName("help-about-symbolic")
 	helpBtn.AddCssClass("flat")
-	helpBtn.SetTooltipText("Keyboard Shortcuts (?)")
+	helpBtn.SetTooltipText(state.Tr("shortcuts.title", "Keyboard Shortcuts") + " (?)")
 	v.onHelp = func(_ gtk.Button) { v.mw.ShowShortcutsDialog() }
 	helpBtn.ConnectClicked(&v.onHelp)
 	dock.Append(&helpBtn.Widget)
@@ -552,7 +552,7 @@ func (v *VideoWallView) JumpActiveToPeak(random bool) {
 		frac = 0.25
 	}
 	s.player.SeekAbsolute(frac * dur)
-	v.mw.ShowToast(fmt.Sprintf("Jumped to %s", formatClock(frac*dur)))
+	v.mw.ShowToast(fmt.Sprintf(state.Tr("wall.jumpedToFormat", "Jumped to %s"), formatClock(frac*dur)))
 }
 
 func (v *VideoWallView) runHeatDirector() {
@@ -615,7 +615,7 @@ func (v *VideoWallView) loadHeatCurveAsync(idx int, source string) {
 
 func (v *VideoWallView) BookmarkActiveTile() {
 	if len(v.tiles) == 0 {
-		v.mw.ShowToast("No Video Wall tiles to bookmark")
+		v.mw.ShowToast(state.Tr("wall.noTilesToBookmark", "No Video Wall tiles to bookmark"))
 		return
 	}
 	idx := 0
@@ -640,12 +640,12 @@ func (v *VideoWallView) BookmarkActiveTile() {
 		p.WallBookmarks = append(p.WallBookmarks, bm)
 	})
 	v.slots[idx].lastHeatKey = ""
-	v.mw.ShowToast(fmt.Sprintf("Bookmarked %s @ %s", bm.Title, formatClock(bm.Position)))
+	v.mw.ShowToast(fmt.Sprintf(state.Tr("wall.bookmarkedFormat", "Bookmarked %s @ %s"), bm.Title, formatClock(bm.Position)))
 }
 
 func (v *VideoWallView) SaveCollection() {
 	if len(v.tiles) == 0 {
-		v.mw.ShowToast("No tiles to save in collection")
+		v.mw.ShowToast(state.Tr("wall.noTilesForCollection", "No tiles to save in collection"))
 		return
 	}
 	srcs := make([]string, len(v.tiles))
@@ -654,13 +654,13 @@ func (v *VideoWallView) SaveCollection() {
 	}
 	coll := models.WallCollection{
 		ID:      fmt.Sprintf("coll-%d", time.Now().UnixNano()),
-		Name:    fmt.Sprintf("Wall %s", time.Now().Format("15:04")),
+		Name:    fmt.Sprintf(state.Tr("wall.defaultCollectionNameFormat", "Wall %s"), time.Now().Format("15:04")),
 		Sources: srcs,
 	}
 	_ = v.app.Prefs.Update(func(p *models.Preferences) {
 		p.WallCollections = append(p.WallCollections, coll)
 	})
-	v.mw.ShowToast(fmt.Sprintf("Saved collection %q (%d tiles)", coll.Name, len(srcs)))
+	v.mw.ShowToast(fmt.Sprintf(state.Tr("wall.savedCollectionFormat", "Saved collection %q (%d tiles)"), coll.Name, len(srcs)))
 }
 
 // OpenHeroWindow transfers the active tile's live *mpv.Player to a real VideoSurface
@@ -745,7 +745,7 @@ func (v *VideoWallView) Stop() {
 
 func (v *VideoWallView) PromptAddTile() {
 	if len(v.tiles) >= maxWallSlots {
-		v.mw.ShowToast("Video Wall supports up to 6 active tiles.")
+		v.mw.ShowToast(state.Tr("wall.maxTilesError", "Video Wall supports up to 6 active tiles."))
 		return
 	}
 	dlg := gtk.NewFileDialog()
@@ -775,7 +775,7 @@ func (v *VideoWallView) AddTile(source, title string) {
 	}
 	next := append(append([]models.TubeWallTile(nil), v.tiles...), tile)
 	if err := v.app.Prefs.Update(func(p *models.Preferences) { p.VideoWallTiles = next }); err != nil {
-		v.mw.ShowToast("Failed to save Video Wall tile: " + err.Error())
+		v.mw.ShowToast(state.Tr("wall.saveTileFailedPrefix", "Failed to save Video Wall tile: ") + err.Error())
 		return
 	}
 	v.tiles = next
@@ -793,7 +793,7 @@ func (v *VideoWallView) RemoveTile(idx int) {
 	next := append([]models.TubeWallTile(nil), v.tiles[:idx]...)
 	next = append(next, v.tiles[idx+1:]...)
 	if err := v.app.Prefs.Update(func(p *models.Preferences) { p.VideoWallTiles = next }); err != nil {
-		v.mw.ShowToast("Failed to remove tile: " + err.Error())
+		v.mw.ShowToast(state.Tr("wall.removeTileFailedPrefix", "Failed to remove tile: ") + err.Error())
 		return
 	}
 	for i := 0; i < maxWallSlots; i++ {

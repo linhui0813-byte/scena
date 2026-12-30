@@ -234,7 +234,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	emptyDesc.SetJustify(gtk.JustifyCenterValue)
 	emptyDesc.SetMaxWidthChars(50)
 	if v.playerErr != "" {
-		emptyDesc.SetText("libmpv unavailable: " + v.playerErr)
+		emptyDesc.SetText(state.Tr("cinema.libmpvUnavailablePrefix", "libmpv unavailable: ") + v.playerErr)
 	}
 	openCTA := gtk.NewButtonWithLabel(state.Tr("action.openFile", "Open Media File…"))
 	openCTA.AddCssClass("pill")
@@ -351,7 +351,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	v.titleLabel = titleLbl
 	topBar.Append(&titleLbl.Widget)
 
-	srcPill := gtk.NewLabel("Cinema")
+	srcPill := gtk.NewLabel(state.Tr("cinema.sourcePill", "Cinema"))
 	srcPill.AddCssClass("scena-chip-badge")
 	v.sourcePill = srcPill
 	topBar.Append(&srcPill.Widget)
@@ -412,8 +412,8 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 
 	helpBtn := gtk.NewButtonFromIconName("help-about-symbolic")
 	helpBtn.AddCssClass("flat")
-	helpBtn.SetTooltipText("Keyboard Shortcuts (?)")
-	setA11yLabel(helpBtn, "Keyboard Shortcuts")
+	helpBtn.SetTooltipText(state.Tr("shortcuts.title", "Keyboard Shortcuts") + " (?)")
+	setA11yLabel(helpBtn, state.Tr("shortcuts.title", "Keyboard Shortcuts"))
 	v.onShortcuts = func(_ gtk.Button) { v.mw.ShowShortcutsDialog() }
 	helpBtn.ConnectClicked(&v.onShortcuts)
 	topBar.Append(&helpBtn.Widget)
@@ -421,8 +421,8 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	inspBtn := gtk.NewToggleButton()
 	inspBtn.SetIconName("sidebar-show-right-symbolic")
 	inspBtn.AddCssClass("flat")
-	inspBtn.SetTooltipText("Inspector (Ctrl+I)")
-	setA11yLabel(inspBtn, "Toggle Cinema Inspector")
+	inspBtn.SetTooltipText(state.Tr("inspector.title", "Inspector") + " (Ctrl+I)")
+	setA11yLabel(inspBtn, state.Tr("shortcuts.toggleInspector", "Toggle Cinema Inspector"))
 	v.inspBtn = inspBtn
 	v.onInspToggle = func(b gtk.ToggleButton) {
 		v.SetInspectorVisible(b.GetActive())
@@ -525,7 +525,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	backBtn.AddCssClass("flat")
 	backBtn.SetTooltipText(state.Tr("action.skipBack", "Skip back 10 seconds"))
 	setA11yLabel(backBtn, state.Tr("action.skipBack", "Skip back 10 seconds"))
-	v.onBack10 = func(_ gtk.Button) { v.SeekRelative(-10); v.ShowOSD("Seek −10s") }
+	v.onBack10 = func(_ gtk.Button) { v.SeekRelative(-10); v.ShowOSD(state.Tr("cinema.osdSeekBack10", "Seek −10s")) }
 	backBtn.ConnectClicked(&v.onBack10)
 
 	playBtn := gtk.NewButtonFromIconName("media-playback-start-symbolic")
@@ -540,7 +540,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	fwdBtn.AddCssClass("flat")
 	fwdBtn.SetTooltipText(state.Tr("action.skipForward", "Skip forward 10 seconds"))
 	setA11yLabel(fwdBtn, state.Tr("action.skipForward", "Skip forward 10 seconds"))
-	v.onFwd10 = func(_ gtk.Button) { v.SeekRelative(10); v.ShowOSD("Seek +10s") }
+	v.onFwd10 = func(_ gtk.Button) { v.SeekRelative(10); v.ShowOSD(state.Tr("cinema.osdSeekForward10", "Seek +10s")) }
 	fwdBtn.ConnectClicked(&v.onFwd10)
 
 	nextBtn := gtk.NewButtonFromIconName("media-skip-forward-symbolic")
@@ -598,10 +598,10 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 		}
 		if muted {
 			b.SetIconName("audio-volume-muted-symbolic")
-			v.ShowOSD("Muted")
+			v.ShowOSD(state.Tr("osd.muted", "Muted"))
 		} else {
 			b.SetIconName("audio-volume-medium-symbolic")
-			v.ShowOSD("Unmuted")
+			v.ShowOSD(state.Tr("osd.unmuted", "Unmuted"))
 		}
 		if v.mw != nil {
 			v.mw.RebuildSidebar()
@@ -734,7 +734,7 @@ func (v *CinemaView) setLoopA() {
 	}
 	v.abLoopA = v.player.Snapshot().Position
 	v.player.SetABLoop(v.abLoopA, v.abLoopB)
-	v.ShowOSD(fmt.Sprintf("Loop A · %s", formatClock(v.abLoopA)))
+	v.ShowOSD(fmt.Sprintf(state.Tr("cinema.osdLoopAFormat", "Loop A · %s"), formatClock(v.abLoopA)))
 	v.lastScrubKey = ""
 }
 
@@ -744,12 +744,12 @@ func (v *CinemaView) setLoopB() {
 	}
 	pos := v.player.Snapshot().Position
 	if v.abLoopA >= 0 && pos <= v.abLoopA+0.5 {
-		v.ShowOSD("Loop range too short")
+		v.ShowOSD(state.Tr("cinema.osdLoopTooShort", "Loop range too short"))
 		return
 	}
 	v.abLoopB = pos
 	v.player.SetABLoop(v.abLoopA, v.abLoopB)
-	v.ShowOSD(fmt.Sprintf("Loop B · %s", formatClock(v.abLoopB)))
+	v.ShowOSD(fmt.Sprintf(state.Tr("cinema.osdLoopBFormat", "Loop B · %s"), formatClock(v.abLoopB)))
 	v.lastScrubKey = ""
 }
 
@@ -758,7 +758,7 @@ func (v *CinemaView) clearABLoop() {
 	if v.player != nil {
 		v.player.SetABLoop(-1, -1)
 	}
-	v.ShowOSD("A–B Loop Cleared")
+	v.ShowOSD(state.Tr("cinema.osdLoopCleared", "A–B Loop Cleared"))
 	v.lastScrubKey = ""
 }
 
@@ -773,9 +773,9 @@ func (v *CinemaView) HandleKey(keyval uint32, mods gdk.ModifierType) bool {
 	case uint32(gdk.KEY_space):
 		v.TogglePlayPause()
 		if v.isPlaying {
-			v.ShowOSD("Playing")
+			v.ShowOSD(state.Tr("status.playing", "Playing"))
 		} else {
-			v.ShowOSD("Paused")
+			v.ShowOSD(state.Tr("status.paused", "Paused"))
 		}
 		return true
 	case uint32(gdk.KEY_Left):
@@ -784,7 +784,7 @@ func (v *CinemaView) HandleKey(keyval uint32, mods gdk.ModifierType) bool {
 			d = -30.0
 		}
 		v.SeekRelative(d)
-		v.ShowOSD(fmt.Sprintf("Seek %+.0fs", d))
+		v.ShowOSD(fmt.Sprintf(state.Tr("cinema.osdSeekFormat", "Seek %+.0fs"), d))
 		return true
 	case uint32(gdk.KEY_Right):
 		d := 10.0
@@ -792,20 +792,20 @@ func (v *CinemaView) HandleKey(keyval uint32, mods gdk.ModifierType) bool {
 			d = 30.0
 		}
 		v.SeekRelative(d)
-		v.ShowOSD(fmt.Sprintf("Seek %+.0fs", d))
+		v.ShowOSD(fmt.Sprintf(state.Tr("cinema.osdSeekFormat", "Seek %+.0fs"), d))
 		return true
 	case '[', '{':
 		if v.player != nil {
 			next := math.Max(0.25, v.player.Snapshot().Speed-0.25)
 			v.SetSpeed(next)
-			v.ShowOSD(fmt.Sprintf("Speed %.2gx", next))
+			v.ShowOSD(fmt.Sprintf(state.Tr("cinema.osdSpeedFormat", "Speed %.2gx"), next))
 		}
 		return true
 	case ']', '}':
 		if v.player != nil {
 			next := math.Min(4.0, v.player.Snapshot().Speed+0.25)
 			v.SetSpeed(next)
-			v.ShowOSD(fmt.Sprintf("Speed %.2gx", next))
+			v.ShowOSD(fmt.Sprintf(state.Tr("cinema.osdSpeedFormat", "Speed %.2gx"), next))
 		}
 		return true
 	case 'm', 'M':
