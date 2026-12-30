@@ -251,14 +251,16 @@ public final class LibMPVBackend: MediaEngine {
         syncLayerVisibilityAndGravity()
 
         if let loader, let handle = mpvHandle {
+            syncSWFallbackFlagWithRenderBridge()
             let forceSW = MPVRenderBridge.shouldForceSoftwareRender() || isSWFallbackActive
             if !renderBridge.hasBoundHandle() {
                 renderBridge.bind(loader: loader, mpvHandle: handle, forceSW: forceSW)
             }
             if forceSW {
                 isSWFallbackActive = true
-                _ = renderBridge.ensureSoftwareContext()
-                logActiveRenderBackend(.software)
+                if renderBridge.ensureSoftwareContext() {
+                    logActiveRenderBackend(.software)
+                }
                 syncLayerVisibilityAndGravity()
                 flushPendingLoadIfNeeded()
                 if hasFileLoaded {
@@ -271,6 +273,17 @@ public final class LibMPVBackend: MediaEngine {
             }
         }
         return activeSurfaceToken
+    }
+
+    private func syncSWFallbackFlagWithRenderBridge() {
+        switch renderBridge.activeBackendKind {
+        case .software:
+            isSWFallbackActive = true
+        case .openGL:
+            isSWFallbackActive = false
+        case .none:
+            break
+        }
     }
 
     public func detachSurface(owner: AnyObject, token: UInt64? = nil) {
@@ -401,18 +414,22 @@ public final class LibMPVBackend: MediaEngine {
         }
         if !hadContext {
             guard renderBridge.ensureSoftwareContext() else { return nil }
+            syncSWFallbackFlagWithRenderBridge()
             logActiveRenderBackend(.software)
             flushPendingLoadIfNeeded()
             if hasFileLoaded {
                 restoreVideoTrackIfNeeded(loader: loader, handle: handle)
             }
         } else {
+            syncSWFallbackFlagWithRenderBridge()
             flushPendingLoadIfNeeded()
         }
         return renderBridge.renderSoftwareFrame(width: width, height: height)
     }
 
     private func handleRenderContextCreated() {
+        syncSWFallbackFlagWithRenderBridge()
+        syncLayerVisibilityAndGravity()
         let kind = renderBridge.activeBackendKind
         if kind != .none {
             logActiveRenderBackend(kind)
@@ -641,10 +658,20 @@ public final class LibMPVBackend: MediaEngine {
                       self.pendingLoad != nil else {
                     return
                 }
-                // Headless caller with no surface/SW attach after 1s: proceed so non-UI metadata/audio callers never hang.
-                if !self.renderBridge.isRenderReady && self.attachedOwner == nil {
-                    _ = self.renderBridge.ensureSoftwareContext()
+                // Headless caller with no surface owner after 1s: transition explicitly to SW so
+                // any later surface attach keeps layer visibility consistent with the SW context.
+                if !self.renderBridge.isRenderReady {
+                    guard self.attachedOwner == nil else {
+                        // An OpenGL surface owner IS attached but has not drawn yet — wait for context
+                        // creation (or explicit GL failure fallback) instead of racing loadfile blind.
+                        return
+                    }
+                    self.isSWFallbackActive = true
+                    guard self.renderBridge.ensureSoftwareContext() else { return }
+                    self.syncSWFallbackFlagWithRenderBridge()
                     self.logActiveRenderBackend(.software)
+                } else {
+                    self.syncSWFallbackFlagWithRenderBridge()
                 }
                 self.flushPendingLoadIfNeeded()
             }

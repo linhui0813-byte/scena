@@ -503,4 +503,124 @@ struct LibMPVBackendTests {
         #expect(!backend.hasActiveSurfaceOwner())
         backend.stop()
     }
+
+    @Test("Round 2 P1 regression: delayed surface attach after 1s timeout keeps isSWFallbackActive and layer visibility consistent")
+    @MainActor
+    func delayedSurfaceAttachAfterTimeoutMatchesSWBackend() async throws {
+        guard LibMPVLoader.probe().available, let ffmpeg = Self.findFFmpeg() else {
+            return
+        }
+        guard !MPVRenderBridge.shouldForceSoftwareRender() else {
+            return
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("scena-delay-attach-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let mkv = dir.appendingPathComponent("delayed.mkv")
+        try Self.runFFmpeg(ffmpeg, args: [
+            "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24:duration=1.0",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            mkv.path
+        ])
+
+        final class Owner {
+            let gl = MPVVideoLayer()
+            let sw = CALayer()
+        }
+
+        let backend = LibMPVBackend()
+        backend.load(url: mkv, autoPlay: false, rate: 1.0, volume: 0.0, isMuted: true)
+        #expect(backend.hasPendingLoad)
+
+        // Wait past the 1s headless timeout with no surface attached.
+        try await Task.sleep(for: .milliseconds(1250))
+        #expect(!backend.hasPendingLoad)
+        #expect(backend.activeRenderBackend == .software)
+        #expect(backend.isUsingSoftwareFallback)
+
+        // Attach a GL surface afterward; it MUST keep SW layer visible & GL layer hidden.
+        let owner = Owner()
+        owner.sw.bounds = CGRect(x: 0, y: 0, width: 320, height: 180)
+        backend.attachSurface(glLayer: owner.gl, softwareLayer: owner.sw, owner: owner)
+        #expect(backend.activeRenderBackend == .software)
+        #expect(backend.isUsingSoftwareFallback)
+        #expect(owner.gl.isHidden)
+        #expect(!owner.sw.isHidden)
+
+        var rendered: CGImage?
+        for _ in 0..<30 {
+            backend.drainEvents()
+            if let img = backend.renderSoftwareFrame(width: 320, height: 180),
+               Self.countNonBlackPixels(in: img) > 5000 {
+                rendered = img
+                break
+            }
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        #expect(rendered != nil)
+        backend.stop()
+    }
+
+    @Test("Round 2 P1 regression: attached-but-unready GL surface past 1s keeps pendingLoad until context/fallback")
+    @MainActor
+    func attachedUnreadyGLSurfaceDoesNotFlushPrematurely() async throws {
+        guard LibMPVLoader.probe().available, let ffmpeg = Self.findFFmpeg() else {
+            return
+        }
+        guard !MPVRenderBridge.shouldForceSoftwareRender() else {
+            return
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("scena-unready-gl-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let mkv = dir.appendingPathComponent("unready.mkv")
+        try Self.runFFmpeg(ffmpeg, args: [
+            "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24:duration=1.0",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            mkv.path
+        ])
+
+        final class Owner {
+            let gl = MPVVideoLayer()
+            let sw = CALayer()
+        }
+
+        let backend = LibMPVBackend()
+        let owner = Owner()
+        backend.attachSurface(glLayer: owner.gl, softwareLayer: owner.sw, owner: owner)
+        backend.load(url: mkv, autoPlay: false, rate: 1.0, volume: 0.0, isMuted: true)
+
+        #expect(backend.hasPendingLoad)
+        #expect(!backend.isRenderReady)
+
+        // Wait past the 1s timeout without calling GL draw().
+        try await Task.sleep(for: .milliseconds(1250))
+        #expect(backend.hasPendingLoad)
+        #expect(!backend.isRenderReady)
+        #expect(!backend.isUsingSoftwareFallback)
+
+        // Simulate true GL failure -> explicit SW fallback flushes pendingLoad & shows SW layer.
+        owner.gl.onOpenGLUnavailable?("simulated CGL failure")
+        #expect(!backend.hasPendingLoad)
+        #expect(backend.isRenderReady)
+        #expect(backend.activeRenderBackend == .software)
+        #expect(backend.isUsingSoftwareFallback)
+        #expect(owner.gl.isHidden)
+        #expect(!owner.sw.isHidden)
+
+        var rendered: CGImage?
+        for _ in 0..<30 {
+            backend.drainEvents()
+            if let img = backend.renderSoftwareFrame(width: 320, height: 180),
+               Self.countNonBlackPixels(in: img) > 5000 {
+                rendered = img
+                break
+            }
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        #expect(rendered != nil)
+        backend.stop()
+    }
 }
