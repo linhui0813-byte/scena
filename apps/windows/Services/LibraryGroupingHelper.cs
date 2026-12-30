@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Scena.Windows.Models;
 
 namespace Scena.Windows.Services;
@@ -44,11 +45,15 @@ public sealed class LibraryCardEntry
 }
 
 /// <summary>
-/// Pure WinUI-free TV show grouping, progress/watched lookup, and relative-time localization helpers
-/// shared across LibraryViewModel, RecentlyEnjoyedViewModel, and headless xUnit tests.
+/// Pure WinUI-free TV show grouping, watched-state aggregation, progress/pin lookup, and relative-time
+/// localization helpers shared across LibraryViewModel, RecentlyEnjoyedViewModel, and headless xUnit tests.
 /// </summary>
 public static class LibraryGroupingHelper
 {
+    private static readonly Regex SeasonFolderRegex = new(
+        @"^(?:season\s*\d+|s\d{1,3}|specials|第\s*\d+\s*季)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     public static string NormalizeMediaKey(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -63,6 +68,119 @@ public static class LibraryGroupingHelper
         {
             return path.Trim().ToLowerInvariant();
         }
+    }
+
+    /// <summary>
+    /// Extracts the canonical show root directory from an episode path, stripping a trailing
+    /// <c>Season N</c> / <c>Sxx</c> / <c>Specials</c> folder when present.
+    /// </summary>
+    public static string ResolveShowDirectory(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return string.Empty;
+        }
+        try
+        {
+            // Normalize cross-platform Windows backslashes on non-Windows test hosts as well.
+            string normalized = filePath.Trim().Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+            string? dir = Path.GetDirectoryName(normalized);
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                return string.Empty;
+            }
+            string leaf = Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (SeasonFolderRegex.IsMatch(leaf))
+            {
+                string? parent = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (!string.IsNullOrWhiteSpace(parent))
+                {
+                    return parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                }
+            }
+            return dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    public static string ResolveShowDisplayTitle(LocalMediaItem item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.ShowTitle))
+        {
+            return item.ShowTitle!.Trim();
+        }
+        if (!string.IsNullOrWhiteSpace(item.DisplayTitle))
+        {
+            return item.DisplayTitle.Trim();
+        }
+        string showDir = !string.IsNullOrWhiteSpace(item.ShowDirectory)
+            ? item.ShowDirectory!
+            : ResolveShowDirectory(item.FilePath);
+        return string.IsNullOrWhiteSpace(showDir) ? item.FileName : Path.GetFileName(showDir);
+    }
+
+    /// <summary>
+    /// Stable TV show grouping key combining normalized show directory and canonical show title
+    /// (NEVER overwritten episode NFO titles). Keeps multi-episode shows together even when individual
+    /// episodes carry distinct &lt;episodedetails&gt;&lt;title&gt; values, and separates distinct shows
+    /// that share episode names like "Pilot".
+    /// </summary>
+    public static string ResolveShowGroupKey(LocalMediaItem item)
+    {
+        string showDir = !string.IsNullOrWhiteSpace(item.ShowDirectory)
+            ? item.ShowDirectory!.Trim().Replace('\\', '/').TrimEnd('/').ToLowerInvariant()
+            : ResolveShowDirectory(item.FilePath).Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
+        string showTitle = ResolveShowDisplayTitle(item).ToLowerInvariant();
+        return $"{showDir}|{showTitle}";
+    }
+
+    public static bool ComputeSelectionIsWatched(
+        LibraryCardEntry? card,
+        IReadOnlyDictionary<string, WatchHistoryEntry> historyLookup)
+    {
+        if (card is null)
+        {
+            return false;
+        }
+        if (card.IsShowGroup)
+        {
+            return card.ShowEpisodes.Count > 0
+                && card.ShowEpisodes.All(ep =>
+                    historyLookup.TryGetValue(NormalizeMediaKey(ep.FilePath), out var h) && h.IsCompleted);
+        }
+        if (card.PrimaryItem is null)
+        {
+            return false;
+        }
+        return historyLookup.TryGetValue(NormalizeMediaKey(card.PrimaryItem.FilePath), out var entry)
+            && entry.IsCompleted;
+    }
+
+    /// <summary>
+    /// Selects only the episodes that actually need updating so marking a partially watched show
+    /// as watched NEVER resets already-completed episodes or wipes unrelated progress.
+    /// </summary>
+    public static IReadOnlyList<LocalMediaItem> ResolveEpisodesToMark(
+        LibraryCardEntry card,
+        bool markCompleted,
+        IReadOnlyDictionary<string, WatchHistoryEntry> historyLookup)
+    {
+        if (!card.IsShowGroup)
+        {
+            return card.PrimaryItem is not null ? [card.PrimaryItem] : [];
+        }
+        if (markCompleted)
+        {
+            return card.ShowEpisodes
+                .Where(ep => !(historyLookup.TryGetValue(NormalizeMediaKey(ep.FilePath), out var h) && h.IsCompleted))
+                .ToList();
+        }
+        return card.ShowEpisodes
+            .Where(ep => historyLookup.TryGetValue(NormalizeMediaKey(ep.FilePath), out var h) && h.IsCompleted)
+            .ToList();
     }
 
     public static Dictionary<string, WatchHistoryEntry> BuildLocalHistoryLookup(IEnumerable<WatchHistoryEntry> entries)
@@ -151,7 +269,7 @@ public static class LibraryGroupingHelper
         ISet<string>? pinnedPaths,
         string filter,
         string searchQuery,
-        string? activeShowTitle,
+        string? activeShowKey,
         int? activeSeasonFilter = null,
         bool? isChineseOverride = null)
     {
@@ -164,6 +282,7 @@ public static class LibraryGroupingHelper
             if (filter == "audio" && item.Kind != "audio") return false;
             if (!string.IsNullOrEmpty(query)
                 && !item.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !(item.ShowTitle?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
                 && !item.FileName.Contains(query, StringComparison.OrdinalIgnoreCase)
                 && !(item.EpisodeTitle?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
             {
@@ -172,11 +291,14 @@ public static class LibraryGroupingHelper
             return true;
         }).ToList();
 
-        // Drill-in mode: return sorted episodes for the active show (filtered by optional season).
-        if (!string.IsNullOrWhiteSpace(activeShowTitle))
+        // Drill-in mode: match strictly by canonical show GroupKey (with fallback to ShowTitle/DisplayTitle).
+        if (!string.IsNullOrWhiteSpace(activeShowKey))
         {
+            string target = activeShowKey.Trim();
             var episodes = filtered
-                .Where(i => i.Kind == "episode" && string.Equals(i.DisplayTitle.Trim(), activeShowTitle.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Where(i => i.Kind == "episode" && (
+                    string.Equals(ResolveShowGroupKey(i), target, StringComparison.OrdinalIgnoreCase)
+                    || (!target.Contains('|') && string.Equals(ResolveShowDisplayTitle(i), target, StringComparison.OrdinalIgnoreCase))))
                 .Where(i => !activeSeasonFilter.HasValue || (i.Season ?? 0) == activeSeasonFilter.Value)
                 .OrderBy(i => i.Season ?? int.MaxValue)
                 .ThenBy(i => i.Episode ?? int.MaxValue)
@@ -200,11 +322,7 @@ public static class LibraryGroupingHelper
         {
             if (item.Kind == "episode")
             {
-                string key = item.DisplayTitle.Trim();
-                if (string.IsNullOrEmpty(key))
-                {
-                    key = item.FileName;
-                }
+                string key = ResolveShowGroupKey(item);
                 if (!showBuckets.TryGetValue(key, out var list))
                 {
                     list = [];
@@ -219,7 +337,7 @@ public static class LibraryGroupingHelper
             }
         }
 
-        foreach (string showKey in showOrder.OrderBy(s => s, StringComparer.OrdinalIgnoreCase))
+        foreach (string showKey in showOrder.OrderBy(k => ResolveShowDisplayTitle(showBuckets[k][0]), StringComparer.OrdinalIgnoreCase))
         {
             var eps = showBuckets[showKey]
                 .OrderBy(e => e.Season ?? int.MaxValue)
@@ -272,7 +390,7 @@ public static class LibraryGroupingHelper
             {
                 IsShowGroup = true,
                 GroupKey = showKey,
-                DisplayTitle = eps[0].DisplayTitle,
+                DisplayTitle = ResolveShowDisplayTitle(eps[0]),
                 PosterPath = poster,
                 TopRightBadge = epBadge,
                 ImdbBadge = bestImdb is > 0 ? $"IMDb {bestImdb.Value:0.0}" : string.Empty,
@@ -287,7 +405,6 @@ public static class LibraryGroupingHelper
             });
         }
 
-        // Show cards first on TV tab; on All tab sort nicely with shows grouped alphabetically then movies by modified date.
         if (filter == "tv")
         {
             return cards.OrderBy(c => c.DisplayTitle, StringComparer.OrdinalIgnoreCase).ToList();
@@ -326,11 +443,16 @@ public static class LibraryGroupingHelper
         };
     }
 
-    public static IReadOnlyList<int> GetSeasonsForShow(IEnumerable<LocalMediaItem> items, string showTitle) =>
-        items
-            .Where(i => i.Kind == "episode" && string.Equals(i.DisplayTitle.Trim(), showTitle.Trim(), StringComparison.OrdinalIgnoreCase))
+    public static IReadOnlyList<int> GetSeasonsForShow(IEnumerable<LocalMediaItem> items, string showKeyOrTitle)
+    {
+        string target = showKeyOrTitle.Trim();
+        return items
+            .Where(i => i.Kind == "episode" && (
+                string.Equals(ResolveShowGroupKey(i), target, StringComparison.OrdinalIgnoreCase)
+                || (!target.Contains('|') && string.Equals(ResolveShowDisplayTitle(i), target, StringComparison.OrdinalIgnoreCase))))
             .Select(i => i.Season ?? 1)
             .Distinct()
             .OrderBy(s => s)
             .ToList();
+    }
 }

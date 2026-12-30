@@ -211,7 +211,49 @@ public static class SubtitleOverlayHelper
         ({ } av, { } bv) => $"{FormatTimestamp(av)}–{FormatTimestamp(bv)}",
         (null, { } bv) => $"–{FormatTimestamp(bv)}",
     };
+
+    /// <summary>
+    /// Resolves non-overlapping slot placement for primary &amp; secondary subtitles across all 4
+    /// combinations of <c>VerticalPosition</c> and <c>SecondarySubtitleTopAnchored</c>.
+    /// When both land at the top, they share a single unified top StackPanel separated by <see cref="SubtitleSlotLayout.DualGapPx"/>.
+    /// </summary>
+    public static SubtitleSlotLayout ResolveOverlayLayout(SubtitleStyleSpec spec, double surfaceHeight)
+    {
+        double safeHeight = double.IsFinite(surfaceHeight) && surfaceHeight > 0 ? surfaceHeight : 560;
+        double marginPx = Math.Round(safeHeight * (spec.VerticalMarginPercent / 100.0));
+        bool primaryAtTop = string.Equals(spec.VerticalPosition, "top", StringComparison.OrdinalIgnoreCase);
+        bool primaryLower = string.Equals(spec.VerticalPosition, "lower", StringComparison.OrdinalIgnoreCase);
+        double topMarginPx = Math.Max(78, marginPx + 64);
+        double bottomMarginPx = primaryLower ? Math.Max(8, marginPx * 0.4) : Math.Max(16, marginPx);
+
+        string primarySlot = primaryAtTop ? "top-stack-primary" : "bottom-stack-primary";
+        string secondarySlot = (primaryAtTop, spec.SecondaryTopAnchored) switch
+        {
+            (true, true) => "top-stack-secondary-above",
+            (true, false) => "top-stack-secondary-below",
+            (false, true) => "top-stack-secondary-above",
+            (false, false) => "bottom-stack-secondary-below",
+        };
+        bool usesUnifiedTopStack = primaryAtTop;
+        return new SubtitleSlotLayout(
+            PrimaryAtTop: primaryAtTop,
+            UsesUnifiedTopStack: usesUnifiedTopStack,
+            PrimarySlot: primarySlot,
+            SecondarySlot: secondarySlot,
+            TopMarginPx: topMarginPx,
+            BottomMarginPx: bottomMarginPx,
+            DualGapPx: 6.0);
+    }
 }
+
+public sealed record SubtitleSlotLayout(
+    bool PrimaryAtTop,
+    bool UsesUnifiedTopStack,
+    string PrimarySlot,
+    string SecondarySlot,
+    double TopMarginPx,
+    double BottomMarginPx,
+    double DualGapPx);
 
 public sealed record SubtitleStyleSpec(
     string FontFamily,

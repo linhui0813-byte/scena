@@ -528,6 +528,8 @@ public sealed class LocalMediaItem
     public string FilePath { get; init; } = string.Empty;
     public string FileName { get; init; } = string.Empty;
     public string DisplayTitle { get; init; } = string.Empty;
+    public string? ShowTitle { get; init; }
+    public string? ShowDirectory { get; init; }
     public string Kind { get; init; } = "unknown";
     public int? Year { get; init; }
     public int? Season { get; init; }

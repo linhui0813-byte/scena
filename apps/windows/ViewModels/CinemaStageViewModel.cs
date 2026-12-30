@@ -246,6 +246,9 @@ public sealed class CinemaStageViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(HasPrimarySubtitle));
                 OnPropertyChanged(nameof(HasAnySubtitle));
+                OnPropertyChanged(nameof(HasTopPrimarySubtitle));
+                OnPropertyChanged(nameof(HasBottomPrimarySubtitle));
+                OnPropertyChanged(nameof(HasTopSubtitleHost));
                 OnPropertyChanged(nameof(HasBottomSubtitleBlock));
             }
         }
@@ -260,8 +263,10 @@ public sealed class CinemaStageViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(HasSecondarySubtitle));
                 OnPropertyChanged(nameof(HasAnySubtitle));
-                OnPropertyChanged(nameof(HasStackedSecondarySubtitle));
                 OnPropertyChanged(nameof(HasTopAnchoredSecondarySubtitle));
+                OnPropertyChanged(nameof(HasTopStackedSecondaryBelowPrimary));
+                OnPropertyChanged(nameof(HasBottomStackedSecondarySubtitle));
+                OnPropertyChanged(nameof(HasTopSubtitleHost));
                 OnPropertyChanged(nameof(HasBottomSubtitleBlock));
             }
         }
@@ -379,9 +384,14 @@ public sealed class CinemaStageViewModel : ObservableObject
     public bool HasPrimarySubtitle => !string.IsNullOrWhiteSpace(PrimarySubtitleText);
     public bool HasSecondarySubtitle => !string.IsNullOrWhiteSpace(SecondarySubtitleText);
     public bool HasAnySubtitle => HasPrimarySubtitle || HasSecondarySubtitle;
-    public bool HasStackedSecondarySubtitle => HasSecondarySubtitle && !SubtitleStyle.SecondaryTopAnchored;
+    public bool IsPrimaryAtTop => string.Equals(SubtitleStyle.VerticalPosition, "top", StringComparison.OrdinalIgnoreCase);
+    public bool HasTopPrimarySubtitle => HasPrimarySubtitle && IsPrimaryAtTop;
+    public bool HasBottomPrimarySubtitle => HasPrimarySubtitle && !IsPrimaryAtTop;
     public bool HasTopAnchoredSecondarySubtitle => HasSecondarySubtitle && SubtitleStyle.SecondaryTopAnchored;
-    public bool HasBottomSubtitleBlock => HasPrimarySubtitle || HasStackedSecondarySubtitle;
+    public bool HasTopStackedSecondaryBelowPrimary => HasSecondarySubtitle && IsPrimaryAtTop && !SubtitleStyle.SecondaryTopAnchored;
+    public bool HasBottomStackedSecondarySubtitle => HasSecondarySubtitle && !IsPrimaryAtTop && !SubtitleStyle.SecondaryTopAnchored;
+    public bool HasTopSubtitleHost => HasTopPrimarySubtitle || HasTopAnchoredSecondarySubtitle || HasTopStackedSecondaryBelowPrimary;
+    public bool HasBottomSubtitleBlock => HasBottomPrimarySubtitle || HasBottomStackedSecondarySubtitle;
 
     public bool HasMediaLoaded
     {
@@ -438,8 +448,13 @@ public sealed class CinemaStageViewModel : ObservableObject
         OnPropertyChanged(nameof(SubtitleStyle));
         OnPropertyChanged(nameof(SubtitleFontSize));
         OnPropertyChanged(nameof(SecondarySubtitleFontSize));
-        OnPropertyChanged(nameof(HasStackedSecondarySubtitle));
+        OnPropertyChanged(nameof(IsPrimaryAtTop));
+        OnPropertyChanged(nameof(HasTopPrimarySubtitle));
+        OnPropertyChanged(nameof(HasBottomPrimarySubtitle));
         OnPropertyChanged(nameof(HasTopAnchoredSecondarySubtitle));
+        OnPropertyChanged(nameof(HasTopStackedSecondaryBelowPrimary));
+        OnPropertyChanged(nameof(HasBottomStackedSecondarySubtitle));
+        OnPropertyChanged(nameof(HasTopSubtitleHost));
         OnPropertyChanged(nameof(HasBottomSubtitleBlock));
     }
 

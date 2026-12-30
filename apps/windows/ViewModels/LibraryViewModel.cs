@@ -15,6 +15,7 @@ public sealed class LibraryViewModel : ObservableObject
     private HashSet<string> _pinnedPaths = new(StringComparer.OrdinalIgnoreCase);
     private string _selectedFilter = "all";
     private string _searchQuery = string.Empty;
+    private string? _activeShowKey;
     private string? _activeShowTitle;
     private int? _activeSeasonFilter;
     private LibraryCardEntry? _selectedCard;
@@ -41,6 +42,7 @@ public sealed class LibraryViewModel : ObservableObject
         {
             if (SetProperty(ref _selectedFilter, value))
             {
+                _activeShowKey = null;
                 _activeShowTitle = null;
                 _activeSeasonFilter = null;
                 OnPropertyChanged(nameof(IsDrilledIntoShow));
@@ -135,9 +137,8 @@ public sealed class LibraryViewModel : ObservableObject
     public bool SelectedHasPlot => !string.IsNullOrWhiteSpace(SelectedItem?.Plot);
     public bool SelectedHasImdb => !string.IsNullOrWhiteSpace(SelectedItem?.FormattedImdbBadge);
 
-    public bool SelectedIsWatched => SelectedItem is not null
-        && _historyLookup.TryGetValue(LibraryGroupingHelper.NormalizeMediaKey(SelectedItem.FilePath), out var h)
-        && h.IsCompleted;
+    public bool SelectedIsWatched =>
+        LibraryGroupingHelper.ComputeSelectionIsWatched(SelectedCard, _historyLookup);
 
     public string SelectedMarkWatchedLabel => SelectedIsWatched
         ? LocalizedStrings.Get("library_markUnwatchedShort", LocalizedStrings.IsChinese ? "标为未看" : "Mark Unwatched")
@@ -316,14 +317,16 @@ public sealed class LibraryViewModel : ObservableObject
         {
             return;
         }
+        _activeShowKey = showCard.GroupKey;
         ActiveShowTitle = showCard.DisplayTitle;
         _activeSeasonFilter = null;
-        RebuildSeasonChips(showCard.DisplayTitle);
+        RebuildSeasonChips(showCard.GroupKey);
         ApplyFilter();
     }
 
     public void ExitShowDrillIn()
     {
+        _activeShowKey = null;
         ActiveShowTitle = null;
         _activeSeasonFilter = null;
         SeasonChips.Clear();
@@ -331,10 +334,10 @@ public sealed class LibraryViewModel : ObservableObject
         ApplyFilter();
     }
 
-    private void RebuildSeasonChips(string showTitle)
+    private void RebuildSeasonChips(string showKey)
     {
         SeasonChips.Clear();
-        var seasons = LibraryGroupingHelper.GetSeasonsForShow(_allItems, showTitle);
+        var seasons = LibraryGroupingHelper.GetSeasonsForShow(_allItems, showKey);
         SeasonChips.Add(new SeasonChipItem(null, LocalizedStrings.Get("history_filterAll", LocalizedStrings.IsChinese ? "全部" : "All")));
         foreach (int s in seasons)
         {
@@ -357,7 +360,7 @@ public sealed class LibraryViewModel : ObservableObject
 
     public void MarkCompleted(LibraryCardEntry card, bool completed)
     {
-        var targets = card.IsShowGroup ? card.ShowEpisodes : (card.PrimaryItem is not null ? [card.PrimaryItem] : []);
+        var targets = LibraryGroupingHelper.ResolveEpisodesToMark(card, completed, _historyLookup);
         foreach (var target in targets)
         {
             _services.WatchHistory.SetLocalMediaCompleted(target.FilePath, completed, target.DisplayTitle, target.PosterPath);
@@ -517,7 +520,7 @@ public sealed class LibraryViewModel : ObservableObject
             _pinnedPaths,
             SelectedFilter,
             SearchQuery,
-            ActiveShowTitle,
+            _activeShowKey,
             ActiveSeasonFilter);
 
         foreach (var card in built)

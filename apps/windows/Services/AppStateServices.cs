@@ -1397,6 +1397,39 @@ public sealed class LocalLibraryService
                         }
                     }
 
+                    string? showDir = null;
+                    string? showTitle = null;
+                    if (parsed.Kind == "episode")
+                    {
+                        showDir = LibraryGroupingHelper.ResolveShowDirectory(normalizedFile);
+                        string? tvShowNfoTitle = null;
+                        if (!string.IsNullOrEmpty(showDir))
+                        {
+                            string tvShowNfoPath = Path.Combine(showDir, "tvshow.nfo");
+                            if (File.Exists(tvShowNfoPath))
+                            {
+                                try
+                                {
+                                    tvShowNfoTitle = _kernel.ParseNFO(File.ReadAllText(tvShowNfoPath)).Title?.Trim();
+                                }
+                                catch
+                                {
+                                    tvShowNfoTitle = null;
+                                }
+                            }
+                        }
+                        string? nfoShowTitle = string.Equals(nfo?.RootKind, "tvshow", StringComparison.OrdinalIgnoreCase)
+                            ? nfo?.Title?.Trim()
+                            : null;
+                        showTitle = !string.IsNullOrWhiteSpace(tvShowNfoTitle)
+                            ? tvShowNfoTitle
+                            : (!string.IsNullOrWhiteSpace(nfoShowTitle)
+                                ? nfoShowTitle
+                                : (!string.IsNullOrWhiteSpace(parsed.Title)
+                                    ? parsed.Title.Trim()
+                                    : Path.GetFileName(showDir ?? dir ?? string.Empty)));
+                    }
+
                     UserPinRecord? pin = null;
                     if (ratingsCacheHandle is not null)
                     {
@@ -1433,16 +1466,27 @@ public sealed class LocalLibraryService
                     }
 
                     var info = new FileInfo(normalizedFile);
+                    string? epTitle = parsed.EpisodeTitle;
+                    if (parsed.Kind == "episode"
+                        && string.Equals(nfo?.RootKind, "episodedetails", StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrWhiteSpace(nfo?.Title))
+                    {
+                        epTitle = nfo.Title!.Trim();
+                    }
                     items.Add(new LocalMediaItem
                     {
                         FilePath = normalizedFile,
                         FileName = info.Name,
-                        DisplayTitle = !string.IsNullOrWhiteSpace(nfo?.Title) ? nfo.Title! : parsed.Title,
+                        DisplayTitle = parsed.Kind == "episode" && !string.IsNullOrWhiteSpace(showTitle)
+                            ? showTitle!
+                            : (!string.IsNullOrWhiteSpace(nfo?.Title) ? nfo.Title! : parsed.Title),
+                        ShowTitle = showTitle,
+                        ShowDirectory = showDir,
                         Kind = parsed.Kind,
                         Year = nfo?.Year ?? parsed.Year,
                         Season = nfo?.Season ?? parsed.Season,
                         Episode = nfo?.Episode ?? parsed.Episode,
-                        EpisodeTitle = parsed.EpisodeTitle,
+                        EpisodeTitle = epTitle,
                         Plot = nfo?.Plot,
                         ImdbId = effectiveImdbId,
                         TmdbId = effectiveTmdbId,

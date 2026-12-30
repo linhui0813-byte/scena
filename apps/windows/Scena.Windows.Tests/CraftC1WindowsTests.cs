@@ -186,14 +186,118 @@ public sealed class CraftC1WindowsTests : IDisposable
         Assert.Equal("2:00:00", movieCard.DurationBadge);
 
         // Season drill-in returns strictly season 1 sorted by episode number.
-        var s1Episodes = LibraryGroupingHelper.BuildLibraryCards(items, history, pins, "all", "", "Signal Horizon", 1, isChineseOverride: false);
+        var s1Episodes = LibraryGroupingHelper.BuildLibraryCards(items, history, pins, "all", "", showCard.GroupKey, 1, isChineseOverride: false);
         Assert.Equal(2, s1Episodes.Count);
         Assert.True(s1Episodes[0].IsWatched);
         Assert.False(s1Episodes[1].IsWatched);
         Assert.Equal("E01 · Pilot", s1Episodes[0].DisplayTitle);
         Assert.Equal("E02 · Drift", s1Episodes[1].DisplayTitle);
 
-        Assert.Equal([1, 2], LibraryGroupingHelper.GetSeasonsForShow(items, "Signal Horizon"));
+        Assert.Equal([1, 2], LibraryGroupingHelper.GetSeasonsForShow(items, showCard.GroupKey));
+    }
+
+    [Fact]
+    public void LibraryGroupingHelper_GroupsByStableShowDirAndTitle_SeparatesDistinctShowsWithSameEpisodeTitle()
+    {
+        var items = new List<LocalMediaItem>
+        {
+            // Two episodes of ONE show whose DisplayTitle was overwritten with distinct <episodedetails><title>
+            new() { FilePath = @"C:\media\SignalHorizon\Season 1\S01E01.mkv", FileName = "S01E01.mkv", DisplayTitle = "Pilot", ShowTitle = "Signal Horizon", ShowDirectory = @"C:\media\SignalHorizon", Kind = "episode", Season = 1, Episode = 1, EpisodeTitle = "Pilot" },
+            new() { FilePath = @"C:\media\SignalHorizon\Season 2\S02E01.mkv", FileName = "S02E01.mkv", DisplayTitle = "Drift", ShowTitle = "Signal Horizon", ShowDirectory = @"C:\media\SignalHorizon", Kind = "episode", Season = 2, Episode = 1, EpisodeTitle = "Drift" },
+            // Second distinct show ALSO having episode title "Pilot"
+            new() { FilePath = @"C:\media\HarborLight\S01E01.mkv", FileName = "S01E01.mkv", DisplayTitle = "Pilot", ShowTitle = "Harbor Light", ShowDirectory = @"C:\media\HarborLight", Kind = "episode", Season = 1, Episode = 1, EpisodeTitle = "Pilot" },
+            // Third distinct folder even if parsed ShowTitle collides with "Harbor Light"
+            new() { FilePath = @"C:\media\HarborLight2026\S01E01.mkv", FileName = "S01E01.mkv", DisplayTitle = "Harbor Light", ShowTitle = "Harbor Light", ShowDirectory = @"C:\media\HarborLight2026", Kind = "episode", Season = 1, Episode = 1, EpisodeTitle = "Pilot" },
+        };
+
+        Assert.Equal(@"C:\media\SignalHorizon".Replace('\\', Path.DirectorySeparatorChar), LibraryGroupingHelper.ResolveShowDirectory(@"C:\media\SignalHorizon\Season 1\S01E01.mkv"));
+        Assert.Equal(@"C:\media\SignalHorizon".Replace('\\', Path.DirectorySeparatorChar), LibraryGroupingHelper.ResolveShowDirectory(@"C:\media\SignalHorizon\S01\S01E01.mkv"));
+        Assert.Equal(@"C:\media\SignalHorizon".Replace('\\', Path.DirectorySeparatorChar), LibraryGroupingHelper.ResolveShowDirectory(@"C:\media\SignalHorizon\Specials\S00E01.mkv"));
+
+        var emptyHistory = new Dictionary<string, WatchHistoryEntry>(StringComparer.OrdinalIgnoreCase);
+        var cards = LibraryGroupingHelper.BuildLibraryCards(items, emptyHistory, null, "tv", "", null, null, isChineseOverride: false);
+        Assert.Equal(3, cards.Count);
+
+        var signalCard = cards.Single(c => c.DisplayTitle == "Signal Horizon");
+        Assert.Equal(2, signalCard.EpisodeCount);
+        Assert.Equal(2, signalCard.SeasonCount);
+
+        // Drilling into HarborLight returns strictly its own 1 episode (never HarborLight2026).
+        var harborOne = cards.First(c => c.DisplayTitle == "Harbor Light");
+        var drill = LibraryGroupingHelper.BuildLibraryCards(items, emptyHistory, null, "tv", "", harborOne.GroupKey, null, isChineseOverride: false);
+        Assert.Single(drill);
+        Assert.Equal(harborOne.PrimaryItem!.FilePath, drill[0].FilePath);
+    }
+
+    [Fact]
+    public void LibraryGroupingHelper_PartiallyWatchedShow_OffersMarkWatchedAndPreservesCompletedEpisodes()
+    {
+        var ep1 = new LocalMediaItem { FilePath = @"C:\media\Show\S01E01.mkv", FileName = "S01E01.mkv", DisplayTitle = "Show", ShowTitle = "Show", ShowDirectory = @"C:\media\Show", Kind = "episode", Season = 1, Episode = 1 };
+        var ep2 = new LocalMediaItem { FilePath = @"C:\media\Show\S01E02.mkv", FileName = "S01E02.mkv", DisplayTitle = "Show", ShowTitle = "Show", ShowDirectory = @"C:\media\Show", Kind = "episode", Season = 1, Episode = 2 };
+        var history = LibraryGroupingHelper.BuildLocalHistoryLookup(
+        [
+            new WatchHistoryEntry { SourceKind = "localFile", ResumeTarget = ep1.FilePath, IsCompleted = true, PositionSeconds = 2400, DurationSeconds = 2400 },
+            new WatchHistoryEntry { SourceKind = "localFile", ResumeTarget = ep2.FilePath, IsCompleted = false, PositionSeconds = 600, DurationSeconds = 2400 },
+        ]);
+
+        var showCard = LibraryGroupingHelper.BuildLibraryCards([ep1, ep2], history, null, "tv", "", null, null, isChineseOverride: false).Single();
+
+        // With ep1 completed & ep2 partially watched, show is NOT fully watched — must offer Mark Watched, NOT Mark Unwatched!
+        Assert.False(LibraryGroupingHelper.ComputeSelectionIsWatched(showCard, history));
+        var toMarkWatched = LibraryGroupingHelper.ResolveEpisodesToMark(showCard, markCompleted: true, history);
+        Assert.Single(toMarkWatched);
+        Assert.Equal(ep2.FilePath, toMarkWatched[0].FilePath);
+
+        // Once ALL episodes are completed, ComputeSelectionIsWatched turns true.
+        var allDoneHistory = LibraryGroupingHelper.BuildLocalHistoryLookup(
+        [
+            new WatchHistoryEntry { SourceKind = "localFile", ResumeTarget = ep1.FilePath, IsCompleted = true, PositionSeconds = 2400, DurationSeconds = 2400 },
+            new WatchHistoryEntry { SourceKind = "localFile", ResumeTarget = ep2.FilePath, IsCompleted = true, PositionSeconds = 2400, DurationSeconds = 2400 },
+        ]);
+        var allDoneCard = LibraryGroupingHelper.BuildLibraryCards([ep1, ep2], allDoneHistory, null, "tv", "", null, null, isChineseOverride: false).Single();
+        Assert.True(LibraryGroupingHelper.ComputeSelectionIsWatched(allDoneCard, allDoneHistory));
+        Assert.Equal(2, LibraryGroupingHelper.ResolveEpisodesToMark(allDoneCard, markCompleted: false, allDoneHistory).Count);
+
+        // Individual episode card toggles strictly that single episode.
+        var ep1Card = LibraryGroupingHelper.BuildItemCard(ep1, history, null);
+        Assert.True(LibraryGroupingHelper.ComputeSelectionIsWatched(ep1Card, history));
+        var ep2Card = LibraryGroupingHelper.BuildItemCard(ep2, history, null);
+        Assert.False(LibraryGroupingHelper.ComputeSelectionIsWatched(ep2Card, history));
+    }
+
+    [Fact]
+    public void SubtitleOverlayHelper_ResolveOverlayLayout_SeparatesPrimaryAndSecondaryAcrossAllFourModes()
+    {
+        var topBoth = SubtitleOverlayHelper.ResolveOverlayLayout(
+            new SubtitleStyleSpec("Segoe UI", 24, 19, "semibold", "#F8FAFC", "translucentPill", "top", 10, SecondaryTopAnchored: true),
+            600);
+        Assert.True(topBoth.PrimaryAtTop);
+        Assert.True(topBoth.UsesUnifiedTopStack);
+        Assert.NotEqual(topBoth.PrimarySlot, topBoth.SecondarySlot);
+        Assert.Equal("top-stack-primary", topBoth.PrimarySlot);
+        Assert.Equal("top-stack-secondary-above", topBoth.SecondarySlot);
+        Assert.True(topBoth.DualGapPx >= 4);
+
+        var topStacked = SubtitleOverlayHelper.ResolveOverlayLayout(
+            new SubtitleStyleSpec("Segoe UI", 24, 19, "semibold", "#F8FAFC", "translucentPill", "top", 10, SecondaryTopAnchored: false),
+            600);
+        Assert.True(topStacked.UsesUnifiedTopStack);
+        Assert.NotEqual(topStacked.PrimarySlot, topStacked.SecondarySlot);
+        Assert.Equal("top-stack-secondary-below", topStacked.SecondarySlot);
+
+        var split = SubtitleOverlayHelper.ResolveOverlayLayout(
+            new SubtitleStyleSpec("Segoe UI", 24, 19, "semibold", "#F8FAFC", "translucentPill", "bottom", 8, SecondaryTopAnchored: true),
+            600);
+        Assert.False(split.PrimaryAtTop);
+        Assert.False(split.UsesUnifiedTopStack);
+        Assert.NotEqual(split.PrimarySlot, split.SecondarySlot);
+
+        var bottomStacked = SubtitleOverlayHelper.ResolveOverlayLayout(
+            new SubtitleStyleSpec("Segoe UI", 24, 19, "semibold", "#F8FAFC", "translucentPill", "bottom", 8, SecondaryTopAnchored: false),
+            600);
+        Assert.False(bottomStacked.PrimaryAtTop);
+        Assert.False(bottomStacked.UsesUnifiedTopStack);
+        Assert.NotEqual(bottomStacked.PrimarySlot, bottomStacked.SecondarySlot);
     }
 
     [Fact]

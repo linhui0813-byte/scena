@@ -448,6 +448,18 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         TopSecondarySubtitleShadow.FontWeight = weight;
         TopSecondarySubtitleText.Foreground = secBrush;
 
+        TopPrimarySubtitleText.FontFamily = family;
+        TopPrimarySubtitleShadow.FontFamily = family;
+        TopPrimarySubtitleText.FontWeight = weight;
+        TopPrimarySubtitleShadow.FontWeight = weight;
+        TopPrimarySubtitleText.Foreground = fgBrush;
+
+        TopStackedSecondaryText.FontFamily = family;
+        TopStackedSecondaryShadow.FontFamily = family;
+        TopStackedSecondaryText.FontWeight = weight;
+        TopStackedSecondaryShadow.FontWeight = weight;
+        TopStackedSecondaryText.Foreground = secBrush;
+
         bool isShadow = string.Equals(spec.BackdropStyle, "cinemaShadow", StringComparison.OrdinalIgnoreCase);
         bool isHighContrast = string.Equals(spec.BackdropStyle, "highContrastBox", StringComparison.OrdinalIgnoreCase);
         Microsoft.UI.Xaml.Media.Brush transparent = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -461,41 +473,28 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         Thickness padding = isShadow ? new Thickness(4, 2, 4, 2) : new Thickness(14, 6, 14, 6);
         CornerRadius radius = isHighContrast ? new CornerRadius(4) : new CornerRadius(10);
 
-        SubtitleOverlayBorder.Background = bg;
-        SubtitleOverlayBorder.BorderBrush = border;
-        SubtitleOverlayBorder.BorderThickness = borderThickness;
-        SubtitleOverlayBorder.Padding = padding;
-        SubtitleOverlayBorder.CornerRadius = radius;
-
-        TopSecondarySubtitleBorder.Background = bg;
-        TopSecondarySubtitleBorder.BorderBrush = border;
-        TopSecondarySubtitleBorder.BorderThickness = borderThickness;
-        TopSecondarySubtitleBorder.Padding = padding;
-        TopSecondarySubtitleBorder.CornerRadius = radius;
+        foreach (var overlay in new[] { SubtitleOverlayBorder, TopSecondarySubtitleBorder, TopPrimarySubtitleBorder })
+        {
+            overlay.Background = bg;
+            overlay.BorderBrush = border;
+            overlay.BorderThickness = borderThickness;
+            overlay.Padding = padding;
+            overlay.CornerRadius = radius;
+        }
 
         Visibility shadowVis = isShadow ? Visibility.Visible : Visibility.Collapsed;
         PrimarySubtitleShadow.Visibility = shadowVis;
         SecondarySubtitleShadow.Visibility = shadowVis;
         TopSecondarySubtitleShadow.Visibility = shadowVis;
+        TopPrimarySubtitleShadow.Visibility = shadowVis;
+        TopStackedSecondaryShadow.Visibility = shadowVis;
 
         double surfaceH = CinemaVideoSurface.ActualHeight > 0 ? CinemaVideoSurface.ActualHeight : 560;
-        double marginPx = Math.Round(surfaceH * (spec.VerticalMarginPercent / 100.0));
-        if (string.Equals(spec.VerticalPosition, "top", StringComparison.OrdinalIgnoreCase))
-        {
-            SubtitleOverlayBorder.VerticalAlignment = VerticalAlignment.Top;
-            SubtitleOverlayBorder.Margin = new Thickness(24, Math.Max(78, marginPx + 64), 24, 0);
-        }
-        else if (string.Equals(spec.VerticalPosition, "lower", StringComparison.OrdinalIgnoreCase))
-        {
-            SubtitleOverlayBorder.VerticalAlignment = VerticalAlignment.Bottom;
-            SubtitleOverlayBorder.Margin = new Thickness(24, 0, 24, Math.Max(8, marginPx * 0.4));
-        }
-        else
-        {
-            SubtitleOverlayBorder.VerticalAlignment = VerticalAlignment.Bottom;
-            SubtitleOverlayBorder.Margin = new Thickness(24, 0, 24, Math.Max(16, marginPx));
-        }
-        TopSecondarySubtitleBorder.Margin = new Thickness(24, Math.Max(76, marginPx + 58), 24, 0);
+        var layout = SubtitleOverlayHelper.ResolveOverlayLayout(spec, surfaceH);
+        TopSubtitlesHost.Spacing = layout.DualGapPx;
+        TopSubtitlesHost.Margin = new Thickness(24, layout.TopMarginPx, 24, 0);
+        SubtitleOverlayBorder.VerticalAlignment = VerticalAlignment.Bottom;
+        SubtitleOverlayBorder.Margin = new Thickness(24, 0, 24, layout.BottomMarginPx);
     }
 
     private static Microsoft.UI.Xaml.Media.Brush LookupThemeBrush(string key) =>

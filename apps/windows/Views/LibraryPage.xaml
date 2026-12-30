@@ -282,12 +282,20 @@
                                         <Image Stretch="UniformToFill"
                                                Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(PosterPath)}" />
 
-                                        <!-- Top-left: Watched / Pin pills -->
+                                        <!-- Top-left: Watched / Pin / TV Show unwatched pills -->
                                         <StackPanel Orientation="Horizontal"
                                                     Spacing="4"
                                                     HorizontalAlignment="Left"
                                                     VerticalAlignment="Top"
                                                     Margin="{StaticResource ScenaMarginBadgeSm}">
+                                            <Border Padding="6,2"
+                                                    CornerRadius="{StaticResource ControlCornerRadius}"
+                                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                    Visibility="{x:Bind local:LibraryPage.BoolToVis(HasUnwatchedPill)}">
+                                                <TextBlock Text="{x:Bind UnwatchedPill}"
+                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                            </Border>
                                             <Border Padding="5,2"
                                                     CornerRadius="{StaticResource ControlCornerRadius}"
                                                     Background="{ThemeResource ScenaCardOverlayPillBrush}"
@@ -318,19 +326,6 @@
                                             <TextBlock Text="{x:Bind TopRightBadge}"
                                                        Style="{StaticResource CaptionTextBlockStyle}"
                                                        Foreground="{ThemeResource ScenaCardOverlayTextBrush}" />
-                                        </Border>
-
-                                        <!-- Bottom-left: TV Show unwatched count pill -->
-                                        <Border HorizontalAlignment="Left"
-                                                VerticalAlignment="Bottom"
-                                                Margin="6,0,0,8"
-                                                Padding="6,2"
-                                                CornerRadius="{StaticResource ControlCornerRadius}"
-                                                Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                                Visibility="{x:Bind local:LibraryPage.BoolToVis(HasUnwatchedPill)}">
-                                            <TextBlock Text="{x:Bind UnwatchedPill}"
-                                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                                         </Border>
 
                                         <!-- Bottom-right: Duration badge -->
