@@ -1,12 +1,13 @@
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
-using Scena.Windows.Models;
 using Scena.Windows.Services;
 using Scena.Windows.ViewModels;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
 using Windows.System;
 using WinRT.Interop;
@@ -21,6 +22,12 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
     private bool _suppressSeek;
     private bool _suppressSpeedChange;
 
+    public static string CopyLinkLabel => LocalizedStrings.IsChinese ? "复制链接" : "Copy Link";
+    public static string DeleteDownloadLabel => LocalizedStrings.IsChinese ? "删除离线文件" : "Delete Download";
+    public static string RevealLabel => LocalizedStrings.IsChinese ? "在资源管理器中显示" : "Reveal in Explorer";
+    public static Visibility BoolToVis(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+    public static double UnplayedDotOpacity(bool isUnplayed) => isUnplayed ? 1.0 : 0.0;
+
     public PodcastsViewModel ViewModel { get; }
 
     public PodcastsPage()
@@ -32,48 +39,41 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
         PageTitleText.Text = pageTitle;
         StatusInfoBar.Title = pageTitle;
         PageSubtitleText.Text = zh
-            ? "通过 Rust 核心本地解析 RSS/Atom 与 OPML，并使用 libmpv 播放音频。"
-            : "RSS/Atom & OPML parsed locally via Rust core with libmpv audio playback.";
+            ? "RSS/Atom 与 OPML 本地解析，支持离线下载、单节目倍速与内联节目详情。"
+            : "RSS/Atom & OPML parsed locally with offline downloads, per-show speed, and inline Show Notes.";
         FeedUrlBox.PlaceholderText = zh ? "https:// 订阅源 URL 或 .xml" : "https:// feed URL or .xml";
         SubscribeLabel.Text = LocalizedStrings.Get("podcasts_addFeed", zh ? "添加订阅" : "Subscribe");
         ImportLabel.Text = LocalizedStrings.Get("podcasts_importShort", zh ? "导入…" : "Import");
         ExportLabel.Text = LocalizedStrings.Get("podcasts_exportShort", zh ? "导出…" : "Export");
         ShowsHeaderText.Text = LocalizedStrings.Get("podcasts_showsTitle", zh ? "节目" : "Shows");
-        EmptyShowsText.Text = zh
-            ? "订阅 HTTPS 源、导入 OPML 文件或打开本地 RSS XML 文件。"
-            : "Subscribe to an HTTPS feed, import an OPML file, or open a local RSS XML fixture.";
-        SelectShowHintText.Text = zh
-            ? "请选择或添加播客节目以浏览剧集。"
-            : "Select or add a podcast show to browse episodes.";
-        ToolTipService.SetToolTip(ImportOpmlButton, LocalizedStrings.Get("podcasts_importOPML", "Import OPML…"));
-        ToolTipService.SetToolTip(ExportOpmlButton, LocalizedStrings.Get("podcasts_exportOPML", "Export OPML…"));
-        ToolTipService.SetToolTip(SearchPodcastsButton, LocalizedStrings.Get("podcasts_searchTitle", "Search Podcasts"));
-        ToolTipService.SetToolTip(RefreshButton, LocalizedStrings.Get("tray_refreshFeedsShortcut", "Refresh feeds (F5)"));
+        FilterAllEpItem.Text = zh ? "全部" : "All";
+        FilterUnplayedEpItem.Text = zh ? "未播放" : "Unplayed";
+        FilterDownloadedEpItem.Text = zh ? "已下载" : "Downloaded";
+        EpisodeSearchBox.PlaceholderText = zh ? "搜索剧集…" : "Search episodes…";
+        VoiceClarityLabel.Text = zh ? "人声增强" : "Voice";
+        EmptyShowsText.Text = zh ? "订阅 HTTPS 源、导入 OPML 或打开本地 XML 文件。" : "Subscribe to an HTTPS feed, import OPML, or open a local XML file.";
+        SelectShowHintText.Text = zh ? "请选择或添加播客节目以浏览剧集。" : "Select or add a podcast show to browse episodes.";
         PodcastOverflowImportItem.Text = LocalizedStrings.Get("podcasts_importOPML", "Import OPML…");
         PodcastOverflowExportItem.Text = LocalizedStrings.Get("podcasts_exportOPML", "Export OPML…");
         PodcastOverflowSearchItem.Text = LocalizedStrings.Get("podcasts_searchTitle", "Search Podcasts");
         PodcastOverflowRefreshItem.Text = LocalizedStrings.Get("tray_refreshFeedsShortcut", "Refresh feeds (F5)");
         PodcastBack15Text.Text = LocalizedStrings.Get("cinema_back15Short", "-15s");
         PodcastFwd30Text.Text = LocalizedStrings.Get("cinema_forward30Short", "+30s");
+
         PodcastSeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(PodcastSeekSlider_PointerPressed), handledEventsToo: true);
         PodcastSeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(PodcastSeekSlider_PointerReleased), handledEventsToo: true);
         PodcastSeekSlider.PointerCaptureLost += PodcastSeekSlider_PointerCaptureLost;
         SyncSpeedSelector(ViewModel.Speed);
     }
 
-    public Visibility BoolToVisibility(bool value) =>
-        value ? Visibility.Visible : Visibility.Collapsed;
-
-    public Visibility InvertBoolToVisibility(bool value) =>
-        value ? Visibility.Collapsed : Visibility.Visible;
-
+    public Visibility BoolToVisibility(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility InvertBoolToVisibility(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
     public bool InvertBool(bool value) => !value;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         _isActive = true;
-
         var player = App.Services.PodcastPlayer;
         player.StateChanged += Player_StateChanged;
         player.FileLoaded += Player_FileLoaded;
@@ -89,26 +89,14 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
 
         if (e.NavigationMode != NavigationMode.Back && e.Parameter is PodcastNavArgs navArgs)
         {
-            if (!string.IsNullOrWhiteSpace(navArgs.XmlPath)
-                && File.Exists(navArgs.XmlPath)
-                && App.Services.Podcasts.TryConsumeLaunchFeedPath(navArgs.XmlPath))
-            {
+            if (!string.IsNullOrWhiteSpace(navArgs.XmlPath) && File.Exists(navArgs.XmlPath) && App.Services.Podcasts.TryConsumeLaunchFeedPath(navArgs.XmlPath))
                 ViewModel.SubscribeLocalFile(navArgs.XmlPath);
-            }
             else
-            {
                 ViewModel.ReloadShows();
-            }
             if (!string.IsNullOrWhiteSpace(navArgs.ResumeTarget))
-            {
                 ViewModel.PlayEpisodeByResumeTarget(navArgs.ResumeTarget, navArgs.ResumePositionSeconds);
-            }
         }
-        else if (e.NavigationMode != NavigationMode.Back
-                 && e.Parameter is string xmlPath
-                 && !string.IsNullOrWhiteSpace(xmlPath)
-                 && File.Exists(xmlPath)
-                 && App.Services.Podcasts.TryConsumeLaunchFeedPath(xmlPath))
+        else if (e.NavigationMode != NavigationMode.Back && e.Parameter is string xmlPath && !string.IsNullOrWhiteSpace(xmlPath) && File.Exists(xmlPath) && App.Services.Podcasts.TryConsumeLaunchFeedPath(xmlPath))
         {
             ViewModel.SubscribeLocalFile(xmlPath);
         }
@@ -131,46 +119,22 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
 
     private void Player_FileLoaded(object? sender, string source)
     {
-        if (!_isActive)
-        {
-            return;
-        }
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_isActive)
-            {
-                ViewModel.OnFileLoaded(source);
-            }
-        });
+        if (!_isActive) return;
+        DispatcherQueue.TryEnqueue(() => { if (_isActive) ViewModel.OnFileLoaded(source); });
     }
 
     private void Player_EndOfFileReached(object? sender, string source)
     {
-        if (!_isActive)
-        {
-            return;
-        }
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_isActive)
-            {
-                ViewModel.OnEndOfFile(source);
-            }
-        });
+        if (!_isActive) return;
+        DispatcherQueue.TryEnqueue(() => { if (_isActive) ViewModel.OnEndOfFile(source); });
     }
 
     private void Player_StateChanged(object? sender, MpvStateSnapshot snapshot)
     {
-        if (!_isActive)
-        {
-            return;
-        }
+        if (!_isActive) return;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_isActive)
-            {
-                return;
-            }
+            if (!_isActive) return;
             _suppressSeek = true;
             ViewModel.ApplyPlayerState(snapshot);
             SyncSpeedSelector(ViewModel.Speed);
@@ -180,27 +144,83 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
 
     private void Player_PlaybackError(object? sender, string message)
     {
-        if (!_isActive)
-        {
-            return;
-        }
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            ViewModel.StatusMessage = message;
-            ViewModel.IsStatusOpen = true;
-        });
+        if (!_isActive) return;
+        DispatcherQueue.TryEnqueue(() => { ViewModel.StatusMessage = message; ViewModel.IsStatusOpen = true; });
     }
 
-    private async void SubscribeButton_Click(object sender, RoutedEventArgs e) =>
-        await ViewModel.SubscribeAsync();
+    private void EpisodeFilterBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.SelectedItem?.Tag is string tag) ViewModel.EpisodeFilter = tag;
+    }
+
+    private void ToggleShowNotesButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is PodcastEpisodeItemVm item)
+            item.IsNotesExpanded = !item.IsNotesExpanded;
+    }
+
+    private async void ActiveShowNotesButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.ActiveEpisode is null) return;
+        var dialog = new ContentDialog
+        {
+            Title = ViewModel.ActiveEpisode.Title,
+            Content = new ScrollViewer
+            {
+                MaxHeight = 420,
+                Content = new TextBlock { Text = ViewModel.ActiveShowNotes, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+            },
+            CloseButtonText = LocalizedStrings.Get("panel_close", "Close"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot,
+        };
+        await dialog.ShowAsync();
+    }
+
+    private void TogglePlayedMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem item && item.Tag is PodcastEpisodeItemVm ep) ViewModel.ToggleEpisodePlayed(ep);
+    }
+
+    private void CopyEpisodeLinkMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem item && item.Tag is PodcastEpisodeItemVm ep)
+        {
+            var pkg = new DataPackage();
+            pkg.SetText(ep.AudioUrl);
+            Clipboard.SetContent(pkg);
+            ViewModel.StatusMessage = LocalizedStrings.IsChinese ? "已复制音频链接。" : "Copied episode link.";
+            ViewModel.IsStatusOpen = true;
+        }
+    }
+
+    private void DeleteDownloadMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem item && item.Tag is PodcastEpisodeItemVm ep) ViewModel.DeleteDownload(ep);
+    }
+
+    private void DeleteDownloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is PodcastEpisodeItemVm ep) ViewModel.DeleteDownload(ep);
+    }
+
+    private void RevealDownloadMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem item && item.Tag is PodcastEpisodeItemVm ep)
+        {
+            string path = ViewModel.GetDownloadFilePath(ep.Episode);
+            if (File.Exists(path))
+            {
+                try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); } catch { }
+            }
+        }
+    }
+
+    private async void SubscribeButton_Click(object sender, RoutedEventArgs e) => await ViewModel.SubscribeAsync();
 
     private async void FeedUrlBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter)
-        {
-            e.Handled = true;
-            await ViewModel.SubscribeAsync();
-        }
+        if (e.Key == VirtualKey.Enter) { e.Handled = true; await ViewModel.SubscribeAsync(); }
     }
 
     private async void LoadFeedFileButton_Click(object sender, RoutedEventArgs e)
@@ -208,24 +228,12 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
         try
         {
             var picker = new FileOpenPicker();
-            picker.FileTypeFilter.Add(".xml");
-            picker.FileTypeFilter.Add(".rss");
-            picker.FileTypeFilter.Add(".atom");
-            if (WindowHelper.MainWindow is { } win)
-            {
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
-            }
+            picker.FileTypeFilter.Add(".xml"); picker.FileTypeFilter.Add(".rss"); picker.FileTypeFilter.Add(".atom");
+            if (WindowHelper.MainWindow is { } win) InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
             var file = await picker.PickSingleFileAsync();
-            if (file is not null)
-            {
-                ViewModel.SubscribeLocalFile(file.Path);
-            }
+            if (file is not null) ViewModel.SubscribeLocalFile(file.Path);
         }
-        catch (Exception ex)
-        {
-            ViewModel.StatusMessage = $"Failed to open feed XML: {ex.Message}";
-            ViewModel.IsStatusOpen = true;
-        }
+        catch (Exception ex) { ViewModel.StatusMessage = ex.Message; ViewModel.IsStatusOpen = true; }
     }
 
     private async void ImportOpmlButton_Click(object sender, RoutedEventArgs e)
@@ -233,39 +241,21 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
         try
         {
             var picker = new FileOpenPicker();
-            picker.FileTypeFilter.Add(".opml");
-            picker.FileTypeFilter.Add(".xml");
-            if (WindowHelper.MainWindow is { } win)
-            {
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
-            }
+            picker.FileTypeFilter.Add(".opml"); picker.FileTypeFilter.Add(".xml");
+            if (WindowHelper.MainWindow is { } win) InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
             var file = await picker.PickSingleFileAsync();
-            if (file is not null)
-            {
-                byte[] bytes = await File.ReadAllBytesAsync(file.Path);
-                ViewModel.ImportOpmlBytes(bytes);
-            }
+            if (file is not null) ViewModel.ImportOpmlBytes(await File.ReadAllBytesAsync(file.Path));
         }
-        catch (Exception ex)
-        {
-            ViewModel.StatusMessage = $"OPML import failed: {ex.Message}";
-            ViewModel.IsStatusOpen = true;
-        }
+        catch (Exception ex) { ViewModel.StatusMessage = ex.Message; ViewModel.IsStatusOpen = true; }
     }
 
     private async void ExportOpmlButton_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            var picker = new FileSavePicker
-            {
-                SuggestedFileName = "scena-podcasts",
-            };
+            var picker = new FileSavePicker { SuggestedFileName = "scena-podcasts" };
             picker.FileTypeChoices.Add("OPML Subscriptions", [".opml"]);
-            if (WindowHelper.MainWindow is { } win)
-            {
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
-            }
+            if (WindowHelper.MainWindow is { } win) InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
             var file = await picker.PickSaveFileAsync();
             if (file is not null)
             {
@@ -274,22 +264,14 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
                 ViewModel.IsStatusOpen = true;
             }
         }
-        catch (Exception ex)
-        {
-            ViewModel.StatusMessage = $"OPML export failed: {ex.Message}";
-            ViewModel.IsStatusOpen = true;
-        }
+        catch (Exception ex) { ViewModel.StatusMessage = ex.Message; ViewModel.IsStatusOpen = true; }
     }
 
-    private async void RefreshButton_Click(object sender, RoutedEventArgs e) =>
-        await ViewModel.RefreshAllAsync();
+    private async void RefreshButton_Click(object sender, RoutedEventArgs e) => await ViewModel.RefreshAllAsync();
 
     private async void DownloadEpisodeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is PodcastEpisode ep)
-        {
-            await ViewModel.DownloadEpisodeAsync(ep);
-        }
+        if (sender is Button btn && btn.Tag is PodcastEpisodeItemVm ep) await ViewModel.DownloadEpisodeAsync(ep);
     }
 
     private async void SearchPodcastsButton_Click(object sender, RoutedEventArgs e)
@@ -297,71 +279,30 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
         try
         {
             var queryBox = new TextBox { PlaceholderText = LocalizedStrings.Get("podcasts_searchPlaceholder", "Search podcasts…") };
-            var queryDialog = new ContentDialog
-            {
-                Title = LocalizedStrings.Get("podcasts_searchTitle", "Search Podcasts"),
-                Content = queryBox,
-                PrimaryButtonText = LocalizedStrings.Get("panel_ok", "Search"),
-                CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"),
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = XamlRoot,
-            };
-            if (await queryDialog.ShowAsync() != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(queryBox.Text))
-                return;
-
+            var queryDialog = new ContentDialog { Title = LocalizedStrings.Get("podcasts_searchTitle", "Search Podcasts"), Content = queryBox, PrimaryButtonText = LocalizedStrings.Get("panel_ok", "Search"), CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = XamlRoot };
+            if (await queryDialog.ShowAsync() != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(queryBox.Text)) return;
             var results = await ViewModel.SearchItunesAsync(queryBox.Text);
-            if (results.Count == 0)
-            {
-                ViewModel.StatusMessage = "No matching podcasts found.";
-                ViewModel.IsStatusOpen = true;
-                return;
-            }
+            if (results.Count == 0) { ViewModel.StatusMessage = "No matching podcasts found."; ViewModel.IsStatusOpen = true; return; }
             var list = new ListView { SelectionMode = ListViewSelectionMode.Single, Height = 280 };
-            foreach (var r in results)
-            {
-                list.Items.Add(new ListViewItem { Content = $"{r.Title} — {r.Author}", Tag = r.FeedUrl });
-            }
+            foreach (var r in results) list.Items.Add(new ListViewItem { Content = $"{r.Title} — {r.Author}", Tag = r.FeedUrl });
             list.SelectedIndex = 0;
-            var pickDialog = new ContentDialog
-            {
-                Title = LocalizedStrings.Get("podcasts_searchResults", "Select Podcast to Subscribe"),
-                Content = list,
-                PrimaryButtonText = LocalizedStrings.Get("podcasts_addFeed", "Subscribe"),
-                CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"),
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = XamlRoot,
-            };
-            if (await pickDialog.ShowAsync() == ContentDialogResult.Primary
-                && list.SelectedItem is ListViewItem sel
-                && sel.Tag is string feedUrl)
-            {
+            var pickDialog = new ContentDialog { Title = LocalizedStrings.Get("podcasts_searchResults", "Select Podcast to Subscribe"), Content = list, PrimaryButtonText = LocalizedStrings.Get("podcasts_addFeed", "Subscribe"), CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = XamlRoot };
+            if (await pickDialog.ShowAsync() == ContentDialogResult.Primary && list.SelectedItem is ListViewItem sel && sel.Tag is string feedUrl)
                 await ViewModel.SubscribeAsync(feedUrl);
-            }
         }
-        catch (Exception ex)
-        {
-            ViewModel.StatusMessage = $"Podcast search failed: {ex.Message}";
-            ViewModel.IsStatusOpen = true;
-        }
+        catch (Exception ex) { ViewModel.StatusMessage = ex.Message; ViewModel.IsStatusOpen = true; }
     }
 
-    private void UnsubscribeButton_Click(object sender, RoutedEventArgs e) =>
-        ViewModel.UnsubscribeSelected();
+    private void UnsubscribeButton_Click(object sender, RoutedEventArgs e) => ViewModel.UnsubscribeSelected();
 
     private void EpisodesListView_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is PodcastEpisode episode)
-        {
-            ViewModel.PlayEpisode(episode);
-        }
+        if (e.ClickedItem is PodcastEpisodeItemVm ep) ViewModel.PlayEpisode(ep.Episode, ep.ResumeSeconds > 10 ? ep.ResumeSeconds : null);
     }
 
     private void PlayEpisodeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is PodcastEpisode episode)
-        {
-            ViewModel.PlayEpisode(episode);
-        }
+        if (sender is Button btn && btn.Tag is PodcastEpisodeItemVm ep) ViewModel.PlayEpisode(ep.Episode, ep.ResumeSeconds > 10 ? ep.ResumeSeconds : null);
     }
 
     private void SkipBackButton_Click(object sender, RoutedEventArgs e) => ViewModel.SeekRelative(-15);
@@ -371,96 +312,45 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
     private void SyncSpeedSelector(double speed)
     {
         _suppressSpeedChange = true;
-        int matchIdx = 1; // 1.0× default
+        int matchIdx = 1;
         double bestDelta = double.MaxValue;
-        for (int i = 0; i < PodcastSpeedComboBox.Items.Count; i++)
+        for (int i = 0; i < ShowSpeedComboBox.Items.Count; i++)
         {
-            if (PodcastSpeedComboBox.Items[i] is ComboBoxItem item
-                && double.TryParse(item.Tag as string, NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
+            if (ShowSpeedComboBox.Items[i] is ComboBoxItem item && double.TryParse(item.Tag as string, NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
             {
                 double delta = Math.Abs(val - speed);
-                if (delta < bestDelta)
-                {
-                    bestDelta = delta;
-                    matchIdx = i;
-                }
+                if (delta < bestDelta) { bestDelta = delta; matchIdx = i; }
             }
         }
-        if (PodcastSpeedComboBox.SelectedIndex != matchIdx)
-        {
-            PodcastSpeedComboBox.SelectedIndex = matchIdx;
-        }
+        if (ShowSpeedComboBox.SelectedIndex != matchIdx) ShowSpeedComboBox.SelectedIndex = matchIdx;
         _suppressSpeedChange = false;
     }
 
-    private void PodcastSeekSlider_PointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        ViewModel.IsScrubbing = true;
-    }
-
+    private void PodcastSeekSlider_PointerPressed(object sender, PointerRoutedEventArgs e) => ViewModel.IsScrubbing = true;
     private void PodcastSeekSlider_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (ViewModel.IsScrubbing)
-        {
-            ViewModel.IsScrubbing = false;
-            if (ViewModel.HasActiveEpisode)
-            {
-                ViewModel.SeekTo(PodcastSeekSlider.Value);
-            }
-        }
+        if (ViewModel.IsScrubbing) { ViewModel.IsScrubbing = false; if (ViewModel.HasActiveEpisode) ViewModel.SeekTo(PodcastSeekSlider.Value); }
     }
-
     private void PodcastSeekSlider_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
     {
-        if (ViewModel.IsScrubbing)
-        {
-            ViewModel.IsScrubbing = false;
-            if (ViewModel.HasActiveEpisode)
-            {
-                ViewModel.SeekTo(PodcastSeekSlider.Value);
-            }
-        }
+        if (ViewModel.IsScrubbing) { ViewModel.IsScrubbing = false; if (ViewModel.HasActiveEpisode) ViewModel.SeekTo(PodcastSeekSlider.Value); }
     }
-
     private void PodcastSeekSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_suppressSeek || !ViewModel.HasActiveEpisode)
-        {
-            return;
-        }
-        if (ViewModel.IsScrubbing)
-        {
-            ViewModel.PositionSeconds = e.NewValue;
-            return;
-        }
-        if (Math.Abs(e.NewValue - e.OldValue) >= 0.05)
-        {
-            ViewModel.SeekTo(e.NewValue);
-        }
+        if (_suppressSeek || !ViewModel.HasActiveEpisode) return;
+        if (ViewModel.IsScrubbing) { ViewModel.PositionSeconds = e.NewValue; return; }
+        if (Math.Abs(e.NewValue - e.OldValue) >= 0.05) ViewModel.SeekTo(e.NewValue);
     }
-
     private void PodcastSpeedComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ViewModel is null || _suppressSpeedChange)
-        {
-            return;
-        }
-        if (PodcastSpeedComboBox.SelectedItem is ComboBoxItem item
-            && double.TryParse(item.Tag as string, NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
-        {
+        if (ViewModel is null || _suppressSpeedChange) return;
+        if (ShowSpeedComboBox.SelectedItem is ComboBoxItem item && double.TryParse(item.Tag as string, NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
             ViewModel.Speed = val;
-        }
     }
 
-    public void FocusSearch() => FeedUrlBox.Focus(FocusState.Programmatic);
+    public void FocusSearch() => EpisodeSearchBox.Focus(FocusState.Programmatic);
     public void RefreshContent() => _ = ViewModel.RefreshAllAsync();
     public bool TryNavigateBack() => false;
     public bool TryNavigateForward() => false;
-    public void HandleEscape()
-    {
-        if (ViewModel.IsStatusOpen)
-        {
-            ViewModel.IsStatusOpen = false;
-        }
-    }
+    public void HandleEscape() { if (ViewModel.IsStatusOpen) ViewModel.IsStatusOpen = false; }
 }

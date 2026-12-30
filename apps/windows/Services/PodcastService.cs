@@ -108,6 +108,24 @@ public sealed class PodcastService
     public bool IsEpisodeDownloaded(PodcastEpisode episode) =>
         File.Exists(GetEpisodeDownloadPath(episode));
 
+    public bool DeleteEpisodeDownload(PodcastEpisode episode)
+    {
+        try
+        {
+            string path = GetEpisodeDownloadPath(episode);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+                return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public async Task<(bool Ok, string? LocalPath, string? Error)> DownloadEpisodeAsync(PodcastEpisode episode, CancellationToken ct = default)
     {
         if (!Uri.TryCreate(episode.AudioUrl, UriKind.Absolute, out var uri)

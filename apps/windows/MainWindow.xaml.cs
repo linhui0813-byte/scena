@@ -94,6 +94,35 @@ public sealed partial class MainWindow : Window
             {
                 _forceQuit = true;
                 Close();
+            }),
+            onSettings: () => DispatcherQueue.TryEnqueue(() => { RestoreWindowFromTray(); NavigateToSettings(0); }),
+            onToggleMute: () => DispatcherQueue.TryEnqueue(() =>
+            {
+                switch (_services.Playback.ActiveSource)
+                {
+                    case PlaybackSourceKind.Cinema: _services.CinemaPlayer.SetMuted(!_services.CinemaPlayer.State.IsMuted); break;
+                    case PlaybackSourceKind.Podcast: _services.PodcastPlayer.SetMuted(!_services.PodcastPlayer.State.IsMuted); break;
+                    case PlaybackSourceKind.WebChannel when PersistentWebStage.ActiveChannel is { } ch: PersistentWebStage.ToggleMuteChannel(ch.PluginId); break;
+                }
+            }),
+            getQuickChannels: () => ViewModel.GetPinnedChannels()
+                .Concat(ViewModel.GetEnabledChannels(ChannelSection.Watching))
+                .Take(6)
+                .Select(c => (c.PluginId, c.Name))
+                .ToList(),
+            onOpenChannel: pluginId => DispatcherQueue.TryEnqueue(() => { RestoreWindowFromTray(); OpenChannelByPluginIdOrUrl(pluginId); }),
+            getRecents: () => _services.WatchHistory.Document.Entries
+                .Take(5)
+                .Select(e => (e.Id, e.Title))
+                .ToList(),
+            onOpenRecent: entryId => DispatcherQueue.TryEnqueue(() =>
+            {
+                RestoreWindowFromTray();
+                var entry = _services.WatchHistory.Document.Entries.FirstOrDefault(e => e.Id == entryId);
+                if (entry is null) return;
+                if (entry.SourceKind == "localFile") OpenCinema(entry.ResumeTarget, resumePositionSeconds: WatchHistoryService.ResolveResumePosition(entry.PositionSeconds, entry.IsCompleted));
+                else if (entry.SourceKind == "podcast") OpenPodcasts(resumeTarget: entry.ResumeTarget, resumePositionSeconds: WatchHistoryService.ResolveResumePosition(entry.PositionSeconds, entry.IsCompleted));
+                else OpenChannelByPluginIdOrUrl(entry.SourcePluginID, entry.ResumeTarget);
             }));
         AppWindow.Closing += (_, args) =>
         {

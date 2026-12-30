@@ -5,8 +5,9 @@ using Scena.Windows.Models;
 namespace Scena.Windows.Services;
 
 /// <summary>
-/// Native Win32 system tray icon (<c>Shell_NotifyIconW</c>) using theme-aware tray icons
-/// with safe UI-thread marshaling and a native popup menu: Play/Pause, Show Window, Quit.
+/// Rich localized Win32 system tray icon (<c>Shell_NotifyIconW</c>) with:
+/// Now Playing header, Prev / Play-Pause / Next / Mute, Quick-Switch top channels,
+/// Recents submenu, Settings, Show Scena, and Quit.
 /// </summary>
 public sealed class TrayIconService : IDisposable
 {
@@ -30,6 +31,7 @@ public sealed class TrayIconService : IDisposable
     private const uint LrDefaultSize = 0x0040;
 
     private const uint MfString = 0x0000;
+    private const uint MfPopup = 0x0010;
     private const uint MfSeparator = 0x0800;
     private const uint MfGrayed = 0x0001;
     private const uint MfDisabled = 0x0002;
@@ -39,6 +41,12 @@ public sealed class TrayIconService : IDisposable
     private const uint CmdPlayPause = 1001;
     private const uint CmdShowWindow = 1002;
     private const uint CmdQuit = 1003;
+    private const uint CmdPrev = 1004;
+    private const uint CmdNext = 1005;
+    private const uint CmdMute = 1006;
+    private const uint CmdSettings = 1007;
+    private const uint CmdChannelBase = 2000;
+    private const uint CmdRecentBase = 3000;
 
     private const int GwlpWndProc = -4;
 
@@ -47,7 +55,16 @@ public sealed class TrayIconService : IDisposable
     private readonly DispatcherQueue _dispatcher;
     private readonly Action _onShowWindow;
     private readonly Action _onQuit;
+    private readonly Action? _onSettings;
+    private readonly Action? _onToggleMute;
+    private readonly Func<IReadOnlyList<(string PluginId, string Name)>>? _getQuickChannels;
+    private readonly Action<string>? _onOpenChannel;
+    private readonly Func<IReadOnlyList<(string Id, string Title)>>? _getRecents;
+    private readonly Action<string>? _onOpenRecent;
     private readonly WndProcDelegate _wndProc;
+
+    private readonly List<string> _menuChannelIds = [];
+    private readonly List<string> _menuRecentIds = [];
 
     private IntPtr _prevWndProc;
     private IntPtr _hIcon;
@@ -64,13 +81,25 @@ public sealed class TrayIconService : IDisposable
         DispatcherQueue dispatcher,
         bool isDarkTheme,
         Action onShowWindow,
-        Action onQuit)
+        Action onQuit,
+        Action? onSettings = null,
+        Action? onToggleMute = null,
+        Func<IReadOnlyList<(string PluginId, string Name)>>? getQuickChannels = null,
+        Action<string>? onOpenChannel = null,
+        Func<IReadOnlyList<(string Id, string Title)>>? getRecents = null,
+        Action<string>? onOpenRecent = null)
     {
         _ownerHwnd = ownerHwnd;
         _coordinator = coordinator;
         _dispatcher = dispatcher;
         _onShowWindow = onShowWindow;
         _onQuit = onQuit;
+        _onSettings = onSettings;
+        _onToggleMute = onToggleMute;
+        _getQuickChannels = getQuickChannels;
+        _onOpenChannel = onOpenChannel;
+        _getRecents = getRecents;
+        _onOpenRecent = onOpenRecent;
         _wndProc = WindowProc;
 
         try
@@ -111,7 +140,6 @@ public sealed class TrayIconService : IDisposable
     private static string? ResolveTrayIconPath(bool isDarkTheme)
     {
         string iconsDir = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons");
-        // Verified asset convention: tray-dark.ico is white glyph (for dark taskbar); tray-light.ico is black glyph (for light taskbar).
         string preferred = isDarkTheme ? "tray-dark.ico" : "tray-light.ico";
         string[] candidates =
         [
@@ -124,26 +152,14 @@ public sealed class TrayIconService : IDisposable
 
     public void UpdateThemeIcon(bool isDarkTheme)
     {
-        if (!_added || _disposed)
-        {
-            return;
-        }
+        if (!_added || _disposed) return;
         _dispatcher.TryEnqueue(() =>
         {
-            if (!_added || _disposed)
-            {
-                return;
-            }
+            if (!_added || _disposed) return;
             string? nextPath = ResolveTrayIconPath(isDarkTheme);
-            if (string.IsNullOrEmpty(nextPath) || string.Equals(nextPath, _activeIconPath, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
+            if (string.IsNullOrEmpty(nextPath) || string.Equals(nextPath, _activeIconPath, StringComparison.OrdinalIgnoreCase)) return;
             IntPtr nextIcon = LoadImageW(IntPtr.Zero, nextPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
-            if (nextIcon == IntPtr.Zero)
-            {
-                return;
-            }
+            if (nextIcon == IntPtr.Zero) return;
             var nid = new NotifyIconDataW
             {
                 cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
@@ -154,46 +170,28 @@ public sealed class TrayIconService : IDisposable
             };
             if (Shell_NotifyIconW(NimModify, ref nid))
             {
-                if (_hIcon != IntPtr.Zero)
-                {
-                    DestroyIcon(_hIcon);
-                }
+                if (_hIcon != IntPtr.Zero) DestroyIcon(_hIcon);
                 _hIcon = nextIcon;
                 _activeIconPath = nextPath;
             }
-            else
-            {
-                DestroyIcon(nextIcon);
-            }
+            else DestroyIcon(nextIcon);
         });
     }
 
     private void OnPlaybackStateChanged(object? sender, PlaybackSnapshot snapshot)
     {
-        if (!_added || _disposed)
-        {
-            return;
-        }
+        if (!_added || _disposed) return;
         _dispatcher.TryEnqueue(() =>
         {
-            if (!_added || _disposed)
-            {
-                return;
-            }
+            if (!_added || _disposed) return;
             string statusPrefix = snapshot.IsPlaying
                 ? (LocalizedStrings.IsChinese ? "正在播放" : "Playing")
                 : (LocalizedStrings.IsChinese ? "已暂停" : "Paused");
             string tip = snapshot.SourceKind == PlaybackSourceKind.None
                 ? LocalizedStrings.Get("app_name", "Scena")
                 : $"{statusPrefix}: {snapshot.Title}";
-            if (tip.Length > 120)
-            {
-                tip = tip[..120];
-            }
-            if (string.Equals(tip, _lastTip, StringComparison.Ordinal))
-            {
-                return;
-            }
+            if (tip.Length > 120) tip = tip[..120];
+            if (string.Equals(tip, _lastTip, StringComparison.Ordinal)) return;
             _lastTip = tip;
             var nid = new NotifyIconDataW
             {
@@ -226,33 +224,69 @@ public sealed class TrayIconService : IDisposable
         else if (msg == WmCommand && !_disposed)
         {
             uint cmd = (uint)(wParam.ToInt64() & 0xFFFF);
-            if (HandleCommand(cmd))
-            {
-                return IntPtr.Zero;
-            }
+            if (HandleCommand(cmd)) return IntPtr.Zero;
         }
-
         return CallWindowProcW(_prevWndProc, hwnd, msg, wParam, lParam);
     }
 
     private void ShowContextMenu()
     {
         IntPtr menu = CreatePopupMenu();
-        if (menu == IntPtr.Zero)
-        {
-            return;
-        }
+        if (menu == IntPtr.Zero) return;
+        IntPtr channelsSub = IntPtr.Zero;
+        IntPtr recentsSub = IntPtr.Zero;
+        _menuChannelIds.Clear();
+        _menuRecentIds.Clear();
+
         try
         {
             var snap = _coordinator.Snapshot;
             bool hasSource = snap.SourceKind != PlaybackSourceKind.None;
             bool zh = LocalizedStrings.IsChinese;
-            string toggleLabel = snap.IsPlaying
-                ? (zh ? "暂停" : "Pause")
-                : (zh ? "播放" : "Play");
-            uint playFlags = MfString | (hasSource ? 0u : (MfGrayed | MfDisabled));
 
-            AppendMenuW(menu, playFlags, CmdPlayPause, toggleLabel);
+            // Now Playing status line
+            string nowLabel = hasSource
+                ? $"{(snap.IsPlaying ? "▶" : "❚❚")}  {(snap.Title.Length > 36 ? snap.Title[..36] + "…" : snap.Title)}"
+                : (zh ? "未在播放" : "Nothing Playing");
+            AppendMenuW(menu, MfString | MfGrayed | MfDisabled, 0, nowLabel);
+            AppendMenuW(menu, MfSeparator, 0, null);
+
+            uint transportFlags = MfString | (hasSource ? 0u : (MfGrayed | MfDisabled));
+            AppendMenuW(menu, transportFlags, CmdPrev, zh ? "上一项" : "Previous");
+            AppendMenuW(menu, transportFlags, CmdPlayPause, snap.IsPlaying ? (zh ? "暂停" : "Pause") : (zh ? "播放" : "Play"));
+            AppendMenuW(menu, transportFlags, CmdNext, zh ? "下一项" : "Next");
+            AppendMenuW(menu, transportFlags, CmdMute, zh ? "静音 / 恢复" : "Toggle Mute");
+            AppendMenuW(menu, MfSeparator, 0, null);
+
+            // Quick-Switch Top Channels submenu
+            var quickChannels = _getQuickChannels?.Invoke() ?? [];
+            if (quickChannels.Count > 0)
+            {
+                channelsSub = CreatePopupMenu();
+                for (int i = 0; i < Math.Min(6, quickChannels.Count); i++)
+                {
+                    _menuChannelIds.Add(quickChannels[i].PluginId);
+                    AppendMenuW(channelsSub, MfString, (nuint)(CmdChannelBase + i), quickChannels[i].Name);
+                }
+                AppendMenuW(menu, MfPopup, (nuint)channelsSub, zh ? "快速切换频道" : "Quick-Switch Channels");
+            }
+
+            // Recents submenu
+            var recents = _getRecents?.Invoke() ?? [];
+            if (recents.Count > 0)
+            {
+                recentsSub = CreatePopupMenu();
+                for (int i = 0; i < Math.Min(5, recents.Count); i++)
+                {
+                    _menuRecentIds.Add(recents[i].Id);
+                    string rTitle = recents[i].Title.Length > 40 ? recents[i].Title[..40] + "…" : recents[i].Title;
+                    AppendMenuW(recentsSub, MfString, (nuint)(CmdRecentBase + i), rTitle);
+                }
+                AppendMenuW(menu, MfPopup, (nuint)recentsSub, zh ? "最近观看" : "Recents");
+            }
+
+            AppendMenuW(menu, MfSeparator, 0, null);
+            AppendMenuW(menu, MfString, CmdSettings, LocalizedStrings.SettingsTitle);
             AppendMenuW(menu, MfString, CmdShowWindow, LocalizedStrings.Get("tray_showWindow", zh ? "显示 Scena" : "Show Scena"));
             AppendMenuW(menu, MfSeparator, 0, null);
             AppendMenuW(menu, MfString, CmdQuit, LocalizedStrings.Get("tray_quitShort", zh ? "退出" : "Quit"));
@@ -260,12 +294,8 @@ public sealed class TrayIconService : IDisposable
             GetCursorPos(out var pt);
             SetForegroundWindow(_ownerHwnd);
             uint selected = TrackPopupMenu(menu, TpmRightButton | TpmReturnCmd, pt.X, pt.Y, 0, _ownerHwnd, IntPtr.Zero);
-            // KB135788: post WM_NULL so the tray popup dismisses reliably when clicking outside.
             _ = PostMessageW(_ownerHwnd, WmNull, IntPtr.Zero, IntPtr.Zero);
-            if (selected != 0)
-            {
-                HandleCommand(selected);
-            }
+            if (selected != 0) HandleCommand(selected);
         }
         finally
         {
@@ -275,49 +305,47 @@ public sealed class TrayIconService : IDisposable
 
     private bool HandleCommand(uint cmd)
     {
+        if (cmd >= CmdChannelBase && cmd < CmdChannelBase + 100)
+        {
+            int idx = (int)(cmd - CmdChannelBase);
+            if (idx < _menuChannelIds.Count) _onOpenChannel?.Invoke(_menuChannelIds[idx]);
+            return true;
+        }
+        if (cmd >= CmdRecentBase && cmd < CmdRecentBase + 100)
+        {
+            int idx = (int)(cmd - CmdRecentBase);
+            if (idx < _menuRecentIds.Count) _onOpenRecent?.Invoke(_menuRecentIds[idx]);
+            return true;
+        }
         switch (cmd)
         {
-            case CmdPlayPause:
-                _coordinator.TogglePlayPause();
-                return true;
-            case CmdShowWindow:
-                _onShowWindow();
-                return true;
-            case CmdQuit:
-                _onQuit();
-                return true;
-            default:
-                return false;
+            case CmdPlayPause: _coordinator.TogglePlayPause(); return true;
+            case CmdPrev: _coordinator.Previous(); return true;
+            case CmdNext: _coordinator.Next(); return true;
+            case CmdMute: _onToggleMute?.Invoke(); return true;
+            case CmdSettings: _onSettings?.Invoke(); return true;
+            case CmdShowWindow: _onShowWindow(); return true;
+            case CmdQuit: _onQuit(); return true;
+            default: return false;
         }
     }
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
+        if (_disposed) return;
         _disposed = true;
         _coordinator.StateChanged -= OnPlaybackStateChanged;
-
         if (_added)
         {
-            var nid = new NotifyIconDataW
-            {
-                cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
-                hWnd = _ownerHwnd,
-                uID = 1,
-            };
+            var nid = new NotifyIconDataW { cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(), hWnd = _ownerHwnd, uID = 1 };
             _ = Shell_NotifyIconW(NimDelete, ref nid);
             _added = false;
         }
-
         if (_prevWndProc != IntPtr.Zero)
         {
             SetWindowLongPtrW(_ownerHwnd, GwlpWndProc, _prevWndProc);
             _prevWndProc = IntPtr.Zero;
         }
-
         if (_hIcon != IntPtr.Zero)
         {
             DestroyIcon(_hIcon);
@@ -329,11 +357,7 @@ public sealed class TrayIconService : IDisposable
     private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct PointStruct
-    {
-        public int X;
-        public int Y;
-    }
+    private struct PointStruct { public int X; public int Y; }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct NotifyIconDataW
@@ -361,43 +385,32 @@ public sealed class TrayIconService : IDisposable
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool Shell_NotifyIconW(uint dwMessage, ref NotifyIconDataW lpData);
-
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr LoadImageW(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
-
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyIcon(IntPtr hIcon);
-
     [DllImport("user32.dll")]
     private static extern IntPtr CreatePopupMenu();
-
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AppendMenuW(IntPtr hMenu, uint uFlags, nuint uIDNewItem, string? lpNewItem);
-
     [DllImport("user32.dll")]
     private static extern uint TrackPopupMenu(IntPtr hMenu, uint uFlags, int x, int y, int nReserved, IntPtr hWnd, IntPtr prcRect);
-
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyMenu(IntPtr hMenu);
-
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out PointStruct lpPoint);
-
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
-
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-
     [DllImport("user32.dll", EntryPoint = "CallWindowProcW")]
     private static extern IntPtr CallWindowProcW(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 }
