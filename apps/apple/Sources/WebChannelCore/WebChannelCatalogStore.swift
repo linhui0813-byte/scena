@@ -151,22 +151,23 @@ public final class WebChannelCatalogStore {
     }
 
     public func reorderChannels(from source: IndexSet, to destination: Int, within ids: [String]) {
-        guard !ids.isEmpty else { return }
-        var reordered = ids
-        let moving = source.sorted().reversed().compactMap { reordered.indices.contains($0) ? reordered.remove(at: $0) : nil }.reversed()
-        reordered.insert(contentsOf: moving, at: min(reordered.count, max(0, destination - source.filter { $0 < destination }.count)))
-        let subset = Set(ids)
+        let movingIDs = source.sorted().compactMap { ids.indices.contains($0) ? ids[$0] : nil }
+        guard !movingIDs.isEmpty else { return }
+        let movingSet = Set(movingIDs), subset = Set(ids)
+        let anchorID = ids[max(0, min(ids.count, destination))...].first { !movingSet.contains($0) }
         do {
             try mutateStateAndSave { state in
                 let freshOrder = state["channelOrder"] as? [String] ?? []
                 let freshPins = state["pinnedIds"] as? [String] ?? []
-                var cursor = 0
-                let nextOrder = Self.orderedItems(channels, channelOrder: freshOrder, pinnedIDs: freshPins).map(\.id).map { item -> String in
-                    guard subset.contains(item) else { return item }
-                    defer { cursor += 1 }
-                    return reordered[cursor]
-                }
-                return ["channelOrder": nextOrder]
+                let currentAll = Self.orderedItems(channels, channelOrder: freshOrder, pinnedIDs: freshPins).map(\.id)
+                let movingInOrder = movingIDs.filter { currentAll.contains($0) }
+                guard !movingInOrder.isEmpty else { return [:] }
+                var nextOrder = currentAll.filter { !movingSet.contains($0) }
+                let insertIdx = anchorID.flatMap { nextOrder.firstIndex(of: $0) }
+                    ?? nextOrder.lastIndex(where: { subset.contains($0) }).map { $0 + 1 }
+                    ?? nextOrder.endIndex
+                nextOrder.insert(contentsOf: movingInOrder, at: insertIdx)
+                return nextOrder == currentAll ? [:] : ["channelOrder": nextOrder]
             }
         } catch { recordStateError(error) }
     }

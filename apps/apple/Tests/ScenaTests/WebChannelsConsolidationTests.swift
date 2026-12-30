@@ -774,4 +774,33 @@ struct WebChannelsConsolidationTests {
         #expect(!afterToggle.isChannelPinned(WebChannelCatalog.netflixID))
         #expect(afterToggle.isChannelPinned(WebChannelCatalog.primeVideoID))
     }
+
+    @Test("Stage 0B R2 P1: Stale reorderChannels preserves concurrent peer reordering")
+    @MainActor
+    func staleReorderChannelsPreservesPeerOrder() throws {
+        let tmp = try makeTempSupportDir("scena-wc-r2-reorder")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let storeSeed = WebChannelCatalogStore(appSupportDir: tmp)
+        let c = try storeSeed.addChannel(name: "ChannelC", homeURL: "https://channelc.example.org/")
+        let d = try storeSeed.addChannel(name: "ChannelD", homeURL: "https://channeld.example.org/")
+        let a = WebChannelCatalog.netflixID
+        let b = WebChannelCatalog.primeVideoID
+        #expect(storeSeed.orderedChannels.map(\.id) == [a, b, c.id, d.id])
+
+        // Open stale storeA + peer storeB on exact baseline [A, B, C, D].
+        let storeA = WebChannelCatalogStore(appSupportDir: tmp)
+        let storeB = WebChannelCatalogStore(appSupportDir: tmp)
+        let staleIDs = [a, b, c.id, d.id]
+
+        // Peer reorders [A, B, C, D] -> [B, A, C, D] on disk.
+        storeB.reorderChannels(from: IndexSet(integer: 1), to: 0, within: staleIDs)
+        let afterPeer = WebChannelCatalogStore(appSupportDir: tmp)
+        #expect(afterPeer.orderedChannels.map(\.id) == [b, a, c.id, d.id])
+
+        // Stale storeA moves D (index 3) before C (destination 2) using stale [A, B, C, D].
+        storeA.reorderChannels(from: IndexSet(integer: 3), to: 2, within: staleIDs)
+        let finalStore = WebChannelCatalogStore(appSupportDir: tmp)
+        #expect(finalStore.orderedChannels.map(\.id) == [b, a, d.id, c.id])
+    }
 }
