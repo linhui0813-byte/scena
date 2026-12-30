@@ -21,17 +21,25 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     private byte[] _uiFrameBuffer = [];
     private int _frameDispatchPending;
     private bool _isAudioActive;
+    private bool _isHero;
+    private bool _isUpNext;
     private bool _isPlaying;
     private bool _disposed;
     private bool _gpuSurfaceAttached;
     private bool _isGpuRenderActive;
     private bool _isRenderedInHero;
+    private bool _preCueDone;
+    private double _positionSeconds;
+    private double _durationSeconds = 120.0;
     private IntPtr _inlinePanelNativePtr;
     private double _inlineWidth;
     private double _inlineHeight;
     private double _inlineScale = 1.0;
     private IntPtr _heroPanelNativePtr;
     private string _statusBadge = "Idle";
+    private readonly Func<bool> _isPreCueEnabled;
+    private readonly Func<string> _getDirectorMode;
+    private IReadOnlyList<HeatmapPoint> _heatmapPoints = [];
 
     public event EventHandler<VideoWallTileViewModel>? TileStateChanged;
 
@@ -42,6 +50,60 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     public string KindLabel => Entry.Kind.ToUpperInvariant();
     public bool IsWebTile => VideoWallService.IsWebTile(Entry);
     public bool IsVideoTile => !IsWebTile;
+    public IReadOnlyList<HeatmapPoint> HeatmapPoints => _heatmapPoints;
+    public double PositionSeconds
+    {
+        get => _positionSeconds;
+        private set
+        {
+            if (SetProperty(ref _positionSeconds, value))
+            {
+                OnPropertyChanged(nameof(ProgressFraction));
+                OnPropertyChanged(nameof(PositionLabel));
+            }
+        }
+    }
+    public double DurationSeconds
+    {
+        get => _durationSeconds;
+        private set
+        {
+            if (SetProperty(ref _durationSeconds, Math.Max(1.0, value)))
+            {
+                OnPropertyChanged(nameof(ProgressFraction));
+                OnPropertyChanged(nameof(DurationLabel));
+            }
+        }
+    }
+    public double ProgressFraction => DurationSeconds > 0 ? Math.Clamp(PositionSeconds / DurationSeconds, 0.0, 1.0) : 0.0;
+    public string PositionLabel => SubtitleOverlayHelper.FormatTimestamp(PositionSeconds);
+    public string DurationLabel => SubtitleOverlayHelper.FormatTimestamp(DurationSeconds);
+    public bool IsHero
+    {
+        get => _isHero;
+        set
+        {
+            if (SetProperty(ref _isHero, value))
+            {
+                OnPropertyChanged(nameof(ShowOnStageBadge));
+            }
+        }
+    }
+    public bool IsUpNext
+    {
+        get => _isUpNext;
+        set => SetProperty(ref _isUpNext, value);
+    }
+    public bool ShowOnStageBadge => IsHero && !IsUpNext;
+    public void SetVolumeDirect(double percent) => _player?.SetVolume(percent);
+    public void SetMutedDirect(bool muted) => _player?.SetMuted(muted);
+    public void SeekTo(double seconds)
+    {
+        if (IsWebTile || _player is null || !double.IsFinite(seconds)) return;
+        double target = Math.Clamp(seconds, 0, Math.Max(1.0, DurationSeconds));
+        _player.Seek(target);
+        PositionSeconds = target;
+    }
     public string WebNoticeText => LocalizedStrings.IsChinese
         ? "网页画面 — 请在频道或浏览器中打开（不送入 libmpv）。"
         : "Web tile — open in channel or browser (not sent to libmpv).";
@@ -84,15 +146,21 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     public bool IsAudioActive
     {
         get => _isAudioActive;
-        set
+        set => SetAudioActiveState(value, applyImmediately: true);
+    }
+
+    public void SetAudioActiveState(bool value, bool applyImmediately)
+    {
+        if (SetProperty(ref _isAudioActive, value))
         {
-            if (SetProperty(ref _isAudioActive, value))
+            if (applyImmediately)
             {
                 _player?.SetMuted(!value);
-                OnPropertyChanged(nameof(AudioGlyph));
-                OnPropertyChanged(nameof(AudioBadgeLabel));
-                OnPropertyChanged(nameof(BorderThicknessValue));
+                if (value) _player?.SetVolume(100.0);
             }
+            OnPropertyChanged(nameof(AudioGlyph));
+            OnPropertyChanged(nameof(AudioBadgeLabel));
+            OnPropertyChanged(nameof(BorderThicknessValue));
         }
     }
 
@@ -128,7 +196,9 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         bool isAudioActive,
         Action<VideoWallTileViewModel> onAudioRequested,
         Action<VideoWallTileViewModel> onRemoveRequested,
-        Action<VideoWallTileViewModel> onOpenCinemaRequested)
+        Action<VideoWallTileViewModel> onOpenCinemaRequested,
+        Func<bool>? isPreCueEnabled = null,
+        Func<string>? getDirectorMode = null)
     {
         Entry = entry;
         _dispatcher = dispatcher;
@@ -136,6 +206,9 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         _onAudioRequested = onAudioRequested;
         _onRemoveRequested = onRemoveRequested;
         _onOpenCinemaRequested = onOpenCinemaRequested;
+        _isPreCueEnabled = isPreCueEnabled ?? (() => true);
+        _getDirectorMode = getDirectorMode ?? (() => "smartHeat");
+        _heatmapPoints = WallLayoutHelper.LoadHeatmap(entry.SourceUri);
     }
 
     public void SetRenderSize(int width, int height)
@@ -284,12 +357,14 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
                 return;
             }
             _player.SetMuted(!_isAudioActive);
+            _player.SetVolume(_isAudioActive ? 100.0 : 0.0);
             _player.SetLoop(true);
             IsGpuRenderActive = _player.IsGpuRenderActive;
             OnPropertyChanged(nameof(IsGpuSurfaceVisible));
             OnPropertyChanged(nameof(IsSoftwareImageVisible));
             _player.FrameAvailable += OnFrameAvailable;
             _player.StateChanged += OnPlayerStateChanged;
+            _player.FileLoaded += OnPlayerFileLoaded;
         }
 
         if (_player.Load(Entry.SourceUri, autoPlay))
@@ -301,6 +376,20 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         else
         {
             StatusBadge = LocalizedStrings.IsChinese ? "不可用" : "Unavailable";
+        }
+    }
+
+    private void OnPlayerFileLoaded(object? sender, string source)
+    {
+        if (_disposed || _preCueDone || !_isPreCueEnabled() || _player is null) return;
+        _preCueDone = true;
+        var mode = _getDirectorMode();
+        double? cue = string.Equals(mode, "randomCruise", StringComparison.OrdinalIgnoreCase)
+            ? WallLayoutHelper.PickRandomHeatPointSeconds(_heatmapPoints)
+            : WallLayoutHelper.FindFirstPeakSeconds(_heatmapPoints);
+        if (cue is > 2.0)
+        {
+            _player.Seek(cue.Value);
         }
     }
 
@@ -343,7 +432,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         _player.TogglePause();
     }
 
-    public double CurrentPositionSeconds => _player?.State.PositionSeconds ?? 0;
+    public double CurrentPositionSeconds => _player?.State.PositionSeconds ?? _positionSeconds;
 
     public void Pause()
     {
@@ -363,6 +452,15 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
                 return;
             }
             IsPlaying = snap.IsPlaying;
+            PositionSeconds = snap.PositionSeconds;
+            if (snap.DurationSeconds > 0)
+            {
+                DurationSeconds = snap.DurationSeconds;
+                if (_heatmapPoints.Count == 24 && _heatmapPoints.All(p => Math.Abs(p.Value - 0.25) < 0.001))
+                {
+                    _heatmapPoints = WallLayoutHelper.BuildFlatOrFallbackCurve(snap.DurationSeconds);
+                }
+            }
             string stateLabel = snap.IsPlaying
                 ? (LocalizedStrings.IsChinese ? "播放中" : "Playing")
                 : (LocalizedStrings.IsChinese ? "已暂停" : "Paused");
@@ -441,6 +539,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         {
             _player.FrameAvailable -= OnFrameAvailable;
             _player.StateChanged -= OnPlayerStateChanged;
+            _player.FileLoaded -= OnPlayerFileLoaded;
             _player.Dispose();
             _player = null;
         }
@@ -456,20 +555,30 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
     private string _statusMessage = string.Empty;
     private bool _isStatusOpen;
 
+    private CancellationTokenSource? _crossfadeCts;
+    public event EventHandler? LayoutInvalidated;
     public ObservableCollection<VideoWallTileViewModel> Tiles { get; } = [];
+    public ObservableCollection<VideoWallBookmarkEntry> Bookmarks { get; } = [];
+    public ObservableCollection<VideoWallCollectionEntry> Collections { get; } = [];
+    public bool HasBookmarks => Bookmarks.Count > 0;
+    public bool HasCollections => Collections.Count > 0;
+    public bool IsAnyAudioActive => Tiles.Any(t => t.IsAudioActive);
+    public string MuteAllGlyph => IsAnyAudioActive ? "\uE767" : "\uE74F";
+    private string? _lastActiveTileId;
 
     public string Layout
     {
         get => _layout;
         set
         {
-            string normalized = value is "stageRail" or "1x2" or "2x2" or "2x3" ? value : "2x2";
+            string normalized = value is "stageRail" or "1x2" or "2x2" or "2x3" ? value : "stageRail";
             if (SetProperty(ref _layout, normalized))
             {
                 _services.VideoWall.SetLayout(normalized);
                 OnPropertyChanged(nameof(DesiredColumns));
                 OnPropertyChanged(nameof(DesiredRows));
                 OnPropertyChanged(nameof(IsStageRail));
+                LayoutInvalidated?.Invoke(this, EventArgs.Empty);
             }
         }
     }
@@ -549,6 +658,12 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
             }
         }
         if (pick is null) return;
+        foreach (var t in Tiles) t.IsUpNext = false;
+        if (elapsed < maxHold - 4.0)
+        {
+            pick.IsUpNext = true;
+            return;
+        }
         if (current is not null)
         {
             _tileCooldownUntil[current.Id] = now.AddSeconds(cooldown);
@@ -557,15 +672,138 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         SelectAudioTile(pick);
     }
 
+    public void ReloadBookmarksAndCollections()
+    {
+        Bookmarks.Clear();
+        foreach (var b in _services.VideoWall.Document.Bookmarks) Bookmarks.Add(b);
+        Collections.Clear();
+        foreach (var c in _services.VideoWall.Document.Collections) Collections.Add(c);
+        OnPropertyChanged(nameof(HasBookmarks));
+        OnPropertyChanged(nameof(HasCollections));
+    }
+
+    public IReadOnlyList<double> GetBookmarkFractionsForTile(VideoWallTileViewModel tile)
+    {
+        double dur = Math.Max(1.0, tile.DurationSeconds);
+        return Bookmarks
+            .Where(b => string.Equals(b.SourceUri, tile.SourceUri, StringComparison.OrdinalIgnoreCase))
+            .Select(b => Math.Clamp(b.PositionSeconds / dur, 0.0, 1.0))
+            .ToList();
+    }
+
     public void BookmarkActiveTile()
     {
-        var active = Tiles.FirstOrDefault(t => t.IsAudioActive) ?? Tiles.FirstOrDefault();
+        var active = Tiles.FirstOrDefault(t => t.IsHero) ?? Tiles.FirstOrDefault(t => t.IsAudioActive) ?? Tiles.FirstOrDefault();
         if (active is null) return;
         if (_services.VideoWall.AddBookmark(active.Title, active.SourceUri, active.CurrentPositionSeconds) is not null)
         {
+            ReloadBookmarksAndCollections();
+            LayoutInvalidated?.Invoke(this, EventArgs.Empty);
             StatusMessage = $"Bookmarked '{active.Title}' at {SubtitleOverlayHelper.FormatTimestamp(active.CurrentPositionSeconds)}.";
             IsStatusOpen = true;
         }
+    }
+
+    public void RenameBookmark(string id, string newTitle)
+    {
+        if (_services.VideoWall.RenameBookmark(id, newTitle))
+        {
+            ReloadBookmarksAndCollections();
+        }
+    }
+
+    public void RemoveBookmark(string id)
+    {
+        if (_services.VideoWall.RemoveBookmark(id))
+        {
+            ReloadBookmarksAndCollections();
+            LayoutInvalidated?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void SeekToBookmark(VideoWallBookmarkEntry bookmark)
+    {
+        var tile = Tiles.FirstOrDefault(t => string.Equals(t.SourceUri, bookmark.SourceUri, StringComparison.OrdinalIgnoreCase));
+        if (tile is not null)
+        {
+            SelectAudioTile(tile);
+            tile.SeekTo(bookmark.PositionSeconds);
+        }
+    }
+
+    public void SaveCurrentCollection(string name)
+    {
+        if (Tiles.Count == 0 || string.IsNullOrWhiteSpace(name)) return;
+        if (_services.VideoWall.SaveCollection(name, Tiles.Select(t => t.Id).ToList()) is not null)
+        {
+            ReloadBookmarksAndCollections();
+        }
+    }
+
+    public void RenameCollection(string id, string newName)
+    {
+        if (_services.VideoWall.RenameCollection(id, newName))
+        {
+            ReloadBookmarksAndCollections();
+        }
+    }
+
+    public void DeleteCollection(string id)
+    {
+        if (_services.VideoWall.DeleteCollection(id))
+        {
+            ReloadBookmarksAndCollections();
+        }
+    }
+
+    public void LoadCollection(VideoWallCollectionEntry collection)
+    {
+        if (collection.TileIds.Count == 0) return;
+        var first = Tiles.FirstOrDefault(t => collection.TileIds.Contains(t.Id, StringComparer.OrdinalIgnoreCase));
+        if (first is not null)
+        {
+            SelectAudioTile(first);
+        }
+    }
+
+    public void AdvanceToNextTile()
+    {
+        if (Tiles.Count < 2) return;
+        int cur = Tiles.ToList().FindIndex(t => t.IsHero || t.IsAudioActive);
+        int next = cur < 0 ? 0 : (cur + 1) % Tiles.Count;
+        SelectAudioTile(Tiles[next]);
+    }
+
+    public void CycleLayout()
+    {
+        Layout = Layout switch
+        {
+            "stageRail" => "1x2",
+            "1x2" => "2x2",
+            "2x2" => "2x3",
+            _ => "stageRail",
+        };
+    }
+
+    public void ToggleMuteAll()
+    {
+        if (IsAnyAudioActive)
+        {
+            _lastActiveTileId = Tiles.FirstOrDefault(t => t.IsAudioActive)?.Id ?? _lastActiveTileId;
+            MuteAll();
+        }
+        else
+        {
+            var restore = Tiles.FirstOrDefault(t => string.Equals(t.Id, _lastActiveTileId, StringComparison.OrdinalIgnoreCase))
+                ?? Tiles.FirstOrDefault();
+            if (restore is not null) SelectAudioTile(restore);
+        }
+    }
+
+    public void ToggleHeroPlayPause()
+    {
+        var hero = Tiles.FirstOrDefault(t => t.IsHero) ?? Tiles.FirstOrDefault(t => t.IsAudioActive) ?? Tiles.FirstOrDefault();
+        hero?.TogglePlayPause();
     }
 
     public string StreamInput
@@ -620,8 +858,13 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
                 activeVm = vm;
             }
         }
+        UpdateHeroFlags();
+        ReloadBookmarksAndCollections();
         OnPropertyChanged(nameof(HasNoTiles));
         OnPropertyChanged(nameof(HasTiles));
+        OnPropertyChanged(nameof(IsAnyAudioActive));
+        OnPropertyChanged(nameof(MuteAllGlyph));
+        LayoutInvalidated?.Invoke(this, EventArgs.Empty);
 
         bool allowedToPlay = true;
         if (hasActive && activeVm is not null)
@@ -690,8 +933,12 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         }
         var vm = CreateTileVm(entry, isActive);
         Tiles.Add(vm);
+        UpdateHeroFlags();
         OnPropertyChanged(nameof(HasNoTiles));
         OnPropertyChanged(nameof(HasTiles));
+        OnPropertyChanged(nameof(IsAnyAudioActive));
+        OnPropertyChanged(nameof(MuteAllGlyph));
+        LayoutInvalidated?.Invoke(this, EventArgs.Empty);
         if (isActive)
         {
             if (_services.Playback.ActivateSource(PlaybackSourceKind.VideoWall, vm.Title, $"Video Wall ({Layout})", isPlaying: true))
@@ -705,6 +952,15 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void UpdateHeroFlags()
+    {
+        var hero = Tiles.FirstOrDefault(t => t.IsAudioActive) ?? Tiles.FirstOrDefault();
+        foreach (var t in Tiles)
+        {
+            t.IsHero = ReferenceEquals(t, hero);
+        }
+    }
+
     public void SelectAudioTile(VideoWallTileViewModel target)
     {
         if (!_services.VideoWall.SetActiveAudioTile(target.Id))
@@ -713,10 +969,43 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
             IsStatusOpen = true;
             return;
         }
-        foreach (var tile in Tiles)
+        _crossfadeCts?.Cancel();
+        var previous = Tiles.FirstOrDefault(t => t.IsAudioActive && !ReferenceEquals(t, target));
+        _lastActiveTileId = target.Id;
+        target.IsUpNext = false;
+
+        bool crossfade = _services.Preferences.Current.TubeWallAudioCrossfade
+            && previous is not null
+            && !previous.IsWebTile
+            && !target.IsWebTile;
+
+        if (crossfade && previous is not null)
         {
-            tile.IsAudioActive = string.Equals(tile.Id, target.Id, StringComparison.OrdinalIgnoreCase);
+            foreach (var tile in Tiles)
+            {
+                bool isTarget = ReferenceEquals(tile, target);
+                bool isPrev = ReferenceEquals(tile, previous);
+                tile.SetAudioActiveState(isTarget, applyImmediately: !isTarget && !isPrev);
+            }
+            var cts = new CancellationTokenSource();
+            _crossfadeCts = cts;
+            double targetVol = Math.Clamp(_services.Preferences.Current.Volume * 100.0, 20.0, 150.0);
+            target.SetMutedDirect(false);
+            target.SetVolumeDirect(0);
+            _ = RunCrossfadeAsync(previous, target, targetVol, cts.Token);
         }
+        else
+        {
+            foreach (var tile in Tiles)
+            {
+                tile.SetAudioActiveState(ReferenceEquals(tile, target), applyImmediately: true);
+            }
+        }
+
+        UpdateHeroFlags();
+        OnPropertyChanged(nameof(IsAnyAudioActive));
+        OnPropertyChanged(nameof(MuteAllGlyph));
+        LayoutInvalidated?.Invoke(this, EventArgs.Empty);
         _services.Playback.ActivateSource(
             PlaybackSourceKind.VideoWall,
             target.Title,
@@ -724,13 +1013,42 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
             isPlaying: target.IsPlaying);
     }
 
+    private static async Task RunCrossfadeAsync(
+        VideoWallTileViewModel outgoing,
+        VideoWallTileViewModel incoming,
+        double targetVol,
+        CancellationToken ct)
+    {
+        int steps = Math.Max(1, WallLayoutHelper.DefaultCrossfadeDurationMs / WallLayoutHelper.CrossfadeStepMs);
+        try
+        {
+            for (int i = 1; i <= steps; i++)
+            {
+                await Task.Delay(WallLayoutHelper.CrossfadeStepMs, ct);
+                double t = (double)i / steps;
+                var (fadeOut, fadeIn) = WallLayoutHelper.ComputeCrossfadeVolumes(t, targetVol);
+                outgoing.SetVolumeDirect(fadeOut);
+                incoming.SetVolumeDirect(fadeIn);
+            }
+            outgoing.SetMutedDirect(true);
+            outgoing.SetVolumeDirect(0);
+            incoming.SetVolumeDirect(targetVol);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
     public void MuteAll()
     {
+        _crossfadeCts?.Cancel();
         _services.VideoWall.SetActiveAudioTile(null);
         foreach (var tile in Tiles)
         {
             tile.IsAudioActive = false;
         }
+        OnPropertyChanged(nameof(IsAnyAudioActive));
+        OnPropertyChanged(nameof(MuteAllGlyph));
         _services.Playback.ClearActiveSource(PlaybackSourceKind.VideoWall);
     }
 
@@ -762,7 +1080,9 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
             isActive,
             onAudioRequested: SelectAudioTile,
             onRemoveRequested: RemoveTile,
-            onOpenCinemaRequested: t => OpenInCinemaHandler?.Invoke(t.SourceUri));
+            onOpenCinemaRequested: t => OpenInCinemaHandler?.Invoke(t.SourceUri),
+            isPreCueEnabled: () => _services.Preferences.Current.TubeWallPreCueEnabled,
+            getDirectorMode: () => _services.Preferences.Current.TubeWallDirectorMode);
         vm.TileStateChanged += OnTileStateChanged;
         return vm;
     }
@@ -822,12 +1142,17 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
             }
         }
 
+        UpdateHeroFlags();
         OnPropertyChanged(nameof(HasNoTiles));
         OnPropertyChanged(nameof(HasTiles));
+        OnPropertyChanged(nameof(IsAnyAudioActive));
+        OnPropertyChanged(nameof(MuteAllGlyph));
+        LayoutInvalidated?.Invoke(this, EventArgs.Empty);
     }
 
     private void DisposeTiles()
     {
+        _crossfadeCts?.Cancel();
         foreach (var tile in Tiles)
         {
             tile.TileStateChanged -= OnTileStateChanged;

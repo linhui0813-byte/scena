@@ -328,6 +328,16 @@ public sealed class VideoWallService
     public bool RemoveBookmark(string bookmarkId) =>
         Update(doc => doc.Bookmarks.RemoveAll(b => string.Equals(b.Id, bookmarkId, StringComparison.OrdinalIgnoreCase)));
 
+    public bool RenameBookmark(string bookmarkId, string newTitle)
+    {
+        if (string.IsNullOrWhiteSpace(newTitle)) return false;
+        return Update(doc =>
+        {
+            var bm = doc.Bookmarks.FirstOrDefault(b => string.Equals(b.Id, bookmarkId, StringComparison.OrdinalIgnoreCase));
+            if (bm is not null) bm.Title = newTitle.Trim();
+        });
+    }
+
     public VideoWallCollectionEntry? SaveCollection(string name, IReadOnlyList<string> tileIds)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
@@ -343,6 +353,19 @@ public sealed class VideoWallService
             doc.Collections.Add(col);
         }) ? col : null;
     }
+
+    public bool RenameCollection(string collectionId, string newName)
+    {
+        if (string.IsNullOrWhiteSpace(newName)) return false;
+        return Update(doc =>
+        {
+            var col = doc.Collections.FirstOrDefault(c => string.Equals(c.Id, collectionId, StringComparison.OrdinalIgnoreCase));
+            if (col is not null) col.Name = newName.Trim();
+        });
+    }
+
+    public bool DeleteCollection(string collectionId) =>
+        Update(doc => doc.Collections.RemoveAll(c => string.Equals(c.Id, collectionId, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
     /// Reads yt-dlp style <c>&lt;video&gt;.info.json</c> heatmap points next to a local file, returning

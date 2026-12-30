@@ -197,7 +197,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
         MpvNative.SetOptionString(_mpv, "input-vo-keyboard", "no");
         MpvNative.SetOptionString(_mpv, "osd-level", "0");
         MpvNative.SetOptionString(_mpv, "sub-auto", "no"); // Subtitles parsed via Rust spina_kernel.dll overlay
-        MpvNative.SetOptionString(_mpv, "volume-max", "150");
+        MpvNative.SetOptionString(_mpv, "volume-max", "200");
         MpvNative.SetOptionString(_mpv, "video-timing-offset", "0");
 
         if (_mode == MpvRenderMode.AudioOnly)
@@ -626,7 +626,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
 
     public void SetVolume(double percent)
     {
-        double clamped = double.IsFinite(percent) ? Math.Clamp(percent, 0.0, 150.0) : 100.0;
+        double clamped = double.IsFinite(percent) ? Math.Clamp(percent, 0.0, 200.0) : 100.0;
         lock (_handleLock)
         {
             if (_mpv != IntPtr.Zero && !_disposed)
@@ -802,6 +802,72 @@ public sealed unsafe class MpvPlayerService : IDisposable
         {
             if (_mpv == IntPtr.Zero || _disposed) return;
             MpvNative.SetPropertyString(_mpv, "audio-device", string.IsNullOrWhiteSpace(deviceName) ? "auto" : deviceName);
+        }
+    }
+
+    public void SetVideoAspectOverride(string? aspect)
+    {
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed) return;
+            string value = string.IsNullOrWhiteSpace(aspect) || aspect == "auto" ? "-1" : aspect;
+            MpvNative.SetPropertyString(_mpv, "video-aspect-override", value);
+        }
+    }
+
+    public void SetVideoZoom(double zoom)
+    {
+        if (!double.IsFinite(zoom)) return;
+        double clamped = Math.Clamp(zoom, -1.0, 2.0);
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed) return;
+            MpvNative.SetPropertyDouble(_mpv, "video-zoom", clamped);
+        }
+    }
+
+    public void SetVideoTransform(int rotateDegrees, bool flipH, bool flipV)
+    {
+        int rot = ((rotateDegrees % 360) + 360) % 360;
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed) return;
+            MpvNative.SetPropertyString(_mpv, "video-rotate", rot.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var vf = new List<string>();
+            if (flipH) vf.Add("hflip");
+            if (flipV) vf.Add("vflip");
+            MpvNative.SetPropertyString(_mpv, "vf", string.Join(",", vf));
+        }
+    }
+
+    public IReadOnlyList<(string Title, double TimeSeconds)> GetChapters()
+    {
+        string? json;
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed) return [];
+            json = MpvNative.GetPropertyString(_mpv, "chapter-list");
+        }
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var list = new List<(string, double)>();
+            int idx = 1;
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                double t = el.TryGetProperty("time", out var tv) && tv.TryGetDouble(out double d) ? Math.Max(0, d) : 0;
+                string title = el.TryGetProperty("title", out var tt) && !string.IsNullOrWhiteSpace(tt.GetString())
+                    ? tt.GetString()!
+                    : $"Chapter {idx}";
+                list.Add((title, t));
+                idx++;
+            }
+            return list;
+        }
+        catch
+        {
+            return [];
         }
     }
 

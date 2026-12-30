@@ -117,4 +117,38 @@ public sealed class CraftC2WindowsTests
         Assert.Equal("1.4M", ContextualRatingState.FormatVoteCount(1_400_000));
         Assert.Equal("24.5K", ContextualRatingState.FormatVoteCount(24_500));
     }
+
+    [Fact]
+    public void WallLayoutHelper_ComputesTrue74x26StageRail_Crossfade_AndHeatmapPeaks()
+    {
+        var frames = WallLayoutHelper.ComputeFrames(4, "stageRail", canvasWidth: 1030, canvasHeight: 600, heroIndex: 0, gutter: 10);
+        Assert.Equal(4, frames.Count);
+        Assert.True(frames[0].IsHero);
+        Assert.InRange(frames[0].Rect.Width / 1000.0, 0.739, 0.741);
+        Assert.InRange(frames[1].Rect.Width / 1000.0, 0.259, 0.261);
+        Assert.Equal(frames[1].Rect.X, frames[2].Rect.X);
+        Assert.True(frames[2].Rect.Y > frames[1].Rect.Y);
+        Assert.True(frames[3].Rect.Y > frames[2].Rect.Y);
+
+        var (out0, in0) = WallLayoutHelper.ComputeCrossfadeVolumes(0.0, 100.0);
+        var (outHalf, inHalf) = WallLayoutHelper.ComputeCrossfadeVolumes(0.5, 100.0);
+        var (out1, in1) = WallLayoutHelper.ComputeCrossfadeVolumes(1.0, 100.0);
+        Assert.Equal(100.0, out0);
+        Assert.Equal(0.0, in0);
+        Assert.InRange(outHalf, 70.0, 71.5);
+        Assert.InRange(inHalf, 70.0, 71.5);
+        Assert.Equal(0.0, out1);
+        Assert.Equal(100.0, in1);
+
+        const string infoJson = """
+            {"heatmap":[{"start_time":0,"end_time":10,"value":0.2},{"start_time":10,"end_time":20,"value":0.85},{"start_time":20,"end_time":30,"value":0.4}]}
+            """;
+        var pts = WallLayoutHelper.ParseHeatmapJson(infoJson);
+        Assert.Equal(3, pts.Count);
+        Assert.Equal(10.0, WallLayoutHelper.FindFirstPeakSeconds(pts));
+        Assert.Equal(10.0, WallLayoutHelper.PickRandomHeatPointSeconds(pts, seed: 42));
+        var curve = WallLayoutHelper.BuildCurveCoordinates(pts, 200, 22);
+        Assert.Equal(3, curve.Count);
+        Assert.True(curve[1].Y < curve[0].Y);
+    }
 }

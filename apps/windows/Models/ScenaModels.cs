@@ -791,6 +791,9 @@ public sealed class VideoWallBookmarkEntry
     public double PositionSeconds { get; set; }
     public string? CollectionName { get; set; }
     public string CreatedAtIso { get; set; } = DateTimeOffset.UtcNow.ToString("O");
+
+    [JsonIgnore]
+    public string PositionLabel => Services.SubtitleOverlayHelper.FormatTimestamp(PositionSeconds);
 }
 
 public sealed class VideoWallCollectionEntry

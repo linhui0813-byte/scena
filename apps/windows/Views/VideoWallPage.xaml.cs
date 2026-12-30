@@ -1,10 +1,16 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
+using Microsoft.UI.Xaml.Shapes;
+using Scena.Windows.Models;
 using Scena.Windows.Services;
 using Scena.Windows.ViewModels;
+using Windows.Foundation;
 using Windows.Storage.Pickers;
+using Windows.System;
 using WinRT.Interop;
 
 namespace Scena.Windows.Views;
@@ -17,63 +23,67 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     private Image? _heroImage;
     private SwapChainPanel? _heroSwapChainPanel;
     private VideoWallTileViewModel? _heroTile;
+    private readonly Dictionary<string, TileSurfaceHost> _tileHosts = new(StringComparer.OrdinalIgnoreCase);
 
     public VideoWallViewModel ViewModel { get; }
+
+    private sealed class TileSurfaceHost
+    {
+        public required VideoWallTileViewModel Tile { get; init; }
+        public required Border Root { get; init; }
+        public required Border OnStageBadge { get; init; }
+        public required Border UpNextBadge { get; init; }
+        public required Border HoverChrome { get; init; }
+        public required Canvas HeatmapCanvas { get; init; }
+        public required Polyline HeatmapLine { get; init; }
+        public required Rectangle ScrubberFill { get; init; }
+        public required Canvas ScrubberTrack { get; init; }
+        public required TextBlock TitleBlock { get; init; }
+        public required FontIcon AudioIcon { get; init; }
+        public required FontIcon PlayPauseIcon { get; init; }
+        public required SwapChainPanel SwapPanel { get; init; }
+        public required Image FrameImage { get; init; }
+        public Storyboard? PulseStoryboard { get; set; }
+        public bool IsHovered { get; set; }
+    }
 
     public VideoWallPage()
     {
         ViewModel = new VideoWallViewModel(App.Services, DispatcherQueue);
         ViewModel.OpenInCinemaHandler = path => WindowHelper.MainWindow?.OpenCinema(path);
+        ViewModel.LayoutInvalidated += (_, _) => DispatcherQueue.TryEnqueue(RebuildAndLayoutCanvas);
         InitializeComponent();
+
         bool zh = LocalizedStrings.IsChinese;
-        string pageTitle = LocalizedStrings.Get("nav_tubeWall", zh ? "视频墙" : "Video Wall");
-        PageTitleText.Text = pageTitle;
-        StatusInfoBar.Title = pageTitle;
-        PageSubtitleText.Text = LocalizedStrings.Get("wall_tile_gridSubtitle", zh ? "多画面原生播放网格，严格保持单一路活动音频。" : "Multi-tile native playback grid with single active-audio switching.");
-        StreamUrlBox.PlaceholderText = LocalizedStrings.Get("wall_tile_addURLPlaceholder", zh ? "串流 URL 或本地路径" : "Stream URL or local path");
-        AddUrlLabel.Text = zh ? "添加 URL" : "Add URL";
-        AddLocalTileLabel.Text = LocalizedStrings.Get("wall_tile_addTitle", zh ? "添加画面" : "Add Tile");
+        StatusInfoBar.Title = LocalizedStrings.Get("nav_tubeWall", zh ? "视频墙" : "Video Wall");
+        AddLocalTileLabel.Text = LocalizedStrings.Get("wall_tile_addTitle", zh ? "添加" : "Add Tile");
         WallLayoutStageRailItem.Content = LocalizedStrings.Get("wall_layout_stageRail", zh ? "主舞台 + 边栏" : "Stage + Rail");
-        EmptyWallTitleText.Text = LocalizedStrings.Get("wall_tile_buildTitle", zh ? "构建视频墙" : "Build Your Video Wall");
-        EmptyWallSubtitleText.Text = LocalizedStrings.Get("wall_tile_gridSubtitle", zh ? "添加本地视频或直播流地址；同一时间仅一个画面输出音频。" : "Add local video clips or live stream URLs. Strictly one tile carries active audio at a time while every other tile stays muted.");
-        EmptyWallAddLabel.Text = LocalizedStrings.Get("wall_tile_addLocal", zh ? "添加本地视频分屏" : "Add Local Video Tile");
+        EmptyWallTitleText.Text = LocalizedStrings.Get("wall_tile_buildTitle", zh ? "构建广播视频墙" : "Build Your Video Wall");
+        EmptyWallSubtitleText.Text = LocalizedStrings.Get("wall_tile_gridSubtitle", zh
+            ? "Stage + Rail 74%/26% 主舞台、悬停显控、热度曲线与 400ms 平滑音频交叉淡化。"
+            : "74%/26% Stage + Rail broadcast stage, hover-only chrome, heatmap curve, and 400ms audio crossfade.");
+        EmptyWallAddLabel.Text = LocalizedStrings.Get("wall_tile_addLocal", zh ? "添加本地视频" : "Add Local Video");
+        EmptyWallAddUrlLabel.Text = zh ? "添加串流 URL" : "Add Stream URL";
+        BookmarksHeaderText.Text = zh ? "书签" : "Bookmarks";
+        CollectionsHeaderText.Text = zh ? "集合" : "Collections";
+        SaveCollectionLabel.Text = zh ? "保存当前" : "Save";
         ToolTipService.SetToolTip(DirectorToggleButton, LocalizedStrings.Get("wall_heatDirectorAutoSwitch", "Heat Director auto-switching"));
-        ToolTipService.SetToolTip(BookmarkTileButton, LocalizedStrings.Get("wall_tile_bookmarkActive", "Bookmark active tile"));
+        ToolTipService.SetToolTip(BookmarkTileButton, LocalizedStrings.Get("wall_tile_bookmarkActive", "Bookmark active tile (B)"));
+        ToolTipService.SetToolTip(ToggleDrawerButton, zh ? "书签与集合" : "Bookmarks & Collections");
         ToolTipService.SetToolTip(HeroWindowButton, LocalizedStrings.Get("wall_heroWindow", "Hero Window"));
-        ToolTipService.SetToolTip(MuteAllButton, LocalizedStrings.Get("wall_tile_muteAll", "Mute all tiles"));
-        WallOverflowAddStreamItem.Text = LocalizedStrings.Get("wall_tile_addStream", zh ? "添加串流分屏" : "Add stream tile");
-        WallOverflowDirectorItem.Text = LocalizedStrings.Get("wall_heatDirector", zh ? "热度导演" : "Heat Director");
-        WallOverflowBookmarkItem.Text = LocalizedStrings.Get("wall_tile_bookmarkActive", zh ? "为当前磁贴添加书签" : "Bookmark active tile");
-        WallOverflowHeroItem.Text = LocalizedStrings.Get("wall_heroWindow", zh ? "主画面窗口" : "Hero Window");
-        WallOverflowMuteAllItem.Text = LocalizedStrings.Get("wall_tile_muteAll", zh ? "静音所有分屏" : "Mute all tiles");
+        ToolTipService.SetToolTip(MuteAllButton, LocalizedStrings.Get("wall_tile_muteAll", "Mute / Restore audio (M)"));
+        ToolTipService.SetToolTip(ShortcutsButton, zh ? "快捷键 (?)" : "Keyboard Shortcuts (?)");
 
         SyncLayoutSelector(ViewModel.Layout);
     }
 
-    public Visibility BoolToVisibility(bool value) =>
-        value ? Visibility.Visible : Visibility.Collapsed;
-
-    public static Visibility BoolToVis(bool value) =>
-        value ? Visibility.Visible : Visibility.Collapsed;
-
-    public static Thickness AudioBorderThickness(bool isActive) =>
-        isActive ? new Thickness(2) : new Thickness(1);
-
-    public static Brush AudioBorderBrush(bool isActive)
-    {
-        string key = isActive ? "ScenaBrushPrimary" : "ScenaCinemaRimBrush";
-        if (Application.Current.Resources.TryGetValue(key, out object? res) && res is Brush brush)
-        {
-            return brush;
-        }
-        return (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
-    }
+    public Visibility BoolToVisibility(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         ViewModel.LoadTiles();
-        DispatcherQueue.TryEnqueue(() => UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight));
+        DispatcherQueue.TryEnqueue(RebuildAndLayoutCanvas);
     }
 
     internal void PrepareForWindowClose()
@@ -81,6 +91,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         _directorTimer?.Stop();
         _directorTimer = null;
         ReleaseHeroWindow();
+        ClearTileHosts();
         ViewModel.Dispose();
     }
 
@@ -101,6 +112,438 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         PrepareForWindowClose();
     }
 
+    private void ClearTileHosts()
+    {
+        foreach (var host in _tileHosts.Values)
+        {
+            host.PulseStoryboard?.Stop();
+            host.Tile.DetachGpuSurface(GetPanelNativePtr(host.SwapPanel));
+        }
+        _tileHosts.Clear();
+        WallCanvas.Children.Clear();
+    }
+
+    private void RebuildAndLayoutCanvas()
+    {
+        var activeIds = new HashSet<string>(ViewModel.Tiles.Select(t => t.Id), StringComparer.OrdinalIgnoreCase);
+        foreach (string staleId in _tileHosts.Keys.Where(id => !activeIds.Contains(id)).ToList())
+        {
+            var stale = _tileHosts[staleId];
+            stale.PulseStoryboard?.Stop();
+            stale.Tile.DetachGpuSurface(GetPanelNativePtr(stale.SwapPanel));
+            WallCanvas.Children.Remove(stale.Root);
+            _tileHosts.Remove(staleId);
+        }
+
+        foreach (var tile in ViewModel.Tiles)
+        {
+            if (!_tileHosts.TryGetValue(tile.Id, out var host))
+            {
+                host = CreateTileHost(tile);
+                _tileHosts[tile.Id] = host;
+                WallCanvas.Children.Add(host.Root);
+            }
+            UpdateTileVisualState(host);
+        }
+
+        ApplyCanvasGeometry();
+    }
+
+    private TileSurfaceHost CreateTileHost(VideoWallTileViewModel tile)
+    {
+        bool zh = LocalizedStrings.IsChinese;
+        var root = new Border
+        {
+            Background = LookupBrush("ScenaCinemaSurfaceBrush"),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(12),
+        };
+        var grid = new Grid();
+
+        var placeholderIcon = new FontIcon
+        {
+            Glyph = tile.IsWebTile ? "\uE774" : "\uE714",
+            FontSize = 30,
+            Foreground = LookupBrush("ScenaCinemaSubTextBrush"),
+            Opacity = 0.45,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        grid.Children.Add(placeholderIcon);
+
+        var swapPanel = new SwapChainPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Visibility = tile.IsGpuSurfaceVisible ? Visibility.Visible : Visibility.Collapsed,
+        };
+        grid.Children.Add(swapPanel);
+
+        var frameImage = new Image
+        {
+            Stretch = Stretch.UniformToFill,
+            Visibility = tile.IsSoftwareImageVisible ? Visibility.Visible : Visibility.Collapsed,
+            Source = tile.FrameBitmap,
+        };
+        grid.Children.Add(frameImage);
+
+        // Subtle anticipation badges (minimal chrome at rest!)
+        var onStageBadge = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(10),
+            Padding = new Thickness(8, 3, 8, 3),
+            CornerRadius = new CornerRadius(8),
+            Background = LookupBrush("ScenaCardOverlayPillBrush"),
+            BorderBrush = LookupBrush("ScenaCinemaRimBrush"),
+            BorderThickness = new Thickness(1),
+            Opacity = 0.9,
+            Child = new TextBlock
+            {
+                Text = zh ? "主舞台" : "On Stage",
+                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                Foreground = LookupBrush("ScenaCinemaTextBrush"),
+            },
+        };
+        grid.Children.Add(onStageBadge);
+
+        var upNextBadge = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(10),
+            Padding = new Thickness(8, 3, 8, 3),
+            CornerRadius = new CornerRadius(8),
+            Background = LookupBrush("ScenaBrushAnticipationAmber"),
+            Visibility = Visibility.Collapsed,
+            Child = new TextBlock
+            {
+                Text = zh ? "即将切换" : "Up Next",
+                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                Foreground = LookupBrush("ScenaCinemaSurfaceBrush"),
+            },
+        };
+        grid.Children.Add(upNextBadge);
+
+        // Hover-only bottom chrome: clickable 0Hz heatmap curve + scrubber with gold bookmark diamonds + actions
+        var hoverChrome = new Border
+        {
+            VerticalAlignment = VerticalAlignment.Bottom,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Background = LookupBrush("ScenaCinemaHudBrush"),
+            BorderBrush = LookupBrush("ScenaCinemaRimBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(10, 6, 10, 6),
+            Opacity = 0.0,
+            IsHitTestVisible = false,
+        };
+        var chromeStack = new StackPanel { Spacing = 4 };
+
+        var heatmapCanvas = new Canvas
+        {
+            Height = 22,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            IsHitTestVisible = true,
+        };
+        var heatmapLine = new Polyline
+        {
+            Stroke = LookupBrush("ScenaBrushCurveAccent"),
+            StrokeThickness = 2.0,
+        };
+        heatmapCanvas.Children.Add(heatmapLine);
+        heatmapCanvas.PointerPressed += (_, args) =>
+        {
+            if (heatmapCanvas.ActualWidth <= 0) return;
+            double frac = Math.Clamp(args.GetCurrentPoint(heatmapCanvas).Position.X / heatmapCanvas.ActualWidth, 0.0, 1.0);
+            tile.SeekTo(frac * tile.DurationSeconds);
+        };
+        chromeStack.Children.Add(heatmapCanvas);
+
+        var scrubberTrack = new Canvas
+        {
+            Height = 12,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        };
+        var trackBg = new Rectangle
+        {
+            Height = 4,
+            Fill = LookupBrush("ScenaCinemaRimBrush"),
+            RadiusX = 2,
+            RadiusY = 2,
+        };
+        Canvas.SetTop(trackBg, 4);
+        scrubberTrack.Children.Add(trackBg);
+        var scrubberFill = new Rectangle
+        {
+            Height = 4,
+            Fill = LookupBrush("ScenaBrushPrimary"),
+            RadiusX = 2,
+            RadiusY = 2,
+        };
+        Canvas.SetTop(scrubberFill, 4);
+        scrubberTrack.Children.Add(scrubberFill);
+        scrubberTrack.SizeChanged += (_, _) =>
+        {
+            trackBg.Width = scrubberTrack.ActualWidth;
+            RenderScrubberAndDiamonds(scrubberTrack, scrubberFill, tile);
+        };
+        scrubberTrack.PointerPressed += (_, args) =>
+        {
+            if (scrubberTrack.ActualWidth <= 0) return;
+            double frac = Math.Clamp(args.GetCurrentPoint(scrubberTrack).Position.X / scrubberTrack.ActualWidth, 0.0, 1.0);
+            tile.SeekTo(frac * tile.DurationSeconds);
+        };
+        chromeStack.Children.Add(scrubberTrack);
+
+        var bar = new Grid { ColumnSpacing = 4 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int i = 0; i < 4; i++) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var titleBlock = new TextBlock
+        {
+            Text = tile.Title,
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = LookupBrush("ScenaCinemaTextBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            MaxLines = 1,
+        };
+        Grid.SetColumn(titleBlock, 0);
+        bar.Children.Add(titleBlock);
+
+        var audioIcon = new FontIcon { Glyph = tile.AudioGlyph, FontSize = 12, Foreground = LookupBrush("ScenaCinemaTextBrush") };
+        var audioBtn = MakeTileIconButton(audioIcon, "Switch audio to tile");
+        audioBtn.Click += (_, _) => { ViewModel.SelectAudioTile(tile); SyncHeroSurface(); };
+        Grid.SetColumn(audioBtn, 1);
+        bar.Children.Add(audioBtn);
+
+        var playIcon = new FontIcon { Glyph = tile.PlayPauseGlyph, FontSize = 12, Foreground = LookupBrush("ScenaCinemaTextBrush") };
+        var playBtn = MakeTileIconButton(playIcon, "Play or pause tile");
+        playBtn.Click += (_, _) => tile.TogglePlayPause();
+        Grid.SetColumn(playBtn, 2);
+        bar.Children.Add(playBtn);
+
+        var cinemaBtn = MakeTileIconButton(new FontIcon { Glyph = "\uE740", FontSize = 12, Foreground = LookupBrush("ScenaCinemaTextBrush") }, "Open in Cinema");
+        cinemaBtn.Click += (_, _) => OpenTileInCinemaOrWeb(tile);
+        Grid.SetColumn(cinemaBtn, 3);
+        bar.Children.Add(cinemaBtn);
+
+        var removeBtn = MakeTileIconButton(new FontIcon { Glyph = "\uE711", FontSize = 10, Foreground = LookupBrush("ScenaCinemaTextBrush") }, "Remove tile");
+        removeBtn.Click += (_, _) =>
+        {
+            if (_heroTile == tile) { _heroTile.DetachHeroSurface(); _heroTile = null; }
+            tile.RequestRemove();
+            SyncHeroSurface();
+        };
+        Grid.SetColumn(removeBtn, 4);
+        bar.Children.Add(removeBtn);
+
+        chromeStack.Children.Add(bar);
+        hoverChrome.Child = chromeStack;
+        grid.Children.Add(hoverChrome);
+        root.Child = grid;
+
+        var pulseSb = new Storyboard { RepeatBehavior = RepeatBehavior.Forever, AutoReverse = true };
+        var pulseAnim = new DoubleAnimation { From = 0.45, To = 1.0, Duration = new Duration(TimeSpan.FromMilliseconds(650)) };
+        Storyboard.SetTarget(pulseAnim, upNextBadge);
+        Storyboard.SetTargetProperty(pulseAnim, "Opacity");
+        pulseSb.Children.Add(pulseAnim);
+
+        var host = new TileSurfaceHost
+        {
+            Tile = tile,
+            Root = root,
+            OnStageBadge = onStageBadge,
+            UpNextBadge = upNextBadge,
+            HoverChrome = hoverChrome,
+            HeatmapCanvas = heatmapCanvas,
+            HeatmapLine = heatmapLine,
+            ScrubberFill = scrubberFill,
+            ScrubberTrack = scrubberTrack,
+            TitleBlock = titleBlock,
+            AudioIcon = audioIcon,
+            PlayPauseIcon = playIcon,
+            SwapPanel = swapPanel,
+            FrameImage = frameImage,
+            PulseStoryboard = pulseSb,
+        };
+
+        root.PointerEntered += (_, _) =>
+        {
+            host.IsHovered = true;
+            hoverChrome.Opacity = 1.0;
+            hoverChrome.IsHitTestVisible = true;
+            RenderHeatmap(host);
+            RenderScrubberAndDiamonds(scrubberTrack, scrubberFill, tile);
+        };
+        root.PointerExited += (_, _) =>
+        {
+            host.IsHovered = false;
+            hoverChrome.Opacity = 0.0;
+            hoverChrome.IsHitTestVisible = false;
+        };
+        root.Tapped += (_, _) =>
+        {
+            if (!tile.IsAudioActive)
+            {
+                ViewModel.SelectAudioTile(tile);
+                SyncHeroSurface();
+            }
+        };
+        swapPanel.Loaded += (_, _) => UpdateTileSwapChain(host);
+        swapPanel.SizeChanged += (_, _) => UpdateTileSwapChain(host);
+        swapPanel.Unloaded += (_, _) => tile.DetachGpuSurface(GetPanelNativePtr(swapPanel));
+        heatmapCanvas.SizeChanged += (_, _) => RenderHeatmap(host);
+
+        tile.PropertyChanged += (_, args) =>
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_tileHosts.ContainsKey(tile.Id)) return;
+                if (args.PropertyName is nameof(VideoWallTileViewModel.FrameBitmap))
+                    frameImage.Source = tile.FrameBitmap;
+                if (args.PropertyName is nameof(VideoWallTileViewModel.IsGpuSurfaceVisible) or nameof(VideoWallTileViewModel.IsSoftwareImageVisible))
+                {
+                    swapPanel.Visibility = tile.IsGpuSurfaceVisible ? Visibility.Visible : Visibility.Collapsed;
+                    frameImage.Visibility = tile.IsSoftwareImageVisible ? Visibility.Visible : Visibility.Collapsed;
+                }
+                UpdateTileVisualState(host);
+            });
+        };
+
+        return host;
+    }
+
+    private static Button MakeTileIconButton(FontIcon icon, string a11yName)
+    {
+        var btn = new Button
+        {
+            Content = icon,
+            Padding = new Thickness(6, 4, 6, 4),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn, a11yName);
+        return btn;
+    }
+
+    private void UpdateTileVisualState(TileSurfaceHost host)
+    {
+        host.AudioIcon.Glyph = host.Tile.AudioGlyph;
+        host.PlayPauseIcon.Glyph = host.Tile.PlayPauseGlyph;
+        host.OnStageBadge.Visibility = host.Tile.ShowOnStageBadge ? Visibility.Visible : Visibility.Collapsed;
+        host.UpNextBadge.Visibility = host.Tile.IsUpNext ? Visibility.Visible : Visibility.Collapsed;
+        if (host.Tile.IsUpNext)
+        {
+            host.Root.BorderBrush = LookupBrush("ScenaBrushAnticipationAmber");
+            host.Root.BorderThickness = new Thickness(3);
+            host.PulseStoryboard?.Begin();
+        }
+        else
+        {
+            host.PulseStoryboard?.Stop();
+            host.UpNextBadge.Opacity = 1.0;
+            // Clean borderless video at rest!
+            host.Root.BorderThickness = new Thickness(host.IsHovered ? 1 : 0);
+            host.Root.BorderBrush = LookupBrush("ScenaCinemaRimBrush");
+        }
+        RenderScrubberAndDiamonds(host.ScrubberTrack, host.ScrubberFill, host.Tile);
+    }
+
+    private void RenderHeatmap(TileSurfaceHost host)
+    {
+        double w = host.HeatmapCanvas.ActualWidth;
+        double h = host.HeatmapCanvas.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        var coords = WallLayoutHelper.BuildCurveCoordinates(host.Tile.HeatmapPoints, w, h);
+        var pts = new PointCollection();
+        foreach (var (x, y) in coords) pts.Add(new Point(x, y));
+        host.HeatmapLine.Points = pts;
+    }
+
+    private void RenderScrubberAndDiamonds(Canvas track, Rectangle fill, VideoWallTileViewModel tile)
+    {
+        double w = track.ActualWidth;
+        if (w <= 0) return;
+        fill.Width = Math.Clamp(tile.ProgressFraction * w, 0, w);
+
+        foreach (var existing in track.Children.OfType<Polygon>().ToList())
+            track.Children.Remove(existing);
+
+        foreach (double frac in ViewModel.GetBookmarkFractionsForTile(tile))
+        {
+            double cx = Math.Clamp(frac * w, 4, w - 4);
+            var diamond = new Polygon
+            {
+                Fill = LookupBrush("ScenaBrushBookmarkGold"),
+                Points = [new Point(cx, 1), new Point(cx + 4, 6), new Point(cx, 11), new Point(cx - 4, 6)],
+            };
+            track.Children.Add(diamond);
+        }
+    }
+
+    private void WallCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyCanvasGeometry();
+
+    private void ApplyCanvasGeometry()
+    {
+        double w = WallCanvas.ActualWidth;
+        double h = Math.Max(0, WallCanvas.ActualHeight - 72); // keep room for floating bottom capsule dock
+        if (w <= 0 || h <= 0 || ViewModel.Tiles.Count == 0) return;
+
+        int heroIdx = ViewModel.Tiles.ToList().FindIndex(t => t.IsHero);
+        if (heroIdx < 0) heroIdx = 0;
+
+        var frames = WallLayoutHelper.ComputeFrames(
+            count: ViewModel.Tiles.Count,
+            layout: ViewModel.Layout,
+            canvasWidth: w,
+            canvasHeight: h,
+            heroIndex: heroIdx,
+            gutter: 10.0,
+            tileRadius: 12.0,
+            heroRadius: 14.0,
+            heroWidthRatio: WallLayoutHelper.DefaultHeroWidthRatio);
+
+        double scale = XamlRoot?.RasterizationScale ?? 1.0;
+        if (!double.IsFinite(scale) || scale <= 0) scale = 1.0;
+
+        foreach (var f in frames)
+        {
+            if (f.Index >= ViewModel.Tiles.Count) continue;
+            var tile = ViewModel.Tiles[f.Index];
+            if (!_tileHosts.TryGetValue(tile.Id, out var host)) continue;
+
+            host.Root.Width = f.Rect.Width;
+            host.Root.Height = f.Rect.Height;
+            host.Root.CornerRadius = new CornerRadius(f.CornerRadius);
+            Canvas.SetLeft(host.Root, f.Rect.X);
+            Canvas.SetTop(host.Root, f.Rect.Y);
+            Canvas.SetZIndex(host.Root, f.ZIndex);
+            tile.SetRenderSize((int)Math.Round(f.Rect.Width * scale), (int)Math.Round(f.Rect.Height * scale));
+            UpdateTileSwapChain(host);
+            RenderHeatmap(host);
+        }
+    }
+
+    private void UpdateTileSwapChain(TileSurfaceHost host)
+    {
+        double w = host.SwapPanel.ActualWidth;
+        double h = host.SwapPanel.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        double scale = host.SwapPanel.XamlRoot?.RasterizationScale ?? XamlRoot?.RasterizationScale ?? 1.0;
+        if (!double.IsFinite(scale) || scale <= 0) scale = 1.0;
+        host.Tile.AttachOrResizeGpuSurface(GetPanelNativePtr(host.SwapPanel), w, h, scale);
+    }
+
+    private static IntPtr GetPanelNativePtr(SwapChainPanel panel) =>
+        panel is WinRT.IWinRTObject obj && obj.NativeObject is { } native ? native.ThisPtr : IntPtr.Zero;
+
+    private static Brush LookupBrush(string key) =>
+        Application.Current.Resources.TryGetValue(key, out object? res) && res is Brush b
+            ? b
+            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
     private void SyncLayoutSelector(string layout)
     {
         _suppressLayoutSelection = true;
@@ -112,12 +555,6 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
             _ => 2,
         };
         _suppressLayoutSelection = false;
-    }
-
-    private void WallOverflowDirector_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.DirectorRunning = !ViewModel.DirectorRunning;
-        DirectorToggleButton_Click(sender, e);
     }
 
     private void DirectorToggleButton_Click(object sender, RoutedEventArgs e)
@@ -142,22 +579,133 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     }
 
     private void BookmarkTileButton_Click(object sender, RoutedEventArgs e) => ViewModel.BookmarkActiveTile();
+    private void ToggleDrawerButton_Click(object sender, RoutedEventArgs e) =>
+        LibraryDrawer.Visibility = LibraryDrawer.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    private void CloseDrawerButton_Click(object sender, RoutedEventArgs e) => LibraryDrawer.Visibility = Visibility.Collapsed;
+    private void MuteAllButton_Click(object sender, RoutedEventArgs e) { ViewModel.ToggleMuteAll(); SyncHeroSurface(); }
+    private async void ShortcutsButton_Click(object sender, RoutedEventArgs e) =>
+        await KeyboardShortcutsDialog.ShowAsync(XamlRoot, "videowall");
+
+    private void SeekBookmarkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallBookmarkEntry bm)
+        {
+            ViewModel.SeekToBookmark(bm);
+        }
+    }
+
+    private async void RenameBookmarkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallBookmarkEntry bm)
+        {
+            string? next = await PromptTextAsync(LocalizedStrings.IsChinese ? "重命名书签" : "Rename Bookmark", bm.Title);
+            if (!string.IsNullOrWhiteSpace(next)) ViewModel.RenameBookmark(bm.Id, next);
+        }
+    }
+
+    private void DeleteBookmarkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallBookmarkEntry bm) ViewModel.RemoveBookmark(bm.Id);
+    }
+
+    private async void SaveCollectionButton_Click(object sender, RoutedEventArgs e)
+    {
+        string? name = await PromptTextAsync(LocalizedStrings.IsChinese ? "保存当前集合" : "Save Current Collection", $"Wall {DateTime.Now:HH:mm}");
+        if (!string.IsNullOrWhiteSpace(name)) ViewModel.SaveCurrentCollection(name);
+    }
+
+    private void LoadCollectionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallCollectionEntry col) ViewModel.LoadCollection(col);
+    }
+
+    private async void RenameCollectionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallCollectionEntry col)
+        {
+            string? next = await PromptTextAsync(LocalizedStrings.IsChinese ? "重命名集合" : "Rename Collection", col.Name);
+            if (!string.IsNullOrWhiteSpace(next)) ViewModel.RenameCollection(col.Id, next);
+        }
+    }
+
+    private void DeleteCollectionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallCollectionEntry col) ViewModel.DeleteCollection(col.Id);
+    }
+
+    private async Task<string?> PromptTextAsync(string title, string initial)
+    {
+        var box = new TextBox { Text = initial };
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = box,
+            PrimaryButtonText = LocalizedStrings.Get("panel_ok", "OK"),
+            CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Text.Trim() : null;
+    }
+
+    private async void ShowAddUrlDialog_Click(object sender, RoutedEventArgs e)
+    {
+        var box = new TextBox { PlaceholderText = "https://... or local video path", Text = ViewModel.StreamInput };
+        var dialog = new ContentDialog
+        {
+            Title = LocalizedStrings.Get("wall_tile_addStream", "Add Stream / Video Tile"),
+            Content = box,
+            PrimaryButtonText = LocalizedStrings.Get("panel_ok", "Add"),
+            CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot,
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
+            ViewModel.StreamInput = box.Text;
+            if (ViewModel.AddTileFromInput())
+            {
+                RebuildAndLayoutCanvas();
+                SyncHeroSurface();
+            }
+        }
+    }
+
+    private async void AddLocalTileButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.VideosLibrary };
+            foreach (string ext in LocalLibraryService.SupportedVideoExtensions) picker.FileTypeFilter.Add(ext);
+            if (WindowHelper.MainWindow is { } win) InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null)
+            {
+                ViewModel.AddTile(Path.GetFileNameWithoutExtension(file.Path), file.Path, "local");
+                RebuildAndLayoutCanvas();
+                SyncHeroSurface();
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ShowError($"Failed to open video picker: {ex.Message}");
+        }
+    }
+
+    private void LayoutComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressLayoutSelection) return;
+        if (LayoutComboBox.SelectedItem is ComboBoxItem item && item.Tag is string layout)
+        {
+            ViewModel.Layout = layout;
+            ApplyCanvasGeometry();
+        }
+    }
 
     private void HeroWindowButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_heroWindow is not null)
-        {
-            try { _heroWindow.Activate(); } catch { }
-            SyncHeroSurface();
-            return;
-        }
-        var swapPanel = new SwapChainPanel
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Visibility = Visibility.Collapsed,
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(swapPanel, "WallHeroSwapChainPanel");
+        if (_heroWindow is not null) { try { _heroWindow.Activate(); } catch { } SyncHeroSurface(); return; }
+        var swapPanel = new SwapChainPanel { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Visibility = Visibility.Collapsed };
         var img = new Image { Stretch = Stretch.Uniform };
         var host = new Grid { Background = new SolidColorBrush(global::Windows.UI.Color.FromArgb(255, 5, 6, 8)) };
         host.Children.Add(swapPanel);
@@ -165,14 +713,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         var win = new Window { Title = "Scena — Video Wall Hero", Content = host };
         swapPanel.Loaded += (_, _) => SyncHeroSurface();
         swapPanel.SizeChanged += (_, _) => SyncHeroSurface();
-        win.Closed += (_, _) =>
-        {
-            _heroTile?.DetachHeroSurface();
-            _heroTile = null;
-            _heroWindow = null;
-            _heroSwapChainPanel = null;
-            _heroImage = null;
-        };
+        win.Closed += (_, _) => { _heroTile?.DetachHeroSurface(); _heroTile = null; _heroWindow = null; _heroSwapChainPanel = null; _heroImage = null; };
         _heroWindow = win;
         _heroSwapChainPanel = swapPanel;
         _heroImage = img;
@@ -183,12 +724,8 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     private void SyncHeroSurface()
     {
         if (_heroWindow is null) return;
-        var active = ViewModel.Tiles.FirstOrDefault(t => t.IsAudioActive) ?? ViewModel.Tiles.FirstOrDefault();
-        if (_heroTile != active)
-        {
-            _heroTile?.DetachHeroSurface();
-            _heroTile = active;
-        }
+        var active = ViewModel.Tiles.FirstOrDefault(t => t.IsHero) ?? ViewModel.Tiles.FirstOrDefault();
+        if (_heroTile != active) { _heroTile?.DetachHeroSurface(); _heroTile = active; }
         if (active is null)
         {
             if (_heroSwapChainPanel is not null) _heroSwapChainPanel.Visibility = Visibility.Collapsed;
@@ -204,243 +741,59 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
             if (w > 0 && h > 0)
             {
                 double scale = _heroSwapChainPanel.XamlRoot?.RasterizationScale ?? XamlRoot?.RasterizationScale ?? 1.0;
-                if (!double.IsFinite(scale) || scale <= 0) scale = 1.0;
-                active.AttachOrResizeHeroSurface(GetPanelNativePtr(_heroSwapChainPanel), w, h, scale);
+                active.AttachOrResizeHeroSurface(GetPanelNativePtr(_heroSwapChainPanel), w, h, double.IsFinite(scale) && scale > 0 ? scale : 1.0);
             }
             return;
         }
         if (_heroSwapChainPanel is not null) _heroSwapChainPanel.Visibility = Visibility.Collapsed;
-        if (_heroImage is not null)
-        {
-            _heroImage.Visibility = Visibility.Visible;
-            _heroImage.Source = active.FrameBitmap;
-        }
+        if (_heroImage is not null) { _heroImage.Visibility = Visibility.Visible; _heroImage.Source = active.FrameBitmap; }
     }
 
-    private void WallGridView_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        UpdateTileSizes(e.NewSize.Width, e.NewSize.Height);
-
-    private void UpdateTileSizes(double containerWidth, double containerHeight)
+    private void OpenTileInCinemaOrWeb(VideoWallTileViewModel tile)
     {
-        if (containerWidth <= 0)
+        if (tile.IsWebTile && Uri.TryCreate(tile.SourceUri, UriKind.Absolute, out var webUri)
+            && (string.Equals(webUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(webUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)))
         {
+            _ = global::Windows.System.Launcher.LaunchUriAsync(webUri);
             return;
         }
-        if (WallGridView.ItemsPanelRoot is ItemsWrapGrid wrap)
-        {
-            int cols = containerWidth < 760 ? 1 : ViewModel.DesiredColumns;
-            int rows = containerWidth < 760 ? Math.Max(1, ViewModel.Tiles.Count) : ViewModel.DesiredRows;
-            double gap = 12.0;
-            double tileWidth = Math.Max(260, (containerWidth - (cols * gap)) / cols);
-            double heightBudget = containerHeight > 0
-                ? (containerHeight - (rows * gap)) / rows
-                : Math.Round(tileWidth * 0.62);
-            double minTileHeight = rows == 1 ? 340 : 240;
-            double tileHeight = Math.Max(minTileHeight, Math.Min(heightBudget, Math.Round(tileWidth * 0.72)));
-            wrap.ItemWidth = tileWidth;
-            wrap.ItemHeight = tileHeight;
-            wrap.MaximumRowsOrColumns = cols;
-
-            double scale = XamlRoot?.RasterizationScale ?? 1.0;
-            if (!double.IsFinite(scale) || scale <= 0)
-            {
-                scale = 1.0;
-            }
-            int pxW = (int)Math.Round(tileWidth * scale);
-            int pxH = (int)Math.Round(Math.Max(120, tileHeight - 40) * scale);
-            foreach (var tile in ViewModel.Tiles)
-            {
-                tile.SetRenderSize(pxW, pxH);
-            }
-        }
+        tile.RequestOpenCinema();
     }
 
-    private async void AddLocalTileButton_Click(object sender, RoutedEventArgs e)
+    private async void VideoWallPage_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        try
+        if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or AutoSuggestBox or ComboBox) return;
+        bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
+            .HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
+        switch (e.Key)
         {
-            var picker = new FileOpenPicker
-            {
-                SuggestedStartLocation = PickerLocationId.VideosLibrary,
-            };
-            foreach (string ext in LocalLibraryService.SupportedVideoExtensions)
-            {
-                picker.FileTypeFilter.Add(ext);
-            }
-            if (WindowHelper.MainWindow is { } win)
-            {
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
-            }
-            var file = await picker.PickSingleFileAsync();
-            if (file is not null)
-            {
-                ViewModel.AddTile(Path.GetFileNameWithoutExtension(file.Path), file.Path, "local");
-                UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
-                SyncHeroSurface();
-            }
-        }
-        catch (Exception ex)
-        {
-            ViewModel.ShowError($"Failed to open video picker: {ex.Message}");
+            case VirtualKey.Space: ViewModel.ToggleHeroPlayPause(); e.Handled = true; break;
+            case VirtualKey.N: ViewModel.AdvanceToNextTile(); SyncHeroSurface(); e.Handled = true; break;
+            case VirtualKey.L: ViewModel.CycleLayout(); SyncLayoutSelector(ViewModel.Layout); e.Handled = true; break;
+            case VirtualKey.B: ViewModel.BookmarkActiveTile(); e.Handled = true; break;
+            case VirtualKey.M: ViewModel.ToggleMuteAll(); SyncHeroSurface(); e.Handled = true; break;
+            case (VirtualKey)191 when shift: // ?
+                e.Handled = true;
+                await KeyboardShortcutsDialog.ShowAsync(XamlRoot, "videowall");
+                break;
         }
     }
 
-    private void AddStreamButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.AddTileFromInput())
-        {
-            UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
-            SyncHeroSurface();
-        }
-    }
-
-    private void LayoutComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_suppressLayoutSelection)
-        {
-            return;
-        }
-        if (LayoutComboBox.SelectedItem is ComboBoxItem item && item.Tag is string layout)
-        {
-            ViewModel.Layout = layout;
-            UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
-        }
-    }
-
-    private void MuteAllButton_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.MuteAll();
-        SyncHeroSurface();
-    }
-
-    private void TileSwapChainPanel_Loaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is SwapChainPanel panel && panel.Tag is VideoWallTileViewModel tile)
-        {
-            UpdateTileSwapChain(panel, tile, panel.ActualWidth, panel.ActualHeight);
-        }
-    }
-
-    private void TileSwapChainPanel_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (sender is SwapChainPanel panel && panel.Tag is VideoWallTileViewModel tile)
-        {
-            UpdateTileSwapChain(panel, tile, e.NewSize.Width, e.NewSize.Height);
-        }
-    }
-
-    private void TileSwapChainPanel_Unloaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is SwapChainPanel panel && panel.Tag is VideoWallTileViewModel tile)
-        {
-            tile.DetachGpuSurface(GetPanelNativePtr(panel));
-        }
-    }
-
-    private void UpdateTileSwapChain(SwapChainPanel panel, VideoWallTileViewModel tile, double width, double height)
-    {
-        if (width <= 0 || height <= 0)
-        {
-            return;
-        }
-        double scale = panel.XamlRoot?.RasterizationScale ?? XamlRoot?.RasterizationScale ?? 1.0;
-        if (!double.IsFinite(scale) || scale <= 0)
-        {
-            scale = 1.0;
-        }
-        tile.AttachOrResizeGpuSurface(GetPanelNativePtr(panel), width, height, scale);
-    }
-
-    private static IntPtr GetPanelNativePtr(SwapChainPanel panel)
-    {
-        if (panel is WinRT.IWinRTObject winRtObj && winRtObj.NativeObject is { } nativeObj)
-        {
-            return nativeObj.ThisPtr;
-        }
-        return IntPtr.Zero;
-    }
-
-    private void TileAudioButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
-        {
-            ViewModel.SelectAudioTile(tile);
-            SyncHeroSurface();
-        }
-    }
-
-    private void TilePlayPauseButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
-        {
-            tile.TogglePlayPause();
-        }
-    }
-
-    private void TileOpenCinemaButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
-        {
-            if (tile.IsWebTile && Uri.TryCreate(tile.SourceUri, UriKind.Absolute, out var webUri)
-                && (string.Equals(webUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(webUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)))
-            {
-                var matched = App.Services.Channels.Channels.FirstOrDefault(c =>
-                {
-                    if (!Uri.TryCreate(c.Descriptor.HomeURL, UriKind.Absolute, out var home))
-                    {
-                        return false;
-                    }
-                    string apex = home.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
-                        ? home.Host[4..]
-                        : home.Host;
-                    return string.Equals(webUri.Host, apex, StringComparison.OrdinalIgnoreCase)
-                        || webUri.Host.EndsWith("." + apex, StringComparison.OrdinalIgnoreCase);
-                });
-                if (matched is not null && App.Services.ChannelsState.IsChannelEnabled(matched.PluginId))
-                {
-                    WindowHelper.MainWindow?.OpenChannelByPluginIdOrUrl(matched.PluginId, webUri.AbsoluteUri);
-                }
-                else
-                {
-                    _ = global::Windows.System.Launcher.LaunchUriAsync(webUri);
-                }
-                return;
-            }
-            tile.RequestOpenCinema();
-        }
-    }
-
-    private void TileRemoveButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
-        {
-            if (_heroTile == tile)
-            {
-                _heroTile.DetachHeroSurface();
-                _heroTile = null;
-            }
-            tile.RequestRemove();
-            SyncHeroSurface();
-        }
-    }
-
-    public void FocusSearch() => StreamUrlBox.Focus(FocusState.Programmatic);
+    public void FocusSearch() => ShowAddUrlDialog_Click(this, new RoutedEventArgs());
     public void RefreshContent()
     {
         _heroTile?.DetachHeroSurface();
         _heroTile = null;
         ViewModel.LoadTiles();
-        UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
+        RebuildAndLayoutCanvas();
         SyncHeroSurface();
     }
     public bool TryNavigateBack() => false;
     public bool TryNavigateForward() => false;
     public void HandleEscape()
     {
-        if (ViewModel.IsStatusOpen)
-        {
-            ViewModel.IsStatusOpen = false;
-        }
+        if (LibraryDrawer.Visibility == Visibility.Visible) LibraryDrawer.Visibility = Visibility.Collapsed;
+        else if (ViewModel.IsStatusOpen) ViewModel.IsStatusOpen = false;
     }
 }

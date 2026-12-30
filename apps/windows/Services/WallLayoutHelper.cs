@@ -1,0 +1,237 @@
+using System.Text.Json;
+
+namespace Scena.Windows.Services;
+
+public readonly record struct WallRect(double X, double Y, double Width, double Height);
+
+public readonly record struct WallTileFrame(
+    int Index,
+    WallRect Rect,
+    int ZIndex,
+    double CornerRadius,
+    bool IsHero);
+
+public readonly record struct HeatmapPoint(double StartSeconds, double EndSeconds, double Value);
+
+/// <summary>
+/// Pure WinUI-free geometry, heatmap sampling, pre-cue selection, and 400ms audio crossfade math
+/// ported from macOS <c>WallGeometry.swift</c> for unit-tested Broadcast Video Wall parity.
+/// </summary>
+public static class WallLayoutHelper
+{
+    public const double DefaultHeroWidthRatio = 0.74;
+    public const double TargetAspect = 16.0 / 9.0;
+    public const int DefaultCrossfadeDurationMs = 400;
+    public const int CrossfadeStepMs = 25;
+
+    public static IReadOnlyList<WallTileFrame> ComputeFrames(
+        int count,
+        string layout,
+        double canvasWidth,
+        double canvasHeight,
+        int heroIndex = 0,
+        double gutter = 10.0,
+        double tileRadius = 12.0,
+        double heroRadius = 14.0,
+        double heroWidthRatio = DefaultHeroWidthRatio)
+    {
+        if (count <= 0 || canvasWidth <= 0 || canvasHeight <= 0)
+        {
+            return [];
+        }
+
+        int safeHero = Math.Clamp(heroIndex, 0, count - 1);
+        double safeGutter = Math.Clamp(gutter, 0, Math.Min(canvasWidth, canvasHeight) * 0.08);
+        string style = (layout ?? "2x2").Trim().ToLowerInvariant();
+
+        if (style == "stagerail")
+        {
+            return ComputeStageRailFrames(count, canvasWidth, canvasHeight, safeHero, safeGutter, tileRadius, heroRadius, heroWidthRatio);
+        }
+
+        int cols = style switch
+        {
+            "1x2" => 2,
+            "2x3" => 3,
+            _ => count == 1 ? 1 : 2,
+        };
+        int rows = Math.Max(1, (int)Math.Ceiling(count / (double)cols));
+        double cellW = Math.Max(1, (canvasWidth - safeGutter * (cols + 1)) / cols);
+        double cellH = Math.Max(1, (canvasHeight - safeGutter * (rows + 1)) / rows);
+
+        var frames = new List<WallTileFrame>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int col = i % cols;
+            int row = i / cols;
+            double x = safeGutter + col * (cellW + safeGutter);
+            double y = safeGutter + row * (cellH + safeGutter);
+            bool isHero = i == safeHero;
+            frames.Add(new WallTileFrame(i, new WallRect(x, y, cellW, cellH), isHero ? 2 : 1, tileRadius, isHero));
+        }
+        return frames;
+    }
+
+    private static List<WallTileFrame> ComputeStageRailFrames(
+        int count,
+        double canvasWidth,
+        double canvasHeight,
+        int heroIndex,
+        double gutter,
+        double tileRadius,
+        double heroRadius,
+        double heroWidthRatio)
+    {
+        double innerW = Math.Max(1, canvasWidth - gutter * 2);
+        double innerH = Math.Max(1, canvasHeight - gutter * 2);
+
+        if (count == 1)
+        {
+            return [new WallTileFrame(0, new WallRect(gutter, gutter, innerW, innerH), 5, heroRadius, true)];
+        }
+
+        double clampedRatio = Math.Clamp(heroWidthRatio, 0.50, 0.85);
+        double usableW = Math.Max(2, canvasWidth - gutter * 3);
+        double heroW = usableW * clampedRatio;
+        double railW = Math.Max(1, usableW - heroW);
+        double railX = gutter * 2 + heroW;
+
+        var railIndices = Enumerable.Range(0, count).Where(i => i != heroIndex).ToList();
+        int railCount = railIndices.Count;
+        double totalRailGap = gutter * Math.Max(0, railCount - 1);
+        double railTileH = Math.Max(1, (innerH - totalRailGap) / Math.Max(1, railCount));
+
+        var railPositions = new Dictionary<int, int>();
+        for (int pos = 0; pos < railIndices.Count; pos++)
+        {
+            railPositions[railIndices[pos]] = pos;
+        }
+
+        var frames = new List<WallTileFrame>(count);
+        for (int idx = 0; idx < count; idx++)
+        {
+            if (idx == heroIndex)
+            {
+                frames.Add(new WallTileFrame(idx, new WallRect(gutter, gutter, heroW, innerH), 5, heroRadius, true));
+            }
+            else
+            {
+                int pos = railPositions[idx];
+                double y = gutter + pos * (railTileH + gutter);
+                frames.Add(new WallTileFrame(idx, new WallRect(railX, y, railW, railTileH), 1, tileRadius, false));
+            }
+        }
+        return frames;
+    }
+
+    /// <summary>
+    /// Equal-power audio crossfade curve for smooth 400ms transitions (<c>t</c> in <c>[0,1]</c>).
+    /// </summary>
+    public static (double FadeOutVolume, double FadeInVolume) ComputeCrossfadeVolumes(double t, double targetVolumePercent = 100.0)
+    {
+        double clampedT = Math.Clamp(double.IsFinite(t) ? t : 1.0, 0.0, 1.0);
+        double target = Math.Clamp(double.IsFinite(targetVolumePercent) ? targetVolumePercent : 100.0, 0.0, 150.0);
+        double angle = clampedT * (Math.PI * 0.5);
+        double fadeOut = Math.Cos(angle) * target;
+        double fadeIn = Math.Sin(angle) * target;
+        return (Math.Round(fadeOut, 2), Math.Round(fadeIn, 2));
+    }
+
+    public static IReadOnlyList<HeatmapPoint> LoadHeatmap(string? sourceUri, double fallbackDurationSeconds = 120.0)
+    {
+        if (!string.IsNullOrWhiteSpace(sourceUri) && File.Exists(sourceUri))
+        {
+            try
+            {
+                string stem = Path.Combine(
+                    Path.GetDirectoryName(sourceUri) ?? string.Empty,
+                    Path.GetFileNameWithoutExtension(sourceUri));
+                string infoJson = stem + ".info.json";
+                if (File.Exists(infoJson))
+                {
+                    var loaded = ParseHeatmapJson(File.ReadAllText(infoJson));
+                    if (loaded.Count > 0) return loaded;
+                }
+            }
+            catch { }
+        }
+        return BuildFlatOrFallbackCurve(fallbackDurationSeconds);
+    }
+
+    public static IReadOnlyList<HeatmapPoint> ParseHeatmapJson(string json)
+    {
+        var points = new List<HeatmapPoint>();
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("heatmap", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            {
+                return points;
+            }
+            foreach (var el in arr.EnumerateArray())
+            {
+                double start = el.TryGetProperty("start_time", out var s) && s.TryGetDouble(out double sv) ? sv : 0;
+                double end = el.TryGetProperty("end_time", out var e) && e.TryGetDouble(out double ev) ? ev : start + 1;
+                double val = el.TryGetProperty("value", out var v) && v.TryGetDouble(out double vv) ? vv : 0;
+                points.Add(new HeatmapPoint(Math.Max(0, start), Math.Max(start, end), Math.Clamp(val, 0.0, 1.0)));
+            }
+        }
+        catch { }
+        return points;
+    }
+
+    public static IReadOnlyList<HeatmapPoint> BuildFlatOrFallbackCurve(double durationSeconds)
+    {
+        double dur = double.IsFinite(durationSeconds) && durationSeconds > 1 ? durationSeconds : 120.0;
+        const int buckets = 24;
+        var list = new List<HeatmapPoint>(buckets);
+        for (int i = 0; i < buckets; i++)
+        {
+            double s = dur * i / buckets;
+            double e = dur * (i + 1) / buckets;
+            list.Add(new HeatmapPoint(s, e, 0.25));
+        }
+        return list;
+    }
+
+    public static double? FindFirstPeakSeconds(IReadOnlyList<HeatmapPoint> points, double threshold = 0.7)
+    {
+        if (points.Count == 0) return null;
+        var hit = points.FirstOrDefault(p => p.Value >= threshold);
+        if (hit.EndSeconds > hit.StartSeconds) return hit.StartSeconds;
+        var max = points.MaxBy(p => p.Value);
+        return max.Value > 0.3 ? max.StartSeconds : null;
+    }
+
+    public static double? PickRandomHeatPointSeconds(IReadOnlyList<HeatmapPoint> points, int? seed = null)
+    {
+        var hot = points.Where(p => p.Value >= 0.55).ToList();
+        var pool = hot.Count > 0 ? hot : points.ToList();
+        if (pool.Count == 0) return null;
+        var rng = seed.HasValue ? new Random(seed.Value) : Random.Shared;
+        var pick = pool[rng.Next(pool.Count)];
+        return pick.StartSeconds;
+    }
+
+    /// <summary>
+    /// Converts heatmap buckets into normalized <c>(x, y)</c> polyline points inside <c>(width, height)</c>.
+    /// </summary>
+    public static IReadOnlyList<(double X, double Y)> BuildCurveCoordinates(
+        IReadOnlyList<HeatmapPoint> points,
+        double width,
+        double height)
+    {
+        if (points.Count == 0 || width <= 0 || height <= 0) return [];
+        double totalDur = Math.Max(1.0, points[^1].EndSeconds);
+        var coords = new List<(double, double)>(points.Count + 1);
+        for (int i = 0; i < points.Count; i++)
+        {
+            var pt = points[i];
+            double mid = (pt.StartSeconds + pt.EndSeconds) * 0.5;
+            double x = Math.Clamp((mid / totalDur) * width, 0, width);
+            double y = Math.Clamp(height - (pt.Value * (height - 4.0)) - 2.0, 1.0, height - 1.0);
+            coords.Add((x, y));
+        }
+        return coords;
+    }
+}
