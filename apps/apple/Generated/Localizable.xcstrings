@@ -1621,6 +1621,24 @@
         }
       }
     },
+    "audio.autoselectDevice": {
+      "comment": "Label for default automatic audio output device selection",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoselect device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动选择设备"
+          }
+        }
+      }
+    },
     "audio.boost": {
       "comment": "Volume boost slider label up to 200%",
       "extractionState": "manual",
@@ -1707,6 +1725,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "0 毫秒"
+          }
+        }
+      }
+    },
+    "audio.deviceAddedToast": {
+      "comment": "OSD toast when an audio output device connects",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio device connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频设备已连接"
+          }
+        }
+      }
+    },
+    "audio.deviceDefaultChangedToast": {
+      "comment": "OSD toast when default audio output changes",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio output changed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认音频输出已切换"
+          }
+        }
+      }
+    },
+    "audio.deviceRemovedToast": {
+      "comment": "OSD toast when an audio output device disconnects",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio device disconnected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频设备已断开"
+          }
+        }
+      }
+    },
+    "audio.deviceUpdatedToast": {
+      "comment": "OSD toast when audio device state updates",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio devices updated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频设备列表已更新"
           }
         }
       }
@@ -2629,6 +2719,24 @@
         }
       }
     },
+    "cinema.audioNowPlaying": {
+      "comment": "Default title shown on the dedicated audio-only Now-Playing stage",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now Playing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在播放"
+          }
+        }
+      }
+    },
     "cinema.back15Short": {
       "comment": "Short button label for back 15s",
       "extractionState": "manual",
@@ -3259,6 +3367,114 @@
         }
       }
     },
+    "cinema.winCinemastagepageReset00s": {
+      "comment": "Windows UI string from Views/CinemaStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset (0.0s)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置 (0.0s)"
+          }
+        }
+      }
+    },
+    "cinema.winCinemastagepageSleepTimer0Min": {
+      "comment": "Windows UI string from Views/CinemaStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sleep timer: {0} min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "睡眠定时器：{0} 分钟"
+          }
+        }
+      }
+    },
+    "cinema.winCinemastagepageSub1Offset": {
+      "comment": "Windows UI string from Views/CinemaStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sub 1 Offset"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕 1 偏移"
+          }
+        }
+      }
+    },
+    "cinema.winCinemastagepageSub2Offset": {
+      "comment": "Windows UI string from Views/CinemaStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sub 2 Offset"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕 2 偏移"
+          }
+        }
+      }
+    },
+    "cinema.winCinemastageviewmodelABLoopA": {
+      "comment": "Windows UI string from ViewModels/CinemaStageViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A–B Loop A set at {0}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A–B 循环起点 A 已设为 {0}"
+          }
+        }
+      }
+    },
+    "cinema.winCinemastageviewmodelABLoopActive": {
+      "comment": "Windows UI string from ViewModels/CinemaStageViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A–B Loop active: {0}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A–B 循环已启用：{0}"
+          }
+        }
+      }
+    },
     "empty.librarySubtitle": {
       "comment": "Empty library hint",
       "extractionState": "manual",
@@ -3745,6 +3961,42 @@
         }
       }
     },
+    "history.winRecentlyenjoyedpageResumeHistory": {
+      "comment": "Windows UI string from Views/RecentlyEnjoyedPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume History"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复记录"
+          }
+        }
+      }
+    },
+    "history.winRecentlyenjoyedviewmodelHiddenFolder0": {
+      "comment": "Windows UI string from ViewModels/RecentlyEnjoyedViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden folder: {0}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隐藏文件夹：{0}"
+          }
+        }
+      }
+    },
     "inspector.abLoopInactive": {
       "comment": "A-B loop status when inactive",
       "extractionState": "manual",
@@ -3831,6 +4083,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "音频"
+          }
+        }
+      }
+    },
+    "inspector.availableOn": {
+      "comment": "Windows UI string from Views/LibraryPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available On…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可观看平台"
           }
         }
       }
@@ -4623,6 +4893,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频墙"
+          }
+        }
+      }
+    },
+    "inspector.winCinemainspectorviewAudio10BandEq": {
+      "comment": "Windows UI string from Views/CinemaInspectorView.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio & 10-Band EQ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频与 10 段均衡器"
+          }
+        }
+      }
+    },
+    "inspector.winCinemainspectorviewAudioBoost0200": {
+      "comment": "Windows UI string from Views/CinemaInspectorView.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio Boost (0–200%)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音量增益 (0–200%)"
+          }
+        }
+      }
+    },
+    "inspector.winCinemainspectorviewDialogueVoice": {
+      "comment": "Windows UI string from Views/CinemaInspectorView.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dialogue / Voice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人声 / 对白"
+          }
+        }
+      }
+    },
+    "inspector.winCinemainspectorviewTrebleLift": {
+      "comment": "Windows UI string from Views/CinemaInspectorView.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treble Lift"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高音提升"
+          }
+        }
+      }
+    },
+    "inspector.winCinemainspectorviewVideoTransform": {
+      "comment": "Windows UI string from Views/CinemaInspectorView.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video Transform"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面变换"
           }
         }
       }
@@ -5527,6 +5887,24 @@
         }
       }
     },
+    "library.fixMatchResultCountFormat": {
+      "comment": "Result count hint in the Fix Match live search dialog",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d match(es) — select a row to populate IMDb ID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %d 个匹配项 — 选择一行以填入 IMDb ID。"
+          }
+        }
+      }
+    },
     "library.fixMatchResults": {
       "comment": "Section header for TMDb search results",
       "extractionState": "manual",
@@ -5631,6 +6009,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在搜索 TMDb…"
+          }
+        }
+      }
+    },
+    "library.fixMatchSelectedFormat": {
+      "comment": "Confirmation message when selecting a Fix Match search result",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected %s (%s)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选择 %s（%s）"
           }
         }
       }
@@ -6531,6 +6927,294 @@
           "stringUnit": {
             "state": "translated",
             "value": "已观看"
+          }
+        }
+      }
+    },
+    "library.winLibraryEpisodeBadgeFormat": {
+      "comment": "Show card season and episode count badge",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{0} · {1} ep"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{0} · {1} 集"
+          }
+        }
+      }
+    },
+    "library.winLibrarySeasonShortFormat": {
+      "comment": "Compact single-season badge",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S{0}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 {0} 季"
+          }
+        }
+      }
+    },
+    "library.winLibrarySeasonsCountFormat": {
+      "comment": "Compact multi-season count badge",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{0}S"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{0} 季"
+          }
+        }
+      }
+    },
+    "library.winLibrarypageFound0MatchEs": {
+      "comment": "Windows UI string from Views/LibraryPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found {0} match(es); click one to fill IDs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到 {0} 条匹配结果，点击即可填入。"
+          }
+        }
+      }
+    },
+    "library.winLibrarypageNoMatchingTitlesFound": {
+      "comment": "Windows UI string from Views/LibraryPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching titles found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到匹配结果。"
+          }
+        }
+      }
+    },
+    "library.winLibrarypageOpenInVideoWall": {
+      "comment": "Windows UI string from Views/LibraryPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Video Wall"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在视频墙打开"
+          }
+        }
+      }
+    },
+    "library.winLibrarypageParsedByRustCore": {
+      "comment": "Windows UI string from Views/LibraryPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parsed by Rust core filename & NFO engine with sidecar posters, TV show grouping, and offline IMDb lookups."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 Rust 核心解析文件名与 NFO 元数据，支持本地海报、剧集分组与离线 IMDb 评分。"
+          }
+        }
+      }
+    },
+    "library.winLibrarypageRevealInExplorer": {
+      "comment": "Windows UI string from Views/LibraryPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal in Explorer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在资源管理器中显示"
+          }
+        }
+      }
+    },
+    "library.winLibrarypageSearchImdbTmdbBy": {
+      "comment": "Windows UI string from Views/LibraryPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search IMDb / TMDb by title…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入标题搜索 IMDb / TMDb…"
+          }
+        }
+      }
+    },
+    "library.winLibrarypageSearching": {
+      "comment": "Windows UI string from Views/LibraryPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在搜索…"
+          }
+        }
+      }
+    },
+    "library.winLibrarypageUseLiveSearchTo": {
+      "comment": "Windows UI string from Views/LibraryPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use live search to pick a match or enter IDs manually."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用实时搜索自动填充 ID，或直接手动填写。"
+          }
+        }
+      }
+    },
+    "library.winLibraryviewmodelAddAFolderWith": {
+      "comment": "Windows UI string from ViewModels/LibraryViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a folder with movies, TV episodes, or audio files. Sidecar .nfo metadata and poster.jpg artwork are parsed locally via Rust core."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加包含电影、剧集或音频文件的文件夹；本地 .nfo 元数据与海报将通过 Rust 核心解析。"
+          }
+        }
+      }
+    },
+    "library.winLibraryviewmodelNoItemsMatchThe": {
+      "comment": "Windows UI string from ViewModels/LibraryViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No items match the active category filter or search query. Try clearing your search or switching tabs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有符合当前筛选条件或搜索关键词的内容，请尝试清空搜索或切换标签。"
+          }
+        }
+      }
+    },
+    "library.winLibraryviewmodelSeason0Episode1": {
+      "comment": "Windows UI string from ViewModels/LibraryViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Season {0}, Episode {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 {0} 季 · 第 {1} 集"
+          }
+        }
+      }
+    },
+    "library.winScenamodelsEpisode": {
+      "comment": "Windows UI string from Models/ScenaModels.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EPISODE"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剧集"
+          }
+        }
+      }
+    },
+    "library.winScenamodelsMovie": {
+      "comment": "Windows UI string from Models/ScenaModels.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MOVIE"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影"
           }
         }
       }
@@ -7453,6 +8137,186 @@
         }
       }
     },
+    "openURL.streamInvalidUrl": {
+      "comment": "Validation error for invalid stream URL",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid http:// or https:// stream URL."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的 http:// 或 https:// 串流地址。"
+          }
+        }
+      }
+    },
+    "openURL.streamOpenButton": {
+      "comment": "Primary button text in Open Stream dialog",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Stream"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开串流"
+          }
+        }
+      }
+    },
+    "openURL.streamProbingYtDlp": {
+      "comment": "Initial yt-dlp probe status",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking yt-dlp availability…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检测 yt-dlp 可用性…"
+          }
+        }
+      }
+    },
+    "openURL.streamResolving": {
+      "comment": "Status while resolving stream URL",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolving stream…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在解析串流…"
+          }
+        }
+      }
+    },
+    "openURL.streamTitle": {
+      "comment": "Title and toolbar button for Open Stream URL dialog",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Stream URL"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开串流 URL"
+          }
+        }
+      }
+    },
+    "openURL.streamUrlLabel": {
+      "comment": "URL text box label in Open Stream dialog",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream URL"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "串流地址"
+          }
+        }
+      }
+    },
+    "openURL.streamUrlPlaceholder": {
+      "comment": "URL placeholder in Open Stream dialog",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https://example.com/video.m3u8"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https://example.com/video.m3u8"
+          }
+        }
+      }
+    },
+    "openURL.streamUseYtDlp": {
+      "comment": "Toggle to resolve HTTPS page URLs through yt-dlp",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve page URLs with yt-dlp"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 yt-dlp 解析网页链接"
+          }
+        }
+      }
+    },
+    "openURL.streamYtDlpReady": {
+      "comment": "yt-dlp available message",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yt-dlp ready ({0}). Direct streams also work."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yt-dlp 就绪（{0}），同时支持直链播放。"
+          }
+        }
+      }
+    },
+    "openURL.streamYtDlpUnavailable": {
+      "comment": "yt-dlp missing fallback message",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yt-dlp not detected on PATH — direct http/https streams remain supported."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未在 PATH 中检测到 yt-dlp，仍可直接播放 http/https 串流。"
+          }
+        }
+      }
+    },
     "openURL.title": {
       "comment": "Open URL sheet heading",
       "extractionState": "manual",
@@ -7809,6 +8673,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消"
+          }
+        }
+      }
+    },
+    "panel.close": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
           }
         }
       }
@@ -10891,6 +11773,240 @@
         }
       }
     },
+    "podcasts.winPodcastserviceLoadedLocalFeed0": {
+      "comment": "Windows UI string from Services/PodcastService.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loaded local feed '{0}' ({1} episodes)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已载入本地订阅源「{0}」（共 {1} 集）。"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastspageCopiedEpisodeLink": {
+      "comment": "Windows UI string from Views/PodcastsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied episode link."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制音频链接。"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastspageCopyLink": {
+      "comment": "Windows UI string from Views/PodcastsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制链接"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastspageDeleteDownload": {
+      "comment": "Windows UI string from Views/PodcastsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Download"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除离线文件"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastspageHttpsFeedUrlOr": {
+      "comment": "Windows UI string from Views/PodcastsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https:// feed URL or .xml"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https:// 订阅源 URL 或 .xml"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastspageRssAtomOpmlParsed": {
+      "comment": "Windows UI string from Views/PodcastsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS/Atom & OPML parsed locally with offline downloads, per-show speed, and inline Show Notes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS/Atom 与 OPML 本地解析，支持离线下载、单节目倍速与内联节目详情。"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastspageSearchEpisodes": {
+      "comment": "Windows UI string from Views/PodcastsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search episodes…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索剧集…"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastspageSelectOrAddA": {
+      "comment": "Windows UI string from Views/PodcastsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select or add a podcast show to browse episodes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择或添加播客节目以浏览剧集。"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastspageSubscribeToAnHttps": {
+      "comment": "Windows UI string from Views/PodcastsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscribe to an HTTPS feed, import OPML, or open a local XML file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅 HTTPS 源、导入 OPML 或打开本地 XML 文件。"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastspageVoice": {
+      "comment": "Windows UI string from Views/PodcastsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人声增强"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastsviewmodelMarkPlayed": {
+      "comment": "Windows UI string from ViewModels/PodcastsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark Played"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标为已播放"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastsviewmodelMarkUnplayed": {
+      "comment": "Windows UI string from ViewModels/PodcastsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark Unplayed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标为未播放"
+          }
+        }
+      }
+    },
+    "podcasts.winPodcastsviewmodelResume0": {
+      "comment": "Windows UI string from ViewModels/PodcastsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume {0}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "续播 {0}"
+          }
+        }
+      }
+    },
     "queue.autoNext": {
       "comment": "Toggle automatic advancement to next sibling media file",
       "extractionState": "manual",
@@ -11409,6 +12525,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "（%s 人评分）"
+          }
+        }
+      }
+    },
+    "ratings.winRatingsmetadataservice0Votes": {
+      "comment": "Windows UI string from Services/RatingsMetadataService.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{0} votes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{0} 票"
+          }
+        }
+      }
+    },
+    "ratings.winRatingsmetadataserviceClickToOpenIn": {
+      "comment": "Windows UI string from Services/RatingsMetadataService.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to open in IMDb channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击在内置 IMDb 频道打开"
+          }
+        }
+      }
+    },
+    "ratings.winRatingsmetadataserviceRent": {
+      "comment": "Windows UI string from Services/RatingsMetadataService.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "租赁"
+          }
+        }
+      }
+    },
+    "ratings.winRatingsmetadataserviceSearchThisTitleOn": {
+      "comment": "Windows UI string from Services/RatingsMetadataService.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search this title on Douban"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在豆瓣搜索此标题"
+          }
+        }
+      }
+    },
+    "ratings.winRatingsmetadataserviceStream": {
+      "comment": "Windows UI string from Services/RatingsMetadataService.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅"
           }
         }
       }
@@ -16255,6 +17461,1032 @@
         }
       }
     },
+    "settings.winSettingspageApiKeyBearerToken": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API Key / Bearer Token"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 密钥 / Bearer 令牌"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageBearerTokenOptional": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearer Token (Optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearer 访问令牌（可选）"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageChooseTheActiveWindows": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the active Windows 11 Mica surface theme and sync WebView2 color scheme."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 Windows 11 Mica 界面主题，并同步 WebView2 网页配色。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageClearCacheKeepPins": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Cache (Keep Pins)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空缓存（保留锁定）"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageClearExpiredEntriesOr": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear expired entries or wipe caches while preserving manual Fix Match pins."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理过期记录或清空缓存同时保留手动锁定（Pins）。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageCloseToSystemTray": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close to System Tray"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭窗口时最小化到托盘"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageCustomHttpsEndpointOptional": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom HTTPS Endpoint (Optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义 HTTPS 接口（可选）"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageCustomizeFontFamilySize": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Customize font family, size, weight, color, backdrop style, and position."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义字体、字号、粗细、颜色、背景样式与位置。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageDefaultChannelsShareSso": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default channels share SSO. Pin, reorder, mark Secret (Ctrl+Alt+Shift+H), or isolate per channel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认频道共享 SSO；可置顶、排序、设为私密（Ctrl+Alt+Shift+H）或按频道开启隔离。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageDownloadUpdate": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download & Update"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键下载更新"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageGreen": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "柔绿"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageImportChannelJson": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Channel JSON…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入频道 JSON…"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageImportGz": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import .gz…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入本地 .gz…"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageIncludeSubtitlesInScreenshot": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include Subtitles in Screenshots"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图包含字幕"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageKeepPlayingInBackground": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep playing in background when closing the window; quit from the tray menu to exit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击关闭按钮时保持后台播放；从托盘菜单选择退出可完全关闭。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageLeaveEmptyToUse": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave empty to use default polite subject_suggest."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留空则使用官方 subject_suggest 礼貌查询。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageLivePreview": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Preview"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时预览"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageLoopPlayback": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loop Playback"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循环播放"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageManageAppearancePlaybackChan": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage appearance, playback, channels, plugins, video wall, and local ratings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理外观、播放、共享频道、插件、视频墙与本地评分。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageMasterTogglePersistedVia": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master toggle persisted via Rust core in channels-state.json."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统一控制侧栏所有网页频道，持久化于 channels-state.json。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageOptionalStoredEncryptedVia": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional; stored encrypted via Windows DPAPI and never logged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选；使用 Windows DPAPI 加密保存，绝不写入日志。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageOptionalTokenSentTo": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional token sent to your configured endpoint (DPAPI-protected)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在自定义兼容端点需要时配置（DPAPI 加密）。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspagePauseRecordingClearHistory": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause recording, clear history, or hide private folders from Library and Recently Enjoyed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停记录、清空历史或隐藏私密文件夹。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageQueueLoopBehavior": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue & Loop Behavior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列与循环"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageRatingsCacheMaintenance": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ratings Cache Maintenance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分缓存维护"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageRealTimeMpv10": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Real-time mpv 10-band EQ preset and audio delay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinema 与播客实时 10 段均衡与音频延迟。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageResetBreaker": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Breaker"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置熔断器"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageSeededFromSpinadefaultsSoft": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seeded from SpinaDefaults (soft-limiter aware up to 200% boost)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源于 SpinaDefaults（支持最高 200% 软限幅增益）。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageSharedSsoProfileMigration": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared SSO Profile Migration"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享 SSO 配置文件迁移"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageShowDoubanPillIn": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Douban Pill in Toolbar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在标题栏显示豆瓣评分"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageSilentlyRefreshTheLocal": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silently refresh the local offline IMDb SQLite index every 7 days."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在后台静默检查并刷新本地离线 IMDb SQLite 索引。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageTmdbMetadataAvailability": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDb Metadata & Availability"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDb 元数据与观看渠道"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageUpdatesReflectLiveOn": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates reflect live on the Cinema dual-subtitle stage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改立即反映在影院双语字幕中。"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageV3KeyOrV4": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v3 key or v4 Bearer token"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v3 密钥或 v4 Bearer 令牌"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageWeeklyAutoRefresh": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly Auto-Refresh"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周自动检查更新"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageYellow": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yellow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "琥珀黄"
+          }
+        }
+      }
+    },
+    "settings.winSettingspageYtDlpExternalJson": {
+      "comment": "Windows UI string from Views/SettingsPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yt-dlp (External JSON-RPC)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yt-dlp（外部 JSON-RPC）"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodel6hCircuitBreakerActive": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6h circuit breaker active until {0:HH:mm}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 小时熔断保护中（恢复时间：{0:HH:mm}）"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelCircuitBreakerReadyPolite": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Circuit breaker ready (polite lookup, zero retries)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熔断器状态正常（无重试、仅礼貌请求）"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelConfiguredDpapiProtectedPost": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configured (DPAPI-protected; posters & Available On enabled)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配置（DPAPI 加密保存，支持海报与观看渠道查询）"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelCustomDoubanEndpointMust": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Douban endpoint must use https://."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义豆瓣接口必须使用 https://。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelDetected0": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected: {0}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已检测到：{0}"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelDouban6HourCircuit": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Douban 6-hour circuit breaker reset."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "豆瓣 6 小时熔断器已重置。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelDoubanTokenRemoved": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Douban token removed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清除豆瓣访问令牌。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelDoubanTokenSavedSecurely": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Douban token saved securely."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "豆瓣访问令牌已安全保存。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelFailedToSaveDouban": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to save Douban token."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存豆瓣访问令牌失败。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelFailedToSaveTmdb": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to save TMDb key."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存 TMDb API 密钥失败。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelIso": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隔离"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelLocalFoldersNfoMetadata": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local folders, NFO metadata, posters, and offline IMDb lookup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地文件夹、NFO 元数据、海报与离线 IMDb 查询。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelMultiTileWallWith": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multi-tile wall with Stage+Rail, Heat Director, bookmarks, and Hero window."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多画面网格、Stage+Rail 布局、热度导播、书签与主屏窗口。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelNotConfiguredOptionalV3": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not configured · Optional v3 API key or v4 Bearer token"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配置 · 可选输入 TMDb v3 密钥或 v4 Bearer 令牌"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelNotInstalledOptionalExternal": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not installed · Optional external stdio JSON-RPC tool (install yt-dlp to enable)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安装 · 可选外部 stdio JSON-RPC 工具（安装 yt-dlp 后启用）。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelPlugin": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plugin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插件"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelRssAtomFeedsOpml": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS/Atom feeds, OPML sync, offline downloads, and Voice Clarity EQ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS/Atom 订阅源、OPML 同步、离线下载与人声增强均衡。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelSso": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSO"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelTmdbKeyRemoved": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDb key removed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清除 TMDb API 密钥。"
+          }
+        }
+      }
+    },
+    "settings.winSettingsviewmodelTmdbKeySavedSecurely": {
+      "comment": "Windows UI string from ViewModels/SettingsViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDb key saved securely with Windows DPAPI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDb API 密钥已使用 Windows DPAPI 安全保存。"
+          }
+        }
+      }
+    },
     "settings.ytDlpNotInstalled": {
       "comment": "Diagnostics subtitle when yt-dlp plugin is absent",
       "extractionState": "manual",
@@ -16935,6 +19167,366 @@
           "stringUnit": {
             "state": "translated",
             "value": "撤销移到废纸篓"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogAdvanceToNextTile": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advance to next tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到下一个画面"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogBookmarkActiveTileAt": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmark active tile at timestamp"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为当前主舞台添加书签"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogCycleLayoutStageRail": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cycle layout (Stage+Rail / 1×2 / 2×2 / 2×3)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循环切换布局（Stage+Rail / 1×2 / 2×2 / 2×3）"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogDecreaseIncreaseSpeed0": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decrease / Increase speed 0.25×"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "减速 / 加速 0.25×"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogDismissOverlaysDialogs": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss overlays & dialogs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭抽屉与弹窗"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogFindInPageFocus": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in page / focus search"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在页面内查找 / 搜索列表"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogMuteAllRestoreActive": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute all / restore active audio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部静音 / 恢复音频"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogNavigateBackForward": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigate Back / Forward"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后退 / 前进"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogOpenSettings": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开设置"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogPlayPauseActiveHero": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play / Pause active hero tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放 / 暂停当前主舞台"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogQuickSwitchSidebarItems": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick-switch sidebar items"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速切换侧栏频道"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogReloadCurrentPage": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload current page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新当前页面"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogRevealHideSecretChannels": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal / Hide Secret channels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示 / 隐藏私密频道"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogSeek10s10sShift": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seek -10s / +10s (Shift: 30s)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快退 / 快进 10 秒（Shift: 30 秒）"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogSetASetB": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set A / Set B / Clear A–B loop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置 A 点 / 设置 B 点 / 清除 A–B 循环"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogShowKeyboardShortcuts": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show keyboard shortcuts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示快捷键"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogToggleCompactMiniPlayer": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle compact Mini-Player"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换迷你悬浮窗"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogToggleInspector10Band": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle Inspector (10-Band EQ & Video)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开 / 收起检查器（10 段 EQ 与画面）"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogVolume55Up": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume +5% / -5% (up to 200% boost)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音量 +5% / -5%（最高 200% 增益）"
+          }
+        }
+      }
+    },
+    "shortcuts.winKeyboardshortcutsdialogWebChannelsNavigation": {
+      "comment": "Windows UI string from Views/KeyboardShortcutsDialog.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web Channels & Navigation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页频道与导航"
           }
         }
       }
@@ -22285,6 +24877,24 @@
         }
       }
     },
+    "wall.resetTasteProfile": {
+      "comment": "Button to reset Video Wall taste profile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Taste Profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置偏好画像"
+          }
+        }
+      }
+    },
     "wall.resolution": {
       "comment": "Feed max resolution picker",
       "extractionState": "manual",
@@ -22645,6 +25255,24 @@
         }
       }
     },
+    "wall.storesSummaryFormat": {
+      "comment": "Summary of Video Wall stores in Settings",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{0} feeds · {1} taste signals · {2} favorites"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{0} 个订阅源 · {1} 条偏好信号 · {2} 个收藏"
+          }
+        }
+      }
+    },
     "wall.streamURLHelper": {
       "comment": "Helper text explaining accepted Video Wall Stream URL inputs",
       "extractionState": "manual",
@@ -22713,6 +25341,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "主舞台显示器"
+          }
+        }
+      }
+    },
+    "wall.tasteProfileReset": {
+      "comment": "Success message after resetting taste profile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taste profile reset."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偏好画像已重置。"
+          }
+        }
+      }
+    },
+    "wall.tasteProfileResetFailed": {
+      "comment": "Error message when resetting taste profile fails",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to reset taste profile."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置偏好画像失败。"
           }
         }
       }
@@ -23235,6 +25899,348 @@
           "stringUnit": {
             "state": "translated",
             "value": "网页画面请通过侧边栏对应的网页频道打开。"
+          }
+        }
+      }
+    },
+    "wall.winVideowallpageAddStreamUrl": {
+      "comment": "Windows UI string from Views/VideoWallPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Stream URL"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加串流 URL"
+          }
+        }
+      }
+    },
+    "wall.winVideowallpageBookmarksCollections": {
+      "comment": "Windows UI string from Views/VideoWallPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmarks & Collections"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签与集合"
+          }
+        }
+      }
+    },
+    "wall.winVideowallpageCollections": {
+      "comment": "Windows UI string from Views/VideoWallPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collections"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "集合"
+          }
+        }
+      }
+    },
+    "wall.winVideowallpageKeyboardShortcuts": {
+      "comment": "Windows UI string from Views/VideoWallPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard Shortcuts (?)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷键 (?)"
+          }
+        }
+      }
+    },
+    "wall.winVideowallpageRenameBookmark": {
+      "comment": "Windows UI string from Views/VideoWallPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename Bookmark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名书签"
+          }
+        }
+      }
+    },
+    "wall.winVideowallpageRenameCollection": {
+      "comment": "Windows UI string from Views/VideoWallPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename Collection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名集合"
+          }
+        }
+      }
+    },
+    "wall.winVideowallpageSave": {
+      "comment": "Windows UI string from Views/VideoWallPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存当前"
+          }
+        }
+      }
+    },
+    "wall.winVideowallpageSaveCurrentCollection": {
+      "comment": "Windows UI string from Views/VideoWallPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Current Collection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存当前集合"
+          }
+        }
+      }
+    },
+    "wall.winVideowallpageUpNext": {
+      "comment": "Windows UI string from Views/VideoWallPage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up Next"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即将切换"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelAudioActive": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio Active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活动音频"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelLibmpvMissing": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "libmpv missing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 libmpv"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelLiveAudio": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live · Audio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直播 · 音频"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelLiveMuted": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live · Muted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直播 · 静音"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelMuted": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静音"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelOpenWeb": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Web"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开网页"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelPlaying": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放中"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelUnavailable": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可用"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelWebTile": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web Tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页画面"
+          }
+        }
+      }
+    },
+    "wall.winVideowallviewmodelWebTileOpenIn": {
+      "comment": "Windows UI string from ViewModels/VideoWallViewModel.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web tile — open in channel or browser (not sent to libmpv)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页画面 — 请在频道或浏览器中打开（不送入 libmpv）。"
           }
         }
       }
@@ -25255,6 +28261,150 @@
         }
       }
     },
+    "webChannel.winWebchannelpolicyserviceDrmSecret": {
+      "comment": "Windows UI string from Services/WebChannelPolicyService.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM · Secret"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM · 私密"
+          }
+        }
+      }
+    },
+    "webChannel.winWebchannelpolicyserviceDrmShared": {
+      "comment": "Windows UI string from Services/WebChannelPolicyService.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM · Shared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM · 共享"
+          }
+        }
+      }
+    },
+    "webChannel.winWebchannelstagepageChannelProfileChangedPlease": {
+      "comment": "Windows UI string from Views/WebChannelStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel profile changed; please retry Sign Out."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话配置已变更，请重试退出登录。"
+          }
+        }
+      }
+    },
+    "webChannel.winWebchannelstagepageChannelSessionChangedPlease": {
+      "comment": "Windows UI string from Views/WebChannelStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel session changed; please retry Sign Out."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话状态已变更，请重试退出登录。"
+          }
+        }
+      }
+    },
+    "webChannel.winWebchannelstagepageCopiedLinkToClipboard": {
+      "comment": "Windows UI string from Views/WebChannelStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied link to clipboard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制当前链接。"
+          }
+        }
+      }
+    },
+    "webChannel.winWebchannelstagepageFindInPage": {
+      "comment": "Windows UI string from Views/WebChannelStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in page…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在页面中查找…"
+          }
+        }
+      }
+    },
+    "webChannel.winWebchannelstagepageLightsDownBackdrop": {
+      "comment": "Windows UI string from Views/WebChannelStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lights-Down Backdrop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关灯影院背景"
+          }
+        }
+      }
+    },
+    "webChannel.winWebchannelstagepageResetZoom100": {
+      "comment": "Windows UI string from Views/WebChannelStagePage.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Zoom (100%)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置缩放 (100%)"
+          }
+        }
+      }
+    },
     "webChannel.zoomFormat": {
       "comment": "Web channel zoom notice",
       "extractionState": "manual",
@@ -25323,6 +28473,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "菜单栏预览"
+          }
+        }
+      }
+    },
+    "window.winMainwindowChannel0IsDisabled": {
+      "comment": "Windows UI string from MainWindow.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel '{0}' is disabled. Enable it in Settings → Channels to open it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "频道“{0}”已禁用，请在“设置 → 频道”中启用。"
+          }
+        }
+      }
+    },
+    "window.winMainwindowCopiedLink": {
+      "comment": "Windows UI string from MainWindow.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied link."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制链接。"
+          }
+        }
+      }
+    },
+    "window.winMainwindowFoldersNfoMetadata": {
+      "comment": "Windows UI string from MainWindow.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders & NFO Metadata"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹与 NFO 元数据"
+          }
+        }
+      }
+    },
+    "window.winMainwindowMultiTileLiveGrid": {
+      "comment": "Windows UI string from MainWindow.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multi-Tile Live Grid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多画面实时网格"
+          }
+        }
+      }
+    },
+    "window.winMainwindowNativeLibmpvPlayer": {
+      "comment": "Windows UI string from MainWindow.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Native libmpv Player"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生 libmpv 播放器"
+          }
+        }
+      }
+    },
+    "window.winMainwindowPinToSidebar": {
+      "comment": "Windows UI string from MainWindow.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin to Sidebar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "置顶到侧栏"
+          }
+        }
+      }
+    },
+    "window.winMainwindowSent0ToVideo": {
+      "comment": "Windows UI string from MainWindow.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent {0} to Video Wall."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将 {0} 发送到视频墙。"
+          }
+        }
+      }
+    },
+    "window.winMainwindowUnifiedHistory": {
+      "comment": "Windows UI string from MainWindow.xaml.cs",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified History"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统一观看记录"
           }
         }
       }
