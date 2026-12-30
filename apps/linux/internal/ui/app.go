@@ -34,7 +34,9 @@ type LaunchOptions struct {
 	Width           int
 	Height          int
 	OpenPrefs       bool
+	PrefsPage       string
 	DemoMode        bool
+	RevealSecret    bool
 	SnapshotPath    string
 	SnapshotDelayMS int
 	ChannelURL      string
@@ -52,7 +54,9 @@ func ParseLaunchOptions(args []string) (LaunchOptions, []string) {
 	width := fs.Int("width", 0, "Initial window width")
 	height := fs.Int("height", 0, "Initial window height")
 	openPrefs := fs.Bool("open-preferences", false, "Open Preferences dialog")
+	prefsPage := fs.String("prefs-page", "", "Open specific Preferences page: general|playback|channels|plugins|videowall|ratings")
 	demo := fs.Bool("demo", false, "Seed sample watch history cards when empty")
+	revealSecret := fs.Bool("reveal-secret", false, "Start with secret channels revealed")
 	snapshot := fs.String("snapshot", "", "Capture GTK window tree to PNG path and exit")
 	snapshotDelay := fs.Int("snapshot-delay-ms", 1800, "Delay before capturing --snapshot (ms)")
 	channelURL := fs.String("channel-url", "", "Optional initial URL override for WebChannel")
@@ -65,7 +69,9 @@ func ParseLaunchOptions(args []string) (LaunchOptions, []string) {
 		Width:           *width,
 		Height:          *height,
 		OpenPrefs:       *openPrefs,
+		PrefsPage:       *prefsPage,
 		DemoMode:        *demo,
+		RevealSecret:    *revealSecret,
 		SnapshotPath:    *snapshot,
 		SnapshotDelayMS: *snapshotDelay,
 		ChannelURL:      *channelURL,
@@ -78,17 +84,20 @@ type AppController struct {
 	Opts     LaunchOptions
 	Kernel   *coreabi.Kernel
 	kernelEr string
-	Prefs    *state.PreferencesStore
-	Catalog  *state.ChannelCatalog
-	History  *state.WatchHistoryStore
-	Podcasts *state.PodcastStore
-	MPRIS             *dbus.MPRISService
-	SNI               *dbus.SNIService
-	Window            *MainWindow
-	exitCode          int
-	isPrimaryInstance bool
-	isSnapshotMode    bool
-	didInitialLaunch  bool
+	Prefs              *state.PreferencesStore
+	ChannelsState      *state.ChannelsStateStore
+	Catalog            *state.ChannelCatalog
+	History            *state.WatchHistoryStore
+	Podcasts           *state.PodcastStore
+	RatingsCacheHandle string
+	SecretRevealed     bool
+	MPRIS              *dbus.MPRISService
+	SNI                *dbus.SNIService
+	Window             *MainWindow
+	exitCode           int
+	isPrimaryInstance  bool
+	isSnapshotMode     bool
+	didInitialLaunch   bool
 
 	// Single reusable UI dispatch queue (eliminates per-event purego IdleAdd leaks, P0-3).
 	uiMu          sync.Mutex
@@ -97,17 +106,18 @@ type AppController struct {
 	onUIDrain     glib.SourceFunc
 
 	// Retained long-lived callbacks (never GC-unsafe local &cb).
-	onStartup     func(gio.Application)
-	onActivate    func(gio.Application)
-	onCommandLine func(gio.Application, uintptr) int32
-	onOpen        func(gio.Application, uintptr, int32, string)
-	onActPrefs    func(gio.SimpleAction, uintptr)
-	onActQuit     func(gio.SimpleAction, uintptr)
-	onActOpen     func(gio.SimpleAction, uintptr)
-	onActCloseMed func(gio.SimpleAction, uintptr)
-	onSnapTimer   glib.SourceFunc
-	snapAttempts  int
-	snapTarget    string
+	onStartup      func(gio.Application)
+	onActivate     func(gio.Application)
+	onCommandLine  func(gio.Application, uintptr) int32
+	onOpen         func(gio.Application, uintptr, int32, string)
+	onActPrefs     func(gio.SimpleAction, uintptr)
+	onActQuit      func(gio.SimpleAction, uintptr)
+	onActOpen      func(gio.SimpleAction, uintptr)
+	onActCloseMed  func(gio.SimpleAction, uintptr)
+	onActSecret    func(gio.SimpleAction, uintptr)
+	onSnapTimer    glib.SourceFunc
+	snapAttempts   int
+	snapTarget     string
 }
 
 func NewAppController(opts LaunchOptions) *AppController {
@@ -126,12 +136,21 @@ func NewAppController(opts LaunchOptions) *AppController {
 	}
 
 	catalog := state.LoadChannelCatalog(k, "")
+	chState := state.NewChannelsStateStore(k, cfgDir, prefs, catalog.AllIDs())
+	catalog.SyncCustomChannels(chState.Snapshot().CustomChannels)
 	history := state.NewWatchHistoryStore(k, prefs.WatchHistoryPath())
 	// Never fabricate watch history on normal first launch; strictly gate behind --demo or --snapshot.
 	if opts.DemoMode || opts.SnapshotPath != "" {
 		history.SeedDemoIfEmpty()
 	}
 	podcasts := state.NewPodcastStore(k, prefs.PodcastsPath())
+	var ratingsHandle string
+	if k != nil {
+		cacheDB := filepath.Join(dataDir, "ratings-cache.sqlite")
+		if res, err := k.OpenRatingsCache(cacheDB); err == nil && res.HandleID != nil && *res.HandleID != "" {
+			ratingsHandle = *res.HandleID
+		}
+	}
 
 	flags := gio.GApplicationHandlesOpenValue | gio.GApplicationHandlesCommandLineValue
 	if opts.SnapshotPath != "" {
@@ -140,15 +159,17 @@ func NewAppController(opts LaunchOptions) *AppController {
 	}
 	app := adw.NewApplication(AppID, flags)
 	ac := &AppController{
-		AdwApp:         app,
-		Opts:           opts,
-		Kernel:         k,
-		kernelEr:       kErr,
-		Prefs:          prefs,
-		Catalog:        catalog,
-		History:        history,
-		Podcasts:       podcasts,
-		isSnapshotMode: opts.SnapshotPath != "",
+		AdwApp:             app,
+		Opts:               opts,
+		Kernel:             k,
+		kernelEr:           kErr,
+		Prefs:              prefs,
+		ChannelsState:      chState,
+		Catalog:            catalog,
+		History:            history,
+		Podcasts:           podcasts,
+		RatingsCacheHandle: ratingsHandle,
+		isSnapshotMode:     opts.SnapshotPath != "",
 	}
 	ac.onUIDrain = func(_ uintptr) bool {
 		ac.drainUIQueue()
@@ -386,9 +407,19 @@ func (a *AppController) applyLaunchOptions(opts LaunchOptions) {
 			a.Window.PlayInCinema(opts.MediaPath, "", opts.SubtitlePath, 0)
 		}
 	}
-	if opts.OpenPrefs {
+	if opts.RevealSecret {
+		a.SecretRevealed = true
+		if a.Window != nil {
+			a.Window.RebuildSidebar()
+		}
+	}
+	if opts.OpenPrefs || opts.PrefsPage != "" {
+		page := opts.PrefsPage
 		a.dispatchUI(func() {
 			a.Window.OpenPreferences()
+			if page != "" && a.Window.prefsDlg != nil {
+				a.Window.prefsDlg.ShowPage(page)
+			}
 		})
 	}
 	if opts.SnapshotPath != "" {
@@ -433,14 +464,27 @@ func (a *AppController) captureWindowSnapshot(outPath string) error {
 			h = WindowDefaultHeight
 		}
 	}
-	paintable := gtk.NewWidgetPaintable(&a.Window.Win.Widget)
+	// Capture visible PreferencesDialog directly when open (AdwDialog renders outside Win root on some backends).
+	var targetWidget *gtk.Widget
+	if (a.Opts.OpenPrefs || a.Opts.PrefsPage != "") && a.Window.prefsDlg != nil && a.Window.prefsDlg.Dialog != nil {
+		targetWidget = &a.Window.prefsDlg.Dialog.Widget
+		if tw := float64(targetWidget.GetWidth()); tw > 1 {
+			w = tw
+		}
+		if th := float64(targetWidget.GetHeight()); th > 1 {
+			h = th
+		}
+	} else {
+		targetWidget = &a.Window.Win.Widget
+	}
+	paintable := gtk.NewWidgetPaintable(targetWidget)
 	defer paintable.Unref()
 	snap := gtk.NewSnapshot()
 	defer snap.Unref()
 	paintable.Snapshot(&snap.Snapshot, w, h)
 	node := snap.ToNode()
 	if node == nil {
-		return fmt.Errorf("empty render node")
+		return fmt.Errorf("empty render node (w=%.0f h=%.0f route=%s)", w, h, a.Window.activeRoute.Kind)
 	}
 	defer node.Unref()
 
@@ -463,6 +507,52 @@ func (a *AppController) captureWindowSnapshot(outPath string) error {
 	return nil
 }
 
+func (a *AppController) IsChannelEnabled(pluginID string) bool {
+	if a.ChannelsState != nil {
+		return a.ChannelsState.IsChannelEnabled(pluginID)
+	}
+	return a.Prefs.IsChannelEnabled(pluginID)
+}
+
+func (a *AppController) IsChannelVisible(pluginID string) bool {
+	if a.ChannelsState != nil {
+		return a.ChannelsState.IsChannelVisible(pluginID, a.SecretRevealed)
+	}
+	if !a.Prefs.IsChannelEnabled(pluginID) {
+		return false
+	}
+	if a.Prefs.IsChannelSecret(pluginID) && !a.SecretRevealed {
+		return false
+	}
+	return true
+}
+
+func (a *AppController) IsChannelSecret(pluginID string) bool {
+	if a.ChannelsState != nil {
+		return a.ChannelsState.IsChannelSecret(pluginID)
+	}
+	return a.Prefs.IsChannelSecret(pluginID)
+}
+
+func (a *AppController) GetExtraAllowedHosts(pluginID string) []string {
+	if a.ChannelsState != nil {
+		return a.ChannelsState.GetExtraAllowedHosts(pluginID)
+	}
+	return a.Prefs.GetExtraAllowedHosts(pluginID)
+}
+
+func (a *AppController) ToggleSecretRevealed() {
+	a.SecretRevealed = !a.SecretRevealed
+	if a.Window != nil {
+		a.Window.RebuildSidebar()
+		if a.SecretRevealed {
+			a.Window.ShowToast(state.Tr("nav.revealSecretPlugins", "Secret channels revealed"))
+		} else {
+			a.Window.ShowToast(state.Tr("nav.hideSecretPlugins", "Secret channels hidden"))
+		}
+	}
+}
+
 func (a *AppController) registerActions() {
 	prefsAct := gio.NewSimpleAction("preferences", nil)
 	a.onActPrefs = func(_ gio.SimpleAction, _ uintptr) {
@@ -481,6 +571,14 @@ func (a *AppController) registerActions() {
 	quitAct.ConnectActivate(&a.onActQuit)
 	a.AdwApp.AddAction(quitAct)
 	a.AdwApp.SetAccelsForAction("app.quit", []string{"<Primary>q"})
+
+	secretAct := gio.NewSimpleAction("toggle-secret", nil)
+	a.onActSecret = func(_ gio.SimpleAction, _ uintptr) {
+		a.ToggleSecretRevealed()
+	}
+	secretAct.ConnectActivate(&a.onActSecret)
+	a.AdwApp.AddAction(secretAct)
+	a.AdwApp.SetAccelsForAction("app.toggle-secret", []string{"<Primary><Alt><Shift>h"})
 }
 
 func (a *AppController) startDBusServices() {
@@ -643,6 +741,10 @@ func (a *AppController) Shutdown() {
 	}
 	if a.SNI != nil {
 		a.SNI.Close()
+	}
+	if a.Kernel != nil && a.RatingsCacheHandle != "" {
+		_ = a.Kernel.CloseRatingsCache(a.RatingsCacheHandle)
+		a.RatingsCacheHandle = ""
 	}
 	if a.Kernel != nil {
 		a.Kernel.Close()

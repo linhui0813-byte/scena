@@ -170,3 +170,23 @@
   border-radius: 8px;
   padding: 6px 10px;
 }
+
+.scena-sub-sm { font-size: 14px; }
+.scena-sub-md { font-size: 18px; }
+.scena-sub-lg { font-size: 22px; }
+.scena-sub-xl { font-size: 26px; }
+
+.scena-poster-thumb {
+  border-radius: 6px;
+  min-width: 44px;
+  min-height: 62px;
+}
+
+.scena-heat-pill {
+  background-color: alpha(@warning_bg_color, 0.2);
+  color: @warning_color;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 600;
+}

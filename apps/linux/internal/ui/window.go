@@ -91,17 +91,19 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	// Sidebar pane.
 	sidebarTV := adw.NewToolbarView()
 	sidebarHeader := adw.NewHeaderBar()
-	sidebarTitle := adw.NewWindowTitle("Scena", state.Tr("nav.library", "Media Theater"))
+	sidebarTitle := adw.NewWindowTitle(state.Tr("app.name", "Scena"), state.Tr("app.tagline", "Media Theater"))
 	sidebarHeader.SetTitleWidget(&sidebarTitle.Widget)
 
 	menu := gio.NewMenu()
 	menu.Append(state.Tr("action.openFile", "Open Media File…"), "win.open-file")
 	menu.Append(state.Tr("action.closeMedia", "Close Media"), "win.close-media")
+	menu.Append(state.Tr("nav.revealSecretPlugins", "Toggle Secret Channels"), "app.toggle-secret")
 	menu.Append(state.Tr("nav.settings", "Preferences"), "app.preferences")
-	menu.Append("Quit Scena", "app.quit")
+	menu.Append(state.Tr("tray.quit", "Quit Scena"), "app.quit")
 	menuBtn := gtk.NewMenuButton()
 	menuBtn.SetIconName("open-menu-symbolic")
-	menuBtn.SetTooltipText("Main menu")
+	menuBtn.SetTooltipText(state.Tr("a11y.mainMenu", "Main menu"))
+	setA11yLabel(menuBtn, state.Tr("a11y.mainMenu", "Main menu"))
 	menuBtn.SetMenuModel(&menu.MenuModel)
 	menuBtn.SetPrimary(true)
 	sidebarHeader.PackEnd(&menuBtn.Widget)
@@ -109,7 +111,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 
 	mw.Sidebar = NewSidebarView(
 		appCtrl.Catalog.Channels,
-		appCtrl.Prefs.IsChannelEnabled,
+		appCtrl.IsChannelVisible,
 		func(route models.Route) {
 			mw.Navigate(route)
 			if mw.SplitView.GetCollapsed() {
@@ -117,18 +119,20 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 			}
 		},
 	)
+	mw.RebuildSidebar()
 	sidebarTV.SetContent(&mw.Sidebar.Root.Widget)
-	sidebarPage := adw.NewNavigationPage(&sidebarTV.Widget, "Scena")
+	sidebarPage := adw.NewNavigationPage(&sidebarTV.Widget, state.Tr("app.name", "Scena"))
 	split.SetSidebar(sidebarPage)
 
 	// Content pane.
 	contentTV := adw.NewToolbarView()
 	contentHeader := adw.NewHeaderBar()
-	mw.ContentTitle = adw.NewWindowTitle(state.Tr("nav.recentlyWatched", "Recently Enjoyed"), "Cross-channel library")
+	mw.ContentTitle = adw.NewWindowTitle(state.Tr("nav.recentlyWatched", "Recently Enjoyed"), state.Tr("nav.crossChannelLibrary", "Cross-channel library"))
 	contentHeader.SetTitleWidget(&mw.ContentTitle.Widget)
 
 	sidebarToggle := gtk.NewButtonFromIconName("sidebar-show-symbolic")
-	sidebarToggle.SetTooltipText("Toggle navigation sidebar")
+	sidebarToggle.SetTooltipText(state.Tr("a11y.toggleSidebar", "Toggle navigation sidebar"))
+	setA11yLabel(sidebarToggle, state.Tr("a11y.toggleSidebar", "Toggle navigation sidebar"))
 	mw.onSidebarToggle = func(_ gtk.Button) {
 		nextCollapsed, nextShow := NextSidebarState(mw.narrowMode, mw.SplitView.GetCollapsed(), mw.SplitView.GetShowContent())
 		if !mw.narrowMode {
@@ -142,6 +146,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 
 	openFileBtn := gtk.NewButtonFromIconName("document-open-symbolic")
 	openFileBtn.SetTooltipText(state.Tr("action.openFile", "Open local media file"))
+	setA11yLabel(openFileBtn, state.Tr("action.openFile", "Open local media file"))
 	mw.onOpenFile = func(_ gtk.Button) {
 		mw.PromptOpenMediaFile()
 	}
@@ -150,6 +155,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 
 	prefsBtn := gtk.NewButtonFromIconName("emblem-system-symbolic")
 	prefsBtn.SetTooltipText(state.Tr("nav.settings", "Preferences") + " (Ctrl+,)")
+	setA11yLabel(prefsBtn, state.Tr("nav.settings", "Preferences"))
 	mw.onOpenPrefs = func(_ gtk.Button) {
 		mw.OpenPreferences()
 	}
@@ -189,7 +195,11 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	stack := gtk.NewStack()
 	stack.SetVexpand(true)
 	stack.SetHexpand(true)
-	stack.SetTransitionType(gtk.StackTransitionTypeCrossfadeValue)
+	if appCtrl.isSnapshotMode {
+		stack.SetTransitionType(gtk.StackTransitionTypeNoneValue)
+	} else {
+		stack.SetTransitionType(gtk.StackTransitionTypeCrossfadeValue)
+	}
 	mw.ContentStack = stack
 
 	mw.RecentlyEnjoyed = NewRecentlyEnjoyedView(appCtrl, mw)
@@ -214,12 +224,51 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	toastOverlay.SetChild(&split.Widget)
 	win.SetContent(&toastOverlay.Widget)
 
-	// Window-level keyboard handler: Space ALWAYS controls playback in Cinema, NEVER toggles sidebar.
+	// Window-level keyboard shortcuts: Cinema transport, fullscreen Esc, Ctrl+F search, Ctrl+1..9 nav.
 	keyCtrl := gtk.NewEventControllerKey()
-	mw.onKeyPressed = func(_ gtk.EventControllerKey, keyval uint32, _ uint32, _ gdk.ModifierType) bool {
-		if mw.activeRoute.Kind == "cinema" && keyval == uint32(gdk.KEY_space) {
-			mw.Cinema.TogglePlayPause()
-			return true
+	mw.onKeyPressed = func(_ gtk.EventControllerKey, keyval uint32, _ uint32, mods gdk.ModifierType) bool {
+		ctrl := (mods & gdk.ControlMaskValue) != 0
+		if ctrl {
+			switch keyval {
+			case 'f', 'F':
+				if mw.activeRoute.Kind == "recently-enjoyed" && mw.RecentlyEnjoyed != nil {
+					mw.RecentlyEnjoyed.FocusSearch()
+					return true
+				}
+				if mw.activeRoute.Kind == "local-media" && mw.LocalMedia != nil {
+					mw.LocalMedia.FocusSearch()
+					return true
+				}
+			case '1':
+				mw.Navigate(models.Route{Kind: "recently-enjoyed"})
+				return true
+			case '2':
+				mw.Navigate(models.Route{Kind: "cinema"})
+				return true
+			case '3':
+				mw.Navigate(models.Route{Kind: "local-media"})
+				return true
+			case '4':
+				mw.Navigate(models.Route{Kind: "videowall"})
+				return true
+			case '5':
+				mw.Navigate(models.Route{Kind: "podcasts"})
+				return true
+			case '6', '7', '8', '9':
+				idx := int(keyval - '6')
+				if mw.App.ChannelsState != nil {
+					pins := mw.App.ChannelsState.Snapshot().PinnedIDs
+					if idx < len(pins) {
+						if ch := mw.App.Catalog.FindByPluginID(pins[idx]); ch != nil {
+							mw.Navigate(models.Route{Kind: "channel", ChannelID: ch.Slug})
+							return true
+						}
+					}
+				}
+			}
+		}
+		if mw.activeRoute.Kind == "cinema" {
+			return mw.Cinema.HandleKey(keyval, mods)
 		}
 		if keyval == uint32(gdk.KEY_Escape) && win.IsFullscreen() {
 			win.Unfullscreen()
@@ -299,7 +348,7 @@ func (mw *MainWindow) Navigate(route models.Route) {
 	case "recently-enjoyed":
 		mw.applyAudioExclusion("recently-enjoyed")
 		mw.ContentTitle.SetTitle(state.Tr("nav.recentlyWatched", "Recently Enjoyed"))
-		mw.ContentTitle.SetSubtitle("Cross-channel library")
+		mw.ContentTitle.SetSubtitle(state.Tr("nav.crossChannelLibrary", "Cross-channel library"))
 		mw.RecentlyEnjoyed.Refresh()
 		mw.ContentStack.SetVisibleChildName("recently-enjoyed")
 	case "cinema":
@@ -310,19 +359,19 @@ func (mw *MainWindow) Navigate(route models.Route) {
 	case "local-media":
 		mw.applyAudioExclusion("local-media")
 		mw.ContentTitle.SetTitle(state.Tr("nav.localMedia", "Local Media"))
-		mw.ContentTitle.SetSubtitle("Rust filename & NFO parser")
+		mw.ContentTitle.SetSubtitle(state.Tr("nav.rustFilenameParser", "Rust filename & NFO parser"))
 		mw.LocalMedia.Refresh()
 		mw.ContentStack.SetVisibleChildName("local-media")
 	case "podcasts":
 		mw.applyAudioExclusion("podcasts")
 		mw.ContentTitle.SetTitle(state.Tr("nav.podcasts", "Podcasts"))
-		mw.ContentTitle.SetSubtitle("RSS · Atom · OPML")
+		mw.ContentTitle.SetSubtitle(state.Tr("nav.rssAtomOpml", "RSS · Atom · OPML"))
 		mw.Podcasts.Refresh()
 		mw.ContentStack.SetVisibleChildName("podcasts")
 	case "videowall":
 		mw.applyAudioExclusion("videowall")
-		mw.ContentTitle.SetTitle("Video Wall")
-		mw.ContentTitle.SetSubtitle("Single active-audio tile switching")
+		mw.ContentTitle.SetTitle(state.Tr("nav.tubeWall", "Video Wall"))
+		mw.ContentTitle.SetSubtitle(state.Tr("nav.singleActiveAudio", "Single active-audio tile switching"))
 		mw.VideoWall.Refresh()
 		mw.ContentStack.SetVisibleChildName("videowall")
 	case "settings":
@@ -334,18 +383,18 @@ func (mw *MainWindow) Navigate(route models.Route) {
 			ch = mw.App.Catalog.FindByPluginID(route.ChannelID)
 		}
 		if ch == nil {
-			mw.ShowToast("Channel not found: " + route.ChannelID)
+			mw.ShowToast(state.Tr("webChannel.notFound", "Channel not found: ") + route.ChannelID)
 			return
 		}
-		if !mw.App.Prefs.IsChannelEnabled(ch.PluginID()) {
-			mw.ShowToast(ch.Name() + " is disabled — enable it in Preferences.")
+		if !mw.App.IsChannelEnabled(ch.PluginID()) {
+			mw.ShowToast(ch.Name() + " — " + state.Tr("settings.webChannelsDisabledBanner", "disabled in Preferences"))
 			return
 		}
 		mw.applyAudioExclusion("channel")
 		mw.ContentTitle.SetTitle(ch.Name())
-		sub := "CEF WebChannel"
+		sub := state.Tr("nav.cefWebChannel", "CEF WebChannel")
 		if ch.DrmProtected {
-			sub = "DRM Channel · Runtime Widevine L3"
+			sub = state.Tr("nav.drmWidevineChannel", "DRM Channel · Runtime Widevine L3")
 		}
 		mw.ContentTitle.SetSubtitle(sub)
 		mw.WebChannel.OpenChannel(*ch, "")
@@ -438,7 +487,20 @@ func (mw *MainWindow) PromptOpenMediaFile() {
 }
 
 func (mw *MainWindow) RebuildSidebar() {
-	mw.Sidebar.Rebuild(mw.App.Catalog.Channels, mw.App.Prefs.IsChannelEnabled)
+	opts := SidebarFilterOptions{
+		MasterEnabled:  true,
+		IsVisible:      mw.App.IsChannelVisible,
+		IsSecret:       mw.App.IsChannelSecret,
+		SecretRevealed: mw.App.SecretRevealed,
+	}
+	channels := mw.App.Catalog.Channels
+	if mw.App.ChannelsState != nil {
+		st := mw.App.ChannelsState.Snapshot()
+		opts.MasterEnabled = st.MasterEnabled
+		opts.PinnedIDs = st.PinnedIDs
+		channels = mw.App.Catalog.OrderedChannels(st.ChannelOrder)
+	}
+	mw.Sidebar.RebuildWithOptions(channels, opts)
 	mw.Sidebar.SelectRoute(mw.activeRoute)
 }
 

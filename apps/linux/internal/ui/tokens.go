@@ -8,6 +8,7 @@ import (
 	"codeberg.org/puregotk/puregotk/v4/gdk"
 	"codeberg.org/puregotk/puregotk/v4/gobject"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
+	"github.com/xiaolai/scena/apps/linux"
 )
 
 //go:embed app.css
@@ -34,49 +35,18 @@ func loadStylesheets() {
 		return
 	}
 
-	// Load generated Spina token CSS if present next to binary or in workspace.
-	if tokPath := locateSpinaTokensCSS(); tokPath != "" {
-		if raw, err := os.ReadFile(tokPath); err == nil {
-			tp := gtk.NewCssProvider()
-			tp.LoadFromString(string(raw))
-			gtk.StyleContextAddProviderForDisplay(display, tp, uint32(gtk.STYLE_PROVIDER_PRIORITY_APPLICATION))
-			tp.Unref()
-		}
+	// Load embedded Spina token CSS (@define-color rules only, zero :root/-- variables).
+	if linux.SpinaTokensCSS != "" {
+		tp := gtk.NewCssProvider()
+		tp.LoadFromString(linux.SpinaTokensCSS)
+		gtk.StyleContextAddProviderForDisplay(display, tp, uint32(gtk.STYLE_PROVIDER_PRIORITY_APPLICATION))
+		tp.Unref()
 	}
 
 	ap := gtk.NewCssProvider()
 	ap.LoadFromString(appCSS)
 	gtk.StyleContextAddProviderForDisplay(display, ap, uint32(gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)+1)
 	ap.Unref()
-}
-
-func locateSpinaTokensCSS() string {
-	roots := make([]string, 0, 2)
-	if exe, err := os.Executable(); err == nil {
-		roots = append(roots, filepath.Dir(exe))
-	}
-	if wd, err := os.Getwd(); err == nil {
-		roots = append(roots, wd)
-	}
-	for _, start := range roots {
-		cur := start
-		for i := 0; i < 6; i++ {
-			cand := filepath.Join(cur, "apps", "linux", "generated", "spina-tokens.generated.css")
-			if st, err := os.Stat(cand); err == nil && !st.IsDir() {
-				return cand
-			}
-			cand2 := filepath.Join(cur, "generated", "spina-tokens.generated.css")
-			if st, err := os.Stat(cand2); err == nil && !st.IsDir() {
-				return cand2
-			}
-			parent := filepath.Dir(cur)
-			if parent == cur {
-				break
-			}
-			cur = parent
-		}
-	}
-	return ""
 }
 
 func registerIconSearchPath() {

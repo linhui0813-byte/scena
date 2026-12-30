@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
@@ -22,11 +24,17 @@ type SidebarView struct {
 	suppressEmit bool
 }
 
-func NewSidebarView(channels []models.ChannelInfo, isEnabled func(string) bool, onSelect func(models.Route)) *SidebarView {
-	sv := &SidebarView{
-		onSelect: onSelect,
-	}
+// SidebarFilterOptions configures pinned, secret, and master visibility in the sidebar.
+type SidebarFilterOptions struct {
+	MasterEnabled  bool
+	PinnedIDs      []string
+	IsVisible      func(string) bool
+	IsSecret       func(string) bool
+	SecretRevealed bool
+}
 
+func NewSidebarView(channels []models.ChannelInfo, isEnabled func(string) bool, onSelect func(models.Route)) *SidebarView {
+	sv := &SidebarView{onSelect: onSelect}
 	root := gtk.NewBox(gtk.OrientationVerticalValue, 0)
 	sv.Root = root
 
@@ -37,9 +45,13 @@ func NewSidebarView(channels []models.ChannelInfo, isEnabled func(string) bool, 
 	list := gtk.NewListBox()
 	list.AddCssClass("navigation-sidebar")
 	list.SetSelectionMode(gtk.SelectionSingleValue)
+	setA11yLabel(list, state.Tr("a11y.mainNavigation", "Main Navigation"))
 	sv.ListBox = list
 
-	sv.Rebuild(channels, isEnabled)
+	sv.RebuildWithOptions(channels, SidebarFilterOptions{
+		MasterEnabled: true,
+		IsVisible:     isEnabled,
+	})
 
 	sv.rowSelected = func(_ gtk.ListBox, rowPtr uintptr) {
 		if sv.suppressEmit || rowPtr == 0 {
@@ -69,6 +81,13 @@ func NewSidebarView(channels []models.ChannelInfo, isEnabled func(string) bool, 
 }
 
 func (sv *SidebarView) Rebuild(channels []models.ChannelInfo, isEnabled func(string) bool) {
+	sv.RebuildWithOptions(channels, SidebarFilterOptions{
+		MasterEnabled: true,
+		IsVisible:     isEnabled,
+	})
+}
+
+func (sv *SidebarView) RebuildWithOptions(channels []models.ChannelInfo, opts SidebarFilterOptions) {
 	sv.suppressEmit = true
 	defer func() { sv.suppressEmit = false }()
 
@@ -85,32 +104,112 @@ func (sv *SidebarView) Rebuild(channels []models.ChannelInfo, isEnabled func(str
 	sv.appendNavRow(state.Tr("nav.recentlyWatched", "Recently Enjoyed"), "document-open-recent-symbolic", models.Route{Kind: "recently-enjoyed"})
 	sv.appendNavRow(state.Tr("nav.nowPlaying", "Cinema Player"), "media-playback-start-symbolic", models.Route{Kind: "cinema"})
 	sv.appendNavRow(state.Tr("nav.localMedia", "Local Media"), "folder-videos-symbolic", models.Route{Kind: "local-media"})
-	sv.appendNavRow(state.Tr("nav.videoWall", "Video Wall"), "view-grid-symbolic", models.Route{Kind: "videowall"})
-	sv.appendNavRow(state.Tr("nav.podcasts", "Podcasts"), "audio-input-microphone-symbolic", models.Route{Kind: "podcasts"})
 
-	sv.appendChannelsSection(state.Tr("nav.sectionVideo", "WATCHING"), channels, models.SectionWatching, isEnabled)
-	sv.appendChannelsSection(state.Tr("nav.sectionAudio", "LISTENING"), channels, models.SectionListening, isEnabled)
-	sv.appendChannelsSection(state.Tr("nav.sectionReading", "READING"), channels, models.SectionReading, isEnabled)
+	// Pinned channels section (when MasterEnabled and pins exist).
+	if opts.MasterEnabled && len(opts.PinnedIDs) > 0 {
+		shown := 0
+		for _, pid := range opts.PinnedIDs {
+			for _, ch := range channels {
+				if ch.PluginID() != pid {
+					continue
+				}
+				if opts.IsVisible != nil && !opts.IsVisible(ch.PluginID()) {
+					continue
+				}
+				if shown == 0 {
+					sv.appendHeader(state.Tr("channels.pinnedSection", "PINNED"))
+				}
+				sv.appendNavRow(ch.Name(), channelIcon(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
+				shown++
+			}
+		}
+	}
+
+	// SECRET section (visible ONLY when revealed via Ctrl+Alt+Shift+H; placed right below Pinned for immediate access).
+	if opts.MasterEnabled && opts.SecretRevealed {
+		shown := 0
+		for _, ch := range channels {
+			if opts.IsSecret == nil || !opts.IsSecret(ch.PluginID()) {
+				continue
+			}
+			if opts.IsVisible != nil && !opts.IsVisible(ch.PluginID()) {
+				continue
+			}
+			if shown == 0 {
+				sv.appendHeader(state.Tr("nav.sectionSecret", "SECRET"))
+			}
+			sv.appendNavRow(ch.Name(), channelIcon(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
+			shown++
+		}
+	}
+
+	// WATCHING: Video Wall + watching channels.
+	sv.appendHeader(state.Tr("nav.sectionVideo", "WATCHING"))
+	sv.appendNavRow(state.Tr("nav.tubeWall", "Video Wall"), "view-grid-symbolic", models.Route{Kind: "videowall"})
+	if opts.MasterEnabled {
+		sv.appendFilteredChannels(channels, models.SectionWatching, opts, false)
+	}
+
+	// LISTENING: Podcasts + listening channels.
+	sv.appendHeader(state.Tr("nav.sectionAudio", "LISTENING"))
+	sv.appendNavRow(state.Tr("nav.podcasts", "Podcasts"), "audio-input-microphone-symbolic", models.Route{Kind: "podcasts"})
+	if opts.MasterEnabled {
+		sv.appendFilteredChannels(channels, models.SectionListening, opts, false)
+	}
+
+	// READING: reading channels (only if any visible).
+	if opts.MasterEnabled {
+		if sv.countFilteredChannels(channels, models.SectionReading, opts, false) > 0 {
+			sv.appendHeader(state.Tr("nav.sectionReading", "READING"))
+			sv.appendFilteredChannels(channels, models.SectionReading, opts, false)
+		}
+	}
 }
 
-func (sv *SidebarView) appendChannelsSection(title string, channels []models.ChannelInfo, sec models.ChannelSection, isEnabled func(string) bool) {
-	shown := 0
+func channelIcon(ch models.ChannelInfo) string {
+	if ch.IconName != "" {
+		return ch.IconName
+	}
+	return "applications-multimedia-symbolic"
+}
+
+func (sv *SidebarView) countFilteredChannels(channels []models.ChannelInfo, sec models.ChannelSection, opts SidebarFilterOptions, onlySecret bool) int {
+	n := 0
 	for _, ch := range channels {
 		if ch.Section != sec {
 			continue
 		}
-		if isEnabled != nil && !isEnabled(ch.PluginID()) {
+		if opts.IsVisible != nil && !opts.IsVisible(ch.PluginID()) {
 			continue
 		}
-		if shown == 0 {
-			sv.appendHeader(title)
+		isSec := opts.IsSecret != nil && opts.IsSecret(ch.PluginID())
+		if isSec != onlySecret {
+			continue
 		}
-		icon := ch.IconName
-		if icon == "" {
-			icon = "applications-multimedia-symbolic"
+		if !onlySecret && slices.Contains(opts.PinnedIDs, ch.PluginID()) {
+			continue
 		}
-		sv.appendNavRow(ch.Name(), icon, models.Route{Kind: "channel", ChannelID: ch.Slug})
-		shown++
+		n++
+	}
+	return n
+}
+
+func (sv *SidebarView) appendFilteredChannels(channels []models.ChannelInfo, sec models.ChannelSection, opts SidebarFilterOptions, onlySecret bool) {
+	for _, ch := range channels {
+		if ch.Section != sec {
+			continue
+		}
+		if opts.IsVisible != nil && !opts.IsVisible(ch.PluginID()) {
+			continue
+		}
+		isSec := opts.IsSecret != nil && opts.IsSecret(ch.PluginID())
+		if isSec != onlySecret {
+			continue
+		}
+		if !onlySecret && slices.Contains(opts.PinnedIDs, ch.PluginID()) {
+			continue
+		}
+		sv.appendNavRow(ch.Name(), channelIcon(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
 	}
 }
 
@@ -128,6 +227,7 @@ func (sv *SidebarView) appendHeader(label string) {
 
 func (sv *SidebarView) appendNavRow(label, iconName string, route models.Route) {
 	row := gtk.NewListBoxRow()
+	setA11yLabel(row, label)
 	box := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
 	box.AddCssClass("scena-sidebar-row")
 	img := gtk.NewImageFromIconName(iconName)
