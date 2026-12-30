@@ -46,6 +46,7 @@ def _default_imdb_db() -> Path:
 TIMEOUT_SECONDS = 10
 MIN_IMAGE_BYTES = 1024
 IMDB_MAX_AGE_DAYS = 14
+MAX_RETAINED_RUNS = 12
 USER_AGENT = "ScenaPluginCoverCheck/1.0 (+https://github.com/xiaolai)"
 
 ANTI_BOT_MARKERS = (
@@ -164,6 +165,13 @@ def _expand_manifest_template(slug: str, sample_url: str) -> tuple[str | None, s
     return None, f"No coverURLTemplate matched sample URL for {slug}: {sample_url}"
 
 
+def _resolve_scena_cli() -> Path | None:
+    if DEFAULT_SCENA_CLI.is_file():
+        return DEFAULT_SCENA_CLI
+    found = shutil.which("scena")
+    return Path(found) if found else None
+
+
 def check_manifests_and_icons() -> dict[str, Any]:
     if not MANIFEST_TEST.is_file():
         return _result("manifests", "FAIL", f"Missing {MANIFEST_TEST}")
@@ -177,14 +185,18 @@ def check_manifests_and_icons() -> dict[str, Any]:
     if proc.returncode != 0:
         tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or ["test_manifests failed"]
         return _result("manifests", "FAIL", f"test_manifests.py exited {proc.returncode}: {tail[0]}")
+    manifest_count = 0
     missing_icons = []
     if CHANNELS_DIR.is_dir():
         for child in sorted(CHANNELS_DIR.iterdir()):
-            if child.is_dir() and not (child / "icon.svg").is_file():
-                missing_icons.append(child.name)
+            if child.is_dir():
+                if (child / "plugin.json").is_file():
+                    manifest_count += 1
+                if not (child / "icon.svg").is_file():
+                    missing_icons.append(child.name)
     if missing_icons:
         return _result("manifests", "FAIL", f"Missing icon.svg for: {', '.join(missing_icons)}")
-    return _result("manifests", "PASS", "All 29 manifests and icon.svg assets validated")
+    return _result("manifests", "PASS", f"All {manifest_count} manifests and icon.svg assets validated")
 
 
 def probe_deterministic_image(name: str, slug: str, sample_url: str, *, referer: str | None = None) -> dict[str, Any]:
@@ -232,6 +244,21 @@ def _extract_og_image(page_html: str) -> str | None:
     return None
 
 
+def _extract_image_url(val: Any) -> str | None:
+    if isinstance(val, str) and urlparse(val).scheme.lower() == "https":
+        return val
+    if isinstance(val, dict):
+        url = val.get("url")
+        if isinstance(url, str) and urlparse(url).scheme.lower() == "https":
+            return url
+    if isinstance(val, list):
+        for item in val:
+            found = _extract_image_url(item)
+            if found:
+                return found
+    return None
+
+
 def _extract_json_ld_image(page_html: str) -> str | None:
     for match in re.finditer(
         r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
@@ -250,11 +277,9 @@ def _extract_json_ld_image(page_html: str) -> str | None:
             node = queue.pop(0)
             if isinstance(node, dict):
                 for key in ("image", "thumbnailUrl"):
-                    val = node.get(key)
-                    if isinstance(val, str) and urlparse(val).scheme.lower() == "https":
-                        return val
-                    if isinstance(val, dict) and isinstance(val.get("url"), str) and urlparse(val["url"]).scheme.lower() == "https":
-                        return val["url"]
+                    candidate = _extract_image_url(node.get(key))
+                    if candidate:
+                        return candidate
                 if isinstance(node.get("@graph"), list):
                     queue.extend(node["@graph"])
             elif isinstance(node, list):
@@ -284,10 +309,11 @@ def probe_metadata_page(name: str, url: str, *, mode: str = "og_image", referer:
 
 def check_imdb_db(*, refresh: bool, db_path: Path | None = None) -> dict[str, Any]:
     imdb_db = db_path if db_path is not None else _default_imdb_db()
-    if refresh and DEFAULT_SCENA_CLI.is_file():
+    scena_cli = _resolve_scena_cli() if refresh else None
+    if refresh and scena_cli is not None:
         try:
             proc = subprocess.run(
-                [str(DEFAULT_SCENA_CLI), "--refresh-imdb-ratings"],
+                [str(scena_cli), "--refresh-imdb-ratings"],
                 capture_output=True,
                 text=True,
                 timeout=120,
@@ -427,6 +453,14 @@ def write_reports(report: dict[str, Any], report_dir: Path) -> tuple[Path, Path]
     ts_md.write_text(md_payload, encoding="utf-8")
     latest_json.write_text(json_payload, encoding="utf-8")
     latest_md.write_text(md_payload, encoding="utf-8")
+
+    for ext in ("json", "md"):
+        old_files = sorted(report_dir.glob(f"plugin-cover-check-*.{ext}"), reverse=True)
+        for stale in old_files[MAX_RETAINED_RUNS:]:
+            try:
+                stale.unlink()
+            except OSError:
+                pass
     return latest_json, latest_md
 
 

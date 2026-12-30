@@ -265,11 +265,20 @@ pub fn handle_save_atomic(payload: Value) -> Result<Value, CoreError> {
         unique_id_hex()
     ));
     let write_res: std::io::Result<()> = (|| {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp_path)?;
         f.write_all(&bytes)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            f.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
         f.sync_all()?;
         drop(f);
         fs::rename(&tmp_path, target)?;
@@ -280,4 +289,27 @@ pub fn handle_save_atomic(payload: Value) -> Result<Value, CoreError> {
         return Err(CoreError::new("ioError", format!("Atomic save failed: {err}")));
     }
     Ok(json!({ "saved": true, "filePath": req.file_path }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn save_atomic_enforces_0600_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("scena-wh-perm-{}", unique_id_hex()));
+        let path = dir.join("watch-history.json");
+        let payload = json!({
+            "filePath": path.to_string_lossy(),
+            "document": WatchHistoryDocument::default()
+        });
+        let res = handle_save_atomic(payload).unwrap();
+        assert_eq!(res["saved"], true);
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

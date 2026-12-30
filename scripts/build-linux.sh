@@ -41,7 +41,7 @@ echo "==> [3/5] Building PureGoTK Go frontend (CGO_ENABLED=0) & running go test 
 (
   cd "$ROOT/apps/linux"
   CGO_ENABLED=0 go build -trimpath -o "$OUT_DIR/scena-gtk" ./cmd/scena-gtk
-  ln -sf "$OUT_DIR/scena-gtk" "$OUT_DIR/scena-linux"
+  ln -sf scena-gtk "$OUT_DIR/scena-linux"
   SCENA_CORE_SO="$OUT_DIR/libscena_core.so" CGO_ENABLED=0 go test -count=1 ./...
 )
 
@@ -62,8 +62,24 @@ elif [[ -f "$HOME/scena-deps/cef/Release/libcef.so" ]]; then
 fi
 # Remove stale helper binaries before building so missing libcef.so can never pass silently.
 rm -f "$OUT_DIR/scena-cef-helper" "$OUT_DIR/cef-helper/scena-cef-helper"
+BUILD_MARKER=""
+SMOKE_TMP=""
+BROADWAY_PID=""
+cleanup() {
+  if [[ -n "$BROADWAY_PID" ]]; then
+    kill "$BROADWAY_PID" 2>/dev/null || true
+    wait "$BROADWAY_PID" 2>/dev/null || true
+    BROADWAY_PID=""
+  fi
+  if [[ -n "$SMOKE_TMP" ]]; then
+    rm -rf "$SMOKE_TMP"
+  fi
+  if [[ -n "$BUILD_MARKER" ]]; then
+    rm -f "$BUILD_MARKER"
+  fi
+}
+trap cleanup EXIT
 BUILD_MARKER="$(mktemp)"
-trap 'rm -f "$BUILD_MARKER"' EXIT
 "$CMAKE_BIN" -S "$ROOT/apps/linux/cef-helper" -B "$OUT_DIR/cef-helper" -DCMAKE_BUILD_TYPE=Release ${CEF_ARGS[@]+"${CEF_ARGS[@]}"}
 "$CMAKE_BIN" --build "$OUT_DIR/cef-helper" -j"$(nproc 2>/dev/null || echo 4)"
 if [[ -f "$OUT_DIR/cef-helper/scena-cef-helper" ]]; then
@@ -82,13 +98,15 @@ if [[ -f "$OUT_DIR/cef-helper/scena-cef-helper" ]]; then
 elif [[ ${#CEF_ARGS[@]} -gt 0 ]]; then
   echo "ERROR: CEF_ROOT was provided but freshly built scena-cef-helper binary was not produced." >&2
   exit 1
+elif [[ "${SCENA_REQUIRE_CEF:-0}" == "1" ]]; then
+  echo "ERROR: SCENA_REQUIRE_CEF=1 but scena-cef-helper was not built (CEF_ROOT / libcef.so missing)." >&2
+  exit 1
 fi
 "$OUT_DIR/cef-helper/scena_cef_helper_tests"
 
 echo "==> [5/5] Headless startup smoke test (EXIT=0, zero SIGSEGV/fatal stderr)"
 if [[ "${SCENA_SKIP_SMOKE:-0}" != "1" ]]; then
   SMOKE_TMP="$(mktemp -d)"
-  trap 'rm -rf "$SMOKE_TMP" "$BUILD_MARKER"' EXIT
   SMOKE_PNG="$SMOKE_TMP/smoke.png"
   SMOKE_ERR="$SMOKE_TMP/smoke.err"
   BROADWAY_PID=""
@@ -106,6 +124,7 @@ if [[ "${SCENA_SKIP_SMOKE:-0}" != "1" ]]; then
     set -e
     kill "$BROADWAY_PID" 2>/dev/null || true
     wait "$BROADWAY_PID" 2>/dev/null || true
+    BROADWAY_PID=""
   elif [[ -n "${WAYLAND_DISPLAY:-}" || -n "${DISPLAY:-}" ]]; then
     set +e
     XDG_CONFIG_HOME="$SMOKE_TMP/cfg" XDG_DATA_HOME="$SMOKE_TMP/data" XDG_CACHE_HOME="$SMOKE_TMP/cache" \

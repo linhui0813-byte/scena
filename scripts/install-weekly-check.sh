@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-LABEL="com.lixiaolai.scena.weekly-plugin-check"
+LABEL="com.scenaplayer.app.weekly-plugin-check"
 LAUNCH_AGENTS_DIR="${HOME}/Library/LaunchAgents"
 PLIST_PATH="${LAUNCH_AGENTS_DIR}/${LABEL}.plist"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,44 +29,30 @@ fi
 
 mkdir -p "${LAUNCH_AGENTS_DIR}" "${REPORT_DIR}"
 
-cat > "${PLIST_PATH}" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>${LABEL}</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>${PY_BIN}</string>
-        <string>${CHECK_SCRIPT}</string>
-        <string>--refresh-imdb</string>
-    </array>
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>PATH</key>
-        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-    </dict>
-    <key>StartCalendarInterval</key>
-    <dict>
-        <key>Weekday</key>
-        <integer>0</integer>
-        <key>Hour</key>
-        <integer>7</integer>
-        <key>Minute</key>
-        <integer>0</integer>
-    </dict>
-    <key>ProcessType</key>
-    <string>Background</string>
-    <key>StandardOutPath</key>
-    <string>${LOG_PATH}</string>
-    <key>StandardErrorPath</key>
-    <string>${LOG_PATH}</string>
-    <key>RunAtLoad</key>
-    <false/>
-</dict>
-</plist>
-EOF
+"${PY_BIN}" - "${PLIST_PATH}" "${LABEL}" "${PY_BIN}" "${CHECK_SCRIPT}" "${LOG_PATH}" <<'PY'
+import plistlib
+import sys
+
+plist_path, label, py_bin, check_script, log_path = sys.argv[1:6]
+doc = {
+    "Label": label,
+    "ProgramArguments": [py_bin, check_script, "--refresh-imdb"],
+    "EnvironmentVariables": {
+        "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    },
+    "StartCalendarInterval": {
+        "Weekday": 0,
+        "Hour": 7,
+        "Minute": 0,
+    },
+    "ProcessType": "Background",
+    "StandardOutPath": log_path,
+    "StandardErrorPath": log_path,
+    "RunAtLoad": False,
+}
+with open(plist_path, "wb") as fh:
+    plistlib.dump(doc, fh, fmt=plistlib.FMT_XML, sort_keys=False)
+PY
 
 plutil -lint "${PLIST_PATH}"
 
