@@ -320,3 +320,21 @@ public static class WebChannelAudioPolicy
     public static bool ResolveEffectiveMute(bool userMuted, bool isActiveSession) =>
         !isActiveSession || userMuted;
 }
+
+/// <summary>
+/// Resolves whether Sign Out must perform domain-scoped cookie removal (shared SSO/secret profile)
+/// or full profile wipe (isolated profile), always preferring the live pooled session's attached mode
+/// over subsequently changed user preferences.
+/// </summary>
+public static class WebChannelSignOutScope
+{
+    public static bool ResolveIsShared(
+        WebChannelProfileMode? liveSessionProfileMode,
+        bool prefIsSecret,
+        bool prefIsIsolated)
+    {
+        var effectiveMode = liveSessionProfileMode
+            ?? WebChannelPolicyService.ResolveProfileMode(prefIsSecret, prefIsIsolated);
+        return effectiveMode != WebChannelProfileMode.Isolated;
+    }
+}

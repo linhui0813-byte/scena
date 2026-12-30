@@ -315,4 +315,22 @@ public sealed class CraftC2WindowsTests
         Assert.True(WebChannelAudioPolicy.ResolveEffectiveMute(userMuted: true, isActiveSession: true));
         Assert.False(WebChannelAudioPolicy.ResolveEffectiveMute(userMuted: false, isActiveSession: true));
     }
+
+    [Fact]
+    public void WebChannelSignOutScope_PrefersLivePooledProfileModeOverChangedPreferences()
+    {
+        // Live session on SharedDefault, then user toggled Isolated ON in Settings before recreation -> MUST stay domain-scoped shared clear!
+        Assert.True(WebChannelSignOutScope.ResolveIsShared(
+            WebChannelProfileMode.SharedDefault, prefIsSecret: false, prefIsIsolated: true));
+        // Live session on SharedSecret, then user toggled Isolated ON -> MUST stay domain-scoped shared clear!
+        Assert.True(WebChannelSignOutScope.ResolveIsShared(
+            WebChannelProfileMode.SharedSecret, prefIsSecret: false, prefIsIsolated: true));
+        // Live session on Isolated, then user toggled Isolated OFF -> MUST wipe the live isolated profile!
+        Assert.False(WebChannelSignOutScope.ResolveIsShared(
+            WebChannelProfileMode.Isolated, prefIsSecret: false, prefIsIsolated: false));
+        // Unpooled (null live mode) uses current preferences.
+        Assert.False(WebChannelSignOutScope.ResolveIsShared(null, prefIsSecret: false, prefIsIsolated: true));
+        Assert.True(WebChannelSignOutScope.ResolveIsShared(null, prefIsSecret: true, prefIsIsolated: false));
+        Assert.True(WebChannelSignOutScope.ResolveIsShared(null, prefIsSecret: false, prefIsIsolated: false));
+    }
 }

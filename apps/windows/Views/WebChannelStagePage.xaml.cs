@@ -594,6 +594,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             session.WebView.Visibility = Visibility.Visible;
             bool isSecret = App.Services.ChannelsState.IsChannelSecret(session.Channel.PluginId);
             bool isIsolated = App.Services.Preferences.IsChannelIsolated(session.Channel.PluginId);
+            session.ProfileMode = WebChannelPolicyService.ResolveProfileMode(isSecret, isIsolated);
             string storeFolder = WebChannelPolicyService.ResolveProfileFolder(session.Channel, isSecret, isIsolated);
             string userDataDir = Path.Combine(App.Services.Preferences.WebChannelsRootPath, storeFolder);
             session.ProfileDir = userDataDir;
@@ -1275,7 +1276,12 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         {
             bool isSecret = App.Services.ChannelsState.IsChannelSecret(channel.PluginId);
             bool isIsolated = App.Services.Preferences.IsChannelIsolated(channel.PluginId);
-            bool isShared = WebChannelPolicyService.ResolveProfileMode(isSecret, isIsolated) != WebChannelProfileMode.Isolated;
+            bool hasLivePooled = _pool.TryGet(channel.PluginId, out var initialPooled)
+                && initialPooled is { Initialized: true, TornDown: false }
+                && initialPooled.WebView.CoreWebView2 is not null;
+            WebChannelProfileMode? liveMode = hasLivePooled ? initialPooled!.ProfileMode : null;
+            bool isShared = WebChannelSignOutScope.ResolveIsShared(liveMode, isSecret, isIsolated);
+
             var dialog = new ContentDialog
             {
                 Title = LocalizedStrings.Get("webChannel_signOutConfirmTitle", "Clear Session Data?"),
@@ -1289,11 +1295,42 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
-            if (_pool.TryGet(channel.PluginId, out var pooled)
+            bool currentLiveExists = _pool.TryGet(channel.PluginId, out var pooled)
                 && pooled is { Initialized: true, TornDown: false }
-                && pooled.WebView.CoreWebView2 is { } core)
+                && pooled.WebView.CoreWebView2 is not null;
+            if (hasLivePooled)
             {
+                if (!currentLiveExists || !ReferenceEquals(pooled, initialPooled))
+                {
+                    WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese
+                        ? "会话状态已变更，请重试退出登录。"
+                        : "Channel session changed; please retry Sign Out.");
+                    return;
+                }
+                var core = pooled!.WebView.CoreWebView2!;
                 await ClearCoreChannelDataAsync(core, channel, isShared);
+                ClearSessionRatings(pooled);
+                if (ReferenceEquals(pooled, _activeSession))
+                {
+                    core.Navigate(GetEffectiveHomeUrl(channel, pooled.RegionId));
+                }
+                else if (_pool.Remove(channel.PluginId, out var removed) && removed is not null)
+                {
+                    DisposeSession(removed);
+                }
+            }
+            else if (currentLiveExists && pooled is not null)
+            {
+                bool liveIsShared = WebChannelSignOutScope.ResolveIsShared(pooled.ProfileMode, isSecret, isIsolated);
+                if (liveIsShared != isShared)
+                {
+                    WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese
+                        ? "会话配置已变更，请重试退出登录。"
+                        : "Channel profile changed; please retry Sign Out.");
+                    return;
+                }
+                var core = pooled.WebView.CoreWebView2!;
+                await ClearCoreChannelDataAsync(core, channel, liveIsShared);
                 ClearSessionRatings(pooled);
                 if (ReferenceEquals(pooled, _activeSession))
                 {
