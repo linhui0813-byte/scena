@@ -29,7 +29,7 @@ public static class KeyboardShortcutsDialog
                 new("Ctrl+I", zh ? "展开 / 收起检查器（10 段 EQ 与画面）" : "Toggle Inspector (10-Band EQ & Video)"),
                 new("F / F11", zh ? "切换全屏" : "Toggle fullscreen"),
                 new("P", zh ? "切换迷你悬浮窗" : "Toggle compact Mini-Player"),
-                new("Ctrl+/ or ?", zh ? "显示快捷键" : "Show keyboard shortcuts"),
+                new("Ctrl+/ · ?", zh ? "显示快捷键" : "Show keyboard shortcuts"),
             ]);
 
         var wall = new ShortcutCategory(

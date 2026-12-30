@@ -400,7 +400,7 @@ public sealed class SettingsViewModel : ObservableObject
         set
         {
             double normalized = double.IsFinite(value)
-                ? Math.Clamp(value, 0.0, 150.0)
+                ? Math.Clamp(value, 0.0, 200.0)
                 : Math.Round(Spina.Generated.SpinaDefaults.Volume * 100.0);
             if (Math.Abs(_volumePercent - normalized) < 0.001)
             {
@@ -410,7 +410,7 @@ public sealed class SettingsViewModel : ObservableObject
                 }
                 return;
             }
-            double normalizedVolume = Math.Clamp(normalized / 100.0, 0.0, 1.5);
+            double normalizedVolume = Math.Clamp(normalized / 100.0, 0.0, 2.0);
             if (!_services.Preferences.Update(p => p.Volume = normalizedVolume))
             {
                 ReportError("Failed to save default volume preference.");

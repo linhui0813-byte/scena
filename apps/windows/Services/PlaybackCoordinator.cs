@@ -290,7 +290,7 @@ public sealed class PlaybackCoordinator
                     ? Math.Max(0, durationSeconds.Value)
                     : _snapshot.DurationSeconds,
                 VolumePercent = volumePercent.HasValue && double.IsFinite(volumePercent.Value)
-                    ? Math.Clamp(volumePercent.Value, 0, 150)
+                    ? Math.Clamp(volumePercent.Value, 0, 200)
                     : _snapshot.VolumePercent,
                 Speed = speed.HasValue && double.IsFinite(speed.Value)
                     ? Math.Clamp(speed.Value, 0.5, 3.0)

@@ -681,7 +681,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
             var file = await picker.PickSingleFileAsync();
             if (file is not null)
             {
-                ViewModel.AddTile(Path.GetFileNameWithoutExtension(file.Path), file.Path, "local");
+                ViewModel.AddTile(System.IO.Path.GetFileNameWithoutExtension(file.Path), file.Path, "local");
                 RebuildAndLayoutCanvas();
                 SyncHeroSurface();
             }

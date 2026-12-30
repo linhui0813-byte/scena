@@ -137,6 +137,7 @@
     <Thickness x:Key="ScenaPadMiniBar">16,10</Thickness>
     <Thickness x:Key="ScenaPadWallTileBar">10,6</Thickness>
     <CornerRadius x:Key="ScenaCornerHud">14</CornerRadius>
+    <CornerRadius x:Key="ScenaCornerHudCapsule">20</CornerRadius>
     <CornerRadius x:Key="ScenaCornerSubtitle">10</CornerRadius>
     <CornerRadius x:Key="ScenaCornerTile">12</CornerRadius>
     <CornerRadius x:Key="ScenaCornerTileTop">11,11,0,0</CornerRadius>

@@ -34,6 +34,10 @@ public sealed partial class CinemaInspectorView : UserControl
         OutputDeviceCombo.Header = LocalizedStrings.Get("audio_outputDevice", zh ? "输出设备" : "Output Device");
         VideoHeader.Text = zh ? "画面变换" : "Video Transform";
         AspectCombo.Header = zh ? "宽高比" : "Aspect Ratio";
+        if (AspectCombo.Items.Count > 0 && AspectCombo.Items[0] is ComboBoxItem autoItem)
+        {
+            autoItem.Content = zh ? "自动" : "Auto";
+        }
         ZoomLabel.Text = zh ? "缩放" : "Zoom";
         AbHeader.Text = LocalizedStrings.Get("abLoop_sectionTitle", "A–B Loop");
         ChaptersHeader.Text = zh ? "章节" : "Chapters";
@@ -142,6 +146,17 @@ public sealed partial class CinemaInspectorView : UserControl
             AudioBoostSlider.Value = _vm.VolumePercent;
             UpdateBoostColor(_vm.VolumePercent);
             AudioDelayValueText.Text = $"{_vm.AudioDelayMs:+0;-0;0}ms";
+            string targetAspect = _vm.VideoAspect;
+            int aspectIndex = 0;
+            for (int i = 0; i < AspectCombo.Items.Count; i++)
+            {
+                if (AspectCombo.Items[i] is ComboBoxItem item && string.Equals(item.Tag as string, targetAspect, StringComparison.OrdinalIgnoreCase))
+                {
+                    aspectIndex = i;
+                    break;
+                }
+            }
+            AspectCombo.SelectedIndex = aspectIndex;
             ZoomSlider.Value = _vm.VideoZoom;
             ZoomValueText.Text = _vm.VideoZoom.ToString("0.00", CultureInfo.InvariantCulture);
             FlipHToggle.IsChecked = _vm.VideoFlipH;

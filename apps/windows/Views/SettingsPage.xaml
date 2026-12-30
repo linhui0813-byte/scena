@@ -134,7 +134,7 @@
             <ScrollViewer x:Name="PlaybackPanel" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel Spacing="{StaticResource ScenaDimTen}">
                     <ctk:SettingsCard x:Name="DefaultVolumeCard" Header="" Description="">
-                        <Slider Width="{StaticResource ScenaDimSliderWidth}" Minimum="0" Maximum="150" StepFrequency="5"
+                        <Slider Width="{StaticResource ScenaDimSliderWidth}" Minimum="0" Maximum="200" StepFrequency="5"
                                 Value="{x:Bind ViewModel.VolumePercent, Mode=TwoWay}"
                                 AutomationProperties.AutomationId="DefaultVolumeSlider" AutomationProperties.Name="Default Volume" />
                     </ctk:SettingsCard>
@@ -487,7 +487,7 @@
                 <StackPanel Spacing="{StaticResource ScenaDimTen}">
                     <ctk:SettingsExpander x:Name="ImdbIndexExpander" Header="" Description="{x:Bind ViewModel.ImdbStatusSummary, Mode=OneWay}" IsExpanded="True" AutomationProperties.AutomationId="ImdbStatusSettingsCard">
                         <ctk:SettingsExpander.HeaderIcon>
-                            <local:ChannelIconView Slug="imdb" IconSize="18" />
+                            <FontIcon Glyph="&#xE734;" />
                         </ctk:SettingsExpander.HeaderIcon>
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
                             <Button x:Name="DownloadImdbButton"
@@ -565,7 +565,7 @@
 
                     <ctk:SettingsExpander x:Name="DoubanExpander" Header="" Description="{x:Bind ViewModel.DoubanBreakerSummary, Mode=OneWay}" IsExpanded="True" AutomationProperties.AutomationId="DoubanSettingsExpander">
                         <ctk:SettingsExpander.HeaderIcon>
-                            <local:ChannelIconView Slug="douban" IconSize="18" />
+                            <FontIcon Glyph="&#xE8F2;" />
                         </ctk:SettingsExpander.HeaderIcon>
                         <Button x:Name="ResetDoubanBreakerButton"
                                 Click="ResetDoubanBreakerButton_Click"

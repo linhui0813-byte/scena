@@ -30,6 +30,9 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             onRatingsChanged: () => WindowHelper.MainWindow?.OnRatingsChanged());
         InitializeComponent();
         ApplyLocalization();
+        bool isDarkIcons = MainWindow.ResolveEffectiveIsDark(WindowHelper.MainWindow?.ActiveTheme ?? App.Services.Preferences.Current.Theme);
+        ImdbIndexExpander.HeaderIcon = ChannelIconFactory.CreateNavIcon("imdb", isDarkIcons, "\uE734");
+        DoubanExpander.HeaderIcon = ChannelIconFactory.CreateNavIcon("douban", isDarkIcons, "\uE8F2");
         SyncCombosFromViewModel();
         ViewModel.PropertyChanged += (_, args) =>
         {
@@ -84,7 +87,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         AddHiddenFolderButton.Content = LocalizedStrings.Get("settings_addHiddenFolder", zh ? "添加文件夹…" : "Add Folder…");
 
         DefaultVolumeCard.Header = zh ? "默认音量" : "Default Volume";
-        DefaultVolumeCard.Description = zh ? "来源于 SpinaDefaults（支持最高 150% 软限幅增益）。" : "Seeded from SpinaDefaults (soft-limiter aware above 100%).";
+        DefaultVolumeCard.Description = zh ? "来源于 SpinaDefaults（支持最高 200% 软限幅增益）。" : "Seeded from SpinaDefaults (soft-limiter aware up to 200% boost).";
         PlaybackSpeedCard.Header = LocalizedStrings.Get("settings_playbackSpeed", zh ? "播放速度" : "Playback Speed");
         PlaybackSpeedCard.Description = LocalizedStrings.Get("settings_playbackDefaultRate", zh ? "新会话默认倍速。" : "Default speed multiplier for new sessions.");
         QueueLoopExpander.Header = zh ? "队列与循环" : "Queue & Loop Behavior";

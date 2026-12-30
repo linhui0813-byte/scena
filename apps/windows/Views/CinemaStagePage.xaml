@@ -495,7 +495,7 @@
                     MaxWidth="{StaticResource ScenaSpaceHudMaxWidth}"
                     Margin="20,0,20,20"
                     Padding="16,10"
-                    CornerRadius="{StaticResource ScenaRadiusHud}"
+                    CornerRadius="{StaticResource ScenaCornerHudCapsule}"
                     Background="{ThemeResource ScenaCinemaHudBrush}"
                     BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
                     BorderThickness="1"

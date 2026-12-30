@@ -688,6 +688,10 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         if (args.IsSuccess)
         {
             if (ReferenceEquals(_activeSession, session)) RecoveryInfoBar.IsOpen = false;
+            if (Math.Abs(session.ZoomFactor - 1.0) > 0.01)
+            {
+                _ = sender.ExecuteScriptAsync($"document.documentElement.style.zoom='{session.ZoomFactor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}';");
+            }
             _ = sender.ExecuteScriptAsync("window.__scenaMedia && window.__scenaMedia.report();");
             _ = sender.ExecuteScriptAsync("window.__scenaReportIdentity && window.__scenaReportIdentity();");
             return;
@@ -909,14 +913,25 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     {
         if (_activeSession is null) return;
         _activeSession.ZoomFactor = 1.0;
-        try { _activeSession.WebView.ZoomFactor = 1.0; } catch { }
+        ApplyZoomToSession(_activeSession);
     }
 
     private void AdjustZoom(double delta)
     {
         if (_activeSession is null) return;
         _activeSession.ZoomFactor = Math.Clamp(_activeSession.ZoomFactor + delta, 0.5, 2.5);
-        try { _activeSession.WebView.ZoomFactor = _activeSession.ZoomFactor; } catch { }
+        ApplyZoomToSession(_activeSession);
+    }
+
+    private static void ApplyZoomToSession(PooledSession session)
+    {
+        if (!session.Initialized || session.TornDown || session.WebView.CoreWebView2 is not { } core) return;
+        try
+        {
+            string factor = session.ZoomFactor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            _ = core.ExecuteScriptAsync($"document.documentElement.style.zoom='{factor}';");
+        }
+        catch { }
     }
 
     // Floating Ctrl+F Find-in-Page
