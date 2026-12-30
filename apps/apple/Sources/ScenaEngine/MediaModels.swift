@@ -415,7 +415,33 @@ public enum StreamStartupPolicy {
     public static let maxValidSampleBitrateBps: Double = 2_000_000_000
     public static let highBitrateMaxThresholdBps: Double = 12_000_000
     public static let nextQueuePreconnectLeadSeconds: Double = 30.0
+    public static let bandwidthPersistIntervalSeconds: TimeInterval = 5.0
     public static let globalBandwidthKey: String = "__global__"
+
+    public static func shouldRecordCacheSpeedSample(
+        pausedForCache: Bool,
+        hasObservedBufferState: Bool,
+        bufferPercent: Int,
+        bitsPerSecond: Double
+    ) -> Bool {
+        guard bitsPerSecond.isFinite, bitsPerSecond > 0, bitsPerSecond <= maxValidSampleBitrateBps else {
+            return false
+        }
+        return pausedForCache || (hasObservedBufferState && bufferPercent < 100)
+    }
+
+    public static func shouldReleaseStartupBufferWait(
+        elapsedSeconds: Double,
+        isRemote: Bool,
+        didEmitFirstFrame: Bool,
+        pausedForCache: Bool,
+        alreadyReleased: Bool
+    ) -> Bool {
+        guard isRemote, !alreadyReleased, elapsedSeconds.isFinite, elapsedSeconds >= startupWaitCapSeconds else {
+            return false
+        }
+        return pausedForCache || !didEmitFirstFrame
+    }
 
     public static func warmStartBitrate(from estimatedBitrateBps: Double?) -> Double? {
         guard let estimate = estimatedBitrateBps, estimate.isFinite, estimate > 0 else {
@@ -437,14 +463,14 @@ public enum StreamStartupPolicy {
                 initialCachePauseWaitSeconds: 0,
                 preferredForwardBufferSeconds: 0,
                 mpvCacheEnabled: false,
-                mpvHLSBitrate: "auto",
+                mpvHLSBitrate: "max",
                 warmStartBitrateBps: nil
             )
         }
 
         let warmStart = warmStartBitrate(from: estimatedBitrateBps)
         if isShortForm {
-            let hlsBitrate = warmStart.map { String(Int($0.rounded())) } ?? "auto"
+            let hlsBitrate = warmStart.map { String(Int($0.rounded())) } ?? "max"
             return StreamStartupPlan(
                 profile: .remoteShortForm,
                 waitToMinimizeStalling: false,
@@ -462,7 +488,7 @@ public enum StreamStartupPolicy {
                 ? "max"
                 : String(Int(warmStart.rounded()))
         } else {
-            hlsBitrate = "auto"
+            hlsBitrate = "max"
         }
         return StreamStartupPlan(
             profile: .remoteLongForm,
@@ -493,6 +519,10 @@ public final class BandwidthMemoryStore: @unchecked Sendable {
     private let userDefaults: UserDefaults?
     private let storageKey: String
     private var samples: [String: Sample] = [:]
+    private var isDirty: Bool = false
+    private var hasPersistedOnce: Bool = false
+    private var lastPersistEpochSec: TimeInterval = 0
+    public private(set) var persistWriteCount: Int = 0
 
     public init(userDefaults: UserDefaults? = .standard, storageKey: String = BandwidthMemoryStore.defaultStorageKey) {
         self.userDefaults = userDefaults
@@ -521,7 +551,20 @@ public final class BandwidthMemoryStore: @unchecked Sendable {
         if let normalizedHost = Self.normalizeHost(host) {
             updateEntryLocked(key: normalizedHost, sampleBps: bitsPerSecond, now: now)
         }
-        persistLocked()
+        isDirty = true
+        let shouldPersistNow = !hasPersistedOnce
+            || now < lastPersistEpochSec
+            || (now - lastPersistEpochSec) >= StreamStartupPolicy.bandwidthPersistIntervalSeconds
+        if shouldPersistNow {
+            persistLocked(now: now)
+        }
+    }
+
+    public func flush(now: TimeInterval = Date().timeIntervalSince1970) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isDirty else { return }
+        persistLocked(now: now)
     }
 
     public func estimatedBitrateBps(
@@ -555,12 +598,16 @@ public final class BandwidthMemoryStore: @unchecked Sendable {
         samples[key] = Sample(ewmaBps: nextEWMA, updatedAtEpochSec: now)
     }
 
-    private func persistLocked() {
+    private func persistLocked(now: TimeInterval) {
         guard let userDefaults,
               let data = try? JSONEncoder().encode(samples) else {
             return
         }
         userDefaults.set(data, forKey: storageKey)
+        isDirty = false
+        hasPersistedOnce = true
+        lastPersistEpochSec = now
+        persistWriteCount += 1
     }
 
     private static func load(from userDefaults: UserDefaults?, key: String) -> [String: Sample] {

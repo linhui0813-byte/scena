@@ -345,6 +345,7 @@ public final class PlaybackSession {
         audioDSPUnavailableReason = nil
         queue.clear()
         Task { await scrubThumbnails.reset() }
+        bandwidthMemory.flush()
         activeBackend.stop()
         currentURL = nil
         explicitDisplayTitle = nil
@@ -1167,6 +1168,7 @@ extension PlaybackSession: MediaEngineDelegate {
     }
 
     public func engineDidReachEnd() {
+        bandwidthMemory.flush()
         if onShouldStopAtEnd?() == true {
             pause()
             isPlaying = false

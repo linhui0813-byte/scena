@@ -128,6 +128,19 @@
                    VerticalAlignment="Stretch"
                    AutomationProperties.AutomationId="CinemaVideoFrameImage" />
 
+            <!-- Poster-to-first-frame reveal overlay (fades out when first video frame renders) -->
+            <Grid x:Name="StartupPosterOverlay"
+                  Background="{ThemeResource ScenaCinemaSurfaceBrush}"
+                  IsHitTestVisible="False"
+                  Visibility="{x:Bind BoolToVisibility(ViewModel.ShowStartupPoster), Mode=OneWay}"
+                  AutomationProperties.AutomationId="CinemaStartupPosterOverlay">
+                <Image x:Name="StartupPosterImage"
+                       Stretch="Uniform"
+                       HorizontalAlignment="Stretch"
+                       VerticalAlignment="Stretch" />
+                <Border Background="{ThemeResource ScenaCinemaScrimBrush}" />
+            </Grid>
+
             <!-- Empty state when no file is loaded -->
             <Border Visibility="{x:Bind InvertBoolToVisibility(ViewModel.HasMediaLoaded), Mode=OneWay}"
                     HorizontalAlignment="Center"

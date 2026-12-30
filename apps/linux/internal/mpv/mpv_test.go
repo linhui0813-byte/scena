@@ -141,7 +141,7 @@ func TestLoadFileCommandArgsPortability(t *testing.T) {
 func TestStreamStartupPolicyAndBandwidthMemory(t *testing.T) {
 	localPlan := ResolveStreamStartupPlan("/tmp/movie.mp4", false, 20_000_000, true)
 	if localPlan.Profile != ProfileLocalFile || localPlan.WaitToMinimizeStalling || localPlan.InitialCachePauseWaitSeconds != 0 ||
-		localPlan.PreferredForwardBufferSeconds != 0 || localPlan.MPVCacheEnabled || localPlan.MPVHLSBitrate != "auto" {
+		localPlan.PreferredForwardBufferSeconds != 0 || localPlan.MPVCacheEnabled || localPlan.MPVHLSBitrate != "max" {
 		t.Fatalf("unexpected local plan: %+v", localPlan)
 	}
 	localProps := StartupMPVProperties(localPlan)
@@ -152,7 +152,7 @@ func TestStreamStartupPolicyAndBandwidthMemory(t *testing.T) {
 	shortCold := ResolveStreamStartupPlan("https://cdn.example.com/a.m3u8", true, 0, false)
 	if shortCold.Profile != ProfileRemoteShortForm || shortCold.WaitToMinimizeStalling ||
 		shortCold.InitialCachePauseWaitSeconds != 0 || shortCold.PreferredForwardBufferSeconds != 2.0 ||
-		!shortCold.MPVCacheEnabled || shortCold.MPVHLSBitrate != "auto" {
+		!shortCold.MPVCacheEnabled || shortCold.MPVHLSBitrate != "max" {
 		t.Fatalf("unexpected short cold plan: %+v", shortCold)
 	}
 	if p := ResolveStreamStartupPlan("https://cdn.example.com/a.m3u8", true, 500_000, true); p.MPVHLSBitrate != "2500000" {
@@ -162,6 +162,10 @@ func TestStreamStartupPolicyAndBandwidthMemory(t *testing.T) {
 		t.Fatalf("expected warm-start cap 35000000, got %s", p.MPVHLSBitrate)
 	}
 
+	longCold := ResolveStreamStartupPlan("https://cdn.example.com/movie.m3u8", false, 0, false)
+	if longCold.MPVHLSBitrate != "max" {
+		t.Fatalf("expected cold long-form hls-bitrate=max, got %s", longCold.MPVHLSBitrate)
+	}
 	longMid := ResolveStreamStartupPlan("https://cdn.example.com/movie.m3u8", false, 10_000_000, true)
 	if longMid.Profile != ProfileRemoteLongForm || !longMid.WaitToMinimizeStalling ||
 		longMid.InitialCachePauseWaitSeconds != 1.2 || longMid.PreferredForwardBufferSeconds != 6.0 ||
@@ -199,24 +203,88 @@ func TestStreamStartupPolicyAndBandwidthMemory(t *testing.T) {
 	}
 
 	store.RecordSample("CDN.Example.COM", 10_000_000, t0, false)
-	store.RecordSample("cdn.example.com", 20_000_000, t0+10, false)
+	store.RecordSample("cdn.example.com", 20_000_000, t0+2, false)
+	if store.PersistWriteCount() != 1 {
+		t.Fatalf("expected throttled persist write count == 1 within 5s window, got %d", store.PersistWriteCount())
+	}
+	store.Flush()
+	if store.PersistWriteCount() != 2 {
+		t.Fatalf("expected Flush() to persist dirty sample (count=2), got %d", store.PersistWriteCount())
+	}
 	est, ok := store.EstimatedBitrateBps("cdn.example.com", t0+20)
 	if !ok || math.Abs(est-13_000_000) > 1.0 {
 		t.Fatalf("expected host EWMA ~13000000, got %f (ok=%v)", est, ok)
 	}
-	gEst, ok := store.EstimatedBitrateBps("other.example.org", t0+20)
-	if !ok || math.Abs(gEst-13_000_000) > 1.0 {
-		t.Fatalf("expected global EWMA fallback ~13000000, got %f (ok=%v)", gEst, ok)
+	// Record distinct sample on second host to differentiate host vs global lookup.
+	store.RecordSample("beta.example.org", 30_000_000, t0+10, false)
+	betaEst, ok := store.EstimatedBitrateBps("beta.example.org", t0+20)
+	if !ok || math.Abs(betaEst-30_000_000) > 1.0 {
+		t.Fatalf("expected beta host EWMA ~30000000, got %f (ok=%v)", betaEst, ok)
+	}
+	gEst, ok := store.EstimatedBitrateBps("unknown.example.net", t0+20)
+	wantGlobal := 0.30*30_000_000 + 0.70*13_000_000
+	if !ok || math.Abs(gEst-wantGlobal) > 1.0 {
+		t.Fatalf("expected global EWMA fallback ~%.0f, got %f (ok=%v)", wantGlobal, gEst, ok)
 	}
 
 	reloaded := NewBandwidthMemoryStore(path)
 	if rEst, ok := reloaded.EstimatedBitrateBps("cdn.example.com", t0+30); !ok || math.Abs(rEst-13_000_000) > 1.0 {
 		t.Fatalf("expected persisted EWMA ~13000000, got %f (ok=%v)", rEst, ok)
 	}
-	if _, ok := reloaded.EstimatedBitrateBps("cdn.example.com", t0+10+BandwidthDecayTTLSeconds); ok {
-		t.Fatal("expected host sample to expire after 24h TTL")
+	// When host expires at t0+2+TTL while global (updated at t0+10) is fresh, it falls back to global.
+	if fallbackEst, ok := reloaded.EstimatedBitrateBps("cdn.example.com", t0+2+BandwidthDecayTTLSeconds); !ok || math.Abs(fallbackEst-wantGlobal) > 1.0 {
+		t.Fatalf("expected expired host to fall back to fresh global EWMA ~%.0f, got %f (ok=%v)", wantGlobal, fallbackEst, ok)
 	}
-	if _, ok := reloaded.EstimatedBitrateBps("other.example.org", t0+10+BandwidthDecayTTLSeconds); ok {
+	if _, ok := reloaded.EstimatedBitrateBps("cdn.example.com", t0+10+BandwidthDecayTTLSeconds); ok {
+		t.Fatal("expected host and global samples to expire after 24h TTL")
+	}
+	if _, ok := reloaded.EstimatedBitrateBps("unknown.example.net", t0+10+BandwidthDecayTTLSeconds); ok {
 		t.Fatal("expected global sample to expire after 24h TTL")
+	}
+
+	// Steady-state throttled cache-speed filtering.
+	if ShouldRecordCacheSpeedSample(false, true, 100, 5_000_000) {
+		t.Fatal("expected steady-state full-buffer sample to be rejected")
+	}
+	if ShouldRecordCacheSpeedSample(false, false, 0, 5_000_000) {
+		t.Fatal("expected unknown buffer state without paused-for-cache to be rejected")
+	}
+	if !ShouldRecordCacheSpeedSample(true, true, 100, 5_000_000) {
+		t.Fatal("expected paused-for-cache active fill sample to be accepted")
+	}
+	if !ShouldRecordCacheSpeedSample(false, true, 65, 5_000_000) {
+		t.Fatal("expected partial-buffer (<100%) active fill sample to be accepted")
+	}
+
+	// Real wall-clock 1.2s startup deadline helper.
+	if ShouldReleaseStartupBufferWait(0.8, true, false, true, false) {
+		t.Fatal("expected startup wait NOT to release before 1.2s")
+	}
+	if !ShouldReleaseStartupBufferWait(1.2, true, false, true, false) {
+		t.Fatal("expected startup wait to release at 1.2s while waiting")
+	}
+	if ShouldReleaseStartupBufferWait(1.5, true, true, false, false) {
+		t.Fatal("expected startup wait NOT to release after first frame when not buffering")
+	}
+	if ShouldReleaseStartupBufferWait(1.5, true, false, true, true) {
+		t.Fatal("expected startup wait NOT to release twice")
+	}
+	if !slices.Equal(StartupDeadlineReleaseProperties(), [][2]string{{"cache-pause-wait", "0"}, {"cache-pause-initial", "no"}}) {
+		t.Fatalf("unexpected startup deadline release props: %v", StartupDeadlineReleaseProperties())
+	}
+
+	// Next-queue remote preconnect helper.
+	q := []string{"https://a.example.com/1.mp4", "https://b.example.com/2.mp4"}
+	if got := NextQueueRemotePreconnectURL(q, 0, "None", 60, 100, false); got != "" {
+		t.Fatalf("expected no preconnect at 40s remaining, got %q", got)
+	}
+	if got := NextQueueRemotePreconnectURL(q, 0, "None", 72, 100, false); got != q[1] {
+		t.Fatalf("expected preconnect for %q at 28s remaining, got %q", q[1], got)
+	}
+	if got := NextQueueRemotePreconnectURL(q, 0, "None", 80, 100, true); got != "" {
+		t.Fatalf("expected private session never to preconnect, got %q", got)
+	}
+	if got := NextQueueRemotePreconnectURL(q, 1, "Playlist", 80, 100, false); got != q[0] {
+		t.Fatalf("expected playlist wrap preconnect for %q, got %q", q[0], got)
 	}
 }

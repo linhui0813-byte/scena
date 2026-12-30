@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/puregotk/puregotk/v4/gdk"
 	"codeberg.org/puregotk/puregotk/v4/glib"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
@@ -51,6 +52,27 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.abLoopA, v.abLoopB = -1, -1
 	v.player.SetABLoop(-1, -1)
 	v.resetBufferingIndicator()
+	v.lastPreconnectKey = ""
+	v.hasShownFirstFrame = false
+	if v.posterRev != nil && v.posterPic != nil {
+		if artworkPath != "" && !mpv.IsRemoteHTTPURI(artworkPath) {
+			localArt := artworkPath
+			if strings.HasPrefix(strings.ToLower(localArt), "file://") {
+				if u, err := url.Parse(localArt); err == nil && u.Path != "" {
+					localArt = u.Path
+				}
+			}
+			if tex, err := gdk.NewTextureFromFilename(localArt); err == nil && tex != nil {
+				v.posterPic.SetPaintable(tex)
+				tex.Unref()
+				v.posterRev.SetRevealChild(true)
+			} else {
+				v.posterRev.SetRevealChild(false)
+			}
+		} else {
+			v.posterRev.SetRevealChild(false)
+		}
+	}
 
 	var loadErr error
 	if v.surface != nil {
@@ -306,6 +328,11 @@ func (v *CinemaView) Stop() {
 	}
 	v.isPlaying = false
 	v.activeEntryID = ""
+	v.lastPreconnectKey = ""
+	v.hasShownFirstFrame = false
+	if v.posterRev != nil {
+		v.posterRev.SetRevealChild(false)
+	}
 	v.resetBufferingIndicator()
 	v.playBtn.SetIconName("media-playback-start-symbolic")
 	v.subLabel.SetVisible(false)
@@ -457,6 +484,23 @@ func (v *CinemaView) tick() {
 		return
 	}
 	v.updateBufferingIndicator(snap.Buffering, snap.BufferPercent)
+	if !v.hasShownFirstFrame && (snap.HasRenderedFrame || (!snap.Paused && snap.Position > 0.15)) {
+		v.hasShownFirstFrame = true
+		if v.posterRev != nil {
+			v.posterRev.SetRevealChild(false)
+		}
+	}
+	if nextURL := mpv.NextQueueRemotePreconnectURL(v.queue, v.queueIdx, v.loopStatus, snap.Position, snap.Duration, false); nextURL != "" {
+		key := fmt.Sprintf("%s|%s", v.activeURI, nextURL)
+		if key != v.lastPreconnectKey {
+			v.lastPreconnectKey = key
+			if v.onPreconnect != nil {
+				v.onPreconnect(nextURL)
+			} else {
+				mpv.PreconnectRemoteURL(nextURL)
+			}
+		}
+	}
 	v.refreshTracksIfChanged()
 	v.renderOnce(false)
 

@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import os
 import QuartzCore
 import ScenaEngine
 import SwiftUI
@@ -65,9 +66,13 @@ public struct PlayerSurfaceView: NSViewRepresentable {
     }
 
     public func updateNSView(_ nsView: PlayerLayerContainerView, context: Context) {
-        let itemChanged = nsView.observeCurrentItemChange(player.currentItem)
-        if nsView.playerLayer.player !== player {
+        let playerChanged = nsView.playerLayer.player !== player
+        if playerChanged {
             nsView.playerLayer.player = player
+        }
+        let itemChanged = nsView.observeCurrentItemChange(player.currentItem)
+        if playerChanged && !itemChanged {
+            nsView.bumpDisplayReadyGeneration()
         }
         nsView.singleClickPauseEnabled = singleClickPauseEnabled
         nsView.onFirstVideoFrameReady = onFirstVideoFrameReady
@@ -106,6 +111,7 @@ public final class PlayerLayerContainerView: NSView {
     private var pendingSingleClickTask: Task<Void, Never>?
     private var readyForDisplayObservation: NSKeyValueObservation?
     private weak var lastObservedItem: AVPlayerItem?
+    private let displayReadyGenerationLock = OSAllocatedUnfairLock<UInt64>(initialState: 0)
     private var lastTransform: VideoTransform = .identity
     private var lastNaturalAspectRatio: Double?
     private var activeBackendKind: BackendKind = .avFoundation
@@ -137,12 +143,43 @@ public final class PlayerLayerContainerView: NSView {
         rootLayer.addSublayer(mpvSoftwareLayer)
 
         readyForDisplayObservation = playerLayer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] layer, _ in
-            guard layer.isReadyForDisplay else { return }
+            guard let self, layer.isReadyForDisplay else { return }
+            let observedGeneration = self.displayReadyGenerationLock.withLock { $0 }
+            let observedItemID = layer.player?.currentItem.map(ObjectIdentifier.init)
             Task { @MainActor [weak self] in
-                guard let self, self.activeBackendKind == .avFoundation else { return }
+                guard let self else { return }
+                let currentGeneration = self.displayReadyGenerationLock.withLock { $0 }
+                let currentItemID = self.playerLayer.player?.currentItem.map(ObjectIdentifier.init)
+                guard self.playerLayer.isReadyForDisplay,
+                      self.activeBackendKind == .avFoundation,
+                      currentGeneration == observedGeneration,
+                      currentItemID == observedItemID else {
+                    return
+                }
                 self.onFirstVideoFrameReady?()
             }
         }
+    }
+
+    public static func shouldNotifyFirstVideoFrame(
+        isReadyForDisplay: Bool,
+        backendKind: BackendKind,
+        expectedItem: AVPlayerItem?,
+        currentItem: AVPlayerItem?,
+        expectedGeneration: UInt64,
+        currentGeneration: UInt64
+    ) -> Bool {
+        guard isReadyForDisplay,
+              backendKind == .avFoundation,
+              expectedGeneration == currentGeneration,
+              expectedItem === currentItem else {
+            return false
+        }
+        return true
+    }
+
+    func bumpDisplayReadyGeneration() {
+        displayReadyGenerationLock.withLock { $0 &+= 1 }
     }
 
     @available(*, unavailable)
@@ -157,7 +194,10 @@ public final class PlayerLayerContainerView: NSView {
 
     func observeCurrentItemChange(_ item: AVPlayerItem?) -> Bool {
         let changed = lastObservedItem !== item
-        lastObservedItem = item
+        if changed {
+            lastObservedItem = item
+            bumpDisplayReadyGeneration()
+        }
         return changed
     }
 
@@ -189,6 +229,9 @@ public final class PlayerLayerContainerView: NSView {
 
     public func applyBackend(_ kind: BackendKind, mpvBackend: LibMPVBackend?) {
         let backendChanged = (activeBackendKind != kind) || (boundMPVBackend !== mpvBackend)
+        if backendChanged {
+            bumpDisplayReadyGeneration()
+        }
         if backendChanged && activeBackendKind == .libmpv && kind != .libmpv {
             boundMPVBackend?.detachSurface(owner: self)
         }

@@ -34,7 +34,53 @@ public static class StreamStartupPolicy
     public const double MaxValidSampleBitrateBps = 2_000_000_000.0;
     public const double HighBitrateMaxThresholdBps = 12_000_000.0;
     public const double NextQueuePreconnectLeadSeconds = 30.0;
+    public const double BandwidthPersistIntervalSeconds = 5.0;
     public const string GlobalBandwidthKey = "__global__";
+
+    public static bool ShouldRecordCacheSpeedSample(bool pausedForCache, bool hasObservedBufferState, int bufferPercent, double bitsPerSecond)
+    {
+        if (!double.IsFinite(bitsPerSecond) || bitsPerSecond <= 0 || bitsPerSecond > MaxValidSampleBitrateBps)
+        {
+            return false;
+        }
+        return pausedForCache || (hasObservedBufferState && bufferPercent < 100);
+    }
+
+    public static bool ShouldReleaseStartupBufferWait(double elapsedSeconds, bool isRemote, bool hasRenderedFrame, bool pausedForCache, bool alreadyReleased)
+    {
+        if (!isRemote || alreadyReleased || !double.IsFinite(elapsedSeconds) || elapsedSeconds < StartupWaitCapSeconds)
+        {
+            return false;
+        }
+        return pausedForCache || !hasRenderedFrame;
+    }
+
+    public static IReadOnlyList<(string Name, string Value)> StartupDeadlineReleaseProperties { get; } =
+    [
+        ("cache-pause-wait", "0"),
+        ("cache-pause-initial", "no"),
+    ];
+
+    public static string? ResolveNextQueuePreconnectUrl(
+        IReadOnlyList<string> playlist,
+        int playlistIndex,
+        double positionSeconds,
+        double durationSeconds,
+        bool isPrivate)
+    {
+        if (isPrivate
+            || durationSeconds <= 0
+            || !double.IsFinite(positionSeconds)
+            || !double.IsFinite(durationSeconds)
+            || (durationSeconds - positionSeconds) > NextQueuePreconnectLeadSeconds
+            || playlistIndex < 0
+            || playlistIndex + 1 >= playlist.Count)
+        {
+            return null;
+        }
+        string next = playlist[playlistIndex + 1];
+        return IsRemoteHttpUri(next) ? next.Trim() : null;
+    }
 
     public static bool IsRemoteHttpUri(string? pathOrUri)
     {
@@ -78,7 +124,7 @@ public static class StreamStartupPolicy
                 InitialCachePauseWaitSeconds: 0,
                 PreferredForwardBufferSeconds: 0,
                 MpvCacheEnabled: false,
-                MpvHlsBitrate: "auto",
+                MpvHlsBitrate: "max",
                 WarmStartBitrateBps: null);
         }
 
@@ -87,7 +133,7 @@ public static class StreamStartupPolicy
         {
             string hls = warmStart is { } sw
                 ? ((long)Math.Round(sw)).ToString(CultureInfo.InvariantCulture)
-                : "auto";
+                : "max";
             return new StreamStartupPlan(
                 StreamStartupProfile.RemoteShortForm,
                 WaitToMinimizeStalling: false,
@@ -100,7 +146,7 @@ public static class StreamStartupPolicy
 
         string longHls = warmStart is { } lw
             ? (lw >= HighBitrateMaxThresholdBps ? "max" : ((long)Math.Round(lw)).ToString(CultureInfo.InvariantCulture))
-            : "auto";
+            : "max";
         return new StreamStartupPlan(
             StreamStartupProfile.RemoteLongForm,
             WaitToMinimizeStalling: true,
@@ -160,6 +206,21 @@ public sealed class BandwidthMemoryStore
     private readonly object _lock = new();
     private readonly string? _filePath;
     private Dictionary<string, Sample> _samples = new(StringComparer.Ordinal);
+    private bool _isDirty;
+    private bool _hasPersistedOnce;
+    private double _lastPersistEpochSec;
+    private int _persistWriteCount;
+
+    public int PersistWriteCount
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _persistWriteCount;
+            }
+        }
+    }
 
     public static string? GetDefaultFilePath()
     {
@@ -200,7 +261,25 @@ public sealed class BandwidthMemoryStore
             {
                 UpdateLocked(normHost, bitsPerSecond, now);
             }
-            PersistLocked();
+            _isDirty = true;
+            if (!_hasPersistedOnce
+                || now < _lastPersistEpochSec
+                || (now - _lastPersistEpochSec) >= StreamStartupPolicy.BandwidthPersistIntervalSeconds)
+            {
+                PersistLocked(now);
+            }
+        }
+    }
+
+    public void Flush(double? nowEpochSec = null)
+    {
+        double now = nowEpochSec ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+        lock (_lock)
+        {
+            if (_isDirty)
+            {
+                PersistLocked(now);
+            }
         }
     }
 
@@ -264,7 +343,7 @@ public sealed class BandwidthMemoryStore
         }
     }
 
-    private void PersistLocked()
+    private void PersistLocked(double now)
     {
         if (_filePath is null)
         {
@@ -279,6 +358,10 @@ public sealed class BandwidthMemoryStore
             }
             string json = JsonSerializer.Serialize(_samples);
             File.WriteAllText(_filePath, json);
+            _isDirty = false;
+            _hasPersistedOnce = true;
+            _lastPersistEpochSec = now;
+            _persistWriteCount++;
         }
         catch
         {
@@ -400,6 +483,11 @@ public sealed unsafe class MpvPlayerService : IDisposable
     private bool _hasPendingFrame;
     private bool _suppressEofAutoNext;
     private bool _isPrivateSession;
+    private bool _hasObservedBufferState;
+    private bool _startupWaitReleased;
+    private bool _hasRenderedFrameForLoad;
+    private long _loadGeneration;
+    private CancellationTokenSource? _startupDeadlineCts;
 
     private MpvStateSnapshot _state = new();
 
@@ -817,8 +905,14 @@ public sealed unsafe class MpvPlayerService : IDisposable
             }
 
             _suppressEofAutoNext = false;
+            _hasObservedBufferState = false;
+            _startupWaitReleased = false;
+            _hasRenderedFrameForLoad = false;
+            CancelStartupDeadline();
+            long gen = Interlocked.Increment(ref _loadGeneration);
             string trimmedSource = pathOrUri.Trim();
-            double? estBps = StreamStartupPolicy.IsRemoteHttpUri(trimmedSource)
+            bool isRemote = StreamStartupPolicy.IsRemoteHttpUri(trimmedSource);
+            double? estBps = isRemote
                 ? BandwidthMemory.GetEstimatedBitrateBps(StreamStartupPolicy.ExtractHost(trimmedSource))
                 : null;
             StreamStartupPlan plan = StreamStartupPolicy.Resolve(trimmedSource, isShortForm: false, estBps);
@@ -833,6 +927,10 @@ public sealed unsafe class MpvPlayerService : IDisposable
             {
                 PlaybackError?.Invoke(this, $"loadfile failed: {MpvNative.GetErrorString(rc)}");
                 return false;
+            }
+            if (isRemote)
+            {
+                ScheduleStartupDeadline(gen);
             }
         }
 
@@ -901,10 +999,68 @@ public sealed unsafe class MpvPlayerService : IDisposable
             {
                 return;
             }
+            Interlocked.Increment(ref _loadGeneration);
+            CancelStartupDeadline();
+            _hasObservedBufferState = false;
             _suppressEofAutoNext = true;
             MpvNative.Command(_mpv, "stop");
         }
+        BandwidthMemory.Flush();
         UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0, isBuffering: false, bufferPercent: 0, cacheSpeedBps: 0));
+    }
+
+    private void CancelStartupDeadline()
+    {
+        var cts = Interlocked.Exchange(ref _startupDeadlineCts, null);
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch { }
+            cts.Dispose();
+        }
+    }
+
+    private void ScheduleStartupDeadline(long generation)
+    {
+        var cts = new CancellationTokenSource();
+        var prev = Interlocked.Exchange(ref _startupDeadlineCts, cts);
+        if (prev is not null)
+        {
+            try { prev.Cancel(); } catch { }
+            prev.Dispose();
+        }
+        _ = Task.Delay(TimeSpan.FromSeconds(StreamStartupPolicy.StartupWaitCapSeconds), cts.Token)
+            .ContinueWith(
+                _ => ReleaseStartupBufferWait(generation),
+                cts.Token,
+                TaskContinuationOptions.OnlyOnRanToCompletion,
+                TaskScheduler.Default);
+    }
+
+    private void ReleaseStartupBufferWait(long generation)
+    {
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed || Volatile.Read(ref _loadGeneration) != generation || _startupWaitReleased)
+            {
+                return;
+            }
+            var snap = State;
+            if (!StreamStartupPolicy.ShouldReleaseStartupBufferWait(
+                StreamStartupPolicy.StartupWaitCapSeconds,
+                StreamStartupPolicy.IsRemoteHttpUri(snap.CurrentSource),
+                _hasRenderedFrameForLoad,
+                snap.IsBuffering,
+                _startupWaitReleased))
+            {
+                return;
+            }
+            _startupWaitReleased = true;
+            CancelStartupDeadline();
+            foreach (var (propName, propVal) in StreamStartupPolicy.StartupDeadlineReleaseProperties)
+            {
+                _ = MpvNative.SetPropertyString(_mpv, propName, propVal);
+            }
+        }
     }
 
     public bool Seek(double seconds)
@@ -1315,6 +1471,11 @@ public sealed unsafe class MpvPlayerService : IDisposable
 
                 if (ok)
                 {
+                    if (!_hasRenderedFrameForLoad && State.IsLoaded)
+                    {
+                        _hasRenderedFrameForLoad = true;
+                        CancelStartupDeadline();
+                    }
                     long count = gpu.RenderedFrameCount;
                     if (count == 1 || count % 30 == 0)
                     {
@@ -1431,6 +1592,11 @@ public sealed unsafe class MpvPlayerService : IDisposable
                     _hasPendingFrame = true;
                 }
 
+                if (!_hasRenderedFrameForLoad && State.IsLoaded)
+                {
+                    _hasRenderedFrameForLoad = true;
+                    CancelStartupDeadline();
+                }
                 long swCount = Interlocked.Increment(ref _swFrameCount);
                 if (swCount == 1 || swCount % 30 == 0)
                 {
@@ -1492,12 +1658,18 @@ public sealed unsafe class MpvPlayerService : IDisposable
                             if (end.Reason == MpvNative.MpvEndFileReasonError)
                             {
                                 string errMsg = MpvNative.GetErrorString(end.Error);
+                                CancelStartupDeadline();
+                                _hasObservedBufferState = false;
+                                BandwidthMemory.Flush();
                                 UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0, isBuffering: false, bufferPercent: 0, cacheSpeedBps: 0));
                                 PlaybackError?.Invoke(this, $"Playback error: {errMsg}");
                             }
                             else if (end.Reason == MpvNative.MpvEndFileReasonEof && !_suppressEofAutoNext)
                             {
                                 string finishedSrc = State.CurrentSource ?? string.Empty;
+                                CancelStartupDeadline();
+                                _hasObservedBufferState = false;
+                                BandwidthMemory.Flush();
                                 UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0, isBuffering: false, bufferPercent: 0, cacheSpeedBps: 0));
                                 EndOfFileReached?.Invoke(this, finishedSrc);
                             }
@@ -1598,6 +1770,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
             case ObsCacheBufferingState when prop.Format == MpvNative.MpvFormatInt64:
                 if (StreamStartupPolicy.IsRemoteHttpUri(State.CurrentSource))
                 {
+                    _hasObservedBufferState = true;
                     int pct = (int)Math.Clamp(*(long*)prop.Data, 0, 100);
                     UpdateState(s => CloneWith(s, bufferPercent: pct));
                 }
@@ -1607,9 +1780,10 @@ public sealed unsafe class MpvPlayerService : IDisposable
                 {
                     double bytesPerSec = *(long*)prop.Data;
                     double bps = bytesPerSec * 8.0;
-                    if (double.IsFinite(bps) && bps > 0)
+                    var snap = State;
+                    if (StreamStartupPolicy.ShouldRecordCacheSpeedSample(snap.IsBuffering, _hasObservedBufferState, snap.BufferPercent, bps))
                     {
-                        string? host = StreamStartupPolicy.ExtractHost(State.CurrentSource);
+                        string? host = StreamStartupPolicy.ExtractHost(snap.CurrentSource);
                         BandwidthMemory.RecordSample(host, bps, isPrivate: _isPrivateSession);
                         UpdateState(s => CloneWith(s, cacheSpeedBps: bps));
                     }
@@ -1703,6 +1877,9 @@ public sealed unsafe class MpvPlayerService : IDisposable
     private void ShutdownNative()
     {
         _stopping = true;
+        Interlocked.Increment(ref _loadGeneration);
+        CancelStartupDeadline();
+        BandwidthMemory.Flush();
         SafeSetRenderSignal();
 
         // Stop playback immediately before waiting on worker threads.

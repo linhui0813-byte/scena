@@ -674,7 +674,7 @@ public sealed class Wave2Tests : IDisposable
         Assert.Equal(0, localPlan.InitialCachePauseWaitSeconds);
         Assert.Equal(0, localPlan.PreferredForwardBufferSeconds);
         Assert.False(localPlan.MpvCacheEnabled);
-        Assert.Equal("auto", localPlan.MpvHlsBitrate);
+        Assert.Equal("max", localPlan.MpvHlsBitrate);
         Assert.Equal(
             [("cache", "no"), ("cache-pause-initial", "no")],
             StreamStartupPolicy.GetMpvProperties(localPlan));
@@ -685,11 +685,13 @@ public sealed class Wave2Tests : IDisposable
         Assert.Equal(0, shortCold.InitialCachePauseWaitSeconds);
         Assert.Equal(2.0, shortCold.PreferredForwardBufferSeconds);
         Assert.True(shortCold.MpvCacheEnabled);
-        Assert.Equal("auto", shortCold.MpvHlsBitrate);
+        Assert.Equal("max", shortCold.MpvHlsBitrate);
         Assert.Equal("2500000", StreamStartupPolicy.Resolve("https://cdn.example.com/a.m3u8", isShortForm: true, 500_000).MpvHlsBitrate);
         Assert.Equal("7000000", StreamStartupPolicy.Resolve("https://cdn.example.com/a.m3u8", isShortForm: true, 10_000_000).MpvHlsBitrate);
         Assert.Equal("35000000", StreamStartupPolicy.Resolve("https://cdn.example.com/a.m3u8", isShortForm: true, 100_000_000).MpvHlsBitrate);
 
+        var longCold = StreamStartupPolicy.Resolve("https://cdn.example.com/movie.m3u8", isShortForm: false, estimatedBitrateBps: null);
+        Assert.Equal("max", longCold.MpvHlsBitrate);
         var longMid = StreamStartupPolicy.Resolve("https://cdn.example.com/movie.m3u8", isShortForm: false, 10_000_000);
         Assert.Equal(StreamStartupProfile.RemoteLongForm, longMid.Profile);
         Assert.True(longMid.WaitToMinimizeStalling);
@@ -723,22 +725,54 @@ public sealed class Wave2Tests : IDisposable
         store.RecordSample("cdn.example.com", 50_000_000, t0, isPrivate: true);
         Assert.Null(store.GetEstimatedBitrateBps("cdn.example.com", t0));
 
+        // Steady-state throttled cache-speed filtering + 1.2s wall-clock release helper
+        Assert.False(StreamStartupPolicy.ShouldRecordCacheSpeedSample(pausedForCache: false, hasObservedBufferState: true, bufferPercent: 100, bitsPerSecond: 5_000_000));
+        Assert.False(StreamStartupPolicy.ShouldRecordCacheSpeedSample(pausedForCache: false, hasObservedBufferState: false, bufferPercent: 0, bitsPerSecond: 5_000_000));
+        Assert.True(StreamStartupPolicy.ShouldRecordCacheSpeedSample(pausedForCache: true, hasObservedBufferState: true, bufferPercent: 100, bitsPerSecond: 5_000_000));
+        Assert.True(StreamStartupPolicy.ShouldRecordCacheSpeedSample(pausedForCache: false, hasObservedBufferState: true, bufferPercent: 60, bitsPerSecond: 5_000_000));
+        Assert.False(StreamStartupPolicy.ShouldReleaseStartupBufferWait(0.8, isRemote: true, hasRenderedFrame: false, pausedForCache: true, alreadyReleased: false));
+        Assert.True(StreamStartupPolicy.ShouldReleaseStartupBufferWait(1.2, isRemote: true, hasRenderedFrame: false, pausedForCache: true, alreadyReleased: false));
+        Assert.False(StreamStartupPolicy.ShouldReleaseStartupBufferWait(1.5, isRemote: true, hasRenderedFrame: true, pausedForCache: false, alreadyReleased: false));
+        Assert.False(StreamStartupPolicy.ShouldReleaseStartupBufferWait(1.5, isRemote: true, hasRenderedFrame: false, pausedForCache: true, alreadyReleased: true));
+        Assert.Equal(
+            [("cache-pause-wait", "0"), ("cache-pause-initial", "no")],
+            StreamStartupPolicy.StartupDeadlineReleaseProperties);
+
         store.RecordSample("CDN.Example.COM", 10_000_000, t0, isPrivate: false);
-        store.RecordSample("cdn.example.com", 20_000_000, t0 + 10, isPrivate: false);
+        store.RecordSample("cdn.example.com", 20_000_000, t0 + 2, isPrivate: false);
+        Assert.Equal(1, store.PersistWriteCount);
+        store.Flush(t0 + 3);
+        Assert.Equal(2, store.PersistWriteCount);
         double? hostEst = store.GetEstimatedBitrateBps("cdn.example.com", t0 + 20);
         Assert.NotNull(hostEst);
         Assert.InRange(hostEst!.Value, 12_999_999, 13_000_001);
-        double? globalEst = store.GetEstimatedBitrateBps("other.example.org", t0 + 20);
+
+        // Distinct second host differentiates host-specific vs global EWMA lookup.
+        store.RecordSample("beta.example.org", 30_000_000, t0 + 10, isPrivate: false);
+        double? betaEst = store.GetEstimatedBitrateBps("beta.example.org", t0 + 20);
+        Assert.NotNull(betaEst);
+        Assert.InRange(betaEst!.Value, 29_999_999, 30_000_001);
+        double expectedGlobal = (0.30 * 30_000_000) + (0.70 * 13_000_000);
+        double? globalEst = store.GetEstimatedBitrateBps("unknown.example.net", t0 + 20);
         Assert.NotNull(globalEst);
-        Assert.InRange(globalEst!.Value, 12_999_999, 13_000_001);
+        Assert.InRange(globalEst!.Value, expectedGlobal - 1, expectedGlobal + 1);
 
         var reloaded = new BandwidthMemoryStore(bwPath);
         double? persisted = reloaded.GetEstimatedBitrateBps("cdn.example.com", t0 + 30);
         Assert.NotNull(persisted);
         Assert.InRange(persisted!.Value, 12_999_999, 13_000_001);
 
+        double? afterHostTtl = reloaded.GetEstimatedBitrateBps("cdn.example.com", t0 + 2 + StreamStartupPolicy.BandwidthDecayTtlSeconds);
+        Assert.NotNull(afterHostTtl);
+        Assert.InRange(afterHostTtl!.Value, expectedGlobal - 1, expectedGlobal + 1);
         Assert.Null(reloaded.GetEstimatedBitrateBps("cdn.example.com", t0 + 10 + StreamStartupPolicy.BandwidthDecayTtlSeconds));
-        Assert.Null(reloaded.GetEstimatedBitrateBps("other.example.org", t0 + 10 + StreamStartupPolicy.BandwidthDecayTtlSeconds));
+        Assert.Null(reloaded.GetEstimatedBitrateBps("unknown.example.net", t0 + 10 + StreamStartupPolicy.BandwidthDecayTtlSeconds));
+
+        // Next-queue remote preconnect helper
+        string[] queue = ["https://a.example.com/1.mp4", "https://b.example.com/2.mp4"];
+        Assert.Null(StreamStartupPolicy.ResolveNextQueuePreconnectUrl(queue, 0, positionSeconds: 60, durationSeconds: 100, isPrivate: false));
+        Assert.Equal("https://b.example.com/2.mp4", StreamStartupPolicy.ResolveNextQueuePreconnectUrl(queue, 0, positionSeconds: 72, durationSeconds: 100, isPrivate: false));
+        Assert.Null(StreamStartupPolicy.ResolveNextQueuePreconnectUrl(queue, 0, positionSeconds: 80, durationSeconds: 100, isPrivate: true));
     }
 
     public void Dispose()

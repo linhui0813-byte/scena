@@ -48,7 +48,7 @@ public struct PlaybackQueueItem: Identifiable, Sendable, Equatable {
         isPrivate: Bool = false
     ) {
         let canonical = url.standardizedFileURL
-        self.id = id ?? canonical.path
+        self.id = id ?? (canonical.isFileURL ? canonical.path : canonical.absoluteString)
         self.url = canonical
         let stem = canonical.deletingPathExtension().lastPathComponent
         self.title = title ?? (stem.isEmpty ? canonical.lastPathComponent : stem)

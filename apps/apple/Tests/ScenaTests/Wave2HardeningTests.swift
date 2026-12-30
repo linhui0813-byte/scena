@@ -467,7 +467,7 @@ struct Wave2HardeningTests {
         #expect(localPlan.initialCachePauseWaitSeconds == 0)
         #expect(localPlan.preferredForwardBufferSeconds == 0)
         #expect(!localPlan.mpvCacheEnabled)
-        #expect(localPlan.mpvHLSBitrate == "auto")
+        #expect(localPlan.mpvHLSBitrate == "max")
         let localProps = Dictionary(uniqueKeysWithValues: LibMPVBackend.startupProperties(for: localPlan))
         #expect(localProps["cache"] == "no")
         #expect(localProps["cache-pause-initial"] == "no")
@@ -479,7 +479,7 @@ struct Wave2HardeningTests {
         #expect(shortCold.initialCachePauseWaitSeconds == 0)
         #expect(shortCold.preferredForwardBufferSeconds == 2.0)
         #expect(shortCold.mpvCacheEnabled)
-        #expect(shortCold.mpvHLSBitrate == "auto")
+        #expect(shortCold.mpvHLSBitrate == "max")
 
         let shortWarmFloor = StreamStartupPolicy.resolve(url: remoteURL, isShortForm: true, estimatedBitrateBps: 500_000)
         #expect(shortWarmFloor.mpvHLSBitrate == "2500000")
@@ -493,7 +493,7 @@ struct Wave2HardeningTests {
         #expect(longCold.waitToMinimizeStalling)
         #expect(longCold.initialCachePauseWaitSeconds == StreamStartupPolicy.startupWaitCapSeconds)
         #expect(longCold.preferredForwardBufferSeconds == 6.0)
-        #expect(longCold.mpvHLSBitrate == "auto")
+        #expect(longCold.mpvHLSBitrate == "max")
 
         let longMid = StreamStartupPolicy.resolve(url: remoteURL, isShortForm: false, estimatedBitrateBps: 10_000_000)
         #expect(longMid.mpvHLSBitrate == "7000000")
@@ -510,6 +510,20 @@ struct Wave2HardeningTests {
         #expect(longProps["cache-pause-wait"] == "1.2")
         #expect(longProps["hls-bitrate"] == "max")
 
+        // Steady-state throttled cache-speed filtering + wall-clock 1.2s deadline release
+        #expect(!StreamStartupPolicy.shouldRecordCacheSpeedSample(pausedForCache: false, hasObservedBufferState: true, bufferPercent: 100, bitsPerSecond: 5_000_000))
+        #expect(!StreamStartupPolicy.shouldRecordCacheSpeedSample(pausedForCache: false, hasObservedBufferState: false, bufferPercent: 0, bitsPerSecond: 5_000_000))
+        #expect(StreamStartupPolicy.shouldRecordCacheSpeedSample(pausedForCache: true, hasObservedBufferState: true, bufferPercent: 100, bitsPerSecond: 5_000_000))
+        #expect(StreamStartupPolicy.shouldRecordCacheSpeedSample(pausedForCache: false, hasObservedBufferState: true, bufferPercent: 70, bitsPerSecond: 5_000_000))
+
+        #expect(!StreamStartupPolicy.shouldReleaseStartupBufferWait(elapsedSeconds: 0.8, isRemote: true, didEmitFirstFrame: false, pausedForCache: true, alreadyReleased: false))
+        #expect(StreamStartupPolicy.shouldReleaseStartupBufferWait(elapsedSeconds: 1.2, isRemote: true, didEmitFirstFrame: false, pausedForCache: true, alreadyReleased: false))
+        #expect(!StreamStartupPolicy.shouldReleaseStartupBufferWait(elapsedSeconds: 1.5, isRemote: true, didEmitFirstFrame: true, pausedForCache: false, alreadyReleased: false))
+        #expect(!StreamStartupPolicy.shouldReleaseStartupBufferWait(elapsedSeconds: 1.5, isRemote: true, didEmitFirstFrame: false, pausedForCache: true, alreadyReleased: true))
+        let releaseProps = Dictionary(uniqueKeysWithValues: LibMPVBackend.startupDeadlineReleaseProperties)
+        #expect(releaseProps["cache-pause-wait"] == "0")
+        #expect(releaseProps["cache-pause-initial"] == "no")
+
         let suiteName = "scena.tests.bandwidth.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -523,23 +537,32 @@ struct Wave2HardeningTests {
         store.recordSample(host: "cdn.example.com", bitsPerSecond: 50_000_000, now: t0, isPrivate: true)
         #expect(store.estimatedBitrateBps(for: "cdn.example.com", now: t0) == nil)
 
-        // EWMA convergence + case-insensitive host + global fallback
+        // EWMA convergence + throttled persistence + host vs global differentiation
         store.recordSample(host: "CDN.Example.COM", bitsPerSecond: 10_000_000, now: t0, isPrivate: false)
-        store.recordSample(host: "cdn.example.com", bitsPerSecond: 20_000_000, now: t0 + 10, isPrivate: false)
+        store.recordSample(host: "cdn.example.com", bitsPerSecond: 20_000_000, now: t0 + 2, isPrivate: false)
+        #expect(store.persistWriteCount == 1)
+        store.flush(now: t0 + 3)
+        #expect(store.persistWriteCount == 2)
         let hostEst = store.estimatedBitrateBps(for: "cdn.example.com", now: t0 + 20)
         #expect(hostEst != nil)
         #expect(abs((hostEst ?? 0) - 13_000_000) < 1.0)
-        let globalFallback = store.estimatedBitrateBps(for: "other.example.org", now: t0 + 20)
+        store.recordSample(host: "beta.example.org", bitsPerSecond: 30_000_000, now: t0 + 10, isPrivate: false)
+        #expect(abs((store.estimatedBitrateBps(for: "beta.example.org", now: t0 + 20) ?? 0) - 30_000_000) < 1.0)
+        let expectedGlobal = 0.30 * 30_000_000 + 0.70 * 13_000_000
+        let globalFallback = store.estimatedBitrateBps(for: "unknown.example.net", now: t0 + 20)
         #expect(globalFallback != nil)
-        #expect(abs((globalFallback ?? 0) - 13_000_000) < 1.0)
+        #expect(abs((globalFallback ?? 0) - expectedGlobal) < 1.0)
 
         // Persistence round-trip via UserDefaults
         let reloaded = BandwidthMemoryStore(userDefaults: defaults, storageKey: "bw.test")
         #expect(abs((reloaded.estimatedBitrateBps(for: "cdn.example.com", now: t0 + 30) ?? 0) - 13_000_000) < 1.0)
 
-        // 24h TTL expiry
+        // 24h TTL expiry: expired host falls back to fresh global, then both expire
+        let afterHostTTL = reloaded.estimatedBitrateBps(for: "cdn.example.com", now: t0 + 2 + 86_400)
+        #expect(afterHostTTL != nil)
+        #expect(abs((afterHostTTL ?? 0) - expectedGlobal) < 1.0)
         #expect(reloaded.estimatedBitrateBps(for: "cdn.example.com", now: t0 + 10 + 86_400) == nil)
-        #expect(reloaded.estimatedBitrateBps(for: "other.example.org", now: t0 + 10 + 86_400) == nil)
+        #expect(reloaded.estimatedBitrateBps(for: "unknown.example.net", now: t0 + 10 + 86_400) == nil)
     }
 
     @Test
@@ -597,14 +620,89 @@ struct Wave2HardeningTests {
         session.engineDidUpdateTime(85.0)
         #expect(preconnected.count == 1)
 
-        // Private queue never preconnects or persists bandwidth samples
-        session.queue.setExplicitItems([URL(fileURLWithPath: "/private/secret.mp4"), nextURL], startAt: 0, hiddenFolderPaths: ["/private"])
+        // Private queue uses a distinct URL and fresh session so dedup never masks the privacy guard.
+        let privateSession = PlaybackSession(bandwidthMemory: store)
+        let privateNextURL = URL(string: "https://media.example.com/private-next.mp4")!
+        privateSession.queue.setExplicitItems([URL(fileURLWithPath: "/private/secret.mp4"), privateNextURL], startAt: 0, hiddenFolderPaths: ["/private"])
         preconnected.removeAll()
-        session.seedMediaInfoForTesting(duration: 100.0, time: 0.0)
-        session.engineDidUpdateTime(80.0)
+        privateSession.onPreconnectNextRemoteURL = { url in
+            preconnected.append(url)
+        }
+        privateSession.seedMediaInfoForTesting(duration: 100.0, time: 0.0)
+        privateSession.engineDidUpdateTime(80.0)
         #expect(preconnected.isEmpty)
-        session.engineDidObserveThroughput(bitsPerSecond: 40_000_000, host: "private.example.com")
+        privateSession.engineDidObserveThroughput(bitsPerSecond: 40_000_000, host: "private.example.com")
         #expect(store.estimatedBitrateBps(for: "private.example.com") == nil)
+        privateSession.close()
         session.close()
+    }
+
+    @Test
+    @MainActor
+    func appModelDroppedRemoteQueueTriggersPreconnectAndStaleFrameGuard() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("scena-drop-queue-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let suiteName = "scena.tests.appmodel.drop.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let app = AppModel(arguments: ["scena"], appSupportDir: dir, userDefaults: defaults)
+        var preconnected: [URL] = []
+        app.session.onPreconnectNextRemoteURL = { url in
+            preconnected.append(url)
+        }
+
+        let remote1 = URL(string: "https://one.example.com/stream.m3u8")!
+        let remote2 = URL(string: "https://two.example.com/stream.m3u8")!
+        app.openDroppedURLs([remote1, remote2])
+        // Distinct queue item IDs even when URL paths match.
+        #expect(app.session.queue.items.count == 2)
+        #expect(app.session.queue.nextItem?.url == remote2)
+        try await Task.sleep(for: .milliseconds(50))
+        app.session.seedMediaInfoForTesting(duration: 120.0, time: 0.0)
+        app.session.engineDidUpdateTime(95.0)
+        #expect(preconnected == [remote2])
+
+        // Mixed local + remote queue keeps the trailing remote URL queued for preconnect.
+        preconnected.removeAll()
+        let localFile = dir.appendingPathComponent("ep1.mp4")
+        FileManager.default.createFile(atPath: localFile.path, contents: Data())
+        app.openDroppedURLs([localFile, remote2])
+        #expect(app.session.queue.items.count == 2)
+        #expect(app.session.queue.currentItem?.url == localFile.standardizedFileURL)
+        #expect(app.session.queue.nextItem?.url == remote2)
+        app.session.seedMediaInfoForTesting(duration: 100.0, time: 0.0)
+        app.session.engineDidUpdateTime(75.0)
+        #expect(preconnected == [remote2])
+
+        // Stale AVPlayerLayer.isReadyForDisplay callback guard.
+        let itemA = AVPlayerItem(url: localFile)
+        let itemB = AVPlayerItem(url: remote1)
+        #expect(!PlayerLayerContainerView.shouldNotifyFirstVideoFrame(
+            isReadyForDisplay: true,
+            backendKind: .avFoundation,
+            expectedItem: itemA,
+            currentItem: itemB,
+            expectedGeneration: 1,
+            currentGeneration: 1
+        ))
+        #expect(!PlayerLayerContainerView.shouldNotifyFirstVideoFrame(
+            isReadyForDisplay: true,
+            backendKind: .avFoundation,
+            expectedItem: itemA,
+            currentItem: itemA,
+            expectedGeneration: 1,
+            currentGeneration: 2
+        ))
+        #expect(PlayerLayerContainerView.shouldNotifyFirstVideoFrame(
+            isReadyForDisplay: true,
+            backendKind: .avFoundation,
+            expectedItem: itemB,
+            currentItem: itemB,
+            expectedGeneration: 2,
+            currentGeneration: 2
+        ))
+        app.shutdown()
     }
 }

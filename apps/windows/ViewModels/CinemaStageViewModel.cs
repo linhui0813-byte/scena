@@ -58,6 +58,13 @@ public sealed class CinemaStageViewModel : ObservableObject
     private bool _isBuffering;
     private int _bufferPercent;
     private bool _showBufferingIndicator;
+    private bool _hasRenderedFirstFrame;
+    private string? _startupPosterUri;
+    private string? _lastPreconnectedKey;
+    private static readonly HttpClient s_preconnectClient = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private static readonly object s_preconnectLock = new();
+    private static readonly Dictionary<string, DateTimeOffset> s_preconnectCooldowns = new(StringComparer.OrdinalIgnoreCase);
+    public Action<string>? PreconnectHandler { get; set; }
 
     public ObservableCollection<MediaTrackInfo> AudioTracks { get; } = [];
     public ObservableCollection<SubtitleTrackOption> SubtitleOptions { get; } = [];
@@ -117,6 +124,72 @@ public sealed class CinemaStageViewModel : ObservableObject
     public void SetShowBufferingIndicator(bool show)
     {
         ShowBufferingIndicator = show && _isBuffering;
+    }
+
+    public bool HasRenderedFirstFrame
+    {
+        get => _hasRenderedFirstFrame;
+        private set
+        {
+            if (SetProperty(ref _hasRenderedFirstFrame, value))
+            {
+                OnPropertyChanged(nameof(ShowStartupPoster));
+            }
+        }
+    }
+
+    public string? StartupPosterUri
+    {
+        get => _startupPosterUri;
+        private set
+        {
+            if (SetProperty(ref _startupPosterUri, value))
+            {
+                OnPropertyChanged(nameof(ShowStartupPoster));
+            }
+        }
+    }
+
+    public bool ShowStartupPoster => HasMediaLoaded && !HasRenderedFirstFrame && !string.IsNullOrWhiteSpace(StartupPosterUri);
+
+    public void MarkFirstVideoFrameRendered()
+    {
+        HasRenderedFirstFrame = true;
+    }
+
+    private static void DefaultPreconnectRemoteUrl(string rawUrl)
+    {
+        if (!StreamStartupPolicy.IsRemoteHttpUri(rawUrl))
+        {
+            return;
+        }
+        string? host = StreamStartupPolicy.ExtractHost(rawUrl);
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return;
+        }
+        var now = DateTimeOffset.UtcNow;
+        lock (s_preconnectLock)
+        {
+            if (s_preconnectCooldowns.TryGetValue(host, out var last)
+                && (now - last).TotalSeconds < 60.0)
+            {
+                return;
+            }
+            s_preconnectCooldowns[host] = now;
+        }
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Head, rawUrl.Trim());
+                using var resp = await s_preconnectClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Ignore preconnect failures cleanly.
+            }
+        });
     }
 
     public bool IsInspectorVisible
@@ -703,6 +776,11 @@ public sealed class CinemaStageViewModel : ObservableObject
 
         Title = Path.GetFileNameWithoutExtension(mediaPath);
         HasMediaLoaded = true;
+        _lastPreconnectedKey = null;
+        HasRenderedFirstFrame = false;
+        StartupPosterUri = StreamStartupPolicy.IsRemoteHttpUri(mediaPath)
+            ? null
+            : LocalLibraryService.FindSidecarPosterForMedia(mediaPath);
         PrimarySubtitleText = string.Empty;
         SecondarySubtitleText = string.Empty;
         _primaryCues = [];
@@ -960,6 +1038,25 @@ public sealed class CinemaStageViewModel : ObservableObject
         IsMuted = snapshot.IsMuted;
         IsBuffering = snapshot.IsBuffering;
         BufferPercent = snapshot.BufferPercent;
+        if (!HasRenderedFirstFrame && snapshot.IsPlaying && snapshot.PositionSeconds > 0.15)
+        {
+            MarkFirstVideoFrameRendered();
+        }
+        string? nextPreconnect = StreamStartupPolicy.ResolveNextQueuePreconnectUrl(
+            _playlist,
+            _playlistIndex,
+            snapshot.PositionSeconds,
+            DurationSeconds,
+            _services.CinemaPlayer.IsPrivateSession);
+        if (nextPreconnect is not null)
+        {
+            string key = $"{_currentNavKey}|{nextPreconnect}";
+            if (!string.Equals(_lastPreconnectedKey, key, StringComparison.Ordinal))
+            {
+                _lastPreconnectedKey = key;
+                (PreconnectHandler ?? DefaultPreconnectRemoteUrl)(nextPreconnect);
+            }
+        }
         if (!_isScrubbing && (snapshot.IsLoaded || snapshot.PositionSeconds > 0))
         {
             PositionSeconds = snapshot.PositionSeconds;

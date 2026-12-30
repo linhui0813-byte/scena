@@ -58,18 +58,21 @@ type Player struct {
 	glVendor       string
 	glRenderer     string
 	glVersion      string
-	framesRendered atomic.Uint64
-	framesAtLoad   uint64
-	width          int
-	height         int
-	frameBuf       []byte
-	closed         bool
-	mediaURI       string
-	lastErr        string
-	eof            eofEdgeTracker
-	bandwidth      *BandwidthMemoryStore
-	privateSession bool
-	lastSpeedBps   float64
+	framesRendered      atomic.Uint64
+	framesAtLoad        uint64
+	width               int
+	height              int
+	frameBuf            []byte
+	closed              bool
+	mediaURI            string
+	lastErr             string
+	eof                 eofEdgeTracker
+	bandwidth           *BandwidthMemoryStore
+	privateSession      bool
+	lastSpeedBps        float64
+	loadGen             uint64
+	startupWaitReleased bool
+	startupTimer        *time.Timer
 }
 
 type eofEdgeTracker struct {
@@ -510,11 +513,19 @@ func (p *Player) LoadAt(uriOrPath string, startSec float64) error {
 	p.lastErr = ""
 	p.lastSpeedBps = 0
 	p.framesAtLoad = p.framesRendered.Load()
+	p.loadGen++
+	gen := p.loadGen
+	p.startupWaitReleased = false
+	if p.startupTimer != nil {
+		p.startupTimer.Stop()
+		p.startupTimer = nil
+	}
 	p.eof.reset(true)
 	p.mediaURI = uriOrPath
 	var estBps float64
 	var hasEst bool
-	if p.bandwidth != nil && IsRemoteHTTPURI(uriOrPath) {
+	isRemote := IsRemoteHTTPURI(uriOrPath)
+	if p.bandwidth != nil && isRemote {
 		estBps, hasEst = p.bandwidth.EstimatedBitrateBps(HostFromURI(uriOrPath), float64(time.Now().UnixNano())/1e9)
 	}
 	plan := ResolveStreamStartupPlan(uriOrPath, false, estBps, hasEst)
@@ -527,7 +538,30 @@ func (p *Player) LoadAt(uriOrPath string, startSec float64) error {
 		p.lastErr = err.Error()
 		return err
 	}
+	if isRemote {
+		p.startupTimer = time.AfterFunc(time.Duration(StartupWaitCapSeconds*float64(time.Second)), func() {
+			p.releaseStartupBufferWait(gen)
+		})
+	}
 	return nil
+}
+
+func (p *Player) releaseStartupBufferWait(gen uint64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || p.ctx == 0 || p.loadGen != gen || p.startupWaitReleased {
+		return
+	}
+	hasRendered := p.framesRendered.Load() > p.framesAtLoad
+	pausedForCache := p.getFlagLocked("paused-for-cache")
+	if !ShouldReleaseStartupBufferWait(StartupWaitCapSeconds, IsRemoteHTTPURI(p.mediaURI), hasRendered, pausedForCache, p.startupWaitReleased) {
+		return
+	}
+	p.startupWaitReleased = true
+	p.startupTimer = nil
+	for _, prop := range StartupDeadlineReleaseProperties() {
+		p.setStringLocked(prop[0], prop[1])
+	}
 }
 
 // RestoreVideoTrack re-attaches video output after mpv_render_context_free + create (e.g. GtkGLArea reparenting).
@@ -598,6 +632,13 @@ func (p *Player) PollEvents() EventOutcome {
 			out.EOF = true
 		}
 	}
+	if (out.EOF || out.ErrorMsg != "") && p.startupTimer != nil {
+		p.startupTimer.Stop()
+		p.startupTimer = nil
+	}
+	if (out.EOF || out.ErrorMsg != "") && p.bandwidth != nil {
+		p.bandwidth.Flush()
+	}
 	return out
 }
 
@@ -606,6 +647,14 @@ func (p *Player) Stop() {
 	defer p.mu.Unlock()
 	if p.closed {
 		return
+	}
+	p.loadGen++
+	if p.startupTimer != nil {
+		p.startupTimer.Stop()
+		p.startupTimer = nil
+	}
+	if p.bandwidth != nil {
+		p.bandwidth.Flush()
 	}
 	p.mediaURI = ""
 	p.eof.reset(false)
@@ -765,7 +814,7 @@ func (p *Player) Snapshot() StateSnapshot {
 	cacheSpeedBps := 0.0
 	if IsRemoteHTTPURI(p.mediaURI) {
 		buffering = p.getFlagLocked("paused-for-cache")
-		rawPct := p.getInt64Locked("cache-buffering-state")
+		rawPct, hasPct := p.getInt64OKLocked("cache-buffering-state")
 		if rawPct < 0 {
 			rawPct = 0
 		} else if rawPct > 100 {
@@ -775,7 +824,7 @@ func (p *Player) Snapshot() StateSnapshot {
 		bytesPerSec := p.getInt64Locked("cache-speed")
 		if bytesPerSec > 0 {
 			cacheSpeedBps = float64(bytesPerSec) * 8.0
-			if cacheSpeedBps != p.lastSpeedBps {
+			if cacheSpeedBps != p.lastSpeedBps && ShouldRecordCacheSpeedSample(buffering, hasPct, bufPct, cacheSpeedBps) {
 				p.lastSpeedBps = cacheSpeedBps
 				if p.bandwidth != nil {
 					p.bandwidth.RecordSample(
@@ -787,6 +836,11 @@ func (p *Player) Snapshot() StateSnapshot {
 				}
 			}
 		}
+	}
+	hasRendered := p.framesRendered.Load() > p.framesAtLoad
+	if hasRendered && p.startupTimer != nil {
+		p.startupTimer.Stop()
+		p.startupTimer = nil
 	}
 	return StateSnapshot{
 		Loaded:           p.mediaURI != "",
@@ -803,7 +857,7 @@ func (p *Player) Snapshot() StateSnapshot {
 		Buffering:        buffering,
 		BufferPercent:    bufPct,
 		CacheSpeedBps:    cacheSpeedBps,
-		HasRenderedFrame: p.framesRendered.Load() > p.framesAtLoad,
+		HasRenderedFrame: hasRendered,
 	}
 }
 
@@ -855,6 +909,14 @@ func (p *Player) Close() {
 		return
 	}
 	p.closed = true
+	p.loadGen++
+	if p.startupTimer != nil {
+		p.startupTimer.Stop()
+		p.startupTimer = nil
+	}
+	if p.bandwidth != nil {
+		p.bandwidth.Flush()
+	}
 	p.destroyRenderContextLocked()
 	if p.ctx != 0 {
 		p.fn.terminateDestroy(p.ctx)
@@ -879,11 +941,16 @@ func (p *Player) setFlagLocked(name string, val bool) {
 }
 
 func (p *Player) getInt64Locked(name string) int64 {
+	v, _ := p.getInt64OKLocked(name)
+	return v
+}
+
+func (p *Player) getInt64OKLocked(name string) (int64, bool) {
 	var v int64
 	if p.fn.getProperty(p.ctx, name, mpvFormatInt64, unsafe.Pointer(&v)) < 0 {
-		return 0
+		return 0, false
 	}
-	return v
+	return v, true
 }
 
 func (p *Player) setInt64Locked(name string, val int64) {

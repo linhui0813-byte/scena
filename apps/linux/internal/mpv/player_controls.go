@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -24,8 +26,91 @@ const (
 	MaxValidSampleBitrateBps       = 2_000_000_000.0
 	HighBitrateMaxThresholdBps     = 12_000_000.0
 	NextQueuePreconnectLeadSeconds = 30.0
+	BandwidthPersistIntervalSec    = 5.0
+	PreconnectHostCooldownSeconds  = 60.0
 	GlobalBandwidthKey             = "__global__"
 )
+
+// ShouldRecordCacheSpeedSample prevents steady-state throttled playback from poisoning EWMA.
+func ShouldRecordCacheSpeedSample(pausedForCache bool, hasObservedBufferState bool, bufferPercent int, bitsPerSecond float64) bool {
+	if math.IsNaN(bitsPerSecond) || math.IsInf(bitsPerSecond, 0) ||
+		bitsPerSecond <= 0 || bitsPerSecond > MaxValidSampleBitrateBps {
+		return false
+	}
+	return pausedForCache || (hasObservedBufferState && bufferPercent < 100)
+}
+
+// ShouldReleaseStartupBufferWait returns true when the wall-clock startup wait cap has elapsed.
+func ShouldReleaseStartupBufferWait(elapsedSec float64, isRemote, hasRenderedFrame, pausedForCache, alreadyReleased bool) bool {
+	if !isRemote || alreadyReleased || math.IsNaN(elapsedSec) || math.IsInf(elapsedSec, 0) || elapsedSec < StartupWaitCapSeconds {
+		return false
+	}
+	return pausedForCache || !hasRenderedFrame
+}
+
+// StartupDeadlineReleaseProperties clears mpv initial buffer pause once the 1.2s wall-clock cap expires.
+func StartupDeadlineReleaseProperties() [][2]string {
+	return [][2]string{
+		{"cache-pause-wait", "0"},
+		{"cache-pause-initial", "no"},
+	}
+}
+
+// NextQueueRemotePreconnectURL returns the next queued HTTP(S) URL when within 30s of EOF on a non-private session.
+func NextQueueRemotePreconnectURL(queue []string, queueIdx int, loopStatus string, position, duration float64, isPrivate bool) string {
+	if isPrivate || duration <= 0 || (duration-position) > NextQueuePreconnectLeadSeconds || len(queue) == 0 || queueIdx < 0 {
+		return ""
+	}
+	var nextIdx int
+	if queueIdx+1 < len(queue) {
+		nextIdx = queueIdx + 1
+	} else if loopStatus == "Playlist" && len(queue) > 1 {
+		nextIdx = 0
+	} else {
+		return ""
+	}
+	candidate := strings.TrimSpace(queue[nextIdx])
+	if !IsRemoteHTTPURI(candidate) {
+		return ""
+	}
+	return candidate
+}
+
+var (
+	preconnectMu        sync.Mutex
+	preconnectCooldowns = make(map[string]time.Time)
+)
+
+// PreconnectRemoteURL performs a bounded, cooldown-throttled HEAD request to warm DNS/TLS with zero body download.
+func PreconnectRemoteURL(rawURL string) {
+	if !IsRemoteHTTPURI(rawURL) {
+		return
+	}
+	host := HostFromURI(rawURL)
+	if host == "" {
+		return
+	}
+	now := time.Now()
+	preconnectMu.Lock()
+	if last, ok := preconnectCooldowns[host]; ok && now.Sub(last) < PreconnectHostCooldownSeconds*time.Second {
+		preconnectMu.Unlock()
+		return
+	}
+	preconnectCooldowns[host] = now
+	preconnectMu.Unlock()
+
+	go func(target string) {
+		client := &http.Client{Timeout: 5 * time.Second}
+		req, err := http.NewRequest(http.MethodHead, target, nil)
+		if err != nil {
+			return
+		}
+		resp, err := client.Do(req)
+		if err == nil && resp != nil && resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+	}(strings.TrimSpace(rawURL))
+}
 
 // StreamStartupProfile classifies startup buffering policy.
 type StreamStartupProfile string
@@ -86,13 +171,13 @@ func ResolveStreamStartupPlan(uri string, isShortForm bool, estimatedBps float64
 			InitialCachePauseWaitSeconds:  0,
 			PreferredForwardBufferSeconds: 0,
 			MPVCacheEnabled:               false,
-			MPVHLSBitrate:                 "auto",
+			MPVHLSBitrate:                 "max",
 		}
 	}
 
 	warm, hasWarm := WarmStartBitrate(estimatedBps, hasEstimate)
 	if isShortForm {
-		hls := "auto"
+		hls := "max"
 		if hasWarm {
 			hls = strconv.FormatInt(int64(math.Round(warm)), 10)
 		}
@@ -108,7 +193,7 @@ func ResolveStreamStartupPlan(uri string, isShortForm bool, estimatedBps float64
 		}
 	}
 
-	hls := "auto"
+	hls := "max"
 	if hasWarm {
 		if warm >= HighBitrateMaxThresholdBps {
 			hls = "max"
@@ -159,9 +244,13 @@ type bandwidthSample struct {
 
 // BandwidthMemoryStore persists per-host and global EWMA throughput estimates with a 24h TTL.
 type BandwidthMemoryStore struct {
-	mu      sync.Mutex
-	path    string
-	samples map[string]bandwidthSample
+	mu                  sync.Mutex
+	path                string
+	samples             map[string]bandwidthSample
+	dirty               bool
+	hasPersistedOnce    bool
+	lastPersistEpochSec float64
+	persistWrites       int
 }
 
 // DefaultBandwidthMemoryPath returns the XDG config JSON path for Scena bandwidth memory.
@@ -206,7 +295,30 @@ func (s *BandwidthMemoryStore) RecordSample(host string, bitsPerSecond float64, 
 	if norm := normalizeBandwidthHost(host); norm != "" {
 		s.updateLocked(norm, bitsPerSecond, nowEpochSec)
 	}
-	s.persistLocked()
+	s.dirty = true
+	if !s.hasPersistedOnce || nowEpochSec < s.lastPersistEpochSec || (nowEpochSec-s.lastPersistEpochSec) >= BandwidthPersistIntervalSec {
+		s.persistLocked(nowEpochSec)
+	}
+}
+
+func (s *BandwidthMemoryStore) Flush() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dirty {
+		s.persistLocked(float64(time.Now().UnixNano()) / 1e9)
+	}
+}
+
+func (s *BandwidthMemoryStore) PersistWriteCount() int {
+	if s == nil {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.persistWrites
 }
 
 func (s *BandwidthMemoryStore) EstimatedBitrateBps(host string, nowEpochSec float64) (float64, bool) {
@@ -237,7 +349,7 @@ func (s *BandwidthMemoryStore) updateLocked(key string, sampleBps float64, nowEp
 	}
 }
 
-func (s *BandwidthMemoryStore) persistLocked() {
+func (s *BandwidthMemoryStore) persistLocked(nowEpochSec float64) {
 	if s.path == "" {
 		return
 	}
@@ -247,6 +359,10 @@ func (s *BandwidthMemoryStore) persistLocked() {
 	}
 	_ = os.MkdirAll(filepath.Dir(s.path), 0o755)
 	_ = os.WriteFile(s.path, raw, 0o600)
+	s.dirty = false
+	s.hasPersistedOnce = true
+	s.lastPersistEpochSec = nowEpochSec
+	s.persistWrites++
 }
 
 func isBandwidthSampleFresh(sample bandwidthSample, nowEpochSec float64) bool {

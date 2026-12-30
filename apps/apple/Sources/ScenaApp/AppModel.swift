@@ -1826,11 +1826,11 @@ public final class AppModel {
             }
         }
 
-        if let folder = folders.first, mediaFiles.isEmpty {
+        if let folder = folders.first, mediaFiles.isEmpty && remotes.isEmpty {
             openURL(folder)
-        } else if !mediaFiles.isEmpty {
+        } else if !mediaFiles.isEmpty || !remotes.isEmpty {
             let existing = mediaFiles.filter { FileManager.default.fileExists(atPath: $0.path) }
-            guard let first = existing.first else {
+            if !mediaFiles.isEmpty && existing.isEmpty && remotes.isEmpty {
                 missingFileEntry = nil
                 missingFileName = mediaFiles.first?.lastPathComponent
                 return
@@ -1838,21 +1838,33 @@ public final class AppModel {
             let sorted = existing.sorted {
                 $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
             }
-            if sorted.count > 1 {
+            let combinedQueue = sorted + remotes
+            if combinedQueue.count > 1 {
                 cancelPendingURLResolution()
-                session.queue.setExplicitItems(sorted, startAt: 0, hiddenFolderPaths: watchHistoryStore.hiddenFolderPaths)
-                session.open(url: sorted[0], autoPlay: true, preserveExplicitQueue: true)
-                beginLocalPlaybackMeta(for: sorted[0])
-                workspaceMode = .cinema
-                selectedSidebarID = Self.nowPlayingSidebarID
-                hudVisible = true
-            } else {
-                openURL(first)
-            }
-        } else if let remote = remotes.first {
-            resolveURLTask?.cancel()
-            resolveURLTask = Task { @MainActor [weak self] in
-                await self?.openRemoteURL(remote.absoluteString, closeSheetOnSuccess: true, revealSheetOnError: true)
+                session.queue.setExplicitItems(combinedQueue, startAt: 0, hiddenFolderPaths: watchHistoryStore.hiddenFolderPaths)
+                if let firstLocal = sorted.first {
+                    session.open(url: firstLocal, autoPlay: true, preserveExplicitQueue: true)
+                    beginLocalPlaybackMeta(for: firstLocal)
+                    workspaceMode = .cinema
+                    selectedSidebarID = Self.nowPlayingSidebarID
+                    hudVisible = true
+                } else if let firstRemote = remotes.first {
+                    resolveURLTask = Task { @MainActor [weak self] in
+                        await self?.openRemoteURL(
+                            firstRemote.absoluteString,
+                            closeSheetOnSuccess: true,
+                            revealSheetOnError: true,
+                            preserveExplicitQueue: true
+                        )
+                    }
+                }
+            } else if let firstLocal = sorted.first {
+                openURL(firstLocal)
+            } else if let remote = remotes.first {
+                resolveURLTask?.cancel()
+                resolveURLTask = Task { @MainActor [weak self] in
+                    await self?.openRemoteURL(remote.absoluteString, closeSheetOnSuccess: true, revealSheetOnError: true)
+                }
             }
         }
         for sub in subtitles {
@@ -2035,7 +2047,8 @@ public final class AppModel {
         _ raw: String,
         closeSheetOnSuccess: Bool = true,
         startAt: Double? = nil,
-        revealSheetOnError: Bool = false
+        revealSheetOnError: Bool = false,
+        preserveExplicitQueue: Bool = false
     ) async {
         let token = UUID()
         resolveURLToken = token
@@ -2072,7 +2085,8 @@ public final class AppModel {
                         url: episode.audioURL,
                         autoPlay: true,
                         startAt: startAt,
-                        displayTitle: episode.title
+                        displayTitle: episode.title,
+                        preserveExplicitQueue: preserveExplicitQueue
                     )
                     beginRemotePlaybackMeta(
                         originalURL: url,
@@ -2125,7 +2139,8 @@ public final class AppModel {
                         autoPlay: true,
                         startAt: startAt,
                         displayTitle: resolvedOutcome.resolved.title,
-                        httpHeaders: resolvedOutcome.resolved.httpHeaders
+                        httpHeaders: resolvedOutcome.resolved.httpHeaders,
+                        preserveExplicitQueue: preserveExplicitQueue
                     )
                     beginRemotePlaybackMeta(
                         originalURL: url,
@@ -2159,7 +2174,7 @@ public final class AppModel {
         }
 
         guard !Task.isCancelled, resolveURLToken == token else { return }
-        session.open(url: url, autoPlay: true, startAt: startAt)
+        session.open(url: url, autoPlay: true, startAt: startAt, preserveExplicitQueue: preserveExplicitQueue)
         beginRemotePlaybackMeta(
             originalURL: url,
             title: nil,

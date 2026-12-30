@@ -86,7 +86,11 @@ public final class LibMPVBackend: MediaEngine {
     private var loadGeneration: UInt64 = 0
     private var didEmitFirstFrameForGeneration: UInt64 = 0
     private var lastObservedBuffering: Bool = false
+    private var hasObservedBufferState: Bool = false
+    private var lastObservedBufferPercent: Int = 0
     private var lastObservedBufferProgress: Double?
+    private var startupDeadlineTask: Task<Void, Never>?
+    private var didReleaseStartupWaitForGeneration: UInt64 = 0
     private var pendingLoad: PendingLoad?
     private var pendingLoadFallbackTask: Task<Void, Never>?
     private var isSWFallbackActive: Bool = false
@@ -386,6 +390,8 @@ public final class LibMPVBackend: MediaEngine {
             return
         }
         didEmitFirstFrameForGeneration = loadGeneration
+        startupDeadlineTask?.cancel()
+        startupDeadlineTask = nil
         delegate?.engineDidRenderFirstFrame()
     }
 
@@ -733,10 +739,15 @@ public final class LibMPVBackend: MediaEngine {
             isShortForm: false,
             estimatedBitrateBps: estimatedBitrateProvider?(pending.url)
         )
+        hasObservedBufferState = false
+        lastObservedBufferPercent = 0
+        lastObservedBuffering = false
+        lastObservedBufferProgress = nil
         for (propName, propValue) in Self.startupProperties(for: startupPlan) {
             // Ignore unsupported option codes silently on older libmpv builds so loadfile never fails.
             _ = loader.setPropertyString(handle, name: propName, value: propValue)
         }
+        scheduleStartupDeadlineIfNeeded(url: pending.url, generation: pending.generation)
         let target = pending.url.isFileURL ? pending.url.path : pending.url.absoluteString
         let args = Self.loadFileCommandArgs(apiVersion: loader.clientAPIVersionRaw, target: target, startAt: pending.startAt)
         let cmdRC = loader.commandAsync(handle, args)
@@ -878,6 +889,8 @@ public final class LibMPVBackend: MediaEngine {
 
     public func stop() {
         loadGeneration &+= 1
+        startupDeadlineTask?.cancel()
+        startupDeadlineTask = nil
         pendingLoadFallbackTask?.cancel()
         pendingLoadFallbackTask = nil
         pendingLoad = nil
@@ -922,6 +935,8 @@ public final class LibMPVBackend: MediaEngine {
         audioTrackOptions = []
         embeddedSubtitleOptions = []
         currentMediaInfo = nil
+        hasObservedBufferState = false
+        lastObservedBufferPercent = 0
         if lastObservedBuffering || lastObservedBufferProgress != nil {
             lastObservedBuffering = false
             lastObservedBufferProgress = nil
@@ -931,6 +946,51 @@ public final class LibMPVBackend: MediaEngine {
     }
 
     // MARK: - Helpers & Pure Builders (Unit-Testable)
+
+    private func scheduleStartupDeadlineIfNeeded(url: URL, generation: UInt64) {
+        startupDeadlineTask?.cancel()
+        startupDeadlineTask = nil
+        guard !url.isFileURL else { return }
+        let waitCap = StreamStartupPolicy.startupWaitCapSeconds
+        startupDeadlineTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(waitCap))
+            } catch {
+                return
+            }
+            guard let self,
+                  !Task.isCancelled,
+                  let loader = self.loader,
+                  let handle = self.mpvHandle else {
+                return
+            }
+            self.releaseStartupBufferWaitIfNeeded(loader: loader, handle: handle, generation: generation)
+        }
+    }
+
+    func releaseStartupBufferWaitIfNeeded(loader: LibMPVLoader, handle: OpaquePointer, generation: UInt64) {
+        guard loadGeneration == generation,
+              let url = currentURL,
+              StreamStartupPolicy.shouldReleaseStartupBufferWait(
+                elapsedSeconds: StreamStartupPolicy.startupWaitCapSeconds,
+                isRemote: !url.isFileURL,
+                didEmitFirstFrame: didEmitFirstFrameForGeneration == generation,
+                pausedForCache: lastObservedBuffering,
+                alreadyReleased: didReleaseStartupWaitForGeneration == generation
+              ) else {
+            return
+        }
+        didReleaseStartupWaitForGeneration = generation
+        startupDeadlineTask = nil
+        for (propName, propValue) in Self.startupDeadlineReleaseProperties {
+            _ = loader.setPropertyString(handle, name: propName, value: propValue)
+        }
+    }
+
+    nonisolated public static let startupDeadlineReleaseProperties: [(String, String)] = [
+        ("cache-pause-wait", "0"),
+        ("cache-pause-initial", "no")
+    ]
 
     nonisolated public static func startupProperties(for plan: StreamStartupPlan) -> [(String, String)] {
         if !plan.mpvCacheEnabled {
@@ -1186,6 +1246,9 @@ public final class LibMPVBackend: MediaEngine {
                 return
             }
             guard rawPct.isFinite else { return }
+            let clampedPct = max(0, min(100, Int(rawPct.rounded())))
+            hasObservedBufferState = true
+            lastObservedBufferPercent = clampedPct
             let normalized = max(0.0, min(1.0, rawPct / 100.0))
             lastObservedBufferProgress = normalized
             if lastObservedBuffering || rawPct < 100.0 {
@@ -1203,7 +1266,12 @@ public final class LibMPVBackend: MediaEngine {
                 return
             }
             let bitsPerSec = bytesPerSec * 8.0
-            if bitsPerSec.isFinite, bitsPerSec > 0 {
+            if StreamStartupPolicy.shouldRecordCacheSpeedSample(
+                pausedForCache: lastObservedBuffering,
+                hasObservedBufferState: hasObservedBufferState,
+                bufferPercent: lastObservedBufferPercent,
+                bitsPerSecond: bitsPerSec
+            ) {
                 delegate?.engineDidObserveThroughput(bitsPerSecond: bitsPerSec, host: url.host)
             }
 

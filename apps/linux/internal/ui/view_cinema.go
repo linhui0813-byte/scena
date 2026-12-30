@@ -37,11 +37,16 @@ type CinemaView struct {
 	botHUDRev       *gtk.Revealer
 	osdRev          *gtk.Revealer
 	osdLbl          *gtk.Label
-	bufferRev       *gtk.Revealer
-	bufferSpinner   *gtk.Spinner
-	bufferLbl       *gtk.Label
-	isBuffering     bool
-	bufferingSince  time.Time
+	bufferRev          *gtk.Revealer
+	bufferSpinner      *gtk.Spinner
+	bufferLbl          *gtk.Label
+	posterRev          *gtk.Revealer
+	posterPic          *gtk.Picture
+	hasShownFirstFrame bool
+	lastPreconnectKey  string
+	onPreconnect       func(string)
+	isBuffering        bool
+	bufferingSince     time.Time
 	hudPinned       bool
 	freezeRender    bool
 	lastHUDWakeAt   time.Time
@@ -240,6 +245,24 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	stageStack.AddNamed(&surface.Stack.Widget, "video")
 	stageStack.SetVisibleChildName("empty")
 	overlay.SetChild(&stageStack.Widget)
+
+	// Poster-to-first-frame crossfade overlay (fades out when first frame renders).
+	posterRev := gtk.NewRevealer()
+	posterRev.SetTransitionType(gtk.RevealerTransitionTypeCrossfadeValue)
+	posterRev.SetTransitionDuration(SpinaMotionMs("fast", 150))
+	posterRev.SetRevealChild(false)
+	posterRev.SetCanTarget(false)
+	posterWrap := gtk.NewBox(gtk.OrientationVerticalValue, 0)
+	posterWrap.AddCssClass("scena-cinema-root")
+	posterPic := gtk.NewPicture()
+	posterPic.SetCanShrink(true)
+	posterPic.SetHexpand(true)
+	posterPic.SetVexpand(true)
+	posterWrap.Append(&posterPic.Widget)
+	posterRev.SetChild(&posterWrap.Widget)
+	v.posterRev = posterRev
+	v.posterPic = posterPic
+	overlay.AddOverlay(&posterRev.Widget)
 
 	// Dual subtitles.
 	sub2Lbl := gtk.NewLabel("")

@@ -31,6 +31,8 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     private bool _isActive;
     private bool _eventsSubscribed;
     private bool _gpuSurfaceAttached;
+    private long _framesAtAttach;
+    private string? _boundPosterUri;
     private bool _suppressSeekChange;
     private bool _suppressSpeedChange;
     private DispatcherTimer? _sleepTimer;
@@ -258,6 +260,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         if (!_eventsSubscribed)
         {
             player.FrameAvailable += Player_FrameAvailable;
+            player.RenderTelemetryChanged += Player_RenderTelemetryChanged;
             player.StateChanged += Player_StateChanged;
             player.TracksChanged += Player_TracksChanged;
             player.FileLoaded += Player_FileLoaded;
@@ -291,28 +294,36 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         if (e.NavigationMode == NavigationMode.Back)
         {
             ViewModel.ApplyPlayerState(player.State);
+            UpdateBufferingDebounce(player.State.IsBuffering);
+            SyncStartupPosterImage();
             ViewModel.RefreshTracks();
             return;
         }
 
         if (e.Parameter is CinemaNavArgs navArgs && !string.IsNullOrWhiteSpace(navArgs.MediaPath))
         {
+            _framesAtAttach = player.RenderedFrameCount;
             ViewModel.LoadMedia(
                 navArgs.MediaPath!,
                 navArgs.Playlist,
                 navArgs.PrimarySubtitlePath,
                 navArgs.SecondarySubtitlePath,
                 navArgs.ResumePositionSeconds);
+            SyncStartupPosterImage();
             SyncSubtitleSelectors();
         }
         else if (e.Parameter is string path && !string.IsNullOrWhiteSpace(path))
         {
+            _framesAtAttach = player.RenderedFrameCount;
             ViewModel.LoadMedia(path);
+            SyncStartupPosterImage();
             SyncSubtitleSelectors();
         }
         else
         {
             ViewModel.ApplyPlayerState(player.State);
+            UpdateBufferingDebounce(player.State.IsBuffering);
+            SyncStartupPosterImage();
             ViewModel.RefreshTracks();
         }
     }
@@ -336,6 +347,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             var player = App.Services.CinemaPlayer;
             player.FrameAvailable -= Player_FrameAvailable;
+            player.RenderTelemetryChanged -= Player_RenderTelemetryChanged;
             player.StateChanged -= Player_StateChanged;
             player.TracksChanged -= Player_TracksChanged;
             player.FileLoaded -= Player_FileLoaded;
@@ -389,6 +401,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
                     stream.Seek(0, SeekOrigin.Begin);
                     stream.Write(_uiFrameBuffer, 0, _uiFrameBuffer.Length);
                     _videoBitmap.Invalidate();
+                    ViewModel.MarkFirstVideoFrameRendered();
                 }
             }
             catch
@@ -400,6 +413,44 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
                 Interlocked.Exchange(ref _frameDispatchPending, 0);
             }
         });
+    }
+
+    private void Player_RenderTelemetryChanged(object? sender, EventArgs e)
+    {
+        if (!_isActive || App.Services.CinemaPlayer.RenderedFrameCount <= _framesAtAttach)
+        {
+            return;
+        }
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (_isActive)
+            {
+                ViewModel.MarkFirstVideoFrameRendered();
+            }
+        });
+    }
+
+    private void SyncStartupPosterImage()
+    {
+        string? uri = ViewModel.StartupPosterUri;
+        if (string.Equals(_boundPosterUri, uri, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _boundPosterUri = uri;
+        if (string.IsNullOrWhiteSpace(uri))
+        {
+            StartupPosterImage.Source = null;
+            return;
+        }
+        try
+        {
+            StartupPosterImage.Source = new BitmapImage(new Uri(uri, UriKind.RelativeOrAbsolute));
+        }
+        catch
+        {
+            StartupPosterImage.Source = null;
+        }
     }
 
     private void Player_StateChanged(object? sender, MpvStateSnapshot snapshot)
