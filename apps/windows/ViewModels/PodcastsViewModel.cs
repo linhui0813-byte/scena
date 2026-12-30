@@ -497,7 +497,7 @@ public sealed class PodcastsViewModel : ObservableObject
         foreach (var showVm in Shows)
         {
             var match = showVm.Show.Episodes.FirstOrDefault(e =>
-                string.Equals(e.AudioUrl, resumeTarget, StringComparison.OrdinalIgnoreCase)
+                PodcastService.MatchesSource(e.AudioUrl, GetDownloadFilePath(e), resumeTarget)
                 || string.Equals(e.Id, resumeTarget, StringComparison.OrdinalIgnoreCase));
             if (match is not null)
             {

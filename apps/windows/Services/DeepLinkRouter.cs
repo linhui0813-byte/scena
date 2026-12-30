@@ -29,11 +29,34 @@ public static class DeepLinkRouter
         string? sub2Path = null;
         string? podcastXmlPath = null;
 
+        bool afterDelimiter = false;
         for (int i = 0; i < args.Count; i++)
         {
             string arg = args[i]?.Trim() ?? string.Empty;
             if (string.IsNullOrEmpty(arg))
             {
+                continue;
+            }
+
+            if (!afterDelimiter && string.Equals(arg, "--", StringComparison.Ordinal))
+            {
+                afterDelimiter = true;
+                continue;
+            }
+
+            if (afterDelimiter)
+            {
+                if (arg.StartsWith("scena://", StringComparison.OrdinalIgnoreCase))
+                {
+                    var uriOpts = ParseUri(arg);
+                    rawRoute ??= uriOpts.Route;
+                    theme ??= uriOpts.Theme;
+                }
+                else
+                {
+                    mediaPath ??= NormalizeSupportDir(arg);
+                    rawRoute ??= "cinema";
+                }
                 continue;
             }
 

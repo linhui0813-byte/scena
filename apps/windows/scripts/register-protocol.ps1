@@ -19,11 +19,16 @@ if ($Unregister) {
 if ([string]::IsNullOrWhiteSpace($ExePath)) {
     $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
     $appDir = Split-Path -Parent $scriptDir
-    $candidate = Join-Path $appDir "bin\Release\net9.0-windows10.0.26100.0\win-arm64\Scena.Windows.exe"
-    if (Test-Path $candidate) {
-        $ExePath = $candidate
+    $preferredRid = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "win-arm64" } else { "win-x64" }
+    $fallbackRid = if ($preferredRid -eq "win-arm64") { "win-x64" } else { "win-arm64" }
+    $preferred = Join-Path $appDir "bin\Release\net9.0-windows10.0.26100.0\$preferredRid\Scena.Windows.exe"
+    $fallback = Join-Path $appDir "bin\Release\net9.0-windows10.0.26100.0\$fallbackRid\Scena.Windows.exe"
+    if (Test-Path $preferred) {
+        $ExePath = $preferred
+    } elseif (Test-Path $fallback) {
+        $ExePath = $fallback
     } else {
-        throw "Provide -ExePath pointing to Scena.Windows.exe."
+        throw "Provide -ExePath pointing to Scena.Windows.exe (checked $preferredRid and $fallbackRid)."
     }
 }
 
@@ -38,6 +43,6 @@ Set-ItemProperty -Path $iconKey -Name "(Default)" -Value "`"$resolved`",0"
 
 $cmdKey = Join-Path $regRoot "shell\open\command"
 New-Item -Path $cmdKey -Force | Out-Null
-Set-ItemProperty -Path $cmdKey -Name "(Default)" -Value "`"$resolved`" `"%1`""
+Set-ItemProperty -Path $cmdKey -Name "(Default)" -Value "`"$resolved`" -- `"%1`""
 
 Write-Host "Registered unpackaged HKCU scena:// handler -> $resolved"

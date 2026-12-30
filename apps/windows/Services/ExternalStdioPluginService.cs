@@ -36,6 +36,46 @@ public static class ExternalStdioPluginService
         return null;
     }
 
+    internal static async Task<(int ExitCode, string Stdout, string Stderr, bool TimedOut, string? StartError)> RunProcessCaptureAsync(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        TimeSpan timeout,
+        CancellationToken ct = default)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeout);
+        var psi = new ProcessStartInfo
+        {
+            FileName = fileName,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (string arg in arguments)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+        using var proc = Process.Start(psi);
+        if (proc is null)
+        {
+            return (-1, string.Empty, string.Empty, false, $"Failed to spawn {Path.GetFileName(fileName)} process.");
+        }
+        try
+        {
+            Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
+            Task<string> stderrTask = proc.StandardError.ReadToEndAsync(cts.Token);
+            await Task.WhenAll(stdoutTask, stderrTask);
+            await proc.WaitForExitAsync(cts.Token);
+            return (proc.ExitCode, stdoutTask.Result, stderrTask.Result, false, null);
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+            return (-1, string.Empty, string.Empty, true, null);
+        }
+    }
+
     public static async Task<YtDlpProbeResult> ProbeYtDlpAsync(CancellationToken ct = default)
     {
         string? bin = LocateBinary("yt-dlp");
@@ -46,35 +86,20 @@ public static class ExternalStdioPluginService
 
         try
         {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(5));
-            var psi = new ProcessStartInfo
+            var result = await RunProcessCaptureAsync(bin, ["--version"], TimeSpan.FromSeconds(5), ct);
+            if (result.StartError is not null)
             {
-                FileName = bin,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            psi.ArgumentList.Add("--version");
-            using var proc = Process.Start(psi);
-            if (proc is null)
-            {
-                return new YtDlpProbeResult(false, bin, null, "Failed to spawn yt-dlp process.");
+                return new YtDlpProbeResult(false, bin, null, result.StartError);
             }
-            try
+            if (result.TimedOut)
             {
-                string stdout = await proc.StandardOutput.ReadToEndAsync(cts.Token);
-                await proc.WaitForExitAsync(cts.Token);
-                return proc.ExitCode == 0
-                    ? new YtDlpProbeResult(true, bin, stdout.Trim(), null)
-                    : new YtDlpProbeResult(false, bin, null, $"yt-dlp exited with code {proc.ExitCode}.");
-            }
-            catch (OperationCanceledException)
-            {
-                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
                 return new YtDlpProbeResult(false, bin, null, "yt-dlp --version timed out.");
             }
+            return result.ExitCode == 0
+                ? new YtDlpProbeResult(true, bin, result.Stdout.Trim(), null)
+                : new YtDlpProbeResult(false, bin, null, string.IsNullOrWhiteSpace(result.Stderr)
+                    ? $"yt-dlp exited with code {result.ExitCode}."
+                    : result.Stderr.Trim());
         }
         catch (Exception ex)
         {
@@ -104,43 +129,26 @@ public static class ExternalStdioPluginService
 
         try
         {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(timeout ?? TimeSpan.FromSeconds(25));
-            var psi = new ProcessStartInfo
+            var result = await RunProcessCaptureAsync(
+                bin,
+                ["--dump-single-json", "--no-warnings", "--no-playlist", "--", uri.AbsoluteUri],
+                timeout ?? TimeSpan.FromSeconds(25),
+                ct);
+            if (result.StartError is not null)
             {
-                FileName = bin,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            psi.ArgumentList.Add("--dump-single-json");
-            psi.ArgumentList.Add("--no-warnings");
-            psi.ArgumentList.Add("--no-playlist");
-            psi.ArgumentList.Add("--");
-            psi.ArgumentList.Add(uri.AbsoluteUri);
-
-            using var proc = Process.Start(psi);
-            if (proc is null)
-            {
-                return (false, null, "Failed to start yt-dlp.");
+                return (false, null, result.StartError);
             }
-            try
+            if (result.TimedOut)
             {
-                string stdout = await proc.StandardOutput.ReadToEndAsync(cts.Token);
-                string stderr = await proc.StandardError.ReadToEndAsync(cts.Token);
-                await proc.WaitForExitAsync(cts.Token);
-                if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
-                {
-                    return (false, null, string.IsNullOrWhiteSpace(stderr) ? $"yt-dlp failed (exit {proc.ExitCode})." : stderr.Trim());
-                }
-                return (true, JsonDocument.Parse(stdout), null);
-            }
-            catch (OperationCanceledException)
-            {
-                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
                 return (false, null, "yt-dlp metadata extraction timed out.");
             }
+            if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.Stdout))
+            {
+                return (false, null, string.IsNullOrWhiteSpace(result.Stderr)
+                    ? $"yt-dlp failed (exit {result.ExitCode})."
+                    : result.Stderr.Trim());
+            }
+            return (true, JsonDocument.Parse(result.Stdout), null);
         }
         catch (Exception ex)
         {

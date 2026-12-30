@@ -22,6 +22,11 @@ public sealed class PodcastService
         Timeout = TimeSpan.FromSeconds(20),
     };
 
+    private static readonly HttpClient DownloadHttp = new()
+    {
+        Timeout = TimeSpan.FromMinutes(10),
+    };
+
     private readonly CoreKernelService _kernel;
     private readonly AppPreferencesStore _prefs;
     private readonly string _mutexName;
@@ -105,6 +110,50 @@ public sealed class PodcastService
         return Path.Combine(DownloadsDirectory, $"{hash:x16}{ext}");
     }
 
+    public static string NormalizeSourceKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+        string trimmed = value.Trim();
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && !uri.IsFile)
+        {
+            return uri.AbsoluteUri;
+        }
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var fileUri) && fileUri.IsFile)
+        {
+            trimmed = fileUri.LocalPath;
+        }
+        try
+        {
+            return Path.GetFullPath(trimmed).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch
+        {
+            return trimmed;
+        }
+    }
+
+    public static bool MatchesSource(string audioUrl, string downloadPath, string? source)
+    {
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return false;
+        }
+        string normSource = NormalizeSourceKey(source);
+        if (string.IsNullOrEmpty(normSource))
+        {
+            return false;
+        }
+        return string.Equals(normSource, NormalizeSourceKey(audioUrl), StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(downloadPath)
+                && string.Equals(normSource, NormalizeSourceKey(downloadPath), StringComparison.OrdinalIgnoreCase));
+    }
+
+    public bool MatchesEpisodeSource(PodcastEpisode episode, string? source) =>
+        MatchesSource(episode.AudioUrl, GetEpisodeDownloadPath(episode), source);
+
     public bool IsEpisodeDownloaded(PodcastEpisode episode) =>
         File.Exists(GetEpisodeDownloadPath(episode));
 
@@ -126,7 +175,10 @@ public sealed class PodcastService
         }
     }
 
-    public async Task<(bool Ok, string? LocalPath, string? Error)> DownloadEpisodeAsync(PodcastEpisode episode, CancellationToken ct = default)
+    public async Task<(bool Ok, string? LocalPath, string? Error)> DownloadEpisodeAsync(
+        PodcastEpisode episode,
+        CancellationToken ct = default,
+        HttpClient? httpClient = null)
     {
         if (!Uri.TryCreate(episode.AudioUrl, UriKind.Absolute, out var uri)
             || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
@@ -136,10 +188,16 @@ public sealed class PodcastService
         string target = GetEpisodeDownloadPath(episode);
         Directory.CreateDirectory(DownloadsDirectory);
         string temp = $"{target}.{Guid.NewGuid():N}.tmp";
+        HttpClient client = httpClient ?? DownloadHttp;
         try
         {
-            byte[] data = await SharedHttp.GetByteArrayAsync(uri, ct);
-            await File.WriteAllBytesAsync(temp, data, ct);
+            using var resp = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            await using (var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+            await using (var dst = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 81920, useAsync: true))
+            {
+                await src.CopyToAsync(dst, 81920, ct).ConfigureAwait(false);
+            }
             File.Move(temp, target, overwrite: true);
             return (true, target, null);
         }
@@ -400,6 +458,30 @@ public sealed class PodcastService
         }
     }
 
+    private PodcastShow MergeShowPreservingUserState(PodcastShow existing, PodcastShow incoming)
+    {
+        if (incoming.PlaybackSpeedOverride is null && existing.PlaybackSpeedOverride is > 0)
+        {
+            incoming.PlaybackSpeedOverride = existing.PlaybackSpeedOverride;
+        }
+        var incomingIds = new HashSet<string>(
+            incoming.Episodes.Where(e => !string.IsNullOrWhiteSpace(e.Id)).Select(e => e.Id),
+            StringComparer.OrdinalIgnoreCase);
+        var incomingUrls = new HashSet<string>(
+            incoming.Episodes.Where(e => !string.IsNullOrWhiteSpace(e.AudioUrl)).Select(e => e.AudioUrl),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var oldEp in existing.Episodes)
+        {
+            bool stillPresent = (!string.IsNullOrWhiteSpace(oldEp.Id) && incomingIds.Contains(oldEp.Id))
+                || (!string.IsNullOrWhiteSpace(oldEp.AudioUrl) && incomingUrls.Contains(oldEp.AudioUrl));
+            if (!stillPresent && IsEpisodeDownloaded(oldEp))
+            {
+                incoming.Episodes.Add(oldEp);
+            }
+        }
+        return incoming;
+    }
+
     public bool UpsertShow(PodcastShow show)
     {
         return Update(doc =>
@@ -409,7 +491,7 @@ public sealed class PodcastService
                      || string.Equals(s.FeedUrl, show.FeedUrl, StringComparison.OrdinalIgnoreCase));
             if (idx >= 0)
             {
-                doc.Shows[idx] = show;
+                doc.Shows[idx] = MergeShowPreservingUserState(doc.Shows[idx], show);
             }
             else
             {
@@ -441,7 +523,7 @@ public sealed class PodcastService
             {
                 return false;
             }
-            latest.Shows[idx] = show;
+            latest.Shows[idx] = MergeShowPreservingUserState(latest.Shows[idx], show);
             latest.Shows = latest.Shows
                 .OrderBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
                 .ToList();

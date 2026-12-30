@@ -629,7 +629,7 @@ public sealed class Wave2Tests : IDisposable
         Assert.Equal(-1, UpdateCheckerService.CompareSemver("0.1.2", "0.2.0"));
         Assert.Equal(1, UpdateCheckerService.CompareSemver("0.1.10", "0.1.9"));
         Assert.Equal(0, UpdateCheckerService.CompareSemver("bad", "v0.2.0"));
-        Assert.Equal(0, UpdateCheckerService.CompareSemver("0.1.2-win", "v0.1.2"));
+        Assert.Equal(-1, UpdateCheckerService.CompareSemver("0.1.2-win", "v0.1.2"));
 
         Assert.True(UpdateCheckerService.IsSafeReleaseUrl("https://github.com/xiaolai/scena/releases/tag/v0.2.0"));
         Assert.False(UpdateCheckerService.IsSafeReleaseUrl("http://github.com/xiaolai/scena/releases/tag/v0.2.0"));
@@ -773,6 +773,205 @@ public sealed class Wave2Tests : IDisposable
         Assert.Null(StreamStartupPolicy.ResolveNextQueuePreconnectUrl(queue, 0, positionSeconds: 60, durationSeconds: 100, isPrivate: false));
         Assert.Equal("https://b.example.com/2.mp4", StreamStartupPolicy.ResolveNextQueuePreconnectUrl(queue, 0, positionSeconds: 72, durationSeconds: 100, isPrivate: false));
         Assert.Null(StreamStartupPolicy.ResolveNextQueuePreconnectUrl(queue, 0, positionSeconds: 80, durationSeconds: 100, isPrivate: true));
+    }
+
+    private sealed class StubBytesHandler(byte[] payload) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var resp = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(payload),
+            };
+            return Task.FromResult(resp);
+        }
+    }
+
+    [Fact]
+    public async Task PodcastOfflineMatching_StreamingDownload_AndRefreshPreservation()
+    {
+        var prefs = new AppPreferencesStore(Path.Combine(_tempDir, "pod-offline"));
+        prefs.Load();
+        using var kernel = new CoreKernelService();
+        var service = new PodcastService(kernel, prefs);
+        var ep1 = new PodcastEpisode
+        {
+            Id = "ep-1",
+            ShowId = "show-1",
+            Title = "Offline Ep",
+            AudioUrl = "https://cdn.example.com/ep1.mp3",
+            Duration = 120,
+        };
+        var ep2 = new PodcastEpisode
+        {
+            Id = "ep-2",
+            ShowId = "show-1",
+            Title = "Streaming Ep",
+            AudioUrl = "https://cdn.example.com/ep2.mp3",
+            Duration = 180,
+        };
+        string dlPath = service.GetEpisodeDownloadPath(ep1);
+        Assert.True(service.MatchesEpisodeSource(ep1, ep1.AudioUrl));
+        Assert.True(service.MatchesEpisodeSource(ep1, dlPath));
+        Assert.True(service.MatchesEpisodeSource(ep1, dlPath.ToUpperInvariant()));
+        Assert.True(service.MatchesEpisodeSource(ep1, new Uri(dlPath).AbsoluteUri));
+        Assert.False(service.MatchesEpisodeSource(ep1, ep2.AudioUrl));
+
+        byte[] sampleAudio = new byte[128 * 1024];
+        Random.Shared.NextBytes(sampleAudio);
+        using var http = new HttpClient(new StubBytesHandler(sampleAudio));
+        var (ok, localPath, err) = await service.DownloadEpisodeAsync(ep1, CancellationToken.None, http);
+        Assert.True(ok, err);
+        Assert.Equal(dlPath, localPath);
+        Assert.Equal(sampleAudio, File.ReadAllBytes(dlPath));
+        Assert.Empty(Directory.GetFiles(service.DownloadsDirectory, "*.tmp"));
+
+        var initialShow = new PodcastShow
+        {
+            Id = "show-1",
+            FeedUrl = "https://cdn.example.com/feed.xml",
+            Title = "Show One",
+            PlaybackSpeedOverride = 1.75,
+            Episodes = [ep1, ep2],
+        };
+        Assert.True(service.UpsertShow(initialShow));
+
+        // Feed refresh drops ep1 and resets PlaybackSpeedOverride to null; user state + downloaded ep1 must survive.
+        var refreshed = new PodcastShow
+        {
+            Id = "show-1",
+            FeedUrl = "https://cdn.example.com/feed.xml",
+            Title = "Show One Updated",
+            PlaybackSpeedOverride = null,
+            Episodes = [ep2],
+        };
+        Assert.True(service.UpsertShowIfSubscribed(refreshed));
+        var stored = Assert.Single(service.Document.Shows);
+        Assert.Equal(1.75, stored.PlaybackSpeedOverride);
+        Assert.Contains(stored.Episodes, e => e.Id == "ep-1");
+        Assert.Contains(stored.Episodes, e => e.Id == "ep-2");
+    }
+
+    [Fact]
+    public void CinemaEof_SleepAtEndOfItem_TakesPrecedenceOverAutoNext()
+    {
+        var coord = new PlaybackCoordinator();
+        int nextCalls = 0;
+        int pauseCalls = 0;
+        coord.RegisterSource(new PlaybackSourceRegistration(
+            PlaybackSourceKind.Cinema,
+            pauseOrStop: () => pauseCalls++,
+            next: () => nextCalls++,
+            canNext: () => true));
+        Assert.True(coord.ActivateSource(PlaybackSourceKind.Cinema, "Ep 1", "HD", isPlaying: true, positionSeconds: 50));
+
+        bool advanced = PlaylistHelper.HandleCinemaEof(
+            autoNextEpisode: true,
+            canNext: () => true,
+            nextHandler: () => nextCalls++,
+            playback: coord,
+            sleepAtEndOfItem: true,
+            pauseHandler: () => pauseCalls++);
+
+        Assert.False(advanced);
+        Assert.Equal(0, nextCalls);
+        Assert.Equal(1, pauseCalls);
+        Assert.False(coord.Snapshot.IsPlaying);
+        Assert.Equal(0, coord.Snapshot.PositionSeconds);
+    }
+
+    [Fact]
+    public void UpdateCheckerService_ComparesPreReleaseSemverAccurately()
+    {
+        Assert.Equal(-1, UpdateCheckerService.CompareSemver("0.1.4-beta", "0.1.4"));
+        Assert.Equal(1, UpdateCheckerService.CompareSemver("0.1.4", "0.1.4-beta"));
+        Assert.Equal(-1, UpdateCheckerService.CompareSemver("0.1.4-alpha", "0.1.4-beta"));
+        Assert.Equal(-1, UpdateCheckerService.CompareSemver("0.1.4-alpha.1", "0.1.4-alpha.2"));
+        Assert.Equal(-1, UpdateCheckerService.CompareSemver("0.1.4-alpha.2", "0.1.4-alpha.10"));
+        Assert.Equal(-1, UpdateCheckerService.CompareSemver("0.1.4-1", "0.1.4-alpha"));
+        Assert.Equal(0, UpdateCheckerService.CompareSemver("0.1.4+build.1", "0.1.4+build.2"));
+        Assert.False(string.IsNullOrWhiteSpace(UpdateCheckerService.CurrentVersion));
+        Assert.NotEqual("0.1.2", UpdateCheckerService.CurrentVersion);
+    }
+
+    [Fact]
+    public void BandwidthMemoryStore_WritesAtomicallyWithNoLeftoverTempFiles()
+    {
+        string dir = Path.Combine(_tempDir, "bw-atomic");
+        string path = Path.Combine(dir, "bandwidth-memory.json");
+        var store = new BandwidthMemoryStore(path);
+        store.RecordSample("cdn.example.net", 10_000_000, nowEpochSec: 1_700_000_000);
+        store.Flush(1_700_000_001);
+
+        Assert.True(File.Exists(path));
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+        var reloaded = new BandwidthMemoryStore(path);
+        Assert.Equal(10_000_000, reloaded.GetEstimatedBitrateBps("cdn.example.net", 1_700_000_005));
+    }
+
+    [Fact]
+    public async Task ExternalStdioPluginService_ReadsLargeStdoutAndStderrConcurrently()
+    {
+        // Write >24KB to BOTH stdout and stderr to ensure sequential reads would deadlock pipe buffers.
+        string fileName;
+        string[] args;
+        if (OperatingSystem.IsWindows())
+        {
+            fileName = "powershell.exe";
+            args = [
+                "-NoProfile",
+                "-Command",
+                "$s = 'A' * 32768; $e = 'B' * 32768; [Console]::Out.Write($s); [Console]::Error.Write($e)"
+            ];
+        }
+        else
+        {
+            fileName = "/bin/sh";
+            args = ["-c", "head -c 32768 /dev/zero | tr '\\0' A; head -c 32768 /dev/zero | tr '\\0' B >&2"];
+        }
+
+        var res = await ExternalStdioPluginService.RunProcessCaptureAsync(fileName, args, TimeSpan.FromSeconds(10));
+        Assert.Null(res.StartError);
+        Assert.False(res.TimedOut);
+        Assert.Equal(0, res.ExitCode);
+        Assert.Equal(32768, res.Stdout.Length);
+        Assert.Equal(32768, res.Stderr.Length);
+    }
+
+    [Fact]
+    public void DeepLinkRouter_TreatsArgsAfterDoubleDashStrictlyAsTargets()
+    {
+        var optsUri = DeepLinkRouter.Parse(["--theme", "dark", "--", "scena://route/channel/youtube?theme=light"]);
+        Assert.Equal("channel/youtube", optsUri.Route);
+        Assert.Equal("youtube", optsUri.ChannelSlug);
+        Assert.Equal("dark", optsUri.Theme);
+        Assert.Null(optsUri.MediaPath);
+
+        var optsMedia = DeepLinkRouter.Parse(["--", "--route"]);
+        Assert.Equal("cinema", optsMedia.Route);
+        Assert.Equal("--route", optsMedia.MediaPath);
+
+        var optsMediaPath = DeepLinkRouter.Parse(["--theme", "light", "--", @"C:\Videos\demo.mp4"]);
+        Assert.Equal("cinema", optsMediaPath.Route);
+        Assert.Equal("light", optsMediaPath.Theme);
+        Assert.Equal(@"C:\Videos\demo.mp4", optsMediaPath.MediaPath);
+    }
+
+    [Fact]
+    public void WallHeatDirector_SwitchesImmediatelyOnceMinHoldAndHeatMarginMet()
+    {
+        // Below minHold: always hold.
+        Assert.Equal(WallDirectorDecision.Hold, WallLayoutHelper.EvaluateDirectorDecision("smartHeat", elapsedSeconds: 8, minHoldSeconds: 12, maxHoldSeconds: 35, currentHeat: 0.2, pickHeat: 0.9));
+        // At/above minHold with heat advantage (> +0.05): switch NOW (do NOT stall until maxHold - 4s!).
+        Assert.Equal(WallDirectorDecision.SwitchNow, WallLayoutHelper.EvaluateDirectorDecision("smartHeat", elapsedSeconds: 12, minHoldSeconds: 12, maxHoldSeconds: 35, currentHeat: 0.2, pickHeat: 0.9));
+        // Above minHold without heat advantage: hold until maxHold - 4s (Up Next), then switch at maxHold.
+        Assert.Equal(WallDirectorDecision.Hold, WallLayoutHelper.EvaluateDirectorDecision("smartHeat", elapsedSeconds: 20, minHoldSeconds: 12, maxHoldSeconds: 35, currentHeat: 0.5, pickHeat: 0.52));
+        Assert.Equal(WallDirectorDecision.MarkUpNext, WallLayoutHelper.EvaluateDirectorDecision("smartHeat", elapsedSeconds: 32, minHoldSeconds: 12, maxHoldSeconds: 35, currentHeat: 0.5, pickHeat: 0.52));
+        Assert.Equal(WallDirectorDecision.SwitchNow, WallLayoutHelper.EvaluateDirectorDecision("smartHeat", elapsedSeconds: 35, minHoldSeconds: 12, maxHoldSeconds: 35, currentHeat: 0.5, pickHeat: 0.52));
+        // Random cruise ignores heat advantage and waits for maxHold.
+        Assert.Equal(WallDirectorDecision.Hold, WallLayoutHelper.EvaluateDirectorDecision("randomCruise", elapsedSeconds: 15, minHoldSeconds: 12, maxHoldSeconds: 35, currentHeat: 0.1, pickHeat: 1.0));
+        Assert.Equal(WallDirectorDecision.MarkUpNext, WallLayoutHelper.EvaluateDirectorDecision("randomCruise", elapsedSeconds: 32, minHoldSeconds: 12, maxHoldSeconds: 35, currentHeat: 0.1, pickHeat: 1.0));
+        Assert.Equal(WallDirectorDecision.SwitchNow, WallLayoutHelper.EvaluateDirectorDecision("randomCruise", elapsedSeconds: 35, minHoldSeconds: 12, maxHoldSeconds: 35, currentHeat: 0.1, pickHeat: 1.0));
     }
 
     public void Dispose()

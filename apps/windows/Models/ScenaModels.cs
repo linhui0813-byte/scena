@@ -603,6 +603,10 @@ public sealed class AppPreferences
     public bool TubeWallAudioCrossfade { get; set; } = Spina.Generated.SpinaDefaults.TubeWallAudioCrossfade;
     public string TubeWallFavoritesDir { get; set; } = Spina.Generated.SpinaDefaults.TubeWallFavoritesDir;
     public bool PodcastVoiceClarityEnabled { get; set; } = false;
+    public int? WindowWidth { get; set; }
+    public int? WindowHeight { get; set; }
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
     public List<string> DisabledBuiltInPlugins { get; set; } = [];
     public List<string> LibraryFolders { get; set; } = [];
     public List<string> HiddenFolders { get; set; } = [];

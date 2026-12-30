@@ -514,9 +514,12 @@ public sealed class LibraryViewModel : ObservableObject
 
         var extraHidden = _services.WatchHistory.Document.HiddenFolderPaths.ToList();
         List<LocalMediaItem> scanned;
+        IReadOnlyList<UserPinRecord> allPins;
         try
         {
-            scanned = await Task.Run(() => _services.Library.ScanFolders(extraHidden));
+            (scanned, allPins) = await Task.Run(() => (
+                _services.Library.ScanFolders(extraHidden),
+                _services.Ratings.ListPins()));
         }
         catch (Exception ex)
         {
@@ -536,7 +539,7 @@ public sealed class LibraryViewModel : ObservableObject
         _allItems.Clear();
         _allItems.AddRange(scanned);
         RefreshHistoryLookup();
-        RefreshPinnedLookup();
+        RefreshPinnedLookup(allPins);
         ApplyFilter();
         IsScanning = false;
     }
@@ -547,13 +550,16 @@ public sealed class LibraryViewModel : ObservableObject
         _historyLookup = LibraryGroupingHelper.BuildLocalHistoryLookup(_services.WatchHistory.Document.Entries);
     }
 
-    private void RefreshPinnedLookup()
+    private void RefreshPinnedLookup(IReadOnlyList<UserPinRecord> allPins)
     {
+        var pinKeys = new HashSet<string>(
+            allPins.Select(p => p.SubjectKey).Where(k => !string.IsNullOrWhiteSpace(k)),
+            StringComparer.OrdinalIgnoreCase);
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in _allItems)
         {
             string subjectKey = LocalLibraryService.BuildPinSubjectKey(item.FilePath);
-            if (_services.Ratings.GetPin(subjectKey) is not null)
+            if (pinKeys.Contains(subjectKey))
             {
                 set.Add(LibraryGroupingHelper.NormalizeMediaKey(item.FilePath));
             }

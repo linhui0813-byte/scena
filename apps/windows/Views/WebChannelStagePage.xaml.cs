@@ -18,6 +18,7 @@ public sealed record WebChannelNavArgs(ChannelInfo Channel, string? InitialUrl);
 public sealed partial class WebChannelStagePage : Page, IStagePageActions
 {
     private static readonly ConcurrentDictionary<string, Task<CoreWebView2Environment>> EnvCache = new(StringComparer.OrdinalIgnoreCase);
+    private static WeakReference<WebChannelStagePage>? s_liveInstance;
 
     private sealed class PooledSession
     {
@@ -58,6 +59,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     public WebChannelStagePage()
     {
         InitializeComponent();
+        s_liveInstance = new WeakReference<WebChannelStagePage>(this);
         bool zh = LocalizedStrings.IsChinese;
         LegacyProfileInfoBar.Title = LocalizedStrings.Get("webChannel_profileSharedDefault", "Shared SSO Profile");
         RuntimeInfoBar.Title = LocalizedStrings.Get("webChannel_webview2Required", "WebView2 Runtime Required");
@@ -323,33 +325,102 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         try { WebViewHost.Children.Remove(session.WebView); } catch { }
     }
 
+    public void EvictChannel(string pluginId)
+    {
+        if (_isDisposed || string.IsNullOrWhiteSpace(pluginId)) return;
+        if (_pool.Remove(pluginId, out var removed) && removed is not null)
+        {
+            if (ReferenceEquals(_activeSession, removed))
+            {
+                _activeSession = null;
+                WindowHelper.MainWindow?.SetContextualRatings(null);
+                UpdateImdbBadgeUi(null);
+            }
+            DisposeSession(removed);
+            WindowHelper.MainWindow?.RefreshSidebarIndicators();
+        }
+    }
+
+    private CoreWebView2? FindLiveCoreForProfileDir(string normalizedProfileDir)
+    {
+        foreach (string key in _pool.GetKeysMostRecentFirst())
+        {
+            if (_pool.TryGet(key, out var s)
+                && s is { Initialized: true, TornDown: false }
+                && !string.IsNullOrWhiteSpace(s.ProfileDir)
+                && string.Equals(NormalizePathKey(s.ProfileDir), normalizedProfileDir, StringComparison.OrdinalIgnoreCase)
+                && s.WebView.CoreWebView2 is { } core)
+            {
+                return core;
+            }
+        }
+        return null;
+    }
+
+    private async Task RunWithParentedProbeAsync(CoreWebView2Environment env, Func<CoreWebView2, Task> action)
+    {
+        var probe = new WebView2
+        {
+            Width = 1,
+            Height = 1,
+            Opacity = 0,
+            IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        WebViewHost.Children.Add(probe);
+        try
+        {
+            await probe.EnsureCoreWebView2Async(env);
+            if (probe.CoreWebView2 is { } core)
+            {
+                await action(core);
+            }
+        }
+        finally
+        {
+            try { probe.Close(); } catch { }
+            try { WebViewHost.Children.Remove(probe); } catch { }
+        }
+    }
+
     public static async Task<(bool Ok, string Message)> ResetSharedProfileAsync(AppPreferencesStore prefs)
     {
         string defaultDir = Path.Combine(prefs.WebChannelsRootPath, WebChannelPolicyService.SharedDefaultProfileFolder);
         string normalized = NormalizePathKey(defaultDir);
 
+        const CoreWebView2BrowsingDataKinds clearKinds =
+            CoreWebView2BrowsingDataKinds.AllDomStorage
+            | CoreWebView2BrowsingDataKinds.Cookies
+            | CoreWebView2BrowsingDataKinds.CacheStorage
+            | CoreWebView2BrowsingDataKinds.DiskCache
+            | CoreWebView2BrowsingDataKinds.IndexedDb
+            | CoreWebView2BrowsingDataKinds.LocalStorage
+            | CoreWebView2BrowsingDataKinds.ServiceWorkers;
+
         if (EnvCache.TryGetValue(normalized, out var envTask))
         {
             try
             {
-                var env = await envTask;
-                var probe = new WebView2();
-                await probe.EnsureCoreWebView2Async(env);
-                try
+                WebChannelStagePage? livePage = null;
+                s_liveInstance?.TryGetTarget(out livePage);
+                if (livePage is { _isDisposed: false })
                 {
-                    await probe.CoreWebView2.Profile.ClearBrowsingDataAsync(
-                        CoreWebView2BrowsingDataKinds.AllDomStorage
-                        | CoreWebView2BrowsingDataKinds.Cookies
-                        | CoreWebView2BrowsingDataKinds.CacheStorage
-                        | CoreWebView2BrowsingDataKinds.DiskCache
-                        | CoreWebView2BrowsingDataKinds.IndexedDb
-                        | CoreWebView2BrowsingDataKinds.LocalStorage
-                        | CoreWebView2BrowsingDataKinds.ServiceWorkers);
+                    if (livePage.FindLiveCoreForProfileDir(normalized) is { } existingCore)
+                    {
+                        await existingCore.Profile.ClearBrowsingDataAsync(clearKinds);
+                    }
+                    else
+                    {
+                        var env = await envTask;
+                        await livePage.RunWithParentedProbeAsync(env, async core =>
+                            await core.Profile.ClearBrowsingDataAsync(clearKinds));
+                    }
                     return (true, LocalizedStrings.Get(
                         "settings_resetSharedProfileDone",
                         "Shared profile reset. Default channels will ask to sign in again."));
                 }
-                finally { probe.Close(); }
+                return (false, "Could not clear live shared profile because the WebChannel host is unavailable. Restart Scena and retry.");
             }
             catch (Exception ex)
             {
@@ -1353,16 +1424,14 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                 }
                 else if (Directory.Exists(userDataDir) || EnvCache.ContainsKey(normalized))
                 {
-                    var env = await GetOrCreateEnvironmentAsync(userDataDir);
-                    var probe = new WebView2();
-                    try
+                    if (FindLiveCoreForProfileDir(normalized) is { } existingCore)
                     {
-                        await probe.EnsureCoreWebView2Async(env);
-                        await ClearCoreChannelDataAsync(probe.CoreWebView2, channel, isShared);
+                        await ClearCoreChannelDataAsync(existingCore, channel, isShared);
                     }
-                    finally
+                    else
                     {
-                        try { probe.Close(); } catch { }
+                        var env = await GetOrCreateEnvironmentAsync(userDataDir);
+                        await RunWithParentedProbeAsync(env, core => ClearCoreChannelDataAsync(core, channel, isShared));
                     }
                 }
                 if (_pool.Remove(channel.PluginId, out var uninit) && uninit is not null)

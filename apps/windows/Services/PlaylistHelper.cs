@@ -38,15 +38,23 @@ public static class PlaylistHelper
     }
 
     /// <summary>
-    /// Single EOF owner dispatch for Cinema playback: advances to the next episode when enabled
-    /// and available, otherwise marks Cinema stopped in the coordinator.
+    /// Single EOF owner dispatch for Cinema playback: sleep-at-end always takes precedence over
+    /// auto-next; otherwise advances to the next episode when enabled and available, or stops Cinema.
     /// </summary>
     internal static bool HandleCinemaEof(
         bool autoNextEpisode,
         Func<bool>? canNext,
         Action? nextHandler,
-        PlaybackCoordinator playback)
+        PlaybackCoordinator playback,
+        bool sleepAtEndOfItem = false,
+        Action? pauseHandler = null)
     {
+        if (sleepAtEndOfItem)
+        {
+            pauseHandler?.Invoke();
+            playback.ReportStopped(PlaybackSourceKind.Cinema);
+            return false;
+        }
         if (autoNextEpisode && nextHandler is not null && (canNext?.Invoke() ?? false))
         {
             nextHandler();

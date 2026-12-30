@@ -5,7 +5,11 @@ using Scena.Windows.Services;
 
 namespace Scena.Windows.ViewModels;
 
-public sealed record SubtitleTrackOption(string Id, string Label, IReadOnlyList<SubtitleCue> Cues);
+public sealed record SubtitleTrackOption(
+    string Id,
+    string Label,
+    IReadOnlyList<SubtitleCue> Cues,
+    int? EmbeddedTrackId = null);
 public sealed record CinemaChapterItem(string Title, double TimeSeconds);
 public sealed record CinemaQueueItem(int Index, string Path, string Title, bool IsCurrent);
 
@@ -40,6 +44,8 @@ public sealed class CinemaStageViewModel : ObservableObject
     private string _secondarySubtitleText = string.Empty;
     private IReadOnlyList<SubtitleCue> _primaryCues = [];
     private IReadOnlyList<SubtitleCue> _secondaryCues = [];
+    private int? _primaryEmbeddedTrackId;
+    private int? _secondaryEmbeddedTrackId;
     private string _currentMediaPath = string.Empty;
     private string _currentNavKey = string.Empty;
     private bool _visitRecorded;
@@ -604,6 +610,7 @@ public sealed class CinemaStageViewModel : ObservableObject
         {
             if (SetProperty(ref _sleepAtEndOfItem, value))
             {
+                _services.CinemaSleepAtEndOfItem = value;
                 OnPropertyChanged(nameof(HasSleepTimer));
             }
         }
@@ -916,13 +923,14 @@ public sealed class CinemaStageViewModel : ObservableObject
             if (isSecondary)
             {
                 _secondaryCues = cues;
+                _secondaryEmbeddedTrackId = null;
             }
             else
             {
                 _primaryCues = cues;
+                _primaryEmbeddedTrackId = null;
             }
-            // Keep native mpv sub renderer disabled so dual XAML overlay never doubles text.
-            _services.CinemaPlayer.SetSubtitleTrack(0, renderNative: false);
+            SyncNativeEmbeddedSubtitleTrack();
             UpdateActiveSubtitles(PositionSeconds);
             if (notifyOnSuccess)
             {
@@ -939,14 +947,48 @@ public sealed class CinemaStageViewModel : ObservableObject
 
     public void SelectPrimarySubtitle(SubtitleTrackOption? option)
     {
-        _primaryCues = option?.Cues ?? [];
+        if (option?.EmbeddedTrackId is { } sid)
+        {
+            _primaryCues = [];
+            _primaryEmbeddedTrackId = sid;
+        }
+        else
+        {
+            _primaryCues = option?.Cues ?? [];
+            _primaryEmbeddedTrackId = null;
+        }
+        SyncNativeEmbeddedSubtitleTrack();
         UpdateActiveSubtitles(PositionSeconds);
     }
 
     public void SelectSecondarySubtitle(SubtitleTrackOption? option)
     {
-        _secondaryCues = option?.Cues ?? [];
+        if (option?.EmbeddedTrackId is { } sid)
+        {
+            _secondaryCues = [];
+            _secondaryEmbeddedTrackId = sid;
+        }
+        else
+        {
+            _secondaryCues = option?.Cues ?? [];
+            _secondaryEmbeddedTrackId = null;
+        }
+        SyncNativeEmbeddedSubtitleTrack();
         UpdateActiveSubtitles(PositionSeconds);
+    }
+
+    private void SyncNativeEmbeddedSubtitleTrack()
+    {
+        int? activeSid = _primaryEmbeddedTrackId ?? _secondaryEmbeddedTrackId;
+        if (activeSid is > 0)
+        {
+            _services.CinemaPlayer.SetSubtitleTrack(activeSid.Value, renderNative: true);
+        }
+        else
+        {
+            // Keep native mpv sub renderer disabled so dual XAML overlay never doubles text.
+            _services.CinemaPlayer.SetSubtitleTrack(0, renderNative: false);
+        }
     }
 
     public void RefreshTracks()
@@ -956,6 +998,18 @@ public sealed class CinemaStageViewModel : ObservableObject
         foreach (var track in tracks.Where(t => string.Equals(t.Type, "audio", StringComparison.OrdinalIgnoreCase)))
         {
             AudioTracks.Add(track);
+        }
+
+        string embeddedPrefix = LocalizedStrings.Get("subtitle_embeddedLabel", "Embedded");
+        var seenSubIds = new HashSet<string>(SubtitleOptions.Select(o => o.Id), StringComparer.OrdinalIgnoreCase);
+        foreach (var sub in tracks.Where(t => string.Equals(t.Type, "sub", StringComparison.OrdinalIgnoreCase)))
+        {
+            string id = $"emb:{sub.Id}";
+            if (seenSubIds.Add(id))
+            {
+                string label = $"{embeddedPrefix} · {sub.DisplayLabel}";
+                SubtitleOptions.Add(new SubtitleTrackOption(id, label, [], EmbeddedTrackId: sub.Id));
+            }
         }
     }
 
@@ -989,10 +1043,11 @@ public sealed class CinemaStageViewModel : ObservableObject
 
     public void OnEndOfFile(string finishedSource)
     {
-        if (SleepAtEndOfItem)
+        if (SleepAtEndOfItem || _services.CinemaSleepTriggeredPending)
         {
+            _services.CinemaSleepTriggeredPending = false;
             SleepAtEndOfItem = false;
-            SleepTimerLabel = "Off";
+            SleepTimerLabel = LocalizedStrings.Get("sleepTimer_off", "Off");
             _services.CinemaPlayer.Pause();
             ShowStatus(LocalizedStrings.Get("sleepTimer_cancelled", "Sleep timer stopped playback at end of item."), "Informational");
             return;
@@ -1185,7 +1240,8 @@ public sealed class CinemaStageViewModel : ObservableObject
         string folder = Path.Combine(string.IsNullOrWhiteSpace(picturesDir) ? Path.GetTempPath() : picturesDir, "Scena");
         string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         string target = Path.Combine(folder, $"scena-{stamp}.png");
-        if (_services.CinemaPlayer.CaptureScreenshot(target, out string? error))
+        bool includeSubs = _services.Preferences.Current.ScreenshotIncludeSubtitles;
+        if (_services.CinemaPlayer.CaptureScreenshot(target, out string? error, includeSubtitles: includeSubs))
         {
             ShowStatus($"Screenshot saved: {target}", "Success");
         }
@@ -1204,6 +1260,9 @@ public sealed class CinemaStageViewModel : ObservableObject
 
     private void ResetSubtitleOptions()
     {
+        _primaryEmbeddedTrackId = null;
+        _secondaryEmbeddedTrackId = null;
+        _services.CinemaPlayer.SetSubtitleTrack(0, renderNative: false);
         SubtitleOptions.Clear();
         SubtitleOptions.Add(new SubtitleTrackOption("off", LocalizedStrings.Get("subtitle_off", "Off"), []));
     }

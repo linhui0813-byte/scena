@@ -47,11 +47,11 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
 
     public CinemaStagePage()
     {
+        _dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         ViewModel = new CinemaStageViewModel(App.Services);
         ViewModel.ContextualRatingsChanged = state =>
-            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() =>
+            _dispatcher?.TryEnqueue(() =>
                 WindowHelper.MainWindow?.SetContextualRatings(state));
-        _dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         InitializeComponent();
         InspectorView.Bind(ViewModel);
         Unloaded += (_, _) => UnsubscribeAndDetach();
@@ -101,21 +101,29 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         Sleep60Item.Text = LocalizedStrings.Get("sleepTimer_60m", "60 Minutes");
         SleepEofItem.Text = LocalizedStrings.Get("sleepTimer_endOfItem", "End of Current Item");
 
-        _hudIdleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        _hudIdleTimer.Tick += (_, _) =>
-        {
-            if (ViewModel.IsPlaying && !_pointerOverHud && !ViewModel.IsInspectorVisible && !ViewModel.IsScrubbing)
-            {
-                SetHudVisible(false);
-            }
-        };
-        _hudIdleTimer.Start();
+        EnsureHudIdleTimer();
 
         SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(SeekSlider_PointerPressed), handledEventsToo: true);
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), handledEventsToo: true);
         SyncSpeedSelector(ViewModel.PlaybackSpeed);
         ApplySubtitleStyle();
         RenderScrubberOverlay();
+    }
+
+    private void EnsureHudIdleTimer()
+    {
+        if (_hudIdleTimer is null)
+        {
+            _hudIdleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            _hudIdleTimer.Tick += (_, _) =>
+            {
+                if (ViewModel.IsPlaying && !_pointerOverHud && !ViewModel.IsInspectorVisible && !ViewModel.IsScrubbing)
+                {
+                    SetHudVisible(false);
+                }
+            };
+        }
+        _hudIdleTimer.Start();
     }
 
     private void SetHudVisible(bool visible)
@@ -255,6 +263,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     {
         base.OnNavigatedTo(e);
         _isActive = true;
+        EnsureHudIdleTimer();
 
         var player = App.Services.CinemaPlayer;
         if (!_eventsSubscribed)
@@ -633,7 +642,12 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             return false;
         }
+        bool wasPlaying = ViewModel.IsPlaying;
         ViewModel.TogglePlayPause();
+        ShowOsd(wasPlaying
+            ? LocalizedStrings.Get("osd_pause", "Pause")
+            : LocalizedStrings.Get("osd_play", "Play"));
+        WakeHud();
         return true;
     }
 
@@ -965,8 +979,6 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             case VirtualKey.Space:
                 if (TryToggleSpacePlayPause())
                 {
-                    ShowOsd(ViewModel.IsPlaying ? "Pause" : "Play");
-                    WakeHud();
                     e.Handled = true;
                 }
                 break;

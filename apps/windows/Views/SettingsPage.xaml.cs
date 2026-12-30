@@ -29,7 +29,8 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             onThemeChanged: theme => WindowHelper.MainWindow?.ApplyTheme(theme),
             onCatalogChanged: () => WindowHelper.MainWindow?.OnCatalogChanged(),
             onRatingsChanged: () => WindowHelper.MainWindow?.OnRatingsChanged(),
-            onDockAnimationChanged: enabled => WindowHelper.MainWindow?.OnDockAnimationChanged(enabled));
+            onDockAnimationChanged: enabled => WindowHelper.MainWindow?.OnDockAnimationChanged(enabled),
+            onChannelSessionInvalidated: pluginId => WindowHelper.MainWindow?.EvictChannelSession(pluginId));
         InitializeComponent();
         ApplyLocalization();
         bool isDarkIcons = MainWindow.ResolveEffectiveIsDark(WindowHelper.MainWindow?.ActiveTheme ?? App.Services.Preferences.Current.Theme);
@@ -178,6 +179,8 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         WallPreCueCard.Header = LocalizedStrings.Get("wall_preCueHighlights", "Pre-Cue Highlights");
         WallCrossfadeCard.Header = LocalizedStrings.Get("wall_audioCrossfade", "Audio Crossfade");
         WallFavoritesCard.Header = LocalizedStrings.Get("wall_favoritesFolder", "Favorites Folder");
+        WallFavoritesCard.Description = $"{ViewModel.WallFavoritesDir} · "
+            + (zh ? "视频墙书签与集合保存在本地 video-wall.json 中。" : "Video Wall bookmarks and collections are stored locally in video-wall.json.");
 
         ImdbIndexExpander.Header = LocalizedStrings.Get("settings_ratingsImdbSection", "IMDb Ratings Index");
         DownloadImdbButton.Content = zh ? "一键下载更新" : "Download & Update";

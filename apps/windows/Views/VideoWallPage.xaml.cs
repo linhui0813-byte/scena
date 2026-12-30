@@ -86,6 +86,20 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         DispatcherQueue.TryEnqueue(RebuildAndLayoutCanvas);
     }
 
+    internal void PauseForHiddenStage()
+    {
+        _directorTimer?.Stop();
+        ViewModel.DirectorRunning = false;
+        foreach (var tile in ViewModel.Tiles)
+        {
+            if (!tile.IsWebTile)
+            {
+                tile.Pause();
+            }
+        }
+        App.Services.Playback.ReportPaused(Scena.Windows.Models.PlaybackSourceKind.VideoWall);
+    }
+
     internal void PrepareForWindowClose()
     {
         _directorTimer?.Stop();

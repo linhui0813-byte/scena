@@ -46,7 +46,7 @@ public static class ProtocolRegistration
         }
         using (var cmdKey = root.CreateSubKey(@"shell\open\command", writable: true))
         {
-            cmdKey.SetValue(string.Empty, $"\"{exePath}\" \"%1\"");
+            cmdKey.SetValue(string.Empty, $"\"{exePath}\" -- \"%1\"");
         }
         return true;
     }
