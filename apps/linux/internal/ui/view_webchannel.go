@@ -99,7 +99,7 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	v.Root = root
 
 	nav := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	nav.AddCssClass("scena-toolbar-strip")
+	nav.AddCssClass("scena-web-toolbar")
 
 	backBtn := gtk.NewButtonFromIconName("go-previous-symbolic")
 	backBtn.SetTooltipText(state.Tr("a11y.goBack", "Back"))
@@ -227,8 +227,8 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	nav.Append(&extBtn.Widget)
 	root.Append(&nav.Widget)
 
-	drmBanner := adw.NewBanner("Widevine CDM not configured — runtime discovery only (zero bundled DRM binaries).")
-	drmBanner.SetButtonLabel("Configure Widevine CDM…")
+	drmBanner := adw.NewBanner(state.Tr("webChannel.widevineNotConfiguredHint", "Widevine CDM not configured…"))
+	drmBanner.SetButtonLabel(state.Tr("webChannel.configureWidevine", "Configure Widevine CDM…"))
 	drmBanner.SetRevealed(false)
 	v.onCfgWV = func(_ adw.Banner) { mw.OpenPreferences() }
 	drmBanner.ConnectButtonClicked(&v.onCfgWV)
@@ -270,8 +270,8 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	root.Append(&blockedBanner.Widget)
 
 	// Crash/disconnect recovery banner with Restart button (P1-8).
-	crashBanner := adw.NewBanner("WebChannel process stopped unexpectedly.")
-	crashBanner.SetButtonLabel("Restart Channel")
+	crashBanner := adw.NewBanner(state.Tr("webChannel.cefProcessStopped", "WebChannel process stopped unexpectedly."))
+	crashBanner.SetButtonLabel(state.Tr("webChannel.reload", "Restart Channel"))
 	crashBanner.SetRevealed(false)
 	v.onCrashBanner = func(_ adw.Banner) { v.RestartActiveChannel() }
 	crashBanner.ConnectButtonClicked(&v.onCrashBanner)
@@ -426,7 +426,7 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	fb := adw.NewStatusPage()
 	fb.SetIconName("dialog-password-symbolic")
 	fb.SetTitle(state.Tr("webChannel.drmRequiresWidevine", "DRM Playback Requires Widevine CDM"))
-	fb.SetDescription(state.Tr("settings.drmNoBundledNote", "Scena never bundles proprietary Google Widevine binaries. Configure an existing local CDM in Preferences, or open this channel directly in your system browser."))
+	fb.SetDescription(state.Tr("webChannel.drmPolicyDesc", "Scena never bundles proprietary Google Widevine binaries. Configure an existing local CDM in Preferences, or open this channel directly in your system browser."))
 	fbBtns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceMD)
 	fbBtns.SetHalign(gtk.AlignCenterValue)
 
@@ -544,7 +544,7 @@ func (v *WebChannelView) RefreshWidevineBanner() {
 	}
 	wv := v.app.WidevineStatus()
 	if v.activeChannel.DrmProtected && !wv.Found {
-		v.drmBanner.SetTitle("Widevine CDM not configured — runtime discovery only (zero bundled DRM binaries).")
+		v.drmBanner.SetTitle(state.Tr("webChannel.widevineNotConfiguredHint", "Widevine CDM not configured…"))
 		v.drmBanner.SetRevealed(true)
 	} else {
 		v.drmBanner.SetRevealed(false)
@@ -656,9 +656,9 @@ func (v *WebChannelView) ConfirmClearChannelSession() {
 		return
 	}
 	v.mw.ConfirmDestructive(
-		"Clear "+ch.Name()+" Session?",
-		"Removes cookies and site storage scoped strictly to "+ch.Name()+" domains ("+strings.Join(owned, ", ")+") without wiping unrelated logins.",
-		"Clear Session",
+		state.Tr("settings.clearChannelSession", "Clear Channel Session")+" ("+ch.Name()+")",
+		strings.Join(owned, ", "),
+		state.Tr("webChannel.signOutShort", "Sign Out"),
 		func() {
 			if v.client == nil {
 				v.mw.ShowToast("Cannot clear session: " + ch.Name() + " is not currently open.")

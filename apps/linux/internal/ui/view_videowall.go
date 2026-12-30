@@ -82,6 +82,7 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 	}
 
 	root := gtk.NewBox(gtk.OrientationVerticalValue, 0)
+	root.AddCssClass("scena-wall-root")
 	v.Root = root
 
 	barScroll := gtk.NewScrolledWindow()
@@ -116,10 +117,10 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 	bar.Append(&layoutDrop.Widget)
 
 	heatBtn := gtk.NewToggleButton()
-	heatBtn.SetLabel("Heat Director")
+	heatBtn.SetLabel(state.Tr("wall.heatDirector", "Heat Director"))
 	heatBtn.SetActive(v.heatDirector)
-	heatBtn.SetTooltipText("Auto-focus hottest segment from .info.json heatmaps")
-	setA11yLabel(heatBtn, "Heat Director")
+	heatBtn.SetTooltipText(state.Tr("wall.heatDirector", "Heat Director"))
+	setA11yLabel(heatBtn, state.Tr("wall.heatDirector", "Heat Director"))
 	v.heatBtn = heatBtn
 	v.onHeatToggle = func(b gtk.ToggleButton) {
 		v.SetHeatDirector(b.GetActive())
@@ -128,29 +129,29 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 	bar.Append(&heatBtn.Widget)
 
 	bmBtn := gtk.NewButtonFromIconName("bookmark-new-symbolic")
-	bmBtn.SetTooltipText("Bookmark active Video Wall tile")
-	setA11yLabel(bmBtn, "Bookmark active tile")
+	bmBtn.SetTooltipText(state.Tr("wall.tile.bookmarkActive", "Bookmark active tile"))
+	setA11yLabel(bmBtn, state.Tr("wall.tile.bookmarkActive", "Bookmark active tile"))
 	v.onBookmark = func(_ gtk.Button) { v.BookmarkActiveTile() }
 	bmBtn.ConnectClicked(&v.onBookmark)
 	bar.Append(&bmBtn.Widget)
 
 	collBtn := gtk.NewButtonFromIconName("document-save-symbolic")
-	collBtn.SetTooltipText("Save current tiles as collection")
-	setA11yLabel(collBtn, "Save tile collection")
+	collBtn.SetTooltipText(state.Tr("wall.newCollection", "New Collection"))
+	setA11yLabel(collBtn, state.Tr("wall.newCollection", "New Collection"))
 	v.onSaveColl = func(_ gtk.Button) { v.SaveCollection() }
 	collBtn.ConnectClicked(&v.onSaveColl)
 	bar.Append(&collBtn.Widget)
 
 	heroBtn := gtk.NewButtonFromIconName("video-display-symbolic")
-	heroBtn.SetTooltipText("Open Hero preview window on secondary display")
-	setA11yLabel(heroBtn, "Open Hero display window")
+	heroBtn.SetTooltipText(state.Tr("wall.targetDisplay", "Hero Display"))
+	setA11yLabel(heroBtn, state.Tr("wall.targetDisplay", "Hero Display"))
 	v.onHero = func(_ gtk.Button) { v.OpenHeroWindow() }
 	heroBtn.ConnectClicked(&v.onHero)
 	bar.Append(&heroBtn.Widget)
 
-	addBtn := gtk.NewButtonWithLabel("Add Tile…")
+	addBtn := gtk.NewButtonWithLabel(state.Tr("wall.tile.addLocal", "Add Tile…"))
 	addBtn.AddCssClass("suggested-action")
-	setA11yLabel(addBtn, "Add video wall tile")
+	setA11yLabel(addBtn, state.Tr("wall.tile.addLocal", "Add Tile"))
 	v.onAdd = func(_ gtk.Button) { v.PromptAddTile() }
 	addBtn.ConnectClicked(&v.onAdd)
 	bar.Append(&addBtn.Widget)
@@ -417,15 +418,16 @@ func (v *VideoWallView) createFixedSlot(idx int) *wallSlot {
 	metaRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
 	textBox := gtk.NewBox(gtk.OrientationVerticalValue, 2)
 	textBox.SetHexpand(true)
-	tLbl := gtk.NewLabel("Empty Slot")
+	tLbl := gtk.NewLabel(state.Tr("wall.tile.emptySlot", "Empty Slot"))
 	tLbl.SetXalign(0)
 	tLbl.SetEllipsize(pango.EllipsizeEndValue)
 	tLbl.AddCssClass("heading")
-	sLbl := gtk.NewLabel("Add a local video file to start")
+	tLbl.AddCssClass("scena-wall-title")
+	sLbl := gtk.NewLabel(state.Tr("wall.tile.addLocal", "Add Tile…"))
 	sLbl.SetXalign(0)
 	sLbl.SetEllipsize(pango.EllipsizeEndValue)
 	sLbl.AddCssClass("caption")
-	sLbl.AddCssClass("dim-label")
+	sLbl.AddCssClass("scena-wall-dim")
 	hLbl := gtk.NewLabel("")
 	hLbl.AddCssClass("scena-heat-pill")
 	hLbl.SetHalign(gtk.AlignStartValue)
@@ -578,7 +580,7 @@ func (v *VideoWallView) AddTile(source, title string) {
 		ID:         fmt.Sprintf("tile-%d", time.Now().UnixNano()),
 		Title:      title,
 		Source:     source,
-		Subtitle:   "libmpv preview · muted",
+		Subtitle:   state.Tr("nav.muteSource", "Muted"),
 		Resolution: "Auto",
 	}
 	next := append(append([]models.TubeWallTile(nil), v.tiles...), tile)
@@ -731,19 +733,20 @@ func (v *VideoWallView) updateSlotChrome() {
 			if s.surface != nil {
 				backend = s.surface.RenderBackend()
 			}
+			_ = backend
 			if t.IsAudioOn {
 				s.card.RemoveCssClass("scena-wall-tile")
 				s.card.AddCssClass("scena-wall-tile-active")
-				s.subLbl.SetText(fmt.Sprintf("libmpv %s · Audio ON", backend))
+				s.subLbl.SetText(state.Tr("nav.unmuteSource", "Audio ON"))
 				s.audioBtn.SetIconName("audio-volume-high-symbolic")
 				s.audioBtn.AddCssClass("suggested-action")
 			} else {
 				s.card.RemoveCssClass("scena-wall-tile-active")
 				s.card.AddCssClass("scena-wall-tile")
 				if s.player != nil {
-					s.subLbl.SetText(fmt.Sprintf("libmpv %s · Muted", backend))
+					s.subLbl.SetText(state.Tr("nav.muteSource", "Muted"))
 				} else {
-					s.subLbl.SetText("Standby · unavailable")
+					s.subLbl.SetText(state.Tr("status.ready", "Ready"))
 				}
 				s.audioBtn.SetIconName("audio-volume-muted-symbolic")
 				s.audioBtn.RemoveCssClass("suggested-action")
@@ -755,7 +758,7 @@ func (v *VideoWallView) updateSlotChrome() {
 			s.card.RemoveCssClass("scena-wall-tile-active")
 			s.card.AddCssClass("scena-wall-tile")
 			s.titleLbl.SetText(fmt.Sprintf("%s %d", state.Tr("wall.tile.emptySlot", "Empty Slot"), i+1))
-			s.subLbl.SetText("Click Add Tile… to load media")
+			s.subLbl.SetText(state.Tr("wall.tile.addLocal", "Add Tile…"))
 			s.audioBtn.SetIconName("audio-volume-muted-symbolic")
 			s.audioBtn.RemoveCssClass("suggested-action")
 			s.audioBtn.SetSensitive(false)

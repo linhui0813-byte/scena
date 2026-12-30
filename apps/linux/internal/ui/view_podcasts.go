@@ -239,10 +239,10 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 	epHead.Append(&speedDrop.Widget)
 
 	voiceBtn := gtk.NewToggleButton()
-	voiceBtn.SetLabel("Voice EQ")
-	voiceBtn.SetTooltipText("Voice Clarity EQ (dialogue boost)")
+	voiceBtn.SetLabel(state.Tr("podcasts.voiceClarity", "Voice EQ"))
+	voiceBtn.SetTooltipText(state.Tr("podcasts.voiceClarity", "Voice Clarity EQ"))
 	voiceBtn.SetActive(app.Prefs.Snapshot().PodcastVoiceClarity)
-	setA11yLabel(voiceBtn, "Voice Clarity EQ")
+	setA11yLabel(voiceBtn, state.Tr("podcasts.voiceClarity", "Voice Clarity EQ"))
 	v.voiceBtn = voiceBtn
 	v.onVoiceToggle = func(b gtk.ToggleButton) {
 		on := b.GetActive()
@@ -270,8 +270,8 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 	epHead.Append(&dlBtn.Widget)
 
 	notesBtn := gtk.NewButtonFromIconName("dialog-information-symbolic")
-	notesBtn.SetTooltipText("Show notes")
-	setA11yLabel(notesBtn, "Show notes")
+	notesBtn.SetTooltipText(state.Tr("podcasts.showNotes", "Show notes"))
+	setA11yLabel(notesBtn, state.Tr("podcasts.showNotes", "Show notes"))
 	v.onShowNotes = func(_ gtk.Button) {
 		if v.activeShow != nil && len(v.activeShow.Episodes) > 0 {
 			v.displayShowNotes(v.activeShow.Episodes[0])
@@ -313,7 +313,7 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 	rfShowBtn.ConnectClicked(&v.onRefreshShow)
 	epHead.Append(&rfShowBtn.Widget)
 
-	unsubBtn := gtk.NewButtonWithLabel("Unsubscribe")
+	unsubBtn := gtk.NewButtonWithLabel(state.Tr("podcasts.unsubscribe", "Unsubscribe"))
 	unsubBtn.AddCssClass("destructive-action")
 	v.onUnsubscribe = func(_ gtk.Button) {
 		if v.activeShow == nil {
@@ -321,9 +321,9 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 		}
 		show := *v.activeShow
 		v.mw.ConfirmDestructive(
-			"Unsubscribe from "+show.Title+"?",
-			"This removes the show from your local podcast subscriptions.",
-			"Unsubscribe",
+			state.Tr("podcasts.unsubscribe", "Unsubscribe")+" — "+show.Title,
+			show.FeedURL,
+			state.Tr("podcasts.unsubscribe", "Unsubscribe"),
 			func() {
 				removed, err := v.app.Podcasts.RemoveShowByIDOrFeed(show.ID, show.FeedURL)
 				if err != nil {
@@ -555,7 +555,7 @@ func (v *PodcastsView) PromptSearchDirectory() {
 		ent := gtk.NewEntry()
 		ent.SetPlaceholderText(state.Tr("podcasts.searchPlaceholder", "Search podcasts…"))
 		dlg.SetExtraChild(&ent.Widget)
-		dlg.AddResponse("cancel", "Cancel")
+		dlg.AddResponse("cancel", state.Tr("panel.cancel", "Cancel"))
 		dlg.AddResponse("search", state.Tr("podcasts.search", "Search"))
 		dlg.SetResponseAppearance("search", adw.ResponseSuggestedValue)
 		dlg.SetDefaultResponse("search")
@@ -674,7 +674,7 @@ func (v *PodcastsView) PromptSubscribeURL() {
 		ent := gtk.NewEntry()
 		ent.SetPlaceholderText(state.Tr("podcasts.feedURLPlaceholder", "https://example.com/feed.xml"))
 		dlg.SetExtraChild(&ent.Widget)
-		dlg.AddResponse("cancel", "Cancel")
+		dlg.AddResponse("cancel", state.Tr("panel.cancel", "Cancel"))
 		dlg.AddResponse("subscribe", state.Tr("podcasts.addFeed", "Subscribe"))
 		dlg.SetResponseAppearance("subscribe", adw.ResponseSuggestedValue)
 		dlg.SetDefaultResponse("subscribe")
@@ -821,7 +821,7 @@ func (v *PodcastsView) openShowEpisodes(show coreabi.PodcastShow) {
 			row.SetTitle(ep.Title)
 			meta := []string{}
 			if v.localEpisodePath(ep.ID) != "" {
-				meta = append(meta, "Offline")
+				meta = append(meta, state.Tr("podcasts.filterDownloaded", "Downloaded"))
 			}
 			if ep.PubDateISO != nil && *ep.PubDateISO != "" {
 				meta = append(meta, strings.Split(*ep.PubDateISO, "T")[0])

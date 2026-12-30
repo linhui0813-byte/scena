@@ -57,7 +57,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	}
 
 	win := adw.NewApplicationWindow(&appCtrl.AdwApp.Application)
-	win.SetTitle("Scena")
+	win.SetTitle(state.Tr("app.name", "Scena"))
 	win.SetDefaultSize(WindowDefaultWidth, WindowDefaultHeight)
 	win.SetSizeRequest(WindowMinWidth, WindowMinHeight)
 	mw.Win = win
@@ -91,7 +91,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	// Sidebar pane.
 	sidebarTV := adw.NewToolbarView()
 	sidebarHeader := adw.NewHeaderBar()
-	sidebarTitle := adw.NewWindowTitle(state.Tr("app.name", "Scena"), state.Tr("app.tagline", "Media Theater"))
+	sidebarTitle := adw.NewWindowTitle(state.Tr("app.name", "Scena"), "")
 	sidebarHeader.SetTitleWidget(&sidebarTitle.Widget)
 
 	menu := gio.NewMenu()
@@ -127,7 +127,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	// Content pane.
 	contentTV := adw.NewToolbarView()
 	contentHeader := adw.NewHeaderBar()
-	mw.ContentTitle = adw.NewWindowTitle(state.Tr("nav.recentlyWatched", "Recently Enjoyed"), state.Tr("nav.crossChannelLibrary", "Cross-channel library"))
+	mw.ContentTitle = adw.NewWindowTitle(state.Tr("nav.recentlyWatched", "Recently Enjoyed"), "")
 	contentHeader.SetTitleWidget(&mw.ContentTitle.Widget)
 
 	sidebarToggle := gtk.NewButtonFromIconName("sidebar-show-symbolic")
@@ -169,7 +169,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	bodyBox.Append(&mw.Banner.Widget)
 
 	if errText := appCtrl.KernelError(); errText != "" {
-		mw.Banner.SetTitle("Rust core unavailable (fail-closed): " + errText)
+		mw.Banner.SetTitle(state.Tr("settings.coreUnavailable", "Core unavailable") + ": " + errText)
 		mw.Banner.SetRevealed(true)
 	} else if pErr := appCtrl.Prefs.CorruptError(); pErr != "" {
 		mw.Banner.SetTitle(pErr)
@@ -177,7 +177,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	}
 
 	// Honest one-time Unified Shared Profile migration notice when legacy per-channel UUID dirs exist (§6).
-	mw.MigBanner = adw.NewBanner("Shared Default profile enabled for SSO.")
+	mw.MigBanner = adw.NewBanner(state.Tr("settings.unifiedSharedProfile", "Unified Shared Profile"))
 	mw.MigBanner.SetButtonLabel(state.Tr("action.dismiss", "Dismiss"))
 	mw.MigBanner.SetRevealed(false)
 	mw.onMigDismiss = func(_ adw.Banner) {
@@ -348,34 +348,30 @@ func (mw *MainWindow) Navigate(route models.Route) {
 	case "recently-enjoyed":
 		mw.applyAudioExclusion("recently-enjoyed")
 		mw.ContentTitle.SetTitle(state.Tr("nav.recentlyWatched", "Recently Enjoyed"))
-		mw.ContentTitle.SetSubtitle(state.Tr("nav.crossChannelLibrary", "Cross-channel library"))
+		mw.ContentTitle.SetSubtitle("")
 		mw.RecentlyEnjoyed.Refresh()
 		mw.ContentStack.SetVisibleChildName("recently-enjoyed")
 	case "cinema":
 		mw.applyAudioExclusion("cinema")
 		mw.ContentTitle.SetTitle(state.Tr("nav.nowPlaying", "Cinema Player"))
-		backend := "pending"
-		if mw.Cinema != nil && mw.Cinema.surface != nil {
-			backend = mw.Cinema.surface.RenderBackend()
-		}
-		mw.ContentTitle.SetSubtitle(cinemaStageSubtitle(backend))
+		mw.ContentTitle.SetSubtitle("")
 		mw.ContentStack.SetVisibleChildName("cinema")
 	case "local-media":
 		mw.applyAudioExclusion("local-media")
 		mw.ContentTitle.SetTitle(state.Tr("nav.localMedia", "Local Media"))
-		mw.ContentTitle.SetSubtitle(state.Tr("nav.rustFilenameParser", "Rust filename & NFO parser"))
+		mw.ContentTitle.SetSubtitle("")
 		mw.LocalMedia.Refresh()
 		mw.ContentStack.SetVisibleChildName("local-media")
 	case "podcasts":
 		mw.applyAudioExclusion("podcasts")
 		mw.ContentTitle.SetTitle(state.Tr("nav.podcasts", "Podcasts"))
-		mw.ContentTitle.SetSubtitle(state.Tr("nav.rssAtomOpml", "RSS · Atom · OPML"))
+		mw.ContentTitle.SetSubtitle("")
 		mw.Podcasts.Refresh()
 		mw.ContentStack.SetVisibleChildName("podcasts")
 	case "videowall":
 		mw.applyAudioExclusion("videowall")
 		mw.ContentTitle.SetTitle(state.Tr("nav.tubeWall", "Video Wall"))
-		mw.ContentTitle.SetSubtitle(state.Tr("nav.singleActiveAudio", "Single active-audio tile switching"))
+		mw.ContentTitle.SetSubtitle("")
 		mw.VideoWall.Refresh()
 		mw.ContentStack.SetVisibleChildName("videowall")
 	case "settings":
@@ -396,11 +392,7 @@ func (mw *MainWindow) Navigate(route models.Route) {
 		}
 		mw.applyAudioExclusion("channel")
 		mw.ContentTitle.SetTitle(ch.Name())
-		sub := state.Tr("nav.cefWebChannel", "CEF WebChannel")
-		if ch.DrmProtected {
-			sub = state.Tr("nav.drmWidevineChannel", "DRM Channel · Runtime Widevine L3")
-		}
-		mw.ContentTitle.SetSubtitle(sub)
+		mw.ContentTitle.SetSubtitle(primaryChannelHost(*ch))
 		mw.WebChannel.OpenChannel(*ch, "")
 		mw.ContentStack.SetVisibleChildName("webchannel")
 	}
@@ -416,17 +408,13 @@ func (mw *MainWindow) OpenChannelAtURL(slugOrID, targetURL string) {
 		ch = mw.App.Catalog.FindByPluginID(slugOrID)
 	}
 	if ch == nil {
-		mw.ShowToast("Channel not found: " + slugOrID)
+		mw.ShowToast(state.Tr("webChannel.notFound", "Channel not found: ") + slugOrID)
 		return
 	}
 	mw.applyAudioExclusion("channel")
 	mw.activeRoute = models.Route{Kind: "channel", ChannelID: ch.Slug}
 	mw.ContentTitle.SetTitle(ch.Name())
-	sub := "CEF WebChannel"
-	if ch.DrmProtected {
-		sub = "DRM Channel · Runtime Widevine L3"
-	}
-	mw.ContentTitle.SetSubtitle(sub)
+	mw.ContentTitle.SetSubtitle(primaryChannelHost(*ch))
 	mw.WebChannel.OpenChannel(*ch, targetURL)
 	mw.ContentStack.SetVisibleChildName("webchannel")
 	if mw.narrowMode {
@@ -452,7 +440,7 @@ func (mw *MainWindow) OpenPreferences() {
 func (mw *MainWindow) ConfirmDestructive(heading, body, confirmLabel string, onConfirm func()) {
 	if mw.confirmDlg == nil {
 		dlg := adw.NewAlertDialog(heading, body)
-		dlg.AddResponse("cancel", "Cancel")
+		dlg.AddResponse("cancel", state.Tr("panel.cancel", "Cancel"))
 		dlg.AddResponse("confirm", confirmLabel)
 		dlg.SetResponseAppearance("confirm", adw.ResponseDestructiveValue)
 		dlg.SetDefaultResponse("cancel")

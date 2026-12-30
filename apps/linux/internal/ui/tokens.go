@@ -58,6 +58,8 @@ func registerIconSearchPath() {
 	if theme == nil {
 		return
 	}
+	// Register all 32 embedded monochrome channel brand SVGs as *-symbolic.svg icons.
+	registerChannelSymbols(theme)
 	// Arch/Omarchy hosts occasionally set an uninstalled icon-theme name (missing index.theme),
 	// causing GTK to miss standard Freedesktop symbolic icons. Only fall back to Adwaita when broken.
 	if !theme.HasIcon("preferences-system-symbolic") || !theme.HasIcon("applications-multimedia-symbolic") {

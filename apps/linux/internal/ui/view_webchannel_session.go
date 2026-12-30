@@ -65,13 +65,13 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 	v.RefreshWidevineBanner()
 
 	wv := v.app.WidevineStatus()
-	darkMode := v.app.IsDarkMode()
+	darkMode := v.app.Prefs.PreferDarkThemeOnWebsites() && v.app.IsDarkMode()
 	// Restart helper when switching channelID, profileUUID, or Widevine path so policies stay strict
 	// while cookies/SSO persist cleanly in the shared profile directory.
 	reused, err := v.ensureClientForChannel(ch.PluginID(), profileUUID, wv.Path, darkMode)
 	if err != nil {
-		v.fallbackStatus.SetTitle("CEF Helper Unavailable")
-		v.fallbackStatus.SetDescription(err.Error() + " — You can open this channel in your system browser.")
+		v.fallbackStatus.SetTitle(state.Tr("webChannel.cefUnavailable", "CEF Helper Unavailable"))
+		v.fallbackStatus.SetDescription(err.Error())
 		v.restartBtn.SetVisible(true)
 		v.contentStack.SetVisibleChildName("fallback")
 		return
@@ -101,6 +101,10 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 		}
 		darkScheme, darkStorageJS := buildDarkThemeHints(ch.Descriptor.DarkTheme)
 		userScript, customCSS := loadChannelUserAssets(ch.ManifestPath)
+		ua := ch.Descriptor.UserAgent
+		if customUA := v.app.Prefs.GetCustomUserAgent(ch.PluginID()); customUA != "" {
+			ua = customUA
+		}
 		cmd = cefclient.Command{
 			Type:               "open",
 			ChannelID:          ch.PluginID(),
@@ -117,7 +121,7 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 			TitleSelectors:     titleSel,
 			SubSelectors:       subSel,
 			CoverSelectors:     coverSel,
-			UserAgent:          ch.Descriptor.UserAgent,
+			UserAgent:          ua,
 			DarkThemeScheme:    darkScheme,
 			DarkThemeStorageJS: darkStorageJS,
 			CoverTemplatesJSON: coverTplJSON,
@@ -276,10 +280,10 @@ func (v *WebChannelView) drainPendingOnUI() {
 			if detail == "" {
 				detail = "IPC connection closed"
 			}
-			v.crashBanner.SetTitle("WebChannel process stopped (" + detail + ").")
+			v.crashBanner.SetTitle(state.Tr("webChannel.cefProcessStopped", "WebChannel Process Stopped") + " (" + detail + ")")
 			v.crashBanner.SetRevealed(true)
-			v.fallbackStatus.SetTitle("WebChannel Process Stopped")
-			v.fallbackStatus.SetDescription("The browser helper exited unexpectedly (" + detail + "). Click Restart Channel to resume.")
+			v.fallbackStatus.SetTitle(state.Tr("webChannel.cefProcessStopped", "WebChannel Process Stopped"))
+			v.fallbackStatus.SetDescription(detail)
 			v.restartBtn.SetVisible(true)
 			v.contentStack.SetVisibleChildName("fallback")
 		}

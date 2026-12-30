@@ -1,76 +1,156 @@
-/* Scena Linux GNOME semantic stylesheet — strictly Adwaita named colors and Spina spacing tokens. */
+/* Scena Linux GNOME semantic stylesheet — strictly Adwaita named colors and Spina @scena_* tokens. */
 
 .scena-section-label {
-  font-weight: 600;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  opacity: 0.65;
-  padding: 10px 12px 4px 12px;
+  font-weight: 700;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  opacity: 0.62;
+  padding: 12px 12px 4px 12px;
 }
 
 .scena-hero-card {
   background-color: @card_bg_color;
   border: 1px solid @borders;
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 16px;
 }
 
+/* Editorial media & poster cards with crisp hover elevation */
 .scena-media-card {
   background-color: @card_bg_color;
-  border: 1px solid @borders;
+  border: 1px solid alpha(@borders, 0.75);
   border-radius: 12px;
-  padding: 10px;
+  padding: 8px;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .scena-media-card:hover {
-  border-color: @accent_color;
+  border-color: alpha(@scena_primary, 0.75);
+  background-color: mix(@card_bg_color, @accent_bg_color, 0.04);
+  box-shadow: 0 6px 16px alpha(@scena_dark_background, 0.22);
+}
+
+.scena-poster-card {
+  background-color: @card_bg_color;
+  border: 1px solid alpha(@borders, 0.68);
+  border-radius: 12px;
+  padding: 6px;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.scena-poster-card:hover {
+  border-color: @scena_primary;
+  box-shadow: 0 8px 20px alpha(@scena_dark_background, 0.28);
+}
+
+.scena-art-frame {
+  border-radius: 9px;
+  background-color: @scena_dark_surface;
 }
 
 .scena-poster-slot {
-  background-color: mix(@accent_bg_color, @card_bg_color, 0.84);
-  border-radius: 8px;
-  border: 1px solid alpha(@borders, 0.8);
+  background-image: linear-gradient(155deg, mix(@scena_icon_indigo_top, @scena_dark_surface, 0.35), @scena_dark_background);
+  border-radius: 9px;
   min-width: 150px;
-  min-height: 120px;
+  min-height: 112px;
 }
 
 .scena-poster-slot-alt {
-  background-color: mix(@accent_bg_color, @view_bg_color, 0.68);
-  border-radius: 8px;
-  border: 1px solid alpha(@borders, 0.8);
+  background-image: linear-gradient(155deg, mix(@scena_primary, @scena_dark_surface, 0.62), @scena_dark_background);
+  border-radius: 9px;
   min-width: 150px;
-  min-height: 120px;
+  min-height: 112px;
 }
 
 .scena-poster-slot-warm {
-  background-color: mix(@warning_bg_color, @view_bg_color, 0.72);
-  border-radius: 8px;
-  border: 1px solid alpha(@borders, 0.8);
+  background-image: linear-gradient(155deg, mix(@scena_anticipation_amber, @scena_dark_surface, 0.68), @scena_dark_background);
+  border-radius: 9px;
   min-width: 150px;
-  min-height: 120px;
+  min-height: 112px;
+}
+
+.scena-art-scrim {
+  background-image: linear-gradient(to bottom, alpha(@scena_dark_background, 0.0) 42%, alpha(@scena_dark_background, 0.80) 100%);
+  border-radius: 9px;
+}
+
+.scena-channel-plate {
+  background-color: alpha(@window_fg_color, 0.08);
+  border: 1px solid alpha(@window_fg_color, 0.14);
+  border-radius: 8px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.scena-plate-fallback {
+  background-color: alpha(@scena_dark_on_background, 0.12);
+  border: 1px solid alpha(@scena_dark_on_background, 0.22);
+  border-radius: 16px;
+  color: @scena_dark_on_background;
+}
+
+.scena-plate-icon {
+  color: @scena_dark_on_background;
 }
 
 .scena-rating-badge {
-  background-color: @warning_bg_color;
-  color: @warning_fg_color;
+  background-color: @scena_dark_bookmark_gold;
+  color: @scena_dark_background;
   border-radius: 6px;
   padding: 2px 6px;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.scena-douban-badge {
+  background-color: @scena_dark_primary;
+  color: @scena_dark_background;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  font-weight: 800;
 }
 
 .scena-chip-badge {
-  background-color: alpha(@view_bg_color, 0.90);
-  color: @window_fg_color;
-  border: 1px solid alpha(@borders, 0.85);
-  border-radius: 6px;
-  padding: 2px 7px;
-  font-size: 11px;
+  background-color: alpha(@scena_dark_background, 0.72);
+  color: @scena_on_primary;
+  border: 1px solid alpha(@scena_on_primary, 0.18);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
   font-weight: 600;
 }
 
+.scena-episode-pill {
+  background-color: @scena_primary;
+  color: @scena_on_primary;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.scena-watched-pill {
+  background-color: alpha(@scena_dark_background, 0.78);
+  color: @scena_dark_on_background;
+  border: 1px solid alpha(@scena_on_primary, 0.24);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.scena-quality-pill {
+  background-color: alpha(@scena_dark_background, 0.78);
+  color: @scena_on_primary;
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .scena-drm-badge {
-  background-color: alpha(@warning_bg_color, 0.2);
+  background-color: alpha(@scena_anticipation_amber, 0.22);
   color: @warning_color;
   border-radius: 6px;
   padding: 2px 7px;
@@ -78,60 +158,151 @@
   font-weight: 600;
 }
 
-.scena-stage-frame {
-  background-color: shade(@window_bg_color, 0.55);
-  border-radius: 12px;
-  border: 1px solid @borders;
+.scena-badge-builtin {
+  background-color: alpha(@window_fg_color, 0.08);
+  color: alpha(@window_fg_color, 0.72);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
 }
 
+.scena-badge-custom {
+  background-color: alpha(@scena_primary, 0.16);
+  color: @accent_color;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.scena-resume-chip {
+  background-color: alpha(@scena_dark_background, 0.78);
+  color: @scena_on_primary;
+  border: 1px solid alpha(@scena_on_primary, 0.22);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.scena-progress-edge {
+  margin: 0px;
+  padding: 0px;
+  min-height: 4px;
+}
+
+.scena-progress-edge trough {
+  min-height: 4px;
+  border-radius: 0px;
+  background-color: alpha(@scena_dark_on_background, 0.24);
+}
+
+.scena-progress-edge progress {
+  min-height: 4px;
+  border-radius: 0px;
+  background-color: @scena_dark_primary;
+}
+
+/* Full-bleed dark theater canvases locked to #0A0B0E even in Light Adwaita */
+.scena-cinema-root {
+  background-color: @scena_dark_background;
+}
+
+.scena-stage-frame {
+  background-color: @scena_dark_background;
+  border-radius: 10px;
+}
+
+.scena-cinema-title {
+  color: @scena_dark_on_background;
+}
+
+.scena-cinema-dim {
+  color: alpha(@scena_dark_on_background, 0.68);
+}
+
+/* Subtitle overlay ALWAYS white text over translucent dark scrim in BOTH Light & Dark */
 .scena-subtitle-overlay {
-  background-color: alpha(shade(@window_bg_color, 0.3), 0.84);
-  color: @window_fg_color;
+  background-color: alpha(@scena_dark_background, 0.82);
+  color: @scena_on_primary;
   border-radius: 8px;
-  padding: 6px 14px;
+  padding: 6px 16px;
   font-size: 18px;
   font-weight: 600;
   margin-bottom: 18px;
 }
 
+/* Video Wall locked to dark #0A0B0E canvas */
+.scena-wall-root {
+  background-color: @scena_dark_background;
+}
+
 .scena-wall-tile {
-  background-color: @card_bg_color;
-  border: 1px solid @borders;
+  background-color: @scena_dark_surface;
+  border: 1px solid alpha(@scena_dark_on_background, 0.12);
   border-radius: 12px;
-  padding: 12px;
+  padding: 10px;
+  color: @scena_dark_on_background;
+  transition: border-color 140ms ease;
+}
+
+.scena-wall-tile:hover {
+  border-color: alpha(@scena_dark_primary, 0.55);
 }
 
 .scena-wall-tile-active {
-  background-color: @card_bg_color;
-  border: 2px solid @accent_bg_color;
+  background-color: @scena_dark_surface;
+  border: 2px solid @scena_dark_primary;
   border-radius: 12px;
-  padding: 11px;
+  padding: 9px;
+  color: @scena_dark_on_background;
 }
 
 .scena-wall-canvas {
-  background-color: shade(@view_bg_color, 0.82);
+  background-color: @scena_dark_background;
   border-radius: 8px;
   min-height: 150px;
 }
 
+.scena-wall-title {
+  color: @scena_dark_on_background;
+}
+
+.scena-wall-dim {
+  color: alpha(@scena_dark_on_background, 0.64);
+}
+
 .scena-address-bar {
-  background-color: @view_bg_color;
-  border: 1px solid @borders;
-  border-radius: 8px;
-  padding: 4px 10px;
+  background-color: alpha(@view_bg_color, 0.85);
+  border: 1px solid alpha(@borders, 0.85);
+  border-radius: 999px;
+  padding: 3px 12px;
   font-size: 12px;
 }
 
 .scena-toolbar-strip {
-  padding: 8px 12px;
+  padding: 6px 10px;
   background-color: @headerbar_bg_color;
-  border-bottom: 1px solid @borders;
+  border-bottom: 1px solid alpha(@borders, 0.8);
+}
+
+.scena-web-toolbar {
+  padding: 4px 8px;
+  background-color: @headerbar_bg_color;
+  border-bottom: 1px solid alpha(@borders, 0.8);
 }
 
 .scena-transport-bar {
-  background-color: @headerbar_bg_color;
-  border-top: 1px solid @borders;
+  background-color: @scena_dark_chrome;
+  color: @scena_dark_on_background;
+  border-top: 1px solid alpha(@scena_dark_on_background, 0.10);
   padding: 8px 14px;
+}
+
+.scena-transport-bar label,
+.scena-transport-bar button {
+  color: @scena_dark_on_background;
 }
 
 .scena-status-pill {
@@ -143,8 +314,47 @@
   font-weight: 600;
 }
 
-.scena-filter-bar {
-  padding: 6px 12px;
+.scena-folder-chip {
+  background-color: alpha(@window_fg_color, 0.06);
+  border: 1px solid alpha(@borders, 0.85);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.scena-folder-chip:hover {
+  background-color: alpha(@scena_primary, 0.12);
+  border-color: alpha(@scena_primary, 0.55);
+}
+
+.scena-folder-chip-active {
+  background-color: @scena_primary;
+  color: @scena_on_primary;
+  border: 1px solid @scena_primary;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.scena-detail-hero {
+  background-color: @scena_dark_background;
+  color: @scena_dark_on_background;
+}
+
+.scena-detail-scrim {
+  background-image: linear-gradient(to bottom, alpha(@scena_dark_background, 0.32), alpha(@scena_dark_background, 0.94));
+}
+
+.scena-genre-pill {
+  background-color: alpha(@window_fg_color, 0.09);
+  border: 1px solid alpha(@borders, 0.65);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 .scena-sidebar-row {
@@ -152,23 +362,7 @@
 }
 
 .scena-cover-image {
-  border-radius: 8px;
-}
-
-.scena-resume-pill {
-  background-color: @view_bg_color;
-  border: 1px solid @borders;
-  border-radius: 999px;
-  padding: 5px 12px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.scena-folder-pill {
-  background-color: alpha(@accent_bg_color, 0.1);
-  border: 1px solid @borders;
-  border-radius: 8px;
-  padding: 6px 10px;
+  border-radius: 9px;
 }
 
 .scena-sub-sm { font-size: 14px; }
@@ -176,17 +370,15 @@
 .scena-sub-lg { font-size: 22px; }
 .scena-sub-xl { font-size: 26px; }
 
-.scena-poster-thumb {
-  border-radius: 6px;
-  min-width: 44px;
-  min-height: 62px;
-}
-
 .scena-heat-pill {
-  background-color: alpha(@warning_bg_color, 0.2);
-  color: @warning_color;
+  background-color: alpha(@scena_anticipation_amber, 0.22);
+  color: @scena_dark_anticipation_amber;
   border-radius: 6px;
   padding: 2px 6px;
   font-size: 11px;
   font-weight: 600;
+}
+
+.scena-filter-bar {
+  padding: 6px 12px;
 }

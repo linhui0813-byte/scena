@@ -67,6 +67,9 @@ type Preferences struct {
 	PodcastVoiceClarity             bool                `json:"podcastVoiceClarity,omitempty"`
 	WallBookmarks                   []WallBookmark      `json:"wallBookmarks,omitempty"`
 	WallCollections                 []WallCollection    `json:"wallCollections,omitempty"`
+	PreferDarkThemeOnWebsites       *bool               `json:"preferDarkThemeOnWebsites,omitempty"`
+	CustomUserAgentByChannel        map[string]string   `json:"customUserAgentByChannel,omitempty"`
+	WatchedLocalPaths               []string            `json:"watchedLocalPaths,omitempty"`
 }
 
 // WallBookmark stores a saved Video Wall position marker.
@@ -96,10 +99,15 @@ type LocalMediaItem struct {
 	SourceTags  []string
 	Plot        string
 	// Sidecar/playback flags
-	PosterPath    string
-	IMDbID        string
-	IMDbRating    *float64
-	SubtitlePaths []string
+	PosterPath     string
+	IMDbID         string
+	IMDbRating     *float64
+	DoubanID       string
+	DoubanScore    *float64
+	Genres         []string
+	Cast           []string
+	RuntimeMinutes *int
+	SubtitlePaths  []string
 }
 
 // PodcastStoreDocument persists podcast subscriptions atomically with mutex guard.

@@ -117,6 +117,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	}
 
 	root := gtk.NewBox(gtk.OrientationVerticalValue, 0)
+	root.AddCssClass("scena-cinema-root")
 	v.Root = root
 
 	// Inline header bar wrapped cleanly so narrow windows never clip controls.
@@ -132,13 +133,6 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	titleLbl.AddCssClass("heading")
 	v.titleLabel = titleLbl
 	infoBar.Append(&titleLbl.Widget)
-
-	openBtn := gtk.NewButtonFromIconName("document-open-symbolic")
-	openBtn.SetTooltipText(state.Tr("action.openFile", "Open video or audio file"))
-	setA11yLabel(openBtn, state.Tr("action.openFile", "Open video or audio file"))
-	v.onOpenFile = func(_ gtk.Button) { mw.PromptOpenMediaFile() }
-	openBtn.ConnectClicked(&v.onOpenFile)
-	infoBar.Append(&openBtn.Widget)
 
 	subBtn := gtk.NewButtonFromIconName("media-view-subtitles-symbolic")
 	subBtn.SetTooltipText(state.Tr("cinema.loadPrimarySubtitle", "Load primary subtitle"))
@@ -157,19 +151,19 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 
 	subOffMinus := gtk.NewButtonWithLabel("−0.5s")
 	subOffMinus.AddCssClass("flat")
-	setA11yLabel(subOffMinus, "Decrease subtitle delay")
+	setA11yLabel(subOffMinus, state.Tr("subtitle.delayMinus", "Subtitle delay −0.5s"))
 	v.onSubOffMinus = func(_ gtk.Button) { v.adjustSubtitleOffset(-0.5) }
 	subOffMinus.ConnectClicked(&v.onSubOffMinus)
 	infoBar.Append(&subOffMinus.Widget)
 
 	subOffPlus := gtk.NewButtonWithLabel("+0.5s")
 	subOffPlus.AddCssClass("flat")
-	setA11yLabel(subOffPlus, "Increase subtitle delay")
+	setA11yLabel(subOffPlus, state.Tr("subtitle.delayPlus", "Subtitle delay +0.5s"))
 	v.onSubOffPlus = func(_ gtk.Button) { v.adjustSubtitleOffset(0.5) }
 	subOffPlus.ConnectClicked(&v.onSubOffPlus)
 	infoBar.Append(&subOffPlus.Widget)
 
-	miniBtn := gtk.NewButtonFromIconName("pip-in-symbolic")
+	miniBtn := gtk.NewButtonFromIconName("window-new-symbolic")
 	miniBtn.AddCssClass("flat")
 	miniBtn.SetTooltipText(state.Tr("nav.miniPlayer", "Mini-Player"))
 	setA11yLabel(miniBtn, state.Tr("nav.miniPlayer", "Mini-Player"))
@@ -194,9 +188,9 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	overlay.SetHexpand(true)
 
 	surface := NewLabeledVideoSurface("cinema", v.player)
-	surface.OnStateChanged = func(backend string) {
+	surface.OnStateChanged = func(_ string) {
 		if v.mw != nil && v.mw.activeRoute.Kind == "cinema" && v.mw.ContentTitle != nil {
-			v.mw.ContentTitle.SetSubtitle(cinemaStageSubtitle(backend))
+			v.mw.ContentTitle.SetSubtitle(v.activeTitle)
 		}
 	}
 	v.surface = surface
@@ -237,11 +231,13 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	emptyBox.SetValign(gtk.AlignCenterValue)
 	emptyBox.SetHalign(gtk.AlignCenterValue)
 	emptyIcon := gtk.NewImageFromIconName("media-playback-start-symbolic")
+	emptyIcon.AddCssClass("scena-cinema-title")
 	emptyIcon.SetPixelSize(48)
 	emptyTitle := gtk.NewLabel(state.Tr("cinema.stageReady", "Cinema Stage Ready"))
 	emptyTitle.AddCssClass("title-2")
-	emptyDesc := gtk.NewLabel(state.Tr("cinema.fullscreenHint", "Open a file or pick media from Local Media / Podcasts. Space plays/pauses; ←/→ seeks; M mutes; [/] speed."))
-	emptyDesc.AddCssClass("dim-label")
+	emptyTitle.AddCssClass("scena-cinema-title")
+	emptyDesc := gtk.NewLabel(state.Tr("cinema.fullscreenHint", "Open a file or pick media from Local Media / Podcasts."))
+	emptyDesc.AddCssClass("scena-cinema-dim")
 	emptyDesc.SetWrap(true)
 	emptyDesc.SetJustify(gtk.JustifyCenterValue)
 	emptyDesc.SetMaxWidthChars(50)
@@ -363,7 +359,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	speedDrop := gtk.NewDropDown(gtk.NewStringList([]string{"0.75x", "1.0x", "1.25x", "1.5x", "2.0x"}), nil)
 	speedDrop.SetSelected(speedIndex(app.Prefs.Snapshot().PlaybackSpeed, speedVals))
 	speedDrop.SetTooltipText(state.Tr("settings.defaults", "Playback speed"))
-	setA11yLabel(speedDrop, "Playback speed")
+	setA11yLabel(speedDrop, state.Tr("settings.defaults", "Playback speed"))
 	v.speedNotify.watchUint(&speedDrop.Object, speedDrop.GetSelected, func(sel uint32) {
 		if int(sel) >= 0 && int(sel) < len(speedVals) {
 			v.SetSpeed(speedVals[sel])
@@ -420,6 +416,8 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	infoBar.Append(&subDrop.Widget)
 	infoBar.Append(&sleepDrop.Widget)
 	infoBar.Append(&miniBtn.Widget)
+	// Keep onOpenFile field alive (open button lives in main AdwHeaderBar to avoid duplicate chrome).
+	_ = v.onOpenFile
 
 	muteBtn := gtk.NewToggleButton()
 	muteBtn.SetIconName("audio-volume-medium-symbolic")
@@ -626,7 +624,7 @@ func (v *CinemaView) ApplySubtitleStyle() {
 func (v *CinemaView) adjustSubtitleOffset(delta float64) {
 	_ = v.app.Prefs.Update(func(p *models.Preferences) { p.SubtitleOffsetSec += delta })
 	cur := v.app.Prefs.Snapshot().SubtitleOffsetSec
-	v.mw.ShowToast(fmt.Sprintf("Subtitle offset: %+.1fs", cur))
+	v.mw.ShowToast(fmt.Sprintf("%s: %+.1fs", state.Tr("subtitle.offsetLabel", "Subtitle offset"), cur))
 }
 
 func (v *CinemaView) ShowMiniPlayer() {

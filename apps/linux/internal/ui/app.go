@@ -212,7 +212,7 @@ func (a *AppController) ApplyTheme(mode string) {
 		}
 	}
 	if a.Window != nil && a.Window.WebChannel != nil {
-		a.Window.WebChannel.SyncColorScheme(a.IsDarkMode())
+		a.Window.WebChannel.SyncColorScheme(a.Prefs.PreferDarkThemeOnWebsites() && a.IsDarkMode())
 	}
 }
 
@@ -749,4 +749,5 @@ func (a *AppController) Shutdown() {
 	if a.Kernel != nil {
 		a.Kernel.Close()
 	}
+	cleanupChannelSymbolsDir()
 }

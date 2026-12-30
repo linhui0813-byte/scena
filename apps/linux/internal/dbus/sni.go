@@ -314,7 +314,7 @@ func (s *SNIService) SetStatusText(desc string) {
 	s.safeSetProp("org.kde.StatusNotifierItem", "ToolTip", sniTooltip{
 		IconName:    s.iconName,
 		IconPixmap:  s.iconPixmap,
-		Title:       "Scena",
+		Title:       state.Tr("app.name", "Scena"),
 		Description: desc,
 	})
 }

@@ -14,7 +14,32 @@ import (
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
-func buildChannelPrefRow(h *PreferencesDialogHolder, ch models.ChannelInfo) *channelPrefRow {
+type channelConfigDialog struct {
+	dlg          *adw.Dialog
+	h            *PreferencesDialogHolder
+	target       models.ChannelInfo
+	badgeBox     *gtk.Box
+	regionRow    *adw.ComboRow
+	regionIDs    []string
+	isoRow       *adw.SwitchRow
+	uaRow        *adw.EntryRow
+	pinRow       *adw.SwitchRow
+	secretRow    *adw.SwitchRow
+	removeRow    *adw.ActionRow
+	suppress     bool
+
+	regionNotify notifySlot
+	isoNotify    notifySlot
+	pinNotify    notifySlot
+	secretNotify notifySlot
+	onUAApply    func(adw.EntryRow)
+	onMoveUp     func(gtk.Button)
+	onMoveDown   func(gtk.Button)
+	onSignOut    func(gtk.Button)
+	onRemove     func(gtk.Button)
+}
+
+func newChannelPrefRow(h *PreferencesDialogHolder, ch models.ChannelInfo) *channelPrefRow {
 	hosts := strings.ToLower(strings.Join(ch.Descriptor.AllowedHosts, " "))
 	cr := &channelPrefRow{
 		pluginID:   ch.PluginID(),
@@ -23,51 +48,30 @@ func buildChannelPrefRow(h *PreferencesDialogHolder, ch models.ChannelInfo) *cha
 		hostsLower: hosts,
 		isCustom:   ch.IsCustom,
 	}
-	exp := adw.NewExpanderRow()
-	exp.SetTitle(ch.Name())
-	mode := "Standard Web"
-	if ch.DrmProtected {
-		mode = "DRM (Widevine L3)"
-	} else if ch.IsCustom {
-		mode = "Custom"
-	}
-	exp.SetSubtitle(fmt.Sprintf("%s · %s", ch.Section, mode))
-	cr.row = exp
 
-	// Move up/down reorder buttons.
-	upBtn := gtk.NewButtonFromIconName("go-up-symbolic")
-	upBtn.AddCssClass("flat")
-	upBtn.SetValign(gtk.AlignCenterValue)
-	upBtn.SetTooltipText(state.Tr("channels.moveUp", "Move Up"))
-	setA11yLabel(upBtn, state.Tr("channels.moveUp", "Move Up")+" "+ch.Name())
-	cr.onMoveUp = func(_ gtk.Button) {
-		if h.app.ChannelsState != nil {
-			_ = h.app.ChannelsState.MoveChannel(cr.pluginID, -1, h.app.Catalog.AllIDs())
-			h.mw.RebuildSidebar()
-		}
-	}
-	upBtn.ConnectClicked(&cr.onMoveUp)
-	exp.AddSuffix(&upBtn.Widget)
+	// Clean single-line AdwActionRow — ZERO triple-chevron AdwExpanderRow bug!
+	row := adw.NewActionRow()
+	row.SetTitle(ch.Name())
+	row.SetSubtitle(fmt.Sprintf("%s · %s", primaryChannelHost(ch), localizedCategoryLabel(ch.Category)))
+	badge := newChannelBadgeWidget(ch, 34, 18)
+	row.AddPrefix(&badge.Widget)
 
-	dnBtn := gtk.NewButtonFromIconName("go-down-symbolic")
-	dnBtn.AddCssClass("flat")
-	dnBtn.SetValign(gtk.AlignCenterValue)
-	dnBtn.SetTooltipText(state.Tr("channels.moveDown", "Move Down"))
-	setA11yLabel(dnBtn, state.Tr("channels.moveDown", "Move Down")+" "+ch.Name())
-	cr.onMoveDown = func(_ gtk.Button) {
-		if h.app.ChannelsState != nil {
-			_ = h.app.ChannelsState.MoveChannel(cr.pluginID, 1, h.app.Catalog.AllIDs())
-			h.mw.RebuildSidebar()
-		}
+	kindBadge := gtk.NewLabel(state.Tr("plugins.badgeBuiltIn", "Built-in"))
+	if ch.IsCustom {
+		kindBadge.SetText(state.Tr("channels.categoryCustom", "Custom"))
+		kindBadge.AddCssClass("scena-badge-custom")
+	} else {
+		kindBadge.AddCssClass("scena-badge-builtin")
 	}
-	dnBtn.ConnectClicked(&cr.onMoveDown)
-	exp.AddSuffix(&dnBtn.Widget)
+	kindBadge.SetValign(gtk.AlignCenterValue)
+	row.AddSuffix(&kindBadge.Widget)
 
-	enRow := adw.NewSwitchRow()
-	enRow.SetTitle(state.Tr("a11y.channelToggle", "Show in Sidebar"))
-	setA11yLabel(enRow, state.Tr("a11y.channelToggle", "Show in Sidebar")+" "+ch.Name())
-	cr.enabledSwitch = enRow
-	cr.enabledNotify.watchBool(&enRow.Object, enRow.GetActive, func(active bool) {
+	sw := gtk.NewSwitch()
+	sw.SetValign(gtk.AlignCenterValue)
+	sw.SetTooltipText(state.Tr("a11y.channelToggle", "Show in Sidebar"))
+	setA11yLabel(sw, state.Tr("a11y.channelToggle", "Show in Sidebar")+" "+ch.Name())
+	cr.enabledSwitch = sw
+	cr.enabledNotify.watchBool(&sw.Object, sw.GetActive, func(active bool) {
 		if h.suppressEvents {
 			return
 		}
@@ -77,70 +81,295 @@ func buildChannelPrefRow(h *PreferencesDialogHolder, ch models.ChannelInfo) *cha
 		_ = h.app.Prefs.SetChannelEnabled(cr.pluginID, active)
 		h.mw.RebuildSidebar()
 	})
-	exp.AddRow(&enRow.Widget)
+	row.AddSuffix(&sw.Widget)
 
-	pinRow := adw.NewSwitchRow()
-	pinRow.SetTitle(state.Tr("channels.pin", "Pin Channel"))
-	setA11yLabel(pinRow, state.Tr("channels.pin", "Pin Channel")+" "+ch.Name())
-	cr.pinSwitch = pinRow
-	cr.pinNotify.watchBool(&pinRow.Object, pinRow.GetActive, func(pinned bool) {
-		if h.suppressEvents || h.app.ChannelsState == nil {
+	cfgBtn := gtk.NewButtonWithLabel(state.Tr("plugins.configureEllipsis", "Configure…"))
+	cfgBtn.SetValign(gtk.AlignCenterValue)
+	setA11yLabel(cfgBtn, state.Tr("plugins.configure", "Configure Channel")+" "+ch.Name())
+	cr.onConfigure = func(_ gtk.Button) {
+		if latest := h.app.Catalog.FindByPluginID(cr.pluginID); latest != nil {
+			h.openChannelConfig(*latest)
+		}
+	}
+	cfgBtn.ConnectClicked(&cr.onConfigure)
+	row.AddSuffix(&cfgBtn.Widget)
+
+	cr.row = row
+	return cr
+}
+
+func (h *PreferencesDialogHolder) rebuildChannelRows() {
+	if h.chanListBox == nil {
+		return
+	}
+	if h.channelRowCache == nil {
+		h.channelRowCache = map[string]*channelPrefRow{}
+	}
+	// Take a temporary ref on previously cached rows so GTK does not finalize widgets during live reorder.
+	prevRefs := make([]*channelPrefRow, 0, len(h.channelRowCache))
+	for _, cr := range h.channelRowCache {
+		cr.row.Ref()
+		prevRefs = append(prevRefs, cr)
+	}
+	clearListBoxChildren(h.chanListBox)
+
+	ordered := h.app.Catalog.Channels
+	if h.app.ChannelsState != nil {
+		ordered = h.app.Catalog.OrderedChannels(h.app.ChannelsState.Snapshot().ChannelOrder)
+	}
+	h.channelRows = make([]*channelPrefRow, 0, len(ordered))
+	live := map[string]bool{}
+	for _, ch := range ordered {
+		pid := ch.PluginID()
+		live[pid] = true
+		cr, ok := h.channelRowCache[pid]
+		if !ok {
+			cr = newChannelPrefRow(h, ch)
+			h.channelRowCache[pid] = cr
+		} else {
+			cr.row.SetTitle(ch.Name())
+			cr.row.SetSubtitle(fmt.Sprintf("%s · %s", primaryChannelHost(ch), localizedCategoryLabel(ch.Category)))
+		}
+		h.channelRows = append(h.channelRows, cr)
+		h.chanListBox.Append(&cr.row.Widget)
+	}
+	for _, cr := range prevRefs {
+		cr.row.Unref()
+	}
+	for pid := range h.channelRowCache {
+		if !live[pid] {
+			delete(h.channelRowCache, pid)
+		}
+	}
+	if h.chanFilterGrp != nil {
+		h.chanFilterGrp.SetTitle(fmt.Sprintf(state.Tr("settings.channelsValidatedFormat", "Streaming Channels (%d validated)"), len(ordered)))
+	}
+}
+
+func (h *PreferencesDialogHolder) openChannelConfig(ch models.ChannelInfo) {
+	if h.chanCfgDlg == nil {
+		h.chanCfgDlg = newChannelConfigDialog(h)
+	}
+	h.chanCfgDlg.populate(ch)
+	h.chanCfgDlg.dlg.Present(&h.mw.Win.Widget)
+}
+
+func newChannelConfigDialog(h *PreferencesDialogHolder) *channelConfigDialog {
+	d := &channelConfigDialog{h: h}
+	dlg := adw.NewDialog()
+	dlg.SetTitle(state.Tr("plugins.configure", "Configure Channel"))
+	dlg.SetContentWidth(500)
+	dlg.SetContentHeight(540)
+	d.dlg = dlg
+
+	tv := adw.NewToolbarView()
+	hb := adw.NewHeaderBar()
+	tv.AddTopBar(&hb.Widget)
+
+	page := adw.NewPreferencesPage()
+
+	headerGrp := adw.NewPreferencesGroup()
+	badgeBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceMD)
+	badgeBox.SetHalign(gtk.AlignCenterValue)
+	d.badgeBox = badgeBox
+	headerGrp.Add(&badgeBox.Widget)
+	page.Add(headerGrp)
+
+	cfgGrp := adw.NewPreferencesGroup()
+	regionRow := adw.NewComboRow()
+	regionRow.SetTitle(state.Tr("a11y.channelRegionPreset", "Region"))
+	d.regionRow = regionRow
+	d.regionNotify.watchUint(&regionRow.Object, regionRow.GetSelected, func(sel uint32) {
+		if d.suppress || int(sel) >= len(d.regionIDs) {
 			return
 		}
-		_ = h.app.ChannelsState.SetChannelPinned(cr.pluginID, pinned)
-		h.mw.RebuildSidebar()
+		rid := d.regionIDs[sel]
+		_ = d.h.app.Prefs.SetSelectedRegion(d.target.PluginID(), rid)
+		d.h.mw.WebChannel.RebindActiveIfMatches(d.target.PluginID())
 	})
-	exp.AddRow(&pinRow.Widget)
+	cfgGrp.Add(&regionRow.Widget)
 
 	isoRow := adw.NewSwitchRow()
 	isoRow.SetTitle(state.Tr("a11y.channelIsolateToggle", "Use isolated profile"))
-	setA11yLabel(isoRow, state.Tr("a11y.channelIsolateToggle", "Use isolated profile")+" "+ch.Name())
-	cr.isolatedSwitch = isoRow
-	cr.isoNotify.watchBool(&isoRow.Object, isoRow.GetActive, func(isolated bool) {
-		if h.suppressEvents {
+	d.isoRow = isoRow
+	d.isoNotify.watchBool(&isoRow.Object, isoRow.GetActive, func(active bool) {
+		if d.suppress {
 			return
 		}
-		_ = h.app.Prefs.SetChannelIsolated(cr.pluginID, isolated)
-		h.mw.WebChannel.RebindActiveIfMatches(cr.pluginID)
+		_ = d.h.app.Prefs.SetChannelIsolated(d.target.PluginID(), active)
+		d.h.mw.WebChannel.RebindActiveIfMatches(d.target.PluginID())
 	})
-	exp.AddRow(&isoRow.Widget)
+	cfgGrp.Add(&isoRow.Widget)
 
-	secRow := adw.NewSwitchRow()
-	secRow.SetTitle(state.Tr("a11y.channelSecretToggle", "Secret channel"))
-	setA11yLabel(secRow, state.Tr("a11y.channelSecretToggle", "Secret channel")+" "+ch.Name())
-	cr.secretSwitch = secRow
-	cr.secretNotify.watchBool(&secRow.Object, secRow.GetActive, func(secret bool) {
-		if h.suppressEvents {
-			return
-		}
-		if h.app.ChannelsState != nil {
-			_ = h.app.ChannelsState.SetChannelSecret(cr.pluginID, secret)
-		}
-		_ = h.app.Prefs.SetChannelSecret(cr.pluginID, secret)
-		h.mw.WebChannel.RebindActiveIfMatches(cr.pluginID)
-		h.mw.RebuildSidebar()
-	})
-	exp.AddRow(&secRow.Widget)
-
-	if ch.IsCustom {
-		rmBtn := gtk.NewButtonWithLabel(state.Tr("plugins.remove", "Remove Custom Channel"))
-		rmBtn.AddCssClass("destructive-action")
-		rmBtn.SetHalign(gtk.AlignStartValue)
-		setA11yLabel(rmBtn, state.Tr("plugins.remove", "Remove")+" "+ch.Name())
-		cr.onRemove = func(_ gtk.Button) {
-			if h.app.ChannelsState == nil {
-				return
-			}
-			_ = h.app.ChannelsState.RemoveCustomChannel(cr.pluginID)
-			h.app.Catalog.SyncCustomChannels(h.app.ChannelsState.Snapshot().CustomChannels)
-			cr.row.SetVisible(false)
-			h.mw.RebuildSidebar()
-			h.mw.ShowToast("Removed " + ch.Name())
-		}
-		rmBtn.ConnectClicked(&cr.onRemove)
-		exp.AddRow(&rmBtn.Widget)
+	uaRow := adw.NewEntryRow()
+	uaRow.SetTitle(state.Tr("webChannel.userAgent", "User-Agent"))
+	uaRow.SetShowApplyButton(true)
+	d.uaRow = uaRow
+	d.onUAApply = func(r adw.EntryRow) {
+		_ = d.h.app.Prefs.SetCustomUserAgent(d.target.PluginID(), r.GetText())
+		d.h.mw.WebChannel.RebindActiveIfMatches(d.target.PluginID())
+		d.h.mw.ShowToast(state.Tr("plugins.configure", "Saved"))
 	}
-	return cr
+	uaRow.ConnectApply(&d.onUAApply)
+	cfgGrp.Add(&uaRow.Widget)
+
+	pinRow := adw.NewSwitchRow()
+	pinRow.SetTitle(state.Tr("channels.pin", "Pin to sidebar"))
+	d.pinRow = pinRow
+	d.pinNotify.watchBool(&pinRow.Object, pinRow.GetActive, func(pinned bool) {
+		if d.suppress || d.h.app.ChannelsState == nil {
+			return
+		}
+		_ = d.h.app.ChannelsState.SetChannelPinned(d.target.PluginID(), pinned)
+		d.h.mw.RebuildSidebar()
+	})
+	cfgGrp.Add(&pinRow.Widget)
+
+	secretRow := adw.NewSwitchRow()
+	secretRow.SetTitle(state.Tr("a11y.channelSecretToggle", "Secret channel"))
+	d.secretRow = secretRow
+	d.secretNotify.watchBool(&secretRow.Object, secretRow.GetActive, func(secret bool) {
+		if d.suppress {
+			return
+		}
+		if d.h.app.ChannelsState != nil {
+			_ = d.h.app.ChannelsState.SetChannelSecret(d.target.PluginID(), secret)
+		}
+		_ = d.h.app.Prefs.SetChannelSecret(d.target.PluginID(), secret)
+		d.h.mw.WebChannel.RebindActiveIfMatches(d.target.PluginID())
+		d.h.mw.RebuildSidebar()
+	})
+	cfgGrp.Add(&secretRow.Widget)
+	page.Add(cfgGrp)
+
+	orderGrp := adw.NewPreferencesGroup()
+	moveRow := adw.NewActionRow()
+	moveRow.SetTitle(escMarkup(state.Tr("wall.directorAndLayoutSection", "Order")))
+	moveBtns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	moveBtns.SetValign(gtk.AlignCenterValue)
+
+	upBtn := gtk.NewButtonWithLabel(state.Tr("channels.moveUp", "Move Up"))
+	upBtn.SetIconName("go-up-symbolic")
+	d.onMoveUp = func(_ gtk.Button) {
+		if d.h.app.ChannelsState == nil {
+			return
+		}
+		_ = d.h.app.ChannelsState.MoveChannel(d.target.PluginID(), -1, d.h.app.Catalog.AllIDs())
+		d.h.mw.RebuildSidebar()
+		d.h.Refresh()
+	}
+	upBtn.ConnectClicked(&d.onMoveUp)
+
+	dnBtn := gtk.NewButtonWithLabel(state.Tr("channels.moveDown", "Move Down"))
+	dnBtn.SetIconName("go-down-symbolic")
+	d.onMoveDown = func(_ gtk.Button) {
+		if d.h.app.ChannelsState == nil {
+			return
+		}
+		_ = d.h.app.ChannelsState.MoveChannel(d.target.PluginID(), 1, d.h.app.Catalog.AllIDs())
+		d.h.mw.RebuildSidebar()
+		d.h.Refresh()
+	}
+	dnBtn.ConnectClicked(&d.onMoveDown)
+
+	moveBtns.Append(&upBtn.Widget)
+	moveBtns.Append(&dnBtn.Widget)
+	moveRow.AddSuffix(&moveBtns.Widget)
+	orderGrp.Add(&moveRow.Widget)
+
+	signOutRow := adw.NewActionRow()
+	signOutRow.SetTitle(escMarkup(state.Tr("settings.clearChannelSession", "Sign Out / Clear Session")))
+	soBtn := gtk.NewButtonWithLabel(state.Tr("webChannel.signOutShort", "Sign Out"))
+	soBtn.SetValign(gtk.AlignCenterValue)
+	d.onSignOut = func(_ gtk.Button) {
+		target := d.target
+		d.h.mw.OpenChannelAtURL(target.Slug, d.h.mw.WebChannel.effectiveHomeURL(target))
+		d.h.mw.WebChannel.ConfirmClearChannelSession()
+	}
+	soBtn.ConnectClicked(&d.onSignOut)
+	signOutRow.AddSuffix(&soBtn.Widget)
+	orderGrp.Add(&signOutRow.Widget)
+
+	removeRow := adw.NewActionRow()
+	removeRow.SetTitle(state.Tr("plugins.remove", "Remove Custom Channel"))
+	rmBtn := gtk.NewButtonWithLabel(state.Tr("plugins.remove", "Remove"))
+	rmBtn.AddCssClass("destructive-action")
+	rmBtn.SetValign(gtk.AlignCenterValue)
+	d.onRemove = func(_ gtk.Button) {
+		if d.h.app.ChannelsState == nil {
+			return
+		}
+		pid := d.target.PluginID()
+		name := d.target.Name()
+		_ = d.h.app.ChannelsState.RemoveCustomChannel(pid)
+		d.h.app.Catalog.SyncCustomChannels(d.h.app.ChannelsState.Snapshot().CustomChannels)
+		d.dlg.Close()
+		d.h.Refresh()
+		d.h.mw.RebuildSidebar()
+		d.h.mw.ShowToast(name)
+	}
+	rmBtn.ConnectClicked(&d.onRemove)
+	removeRow.AddSuffix(&rmBtn.Widget)
+	d.removeRow = removeRow
+	orderGrp.Add(&removeRow.Widget)
+	page.Add(orderGrp)
+
+	tv.SetContent(&page.Widget)
+	dlg.SetChild(&tv.Widget)
+	return d
+}
+
+func (d *channelConfigDialog) populate(ch models.ChannelInfo) {
+	d.suppress = true
+	defer func() { d.suppress = false }()
+	d.target = ch
+	d.dlg.SetTitle(ch.Name())
+
+	clearBoxChildren(d.badgeBox)
+	d.badgeBox.Append(&newChannelBadgeWidget(ch, 56, 30).Widget)
+	titleCol := gtk.NewBox(gtk.OrientationVerticalValue, 2)
+	titleCol.SetValign(gtk.AlignCenterValue)
+	tLbl := gtk.NewLabel(ch.Name())
+	tLbl.AddCssClass("title-3")
+	tLbl.SetXalign(0)
+	sLbl := gtk.NewLabel(fmt.Sprintf("%s · %s", primaryChannelHost(ch), localizedCategoryLabel(ch.Category)))
+	sLbl.AddCssClass("caption")
+	sLbl.AddCssClass("dim-label")
+	sLbl.SetXalign(0)
+	titleCol.Append(&tLbl.Widget)
+	titleCol.Append(&sLbl.Widget)
+	d.badgeBox.Append(&titleCol.Widget)
+
+	if len(ch.Descriptor.RegionPresets) > 1 {
+		labels := make([]string, len(ch.Descriptor.RegionPresets))
+		ids := make([]string, len(ch.Descriptor.RegionPresets))
+		selID := d.h.app.Prefs.GetSelectedRegion(ch.PluginID(), ch.Descriptor.DefaultRegionID)
+		var selIdx uint32
+		for i, r := range ch.Descriptor.RegionPresets {
+			labels[i] = r.Label
+			ids[i] = r.ID
+			if r.ID == selID {
+				selIdx = uint32(i)
+			}
+		}
+		d.regionIDs = ids
+		d.regionRow.SetModel(gtk.NewStringList(labels))
+		d.regionRow.SetSelected(selIdx)
+		d.regionRow.SetVisible(true)
+	} else {
+		d.regionIDs = nil
+		d.regionRow.SetVisible(false)
+	}
+
+	d.isoRow.SetActive(d.h.app.Prefs.IsChannelIsolated(ch.PluginID()))
+	d.uaRow.SetText(d.h.app.Prefs.GetCustomUserAgent(ch.PluginID()))
+	if d.h.app.ChannelsState != nil {
+		d.pinRow.SetActive(d.h.app.ChannelsState.IsChannelPinned(ch.PluginID()))
+	} else {
+		d.pinRow.SetActive(false)
+	}
+	d.secretRow.SetActive(d.h.app.IsChannelSecret(ch.PluginID()))
+	d.removeRow.SetVisible(ch.IsCustom)
 }
 
 func (h *PreferencesDialogHolder) promptAddCustomChannel() {
@@ -156,7 +385,7 @@ func (h *PreferencesDialogHolder) promptAddCustomChannel() {
 		box.Append(&urlEnt.Widget)
 		box.Append(&secChk.Widget)
 		dlg.SetExtraChild(&box.Widget)
-		dlg.AddResponse("cancel", "Cancel")
+		dlg.AddResponse("cancel", state.Tr("panel.cancel", "Cancel"))
 		dlg.AddResponse("add", state.Tr("plugins.addChannelSubmit", "Add Channel"))
 		dlg.SetResponseAppearance("add", adw.ResponseSuggestedValue)
 		dlg.SetDefaultResponse("add")
@@ -193,15 +422,16 @@ func (h *PreferencesDialogHolder) promptAddCustomChannel() {
 			}
 			validated, err := h.app.ChannelsState.AddCustomChannel(desc, h.app.Catalog.AllIDs(), nil, nil)
 			if err != nil {
-				h.mw.ShowToast("Add channel failed: " + err.Error())
+				h.mw.ShowToast(err.Error())
 				return
 			}
 			if h.addChanSecChk.GetActive() {
 				_ = h.app.ChannelsState.SetChannelSecret(validated.ID, true)
 			}
 			h.app.Catalog.SyncCustomChannels(h.app.ChannelsState.Snapshot().CustomChannels)
+			h.Refresh()
 			h.mw.RebuildSidebar()
-			h.mw.ShowToast("Added channel: " + validated.Name)
+			h.mw.ShowToast(validated.Name)
 		}
 		dlg.ConnectResponse(&h.onAddChannelResp)
 		h.addChanDlg = dlg
@@ -214,7 +444,7 @@ func (h *PreferencesDialogHolder) promptAddCustomChannel() {
 
 func (h *PreferencesDialogHolder) promptImportChannelJSON() {
 	fd := gtk.NewFileDialog()
-	fd.SetTitle(state.Tr("plugins.import", "Import plugin.json"))
+	fd.SetTitle(state.Tr("plugins.import", "Import…"))
 	cb, token := registerAsyncCallback(func(resPtr uintptr) {
 		f, err := fd.OpenFinish(wrapAsyncResult(resPtr))
 		if err != nil || f == nil || h.app.ChannelsState == nil {
@@ -222,29 +452,30 @@ func (h *PreferencesDialogHolder) promptImportChannelJSON() {
 		}
 		raw, err := os.ReadFile(f.GetPath())
 		if err != nil {
-			h.mw.ShowToast("Read failed: " + err.Error())
+			h.mw.ShowToast(err.Error())
 			return
 		}
 		var desc coreabi.WebChannelDescriptor
 		if err := json.Unmarshal(raw, &desc); err != nil {
-			h.mw.ShowToast("Invalid JSON: " + err.Error())
+			h.mw.ShowToast(err.Error())
 			return
 		}
 		validated, err := h.app.ChannelsState.AddCustomChannel(desc, h.app.Catalog.AllIDs(), nil, nil)
 		if err != nil {
-			h.mw.ShowToast("Import rejected: " + err.Error())
+			h.mw.ShowToast(err.Error())
 			return
 		}
 		h.app.Catalog.SyncCustomChannels(h.app.ChannelsState.Snapshot().CustomChannels)
+		h.Refresh()
 		h.mw.RebuildSidebar()
-		h.mw.ShowToast("Imported channel: " + validated.Name)
+		h.mw.ShowToast(validated.Name)
 	})
 	fd.Open(&h.mw.Win.Window, nil, cb, token)
 }
 
 func (h *PreferencesDialogHolder) promptImportIMDbGzip() {
 	fd := gtk.NewFileDialog()
-	fd.SetTitle("Import IMDb title.ratings.tsv.gz")
+	fd.SetTitle(state.Tr("settings.imdbImportTsvGz", "Import title.ratings.tsv.gz…"))
 	cb, token := registerAsyncCallback(func(resPtr uintptr) {
 		f, err := fd.OpenFinish(wrapAsyncResult(resPtr))
 		if err != nil || f == nil || h.app.Kernel == nil {
@@ -252,15 +483,15 @@ func (h *PreferencesDialogHolder) promptImportIMDbGzip() {
 		}
 		gzPath := f.GetPath()
 		outPath := h.app.Prefs.Snapshot().ImdbDatabasePath
-		h.mw.ShowToast("Importing IMDb dataset…")
+		h.mw.ShowToast(state.Tr("settings.imdbImportGzip", "Importing IMDb dataset…"))
 		go func() {
 			res, err := h.app.Kernel.ImportIMDbGzip(gzPath, outPath, 1)
 			h.app.dispatchUI(func() {
 				if err != nil {
-					h.mw.ShowToast("IMDb import failed: " + err.Error())
+					h.mw.ShowToast(err.Error())
 					return
 				}
-				h.mw.ShowToast(fmt.Sprintf("Imported %d IMDb ratings", res.RowCount))
+				h.mw.ShowToast(fmt.Sprintf("%s: %d", state.Tr("ratings.imdbShort", "IMDb"), res.RowCount))
 				h.Refresh()
 			})
 		}()
@@ -294,6 +525,7 @@ func (h *PreferencesDialogHolder) Refresh() {
 	h.autoNextRow.SetActive(snap.AutoNextEpisode)
 	h.loopRow.SetActive(snap.LoopEnabled)
 	h.clearSecExitRow.SetActive(snap.ClearSecretOnExit)
+	h.preferDarkWebRow.SetActive(h.app.Prefs.PreferDarkThemeOnWebsites())
 	h.eqEnableRow.SetActive(snap.AudioEQEnabled)
 	h.heatDirectorRow.SetActive(snap.HeatDirectorEnabled)
 	h.doubanRow.SetActive(snap.DoubanEnabled)
@@ -328,14 +560,8 @@ func (h *PreferencesDialogHolder) Refresh() {
 		h.masterBanner.SetVisible(!masterOn)
 	}
 
-	h.addFolderRow.SetSubtitle(escMarkup(fmt.Sprintf("%d folder(s) configured", len(snap.LibraryFolders))))
-	for {
-		child := h.folderRowsBox.GetFirstChild()
-		if child == nil {
-			break
-		}
-		h.folderRowsBox.Remove(child)
-	}
+	h.addFolderRow.SetSubtitle(escMarkup(fmt.Sprintf("%d", len(snap.LibraryFolders))))
+	clearListBoxChildren(h.folderRowsBox)
 	h.folderPaths = slices.Clone(snap.LibraryFolders)
 	h.folderRowsBox.SetVisible(len(h.folderPaths) > 0)
 	for _, f := range h.folderPaths {
@@ -348,14 +574,7 @@ func (h *PreferencesDialogHolder) Refresh() {
 		h.folderRowsBox.Append(&row.Widget)
 	}
 
-	// Extra allowed hosts.
-	for {
-		child := h.extraHostsBox.GetFirstChild()
-		if child == nil {
-			break
-		}
-		h.extraHostsBox.Remove(child)
-	}
+	clearListBoxChildren(h.extraHostsBox)
 	h.extraHostItems = nil
 	hostSource := snap.ExtraAllowedHosts
 	if h.app.ChannelsState != nil {
@@ -375,12 +594,11 @@ func (h *PreferencesDialogHolder) Refresh() {
 	}
 	h.extraHostsBox.SetVisible(len(h.extraHostItems) > 0)
 
-	// Widevine status.
 	wv := h.app.WidevineStatus()
 	if wv.Found {
 		ver := wv.Version
 		if ver == "" {
-			ver = "unknown version"
+			ver = "?"
 		}
 		h.wvSummaryRow.SetTitle(escMarkup(state.Tr("settings.widevineDetected", "Widevine CDM Detected")))
 		h.wvSummaryRow.SetSubtitle(escMarkup(fmt.Sprintf("%s · %s · %s", wv.Source, ver, wv.Security)))
@@ -393,27 +611,23 @@ func (h *PreferencesDialogHolder) Refresh() {
 		h.wvRow.SetSubtitle(escMarkup(state.Tr("settings.widevineBlockedNote", "DRM channels offer Open in System Browser until a local CDM is configured.")))
 	}
 
-	// IMDb + Cache status.
 	if h.app.Kernel != nil {
 		if st, err := h.app.Kernel.GetIMDbStatus(snap.ImdbDatabasePath); err == nil && st.Exists {
-			h.imdbStatusRow.SetSubtitle(fmt.Sprintf("%d ratings · %s", st.RowCount, snap.ImdbDatabasePath))
+			h.imdbStatusRow.SetSubtitle(fmt.Sprintf("%d · %s", st.RowCount, snap.ImdbDatabasePath))
 		} else {
-			h.imdbStatusRow.SetSubtitle("Not imported yet (" + snap.ImdbDatabasePath + ")")
+			h.imdbStatusRow.SetSubtitle(snap.ImdbDatabasePath)
 		}
 		if h.app.RatingsCacheHandle != "" {
 			if pins, err := h.app.Kernel.ListRatingsPins(h.app.RatingsCacheHandle); err == nil {
-				h.cacheStatusRow.SetSubtitle(fmt.Sprintf("%d manual pin(s) stored in SQLite cache", len(pins)))
+				h.cacheStatusRow.SetSubtitle(fmt.Sprintf("%d", len(pins)))
 			}
 		}
 	}
 
+	// Rebuild channel rows live so reorder/add/import/remove reflects immediately without restart.
+	h.rebuildChannelRows()
 	for _, cr := range h.channelRows {
 		cr.enabledSwitch.SetActive(h.app.IsChannelEnabled(cr.pluginID))
-		cr.isolatedSwitch.SetActive(h.app.Prefs.IsChannelIsolated(cr.pluginID))
-		cr.secretSwitch.SetActive(h.app.IsChannelSecret(cr.pluginID))
-		if h.app.ChannelsState != nil {
-			cr.pinSwitch.SetActive(h.app.ChannelsState.IsChannelPinned(cr.pluginID))
-		}
 	}
 	h.applyChannelFilter()
 }

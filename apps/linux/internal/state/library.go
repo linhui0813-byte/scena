@@ -175,6 +175,40 @@ func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath, ratingsCacheH
 				if nfo.IMDBID != nil && *nfo.IMDBID != "" {
 					item.IMDbID = *nfo.IMDBID
 				}
+				if nfo.DoubanID != nil && *nfo.DoubanID != "" {
+					item.DoubanID = *nfo.DoubanID
+				}
+				if len(nfo.Genres) > 0 {
+					item.Genres = append([]string(nil), nfo.Genres...)
+				}
+				if len(nfo.Cast) > 0 {
+					for i, member := range nfo.Cast {
+						if i >= 10 {
+							break
+						}
+						if name := strings.TrimSpace(member.Name); name != "" {
+							item.Cast = append(item.Cast, name)
+						}
+					}
+				}
+				if nfo.Runtime != nil && *nfo.Runtime > 0 {
+					rt := *nfo.Runtime
+					item.RuntimeMinutes = &rt
+				}
+				for _, r := range nfo.Ratings {
+					src := strings.ToLower(r.Source)
+					if src == "douban" && r.Value > 0 && item.DoubanScore == nil {
+						v := r.Value
+						item.DoubanScore = &v
+					} else if src == "imdb" && r.Value > 0 && item.IMDbRating == nil {
+						v := r.Value
+						item.IMDbRating = &v
+					}
+				}
+				if item.IMDbRating == nil && nfo.LegacyRating != nil && *nfo.LegacyRating > 0 {
+					v := *nfo.LegacyRating
+					item.IMDbRating = &v
+				}
 			}
 			break
 		}
@@ -182,8 +216,17 @@ func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath, ratingsCacheH
 
 	// Apply manual Fix Match pin override from Rust ratings_cache (takes precedence over NFO).
 	if kernel != nil && ratingsCacheHandle != "" {
-		if pin, err := kernel.GetRatingsPin(ratingsCacheHandle, "local:"+path); err == nil && pin != nil && pin.IMDbID != nil && strings.TrimSpace(*pin.IMDbID) != "" {
-			item.IMDbID = strings.TrimSpace(*pin.IMDbID)
+		if pin, err := kernel.GetRatingsPin(ratingsCacheHandle, "local:"+path); err == nil && pin != nil {
+			if pin.IMDbID != nil && strings.TrimSpace(*pin.IMDbID) != "" {
+				item.IMDbID = strings.TrimSpace(*pin.IMDbID)
+			}
+			if pin.DoubanID != nil && strings.TrimSpace(*pin.DoubanID) != "" {
+				item.DoubanID = strings.TrimSpace(*pin.DoubanID)
+			}
+			if pin.DoubanScore != nil && *pin.DoubanScore > 0 {
+				sc := *pin.DoubanScore
+				item.DoubanScore = &sc
+			}
 		}
 	}
 	if kernel != nil && item.IMDbID != "" && imdbDBPath != "" {

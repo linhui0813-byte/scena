@@ -12,6 +12,8 @@ import (
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
 	"codeberg.org/puregotk/puregotk/v4/gdk"
+	"codeberg.org/puregotk/puregotk/v4/gio"
+	"codeberg.org/puregotk/puregotk/v4/graphene"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
@@ -19,38 +21,68 @@ import (
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
+type libraryGridEntry struct {
+	isShow   bool
+	showName string
+	rep      models.LocalMediaItem
+	episodes []models.LocalMediaItem
+	unwatch  int
+}
+
 type LocalMediaView struct {
 	Root            *gtk.Box
 	app             *AppController
 	mw              *MainWindow
 	searchEntry     *gtk.SearchEntry
-	folderList      *gtk.ListBox
-	folderSection   *gtk.Box
-	listBox         *gtk.ListBox
+	chipFlow        *gtk.FlowBox
+	chipFolders     []string
+	activeFolder    string
+	gridFlow        *gtk.FlowBox
+	showHeaderBox   *gtk.Box
+	showTitleLbl    *gtk.Label
+	showMetaLbl     *gtk.Label
+	showEpList      *gtk.ListBox
 	statusStack     *gtk.Stack
 	tabButtons      []*gtk.Button
 	tabFilter       string
 	query           string
-	folders         []string
 	allItems        []models.LocalMediaItem
-	items           []models.LocalMediaItem
+	gridEntries     []libraryGridEntry
+	activeShowKey   string
+	activeEpisodes  []models.LocalMediaItem
+	selectedItem    *models.LocalMediaItem
+	contextItem     *models.LocalMediaItem
+	contextPopover  *gtk.PopoverMenu
+	epContextPop    *gtk.PopoverMenu
+	detail          *libraryDetailDialog
 	scanGen         atomic.Uint64
 	fixMatchDlg     *adw.AlertDialog
 	fixTarget       *models.LocalMediaItem
 	fixIMDbEnt      *gtk.Entry
 	fixDoubanEnt    *gtk.Entry
 	fixScoreEnt     *gtk.Entry
-	onFixResp       func(adw.AlertDialog, string)
-	onTabAll        func(gtk.Button)
-	onTabMovies     func(gtk.Button)
-	onTabTV         func(gtk.Button)
-	onTabAudio      func(gtk.Button)
-	onSearch        func(gtk.SearchEntry)
-	onAdd           func(gtk.Button)
-	onRescan        func(gtk.Button)
-	onFixMatch      func(gtk.Button)
-	onRowActivated  func(gtk.ListBox, uintptr)
-	onFolderClicked func(gtk.ListBox, uintptr)
+
+	onFixResp      func(adw.AlertDialog, string)
+	onTabAll       func(gtk.Button)
+	onTabMovies    func(gtk.Button)
+	onTabTV        func(gtk.Button)
+	onTabAudio     func(gtk.Button)
+	onSearch       func(gtk.SearchEntry)
+	onAdd          func(gtk.Button)
+	onRescan       func(gtk.Button)
+	onBackShow     func(gtk.Button)
+	onGridActivate func(gtk.FlowBox, uintptr)
+	onGridRight    func(gtk.GestureClick, int32, float64, float64)
+	onEpActivate   func(gtk.ListBox, uintptr)
+	onEpRight      func(gtk.GestureClick, int32, float64, float64)
+	onChipClick    func(gtk.GestureClick, int32, float64, float64)
+	onCtxPlay      func(gio.SimpleAction, uintptr)
+	onCtxDetails   func(gio.SimpleAction, uintptr)
+	onCtxFromStart func(gio.SimpleAction, uintptr)
+	onCtxFixMatch  func(gio.SimpleAction, uintptr)
+	onCtxReveal    func(gio.SimpleAction, uintptr)
+	onCtxVideoWall func(gio.SimpleAction, uintptr)
+	onCtxWatched   func(gio.SimpleAction, uintptr)
 }
 
 func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
@@ -64,12 +96,6 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 	barScroll.SetPropagateNaturalWidth(false)
 	bar := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 	bar.AddCssClass("scena-toolbar-strip")
-	hdr := gtk.NewLabel(state.Tr("nav.localMedia", "Local Media"))
-	hdr.AddCssClass("heading")
-	hdr.SetEllipsize(pango.EllipsizeEndValue)
-	hdr.SetXalign(0)
-	hdr.SetVisible(false) // Title already shown in AdwHeaderBar above.
-	bar.Append(&hdr.Widget)
 
 	tabAll := gtk.NewButtonWithLabel(state.Tr("library.filterAllMedia", "All"))
 	tabMovies := gtk.NewButtonWithLabel(state.Tr("library.tabMovies", "Movies"))
@@ -98,9 +124,10 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 	bar.Append(&spacer.Widget)
 
 	search := gtk.NewSearchEntry()
-	search.SetPlaceholderText(state.Tr("library.searchVideos", "Search media…"))
+	search.SetPlaceholderText(state.Tr("library.searchVideos", "Search videos…"))
 	search.SetWidthChars(10)
-	setA11yLabel(search, state.Tr("a11y.searchLibrary", "Search library"))
+	search.SetMaxWidthChars(18)
+	setA11yLabel(search, state.Tr("a11y.searchLibrary", "Search local media library"))
 	v.searchEntry = search
 	v.onSearch = func(e gtk.SearchEntry) {
 		v.query = strings.ToLower(strings.TrimSpace(e.GetText()))
@@ -109,22 +136,10 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 	search.ConnectSearchChanged(&v.onSearch)
 	bar.Append(&search.Widget)
 
-	fixBtn := gtk.NewButtonWithLabel(state.Tr("library.fixMatch", "Fix Match…"))
-	fixBtn.AddCssClass("flat")
-	setA11yLabel(fixBtn, state.Tr("library.fixMatch", "Fix Match"))
-	v.onFixMatch = func(_ gtk.Button) {
-		if len(v.items) == 0 {
-			v.mw.ShowToast("No media item available to match")
-			return
-		}
-		v.PromptFixMatch(v.items[0])
-	}
-	fixBtn.ConnectClicked(&v.onFixMatch)
-	bar.Append(&fixBtn.Widget)
-
 	rescan := gtk.NewButtonFromIconName("view-refresh-symbolic")
-	rescan.SetTooltipText(state.Tr("library.scanningTitle", "Rescan local library folders"))
-	setA11yLabel(rescan, "Rescan local library folders")
+	rescan.SetTooltipText(state.Tr("library.scanningTitle", "Scanning Library…"))
+	setA11yLabel(rescan, state.Tr("library.scanningTitle", "Rescan library"))
+	rescan.AddCssClass("flat")
 	v.onRescan = func(_ gtk.Button) { v.Refresh() }
 	rescan.ConnectClicked(&v.onRescan)
 	bar.Append(&rescan.Widget)
@@ -138,81 +153,156 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 	barScroll.SetChild(&bar.Widget)
 	root.Append(&barScroll.Widget)
 
-	// Configured folders section.
-	folderClamp := adw.NewClamp()
-	folderClamp.SetMaximumSize(960)
-	folderClamp.SetMarginTop(SpaceMD)
-	folderClamp.SetMarginStart(SpaceLG)
-	folderClamp.SetMarginEnd(SpaceLG)
-
-	folderSection := gtk.NewBox(gtk.OrientationVerticalValue, SpaceXS)
-	folderTitle := gtk.NewLabel(state.Tr("library.removeSource", "Configured Folders (click to remove)"))
-	folderTitle.AddCssClass("caption")
-	folderTitle.AddCssClass("dim-label")
-	folderTitle.SetXalign(0)
-	folderList := gtk.NewListBox()
-	folderList.AddCssClass("boxed-list")
-	folderList.SetSelectionMode(gtk.SelectionNoneValue)
-	folderList.SetActivateOnSingleClick(true)
-	folderList.SetValign(gtk.AlignStartValue)
-	v.folderList = folderList
-	v.folderSection = folderSection
-
-	v.onFolderClicked = func(_ gtk.ListBox, rowPtr uintptr) {
-		if rowPtr == 0 {
+	// Compact removable folder filter chips (replaces heavy permanent boxed-list).
+	chipFlow := gtk.NewFlowBox()
+	chipFlow.SetSelectionMode(gtk.SelectionNoneValue)
+	chipFlow.SetColumnSpacing(SpaceXS)
+	chipFlow.SetRowSpacing(SpaceXS)
+	chipFlow.SetMarginTop(SpaceSM)
+	chipFlow.SetMarginStart(SpaceLG)
+	chipFlow.SetMarginEnd(SpaceLG)
+	chipFlow.SetValign(gtk.AlignStartValue)
+	v.chipFlow = chipFlow
+	chipClick := gtk.NewGestureClick()
+	chipClick.SetButton(1)
+	v.onChipClick = func(_ gtk.GestureClick, _ int32, x, y float64) {
+		child := chipFlow.GetChildAtPos(int32(x), int32(y))
+		if child == nil {
 			return
 		}
-		row := gtk.ListBoxRowNewFromInternalPtr(rowPtr)
-		if row == nil {
+		idx := int(child.GetIndex())
+		if idx == 0 {
+			v.activeFolder = ""
+			v.rebuildFolderChips(v.app.Prefs.Snapshot().LibraryFolders)
+			v.applyFilter()
 			return
 		}
-		idx := int(row.GetIndex())
-		if idx < 0 || idx >= len(v.folders) {
+		fIdx := idx - 1
+		if fIdx < 0 || fIdx >= len(v.chipFolders) {
 			return
 		}
-		target := v.folders[idx]
-		v.mw.ConfirmDestructive(
-			state.Tr("library.removeSource", "Remove Library Folder?"),
-			fmt.Sprintf("%s (%s)", state.Tr("library.removeFolderMessage", "Files on disk are not deleted."), target),
-			state.Tr("library.removeSource", "Remove"),
-			func() {
-				if err := v.app.Prefs.RemoveLibraryFolder(target); err != nil {
-					v.mw.ShowToast("Failed to remove folder: " + err.Error())
-					return
-				}
-				v.Refresh()
-			},
-		)
+		target := v.chipFolders[fIdx]
+		// Clicking trailing remove glyph zone removes the configured folder; clicking body filters by folder.
+		bounds := graphene.RectAlloc()
+		if child.ComputeBounds(&chipFlow.Widget, bounds) && bounds.GetWidth() > 0 {
+			relX := x - float64(bounds.GetX())
+			if relX >= float64(bounds.GetWidth())-28 {
+				bounds.Free()
+				v.confirmRemoveFolder(target)
+				return
+			}
+		}
+		bounds.Free()
+		if v.activeFolder == target {
+			v.activeFolder = ""
+		} else {
+			v.activeFolder = target
+		}
+		v.rebuildFolderChips(v.app.Prefs.Snapshot().LibraryFolders)
+		v.applyFilter()
 	}
-	folderList.ConnectRowActivated(&v.onFolderClicked)
-	folderSection.Append(&folderTitle.Widget)
-	folderSection.Append(&folderList.Widget)
-	folderClamp.SetChild(&folderSection.Widget)
-	root.Append(&folderClamp.Widget)
+	chipClick.ConnectPressed(&v.onChipClick)
+	chipFlow.AddController(&chipClick.EventController)
+	root.Append(&chipFlow.Widget)
 
 	stack := gtk.NewStack()
 	stack.SetVexpand(true)
 	v.statusStack = stack
 
+	// Page 1: Responsive 2:3 Poster Grid (full width, fills wide displays cleanly).
 	scroller := gtk.NewScrolledWindow()
 	scroller.SetVexpand(true)
-	clamp := adw.NewClamp()
-	clamp.SetMaximumSize(960)
-	clamp.SetMarginTop(SpaceMD)
-	clamp.SetMarginBottom(SpaceXL)
-	clamp.SetMarginStart(SpaceLG)
-	clamp.SetMarginEnd(SpaceLG)
+	scroller.SetPolicy(gtk.PolicyNeverValue, gtk.PolicyAutomaticValue)
 
-	contentBox := gtk.NewBox(gtk.OrientationVerticalValue, SpaceMD)
-	list := gtk.NewListBox()
-	list.AddCssClass("boxed-list")
-	list.SetSelectionMode(gtk.SelectionNoneValue)
-	list.SetActivateOnSingleClick(true)
-	list.SetValign(gtk.AlignStartValue)
-	setA11yLabel(list, state.Tr("a11y.localMediaItems", "Local media items"))
-	v.listBox = list
+	gridFlow := gtk.NewFlowBox()
+	gridFlow.SetSelectionMode(gtk.SelectionNoneValue)
+	gridFlow.SetActivateOnSingleClick(true)
+	gridFlow.SetColumnSpacing(SpaceMD)
+	gridFlow.SetRowSpacing(SpaceMD)
+	gridFlow.SetMinChildrenPerLine(2)
+	gridFlow.SetMaxChildrenPerLine(7)
+	gridFlow.SetHomogeneous(true)
+	gridFlow.SetMarginTop(SpaceMD)
+	gridFlow.SetMarginBottom(SpaceXL)
+	gridFlow.SetMarginStart(SpaceLG)
+	gridFlow.SetMarginEnd(SpaceLG)
+	gridFlow.SetValign(gtk.AlignStartValue)
+	setA11yLabel(gridFlow, state.Tr("a11y.localMediaItems", "Local media items"))
+	v.gridFlow = gridFlow
 
-	v.onRowActivated = func(_ gtk.ListBox, rowPtr uintptr) {
+	v.onGridActivate = func(_ gtk.FlowBox, childPtr uintptr) {
+		if childPtr == 0 {
+			return
+		}
+		child := gtk.FlowBoxChildNewFromInternalPtr(childPtr)
+		if child == nil {
+			return
+		}
+		idx := int(child.GetIndex())
+		if idx < 0 || idx >= len(v.gridEntries) {
+			return
+		}
+		ge := v.gridEntries[idx]
+		if ge.isShow {
+			v.activeShowKey = ge.showName
+			v.openShowDrillIn(ge)
+			return
+		}
+		cp := ge.rep
+		v.selectedItem = &cp
+		v.playItem(ge.rep, 0)
+	}
+	gridFlow.ConnectChildActivated(&v.onGridActivate)
+	scroller.SetChild(&gridFlow.Widget)
+
+	// Page 2: TV Show Season / Episode Drill-in View.
+	epScroll := gtk.NewScrolledWindow()
+	epScroll.SetVexpand(true)
+	epScroll.SetPolicy(gtk.PolicyNeverValue, gtk.PolicyAutomaticValue)
+	epBox := gtk.NewBox(gtk.OrientationVerticalValue, SpaceMD)
+	epBox.SetMarginTop(SpaceMD)
+	epBox.SetMarginBottom(SpaceXL)
+	epBox.SetMarginStart(SpaceLG)
+	epBox.SetMarginEnd(SpaceLG)
+
+	showHead := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
+	backBtn := gtk.NewButtonWithLabel(state.Tr("library.backToLocalMedia", "Back to Local Media"))
+	backBtn.SetIconName("go-previous-symbolic")
+	backBtn.AddCssClass("flat")
+	v.onBackShow = func(_ gtk.Button) {
+		v.activeShowKey = ""
+		v.applyFilter()
+	}
+	backBtn.ConnectClicked(&v.onBackShow)
+	showHead.Append(&backBtn.Widget)
+
+	showMetaBox := gtk.NewBox(gtk.OrientationVerticalValue, 2)
+	showMetaBox.SetHexpand(true)
+	showTitleLbl := gtk.NewLabel("")
+	showTitleLbl.AddCssClass("title-2")
+	showTitleLbl.SetXalign(0)
+	showMetaLbl := gtk.NewLabel("")
+	showMetaLbl.AddCssClass("caption")
+	showMetaLbl.AddCssClass("dim-label")
+	showMetaLbl.SetXalign(0)
+	v.showTitleLbl = showTitleLbl
+	v.showMetaLbl = showMetaLbl
+	showMetaBox.Append(&showTitleLbl.Widget)
+	showMetaBox.Append(&showMetaLbl.Widget)
+	showHead.Append(&showMetaBox.Widget)
+	v.showHeaderBox = showHead
+	epBox.Append(&showHead.Widget)
+
+	epList := gtk.NewListBox()
+	epList.AddCssClass("boxed-list")
+	epList.SetSelectionMode(gtk.SelectionNoneValue)
+	epList.SetActivateOnSingleClick(true)
+	epList.SetValign(gtk.AlignStartValue)
+	v.showEpList = epList
+	v.setupContextActions(gridFlow)
+	v.setupEpisodeContextMenu(epList)
+
+	v.onEpActivate = func(_ gtk.ListBox, rowPtr uintptr) {
 		if rowPtr == 0 {
 			return
 		}
@@ -221,24 +311,16 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 			return
 		}
 		idx := int(row.GetIndex())
-		if idx < 0 || idx >= len(v.items) {
+		if idx < 0 || idx >= len(v.activeEpisodes) {
 			return
 		}
-		it := v.items[idx]
-		sub := ""
-		if len(it.SubtitlePaths) > 0 {
-			sub = it.SubtitlePaths[0]
-		}
-		v.mw.Cinema.SetQueue(v.itemPaths(), idx)
-		v.mw.Navigate(models.Route{Kind: "cinema"})
-		v.mw.Cinema.OpenMediaWithArtwork(it.Path, it.Title, sub, it.PosterPath, 0)
+		v.playItem(v.activeEpisodes[idx], 0)
 	}
-	list.ConnectRowActivated(&v.onRowActivated)
-	contentBox.Append(&list.Widget)
+	epList.ConnectRowActivated(&v.onEpActivate)
+	epBox.Append(&epList.Widget)
+	epScroll.SetChild(&epBox.Widget)
 
-	clamp.SetChild(&contentBox.Widget)
-	scroller.SetChild(&clamp.Widget)
-
+	// Page 3: Scanning spinner.
 	scanningBox := gtk.NewBox(gtk.OrientationVerticalValue, SpaceMD)
 	scanningBox.SetValign(gtk.AlignCenterValue)
 	scanningBox.SetHalign(gtk.AlignCenterValue)
@@ -252,7 +334,7 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 	}
 	scanTitle := gtk.NewLabel(state.Tr("library.scanningTitle", "Scanning Library…"))
 	scanTitle.AddCssClass("title-3")
-	scanDesc := gtk.NewLabel(state.Tr("library.scanningSubtitle", "Inspecting configured folders and sidecar NFO metadata in the background."))
+	scanDesc := gtk.NewLabel(state.Tr("library.scanningSubtitle", "Inspecting configured folders and sidecar metadata in the background."))
 	scanDesc.AddCssClass("dim-label")
 	scanDesc.SetWrap(true)
 	scanDesc.SetJustify(gtk.JustifyCenterValue)
@@ -260,24 +342,26 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 	scanningBox.Append(&scanTitle.Widget)
 	scanningBox.Append(&scanDesc.Widget)
 
+	// Page 4: No folders status.
 	noFolders := adw.NewStatusPage()
 	noFolders.SetIconName("folder-videos-symbolic")
-	noFolders.SetTitle(state.Tr("library.addSourcePrompt", "No Local Media Folders"))
+	noFolders.SetTitle(state.Tr("library.emptyAllTitle", "No Local Media Yet"))
 	noFolders.SetDescription(state.Tr("library.addSourceMessage", "Choose a folder containing videos or audio files."))
-	cta := gtk.NewButtonWithLabel(state.Tr("action.addFolder", "Add Library Folder…"))
+	cta := gtk.NewButtonWithLabel(state.Tr("action.addFolder", "Add Folder…"))
 	cta.AddCssClass("pill")
 	cta.AddCssClass("suggested-action")
 	cta.SetHalign(gtk.AlignCenterValue)
 	cta.ConnectClicked(&v.onAdd)
 	noFolders.SetChild(&cta.Widget)
 
+	// Page 5: Empty folder status.
 	emptyFolder := adw.NewStatusPage()
 	emptyFolder.SetIconName("folder-symbolic")
-	emptyFolder.SetTitle(state.Tr("library.emptyFolder", "No Media Files Found"))
-	emptyFolder.SetDescription(state.Tr("library.emptyFolderHint", "Configured folders contained no matching media files."))
+	emptyFolder.SetTitle(state.Tr("library.emptyFolder", "No Videos in This Folder"))
+	emptyFolder.SetDescription(state.Tr("library.emptyFolderHint", "This folder does not contain any supported video files."))
 	efBtnBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
 	efBtnBox.SetHalign(gtk.AlignCenterValue)
-	rescanCTA := gtk.NewButtonWithLabel(state.Tr("action.retry", "Rescan"))
+	rescanCTA := gtk.NewButtonWithLabel(state.Tr("action.retry", "Retry"))
 	rescanCTA.AddCssClass("pill")
 	rescanCTA.ConnectClicked(&v.onRescan)
 	addCTA2 := gtk.NewButtonWithLabel(state.Tr("action.addFolder", "Add Folder…"))
@@ -288,7 +372,8 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 	efBtnBox.Append(&addCTA2.Widget)
 	emptyFolder.SetChild(&efBtnBox.Widget)
 
-	stack.AddNamed(&scroller.Widget, "list")
+	stack.AddNamed(&scroller.Widget, "grid")
+	stack.AddNamed(&epScroll.Widget, "show")
 	stack.AddNamed(&scanningBox.Widget, "scanning")
 	stack.AddNamed(&noFolders.Widget, "no-folders")
 	stack.AddNamed(&emptyFolder.Widget, "empty-folder")
@@ -296,6 +381,152 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 
 	v.Refresh()
 	return v
+}
+
+func (v *LocalMediaView) setupContextActions(gridFlow *gtk.FlowBox) {
+	grp := gio.NewSimpleActionGroup()
+
+	actPlay := gio.NewSimpleAction("play", nil)
+	v.onCtxPlay = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextItem != nil {
+			v.playItem(*v.contextItem, -1)
+		}
+	}
+	actPlay.ConnectActivate(&v.onCtxPlay)
+	grp.AddAction(actPlay)
+
+	actDetails := gio.NewSimpleAction("details", nil)
+	v.onCtxDetails = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextItem != nil {
+			v.ShowDetails(*v.contextItem)
+		}
+	}
+	actDetails.ConnectActivate(&v.onCtxDetails)
+	grp.AddAction(actDetails)
+
+	actStart := gio.NewSimpleAction("from-start", nil)
+	v.onCtxFromStart = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextItem != nil {
+			v.playItem(*v.contextItem, 0)
+		}
+	}
+	actStart.ConnectActivate(&v.onCtxFromStart)
+	grp.AddAction(actStart)
+
+	actFix := gio.NewSimpleAction("fix-match", nil)
+	v.onCtxFixMatch = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextItem != nil {
+			v.PromptFixMatch(*v.contextItem)
+		}
+	}
+	actFix.ConnectActivate(&v.onCtxFixMatch)
+	grp.AddAction(actFix)
+
+	actReveal := gio.NewSimpleAction("reveal", nil)
+	v.onCtxReveal = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextItem != nil {
+			v.revealItemFolder(*v.contextItem)
+		}
+	}
+	actReveal.ConnectActivate(&v.onCtxReveal)
+	grp.AddAction(actReveal)
+
+	actWall := gio.NewSimpleAction("videowall", nil)
+	v.onCtxVideoWall = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextItem != nil {
+			v.mw.VideoWall.AddTile(v.contextItem.Path, v.contextItem.Title)
+			v.mw.Navigate(models.Route{Kind: "videowall"})
+		}
+	}
+	actWall.ConnectActivate(&v.onCtxVideoWall)
+	grp.AddAction(actWall)
+
+	actWatched := gio.NewSimpleAction("toggle-watched", nil)
+	v.onCtxWatched = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextItem == nil {
+			return
+		}
+		cur := v.app.Prefs.IsLocalWatched(v.contextItem.Path)
+		_ = v.app.Prefs.SetLocalWatched(v.contextItem.Path, !cur)
+		v.applyFilter()
+	}
+	actWatched.ConnectActivate(&v.onCtxWatched)
+	grp.AddAction(actWatched)
+
+	v.Root.InsertActionGroup("libcard", grp)
+
+	pop := gtk.NewPopoverMenuFromModel(&gio.NewMenu().MenuModel)
+	pop.SetHasArrow(true)
+	pop.SetParent(&v.Root.Widget)
+	v.contextPopover = pop
+
+	right := gtk.NewGestureClick()
+	right.SetButton(3)
+	v.onGridRight = func(_ gtk.GestureClick, _ int32, x, y float64) {
+		child := gridFlow.GetChildAtPos(int32(x), int32(y))
+		if child == nil {
+			return
+		}
+		idx := int(child.GetIndex())
+		if idx < 0 || idx >= len(v.gridEntries) {
+			return
+		}
+		cp := v.gridEntries[idx].rep
+		v.contextItem = &cp
+		v.selectedItem = &cp
+		rx, ry := x, y
+		gridFlow.TranslateCoordinates(&v.Root.Widget, x, y, &rx, &ry)
+		v.popupItemMenu(v.contextPopover, cp, int32(rx), int32(ry))
+	}
+	right.ConnectPressed(&v.onGridRight)
+	gridFlow.AddController(&right.EventController)
+}
+
+func (v *LocalMediaView) setupEpisodeContextMenu(epList *gtk.ListBox) {
+	pop := gtk.NewPopoverMenuFromModel(&gio.NewMenu().MenuModel)
+	pop.SetHasArrow(true)
+	pop.SetParent(&v.Root.Widget)
+	v.epContextPop = pop
+
+	right := gtk.NewGestureClick()
+	right.SetButton(3)
+	v.onEpRight = func(_ gtk.GestureClick, _ int32, x, y float64) {
+		row := epList.GetRowAtY(int32(y))
+		if row == nil {
+			return
+		}
+		idx := int(row.GetIndex())
+		if idx < 0 || idx >= len(v.activeEpisodes) {
+			return
+		}
+		cp := v.activeEpisodes[idx]
+		v.contextItem = &cp
+		v.selectedItem = &cp
+		rx, ry := x, y
+		epList.TranslateCoordinates(&v.Root.Widget, x, y, &rx, &ry)
+		v.popupItemMenu(v.epContextPop, cp, int32(rx), int32(ry))
+	}
+	right.ConnectPressed(&v.onEpRight)
+	epList.AddController(&right.EventController)
+}
+
+func (v *LocalMediaView) popupItemMenu(pop *gtk.PopoverMenu, item models.LocalMediaItem, x, y int32) {
+	menu := gio.NewMenu()
+	menu.Append(state.Tr("action.play", "Play"), "libcard.play")
+	menu.Append(state.Tr("library.details", "Details")+"…", "libcard.details")
+	menu.Append(state.Tr("library.playFromStart", "Play from Start"), "libcard.from-start")
+	menu.Append(state.Tr("library.fixMatch", "Fix Match…"), "libcard.fix-match")
+	menu.Append(revealInFolderLabel(), "libcard.reveal")
+	menu.Append(state.Tr("nav.tubeWall", "Video Wall"), "libcard.videowall")
+	if v.app.Prefs.IsLocalWatched(item.Path) {
+		menu.Append(state.Tr("library.markUnwatchedShort", "Mark Unwatched"), "libcard.toggle-watched")
+	} else {
+		menu.Append(state.Tr("library.markWatchedShort", "Mark Watched"), "libcard.toggle-watched")
+	}
+	pop.SetMenuModel(&menu.MenuModel)
+	rect := gdk.Rectangle{X: x, Y: y, Width: 1, Height: 1}
+	pop.SetPointingTo(&rect)
+	pop.Popup()
 }
 
 func (v *LocalMediaView) FocusSearch() {
@@ -306,6 +537,7 @@ func (v *LocalMediaView) FocusSearch() {
 
 func (v *LocalMediaView) setTab(kind string, activeIdx int) {
 	v.tabFilter = kind
+	v.activeShowKey = ""
 	for i, b := range v.tabButtons {
 		if i == activeIdx {
 			b.RemoveCssClass("flat")
@@ -318,12 +550,126 @@ func (v *LocalMediaView) setTab(kind string, activeIdx int) {
 	v.applyFilter()
 }
 
-func (v *LocalMediaView) itemPaths() []string {
-	out := make([]string, len(v.items))
-	for i, it := range v.items {
-		out[i] = it.Path
+func (v *LocalMediaView) playItem(it models.LocalMediaItem, seek float64) {
+	if seek < 0 {
+		seek = v.historyPositionFor(it.Path)
 	}
-	return out
+	sub := ""
+	if len(it.SubtitlePaths) > 0 {
+		sub = it.SubtitlePaths[0]
+	}
+	queue := v.activeEpisodes
+	if len(queue) == 0 {
+		queue = v.allItems
+	}
+	paths := make([]string, len(queue))
+	qIdx := 0
+	for i, q := range queue {
+		paths[i] = q.Path
+		if q.Path == it.Path {
+			qIdx = i
+		}
+	}
+	v.mw.Cinema.SetQueue(paths, qIdx)
+	v.mw.Navigate(models.Route{Kind: "cinema"})
+	v.mw.Cinema.OpenMediaWithArtwork(it.Path, it.Title, sub, it.PosterPath, seek)
+}
+
+func (v *LocalMediaView) historyPositionFor(path string) float64 {
+	if v.app.History == nil {
+		return 0
+	}
+	clean := filepath.Clean(path)
+	for _, e := range v.app.History.Entries() {
+		if e.SourceKind == "local" && filepath.Clean(e.ResumeTarget) == clean && e.PositionSeconds != nil && *e.PositionSeconds > 0 && !e.IsCompleted {
+			return *e.PositionSeconds
+		}
+	}
+	return 0
+}
+
+func (v *LocalMediaView) historyFractionFor(path string) (float64, bool) {
+	if v.app.History == nil {
+		return 0, false
+	}
+	clean := filepath.Clean(path)
+	for _, e := range v.app.History.Entries() {
+		if e.SourceKind == "local" && filepath.Clean(e.ResumeTarget) == clean && e.PositionSeconds != nil && e.DurationSeconds != nil && *e.DurationSeconds > 0 {
+			f := *e.PositionSeconds / *e.DurationSeconds
+			if f > 0 && f < 0.98 {
+				return f, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func (v *LocalMediaView) revealItemFolder(it models.LocalMediaItem) {
+	launcher := gtk.NewUriLauncher("file://" + filepath.Dir(it.Path))
+	cb, token := registerAsyncCallback(func(resPtr uintptr) {
+		ok, err := launcher.LaunchFinish(wrapAsyncResult(resPtr))
+		if err != nil || !ok {
+			v.mw.ShowToast(state.Tr("action.openInDefaultApp", "Open folder failed"))
+		}
+	})
+	launcher.Launch(&v.mw.Win.Window, nil, cb, token)
+}
+
+func (v *LocalMediaView) confirmRemoveFolder(target string) {
+	v.mw.ConfirmDestructive(
+		state.Tr("library.removeSource", "Remove Source?"),
+		fmt.Sprintf("%s (%s)", state.Tr("library.removeFolderMessage", "Files on disk are not deleted."), target),
+		state.Tr("library.removeSource", "Remove Source"),
+		func() {
+			if err := v.app.Prefs.RemoveLibraryFolder(target); err != nil {
+				v.mw.ShowToast(err.Error())
+				return
+			}
+			if v.activeFolder == target {
+				v.activeFolder = ""
+			}
+			v.Refresh()
+		},
+	)
+}
+
+func (v *LocalMediaView) rebuildFolderChips(folders []string) {
+	clearFlowBoxChildren(v.chipFlow)
+	v.chipFolders = slices.Clone(folders)
+	v.chipFlow.SetVisible(len(folders) > 0)
+	if len(folders) == 0 {
+		return
+	}
+	// Leading "All" chip.
+	allChip := gtk.NewLabel(state.Tr("library.filterAllMedia", "All"))
+	if v.activeFolder == "" {
+		allChip.AddCssClass("scena-folder-chip-active")
+	} else {
+		allChip.AddCssClass("scena-folder-chip")
+	}
+	v.chipFlow.Insert(&allChip.Widget, -1)
+
+	for _, f := range folders {
+		chip := gtk.NewBox(gtk.OrientationHorizontalValue, 6)
+		if v.activeFolder == f {
+			chip.AddCssClass("scena-folder-chip-active")
+		} else {
+			chip.AddCssClass("scena-folder-chip")
+		}
+		ic := gtk.NewImageFromIconName("folder-symbolic")
+		ic.SetPixelSize(13)
+		lbl := gtk.NewLabel(baseNameOrFull(f))
+		lbl.SetEllipsize(pango.EllipsizeEndValue)
+		lbl.SetMaxWidthChars(18)
+		rm := gtk.NewImageFromIconName("window-close-symbolic")
+		rm.SetPixelSize(12)
+		rm.SetOpacity(0.75)
+		chip.SetTooltipText(f)
+		chip.Append(&ic.Widget)
+		chip.Append(&lbl.Widget)
+		chip.Append(&rm.Widget)
+		v.chipFlow.Insert(&chip.Widget, -1)
+	}
 }
 
 func (v *LocalMediaView) PromptAddFolder() {
@@ -343,11 +689,11 @@ func (v *LocalMediaView) PromptAddFolder() {
 				p.LibraryFolders = append(p.LibraryFolders, folder)
 			}
 		}); err != nil {
-			v.mw.ShowToast("Failed to save library folder: " + err.Error())
+			v.mw.ShowToast(err.Error())
 			return
 		}
 		v.Refresh()
-		v.mw.ShowToast("Added library folder: " + filepath.Base(folder))
+		v.mw.ShowToast(baseNameOrFull(folder))
 	})
 	dlg.SelectFolder(&v.mw.Win.Window, nil, cb, token)
 }
@@ -356,7 +702,7 @@ func (v *LocalMediaView) PromptFixMatch(item models.LocalMediaItem) {
 	cp := item
 	v.fixTarget = &cp
 	if v.fixMatchDlg == nil {
-		dlg := adw.NewAlertDialog(state.Tr("library.fixMatchTitle", "Fix Match"), state.Tr("library.fixMatchManualSection", "Manually pin IMDb or Douban metadata in local SQLite cache."))
+		dlg := adw.NewAlertDialog(state.Tr("library.fixMatchTitle", "Fix Match"), state.Tr("library.fixMatchManualSection", "Manual Match"))
 		box := gtk.NewBox(gtk.OrientationVerticalValue, SpaceSM)
 		imdbEnt := gtk.NewEntry()
 		imdbEnt.SetPlaceholderText(state.Tr("library.fixMatchIMDbID", "IMDb ID (e.g. tt1375666)"))
@@ -368,7 +714,7 @@ func (v *LocalMediaView) PromptFixMatch(item models.LocalMediaItem) {
 		box.Append(&dbEnt.Widget)
 		box.Append(&scEnt.Widget)
 		dlg.SetExtraChild(&box.Widget)
-		dlg.AddResponse("cancel", "Cancel")
+		dlg.AddResponse("cancel", state.Tr("panel.cancel", "Cancel"))
 		dlg.AddResponse("save", state.Tr("library.fixMatchPin", "Pin Match"))
 		dlg.SetResponseAppearance("save", adw.ResponseSuggestedValue)
 		dlg.SetDefaultResponse("save")
@@ -396,7 +742,7 @@ func (v *LocalMediaView) PromptFixMatch(item models.LocalMediaItem) {
 				}
 			}
 			if err := v.app.Kernel.PutRatingsPin(v.app.RatingsCacheHandle, pin); err != nil {
-				v.mw.ShowToast("Fix Match save failed: " + err.Error())
+				v.mw.ShowToast(err.Error())
 				return
 			}
 			v.mw.ShowToast(state.Tr("library.fixMatchAppliedMatch", "Match saved."))
@@ -406,43 +752,24 @@ func (v *LocalMediaView) PromptFixMatch(item models.LocalMediaItem) {
 		v.fixMatchDlg = dlg
 	}
 	v.fixIMDbEnt.SetText(item.IMDbID)
-	v.fixDoubanEnt.SetText("")
-	v.fixScoreEnt.SetText("")
+	v.fixDoubanEnt.SetText(item.DoubanID)
+	if item.DoubanScore != nil {
+		v.fixScoreEnt.SetText(fmt.Sprintf("%.1f", *item.DoubanScore))
+	} else {
+		v.fixScoreEnt.SetText("")
+	}
 	v.fixMatchDlg.Present(&v.mw.Win.Widget)
-}
-
-func (v *LocalMediaView) rebuildFolderRows(folders []string) {
-	for {
-		child := v.folderList.GetFirstChild()
-		if child == nil {
-			break
-		}
-		v.folderList.Remove(child)
-	}
-	v.folders = slices.Clone(folders)
-	v.folderSection.SetVisible(len(folders) > 0)
-	for _, f := range folders {
-		row := adw.NewActionRow()
-		row.SetActivatable(true)
-		row.SetTitle(baseNameOrFull(f))
-		row.SetSubtitle(f)
-		ic := gtk.NewImageFromIconName("folder-symbolic")
-		row.AddPrefix(&ic.Widget)
-		rm := gtk.NewImageFromIconName("user-trash-symbolic")
-		row.AddSuffix(&rm.Widget)
-		v.folderList.Append(&row.Widget)
-	}
 }
 
 func (v *LocalMediaView) Refresh() {
 	snap := v.app.Prefs.Snapshot()
 	hidden := v.app.History.HiddenFolderPaths()
-	v.rebuildFolderRows(snap.LibraryFolders)
+	v.rebuildFolderChips(snap.LibraryFolders)
 
 	if len(snap.LibraryFolders) == 0 {
 		v.scanGen.Add(1)
 		v.allItems = nil
-		v.items = nil
+		v.gridEntries = nil
 		v.statusStack.SetVisibleChildName("no-folders")
 		return
 	}
@@ -466,24 +793,30 @@ func (v *LocalMediaView) Refresh() {
 	}()
 }
 
+func isTVItem(it models.LocalMediaItem) bool {
+	kind := strings.ToLower(it.Kind)
+	return kind == "tv" || kind == "episode" || it.Season != nil
+}
+
 func (v *LocalMediaView) applyFilter() {
-	for {
-		child := v.listBox.GetFirstChild()
-		if child == nil {
-			break
-		}
-		v.listBox.Remove(child)
-	}
+	clearFlowBoxChildren(v.gridFlow)
 	filtered := make([]models.LocalMediaItem, 0, len(v.allItems))
 	for _, it := range v.allItems {
-		kind := strings.ToLower(it.Kind)
-		if v.tabFilter == "movie" && (kind == "tv" || kind == "episode" || kind == "audio") {
+		if v.activeFolder != "" {
+			cleanF := filepath.Clean(v.activeFolder)
+			cleanP := filepath.Clean(it.Path)
+			if cleanP != cleanF && !strings.HasPrefix(cleanP, cleanF+string(filepath.Separator)) {
+				continue
+			}
+		}
+		tv := isTVItem(it)
+		if v.tabFilter == "movie" && (tv || strings.ToLower(it.Kind) == "audio") {
 			continue
 		}
-		if v.tabFilter == "tv" && kind != "tv" && kind != "episode" && it.Season == nil {
+		if v.tabFilter == "tv" && !tv {
 			continue
 		}
-		if v.tabFilter == "audio" && kind != "audio" {
+		if v.tabFilter == "audio" && strings.ToLower(it.Kind) != "audio" {
 			continue
 		}
 		if v.query != "" && !strings.Contains(strings.ToLower(it.Title), v.query) && !strings.Contains(strings.ToLower(it.Plot), v.query) {
@@ -491,99 +824,61 @@ func (v *LocalMediaView) applyFilter() {
 		}
 		filtered = append(filtered, it)
 	}
-	// Group TV items cleanly by show title + season + episode.
-	sort.SliceStable(filtered, func(i, j int) bool {
-		if v.tabFilter == "tv" {
-			ti, tj := strings.ToLower(filtered[i].Title), strings.ToLower(filtered[j].Title)
-			if ti != tj {
-				return ti < tj
-			}
-			si, sj := 0, 0
-			if filtered[i].Season != nil {
-				si = *filtered[i].Season
-			}
-			if filtered[j].Season != nil {
-				sj = *filtered[j].Season
-			}
-			if si != sj {
-				return si < sj
-			}
-			ei, ej := 0, 0
-			if filtered[i].Episode != nil {
-				ei = *filtered[i].Episode
-			}
-			if filtered[j].Episode != nil {
-				ej = *filtered[j].Episode
-			}
-			return ei < ej
-		}
-		return strings.ToLower(filtered[i].Title) < strings.ToLower(filtered[j].Title)
-	})
 
-	v.items = filtered
-	if len(filtered) == 0 {
+	// Group TV episodes into Show Cards!
+	showIdx := map[string]int{}
+	entries := make([]libraryGridEntry, 0, len(filtered))
+	for _, it := range filtered {
+		if isTVItem(it) {
+			key := strings.ToLower(strings.TrimSpace(it.Title))
+			if idx, ok := showIdx[key]; ok {
+				entries[idx].episodes = append(entries[idx].episodes, it)
+				if !v.app.Prefs.IsLocalWatched(it.Path) {
+					entries[idx].unwatch++
+				}
+				if entries[idx].rep.PosterPath == "" && it.PosterPath != "" {
+					entries[idx].rep.PosterPath = it.PosterPath
+				}
+				continue
+			}
+			unw := 0
+			if !v.app.Prefs.IsLocalWatched(it.Path) {
+				unw = 1
+			}
+			showIdx[key] = len(entries)
+			entries = append(entries, libraryGridEntry{
+				isShow:   true,
+				showName: it.Title,
+				rep:      it,
+				episodes: []models.LocalMediaItem{it},
+				unwatch:  unw,
+			})
+		} else {
+			entries = append(entries, libraryGridEntry{rep: it})
+		}
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		return strings.ToLower(entries[i].rep.Title) < strings.ToLower(entries[j].rep.Title)
+	})
+	v.gridEntries = entries
+
+	// Stay inside TV show drill-in view if still active.
+	if v.activeShowKey != "" {
+		for _, ge := range entries {
+			if ge.isShow && ge.showName == v.activeShowKey {
+				v.openShowDrillIn(ge)
+				return
+			}
+		}
+		v.activeShowKey = ""
+	}
+
+	if len(entries) == 0 {
 		v.statusStack.SetVisibleChildName("empty-folder")
 		return
 	}
-	for _, it := range filtered {
-		v.appendMediaRow(it)
+	for i, ge := range entries {
+		v.appendPosterCard(ge, i)
 	}
-	v.statusStack.SetVisibleChildName("list")
-}
-
-func (v *LocalMediaView) appendMediaRow(it models.LocalMediaItem) {
-	row := adw.NewActionRow()
-	row.SetActivatable(true)
-	title := it.Title
-	if it.Year != nil {
-		title = fmt.Sprintf("%s (%d)", it.Title, *it.Year)
-	}
-	if it.Season != nil && it.Episode != nil {
-		title = fmt.Sprintf("%s · S%02dE%02d", title, *it.Season, *it.Episode)
-	}
-	row.SetTitle(title)
-
-	meta := []string{strings.ToUpper(it.Kind)}
-	if it.Season != nil {
-		meta = append(meta, fmt.Sprintf(state.Tr("library.seasonNumberFormat", "Season %d"), *it.Season))
-	}
-	if len(it.SourceTags) > 0 {
-		meta = append(meta, strings.Join(it.SourceTags, " · "))
-	}
-	if len(it.SubtitlePaths) > 0 {
-		meta = append(meta, fmt.Sprintf("%d sub", len(it.SubtitlePaths)))
-	}
-	if it.IMDbRating != nil {
-		meta = append(meta, fmt.Sprintf("IMDb %.1f", *it.IMDbRating))
-	}
-	if it.Plot != "" {
-		plot := strings.TrimSpace(it.Plot)
-		if len(plot) > 110 {
-			plot = plot[:110] + "…"
-		}
-		meta = append(meta, plot)
-	}
-	row.SetSubtitle(strings.Join(meta, " · "))
-
-	if it.PosterPath != "" {
-		if tex, err := gdk.NewTextureFromFilename(it.PosterPath); err == nil && tex != nil {
-			img := gtk.NewImageFromPaintable(tex)
-			img.AddCssClass("scena-poster-thumb")
-			img.SetPixelSize(52)
-			img.SetValign(gtk.AlignCenterValue)
-			img.SetHalign(gtk.AlignCenterValue)
-			tex.Unref()
-			row.AddPrefix(&img.Widget)
-		}
-	} else {
-		icon := gtk.NewImageFromIconName("video-x-generic-symbolic")
-		if it.Kind == "audio" {
-			icon = gtk.NewImageFromIconName("audio-x-generic-symbolic")
-		}
-		row.AddPrefix(&icon.Widget)
-	}
-
-	playIcon := gtk.NewImageFromIconName("media-playback-start-symbolic")
-	row.AddSuffix(&playIcon.Widget)
-	v.listBox.Append(&row.Widget)
+	v.statusStack.SetVisibleChildName("grid")
 }

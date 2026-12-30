@@ -1,6 +1,8 @@
 package state
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -59,6 +61,31 @@ func (s *WatchHistoryStore) Reload() {
 		s.corrupt = msg
 	} else {
 		s.corrupt = ""
+		// Preserve optional UI-display imdbRating fields from JSON that Rust core omits on round-trip.
+		if raw, rErr := os.ReadFile(s.path); rErr == nil {
+			var doc struct {
+				Entries []struct {
+					ID         string   `json:"id"`
+					IMDbRating *float64 `json:"imdbRating"`
+				} `json:"entries"`
+			}
+			if json.Unmarshal(raw, &doc) == nil && len(doc.Entries) > 0 {
+				ratings := make(map[string]float64, len(doc.Entries))
+				for _, e := range doc.Entries {
+					if e.ID != "" && e.IMDbRating != nil && *e.IMDbRating > 0 {
+						ratings[e.ID] = *e.IMDbRating
+					}
+				}
+				for i := range s.doc.Entries {
+					if s.doc.Entries[i].IMDbRating == nil {
+						if r, ok := ratings[s.doc.Entries[i].ID]; ok {
+							rv := r
+							s.doc.Entries[i].IMDbRating = &rv
+						}
+					}
+				}
+			}
+		}
 	}
 }
 

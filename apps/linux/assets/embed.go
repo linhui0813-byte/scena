@@ -1,6 +1,6 @@
 package assets
 
-import _ "embed"
+import "embed"
 
 // Embedded multi-size hicolor PNG app icons exported as StatusNotifierItem
 // IconPixmap payloads so uninstalled builds render Scena's real tray icon.
@@ -13,4 +13,7 @@ var (
 
 	//go:embed icons/hicolor/48x48/apps/scena.png
 	ScenaIcon48PNG []byte
+
+	//go:embed channel-symbols/*.svg
+	ChannelSymbolsFS embed.FS
 )

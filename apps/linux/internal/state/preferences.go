@@ -239,6 +239,15 @@ func clonePrefs(src models.Preferences) models.Preferences {
 	for k, v := range src.ExtraAllowedHosts {
 		cp.ExtraAllowedHosts[k] = slices.Clone(v)
 	}
+	cp.CustomUserAgentByChannel = make(map[string]string, len(src.CustomUserAgentByChannel))
+	for k, v := range src.CustomUserAgentByChannel {
+		cp.CustomUserAgentByChannel[k] = v
+	}
+	cp.WatchedLocalPaths = slices.Clone(src.WatchedLocalPaths)
+	if src.PreferDarkThemeOnWebsites != nil {
+		b := *src.PreferDarkThemeOnWebsites
+		cp.PreferDarkThemeOnWebsites = &b
+	}
 	return cp
 }
 
@@ -377,6 +386,68 @@ func (s *PreferencesStore) AddExtraAllowedHost(pluginID, host string) error {
 		}
 		if !slices.Contains(p.ExtraAllowedHosts[pluginID], host) {
 			p.ExtraAllowedHosts[pluginID] = append(p.ExtraAllowedHosts[pluginID], host)
+		}
+	})
+}
+
+// PreferDarkThemeOnWebsites mirrors macOS default: enabled when unset on legacy configs.
+func (s *PreferencesStore) PreferDarkThemeOnWebsites() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current.PreferDarkThemeOnWebsites == nil {
+		return true
+	}
+	return *s.current.PreferDarkThemeOnWebsites
+}
+
+func (s *PreferencesStore) SetPreferDarkThemeOnWebsites(enabled bool) error {
+	return s.Update(func(p *models.Preferences) {
+		v := enabled
+		p.PreferDarkThemeOnWebsites = &v
+	})
+}
+
+func (s *PreferencesStore) GetCustomUserAgent(pluginID string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return strings.TrimSpace(s.current.CustomUserAgentByChannel[pluginID])
+}
+
+func (s *PreferencesStore) SetCustomUserAgent(pluginID, ua string) error {
+	ua = strings.TrimSpace(ua)
+	return s.Update(func(p *models.Preferences) {
+		if p.CustomUserAgentByChannel == nil {
+			p.CustomUserAgentByChannel = map[string]string{}
+		}
+		if ua == "" {
+			delete(p.CustomUserAgentByChannel, pluginID)
+			return
+		}
+		p.CustomUserAgentByChannel[pluginID] = ua
+	})
+}
+
+func (s *PreferencesStore) IsLocalWatched(path string) bool {
+	clean := filepath.Clean(strings.TrimSpace(path))
+	if clean == "" {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Contains(s.current.WatchedLocalPaths, clean)
+}
+
+func (s *PreferencesStore) SetLocalWatched(path string, watched bool) error {
+	clean := filepath.Clean(strings.TrimSpace(path))
+	if clean == "" {
+		return nil
+	}
+	return s.Update(func(p *models.Preferences) {
+		p.WatchedLocalPaths = slices.DeleteFunc(p.WatchedLocalPaths, func(cur string) bool {
+			return cur == clean
+		})
+		if watched {
+			p.WatchedLocalPaths = append(p.WatchedLocalPaths, clean)
 		}
 	})
 }

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"strings"
 
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
@@ -100,7 +101,7 @@ func (sv *SidebarView) RebuildWithOptions(channels []models.ChannelInfo, opts Si
 	}
 	sv.items = nil
 
-	sv.appendHeader(state.Tr("nav.library", "LIBRARY"))
+	sv.appendHeader(strings.ToUpper(state.Tr("nav.library", "LIBRARY")))
 	sv.appendNavRow(state.Tr("nav.recentlyWatched", "Recently Enjoyed"), "document-open-recent-symbolic", models.Route{Kind: "recently-enjoyed"})
 	sv.appendNavRow(state.Tr("nav.nowPlaying", "Cinema Player"), "media-playback-start-symbolic", models.Route{Kind: "cinema"})
 	sv.appendNavRow(state.Tr("nav.localMedia", "Local Media"), "folder-videos-symbolic", models.Route{Kind: "local-media"})
@@ -117,9 +118,9 @@ func (sv *SidebarView) RebuildWithOptions(channels []models.ChannelInfo, opts Si
 					continue
 				}
 				if shown == 0 {
-					sv.appendHeader(state.Tr("channels.pinnedSection", "PINNED"))
+					sv.appendHeader(strings.ToUpper(state.Tr("nav.pinned", "PINNED")))
 				}
-				sv.appendNavRow(ch.Name(), channelIcon(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
+				sv.appendNavRow(ch.Name(), channelSymbolIconName(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
 				shown++
 			}
 		}
@@ -136,22 +137,22 @@ func (sv *SidebarView) RebuildWithOptions(channels []models.ChannelInfo, opts Si
 				continue
 			}
 			if shown == 0 {
-				sv.appendHeader(state.Tr("nav.sectionSecret", "SECRET"))
+				sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionSecret", "SECRET")))
 			}
-			sv.appendNavRow(ch.Name(), channelIcon(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
+			sv.appendNavRow(ch.Name(), channelSymbolIconName(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
 			shown++
 		}
 	}
 
 	// WATCHING: Video Wall + watching channels.
-	sv.appendHeader(state.Tr("nav.sectionVideo", "WATCHING"))
+	sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionVideo", "WATCHING")))
 	sv.appendNavRow(state.Tr("nav.tubeWall", "Video Wall"), "view-grid-symbolic", models.Route{Kind: "videowall"})
 	if opts.MasterEnabled {
 		sv.appendFilteredChannels(channels, models.SectionWatching, opts, false)
 	}
 
 	// LISTENING: Podcasts + listening channels.
-	sv.appendHeader(state.Tr("nav.sectionAudio", "LISTENING"))
+	sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionAudio", "LISTENING")))
 	sv.appendNavRow(state.Tr("nav.podcasts", "Podcasts"), "audio-input-microphone-symbolic", models.Route{Kind: "podcasts"})
 	if opts.MasterEnabled {
 		sv.appendFilteredChannels(channels, models.SectionListening, opts, false)
@@ -160,17 +161,14 @@ func (sv *SidebarView) RebuildWithOptions(channels []models.ChannelInfo, opts Si
 	// READING: reading channels (only if any visible).
 	if opts.MasterEnabled {
 		if sv.countFilteredChannels(channels, models.SectionReading, opts, false) > 0 {
-			sv.appendHeader(state.Tr("nav.sectionReading", "READING"))
+			sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionReading", "READING")))
 			sv.appendFilteredChannels(channels, models.SectionReading, opts, false)
 		}
 	}
 }
 
 func channelIcon(ch models.ChannelInfo) string {
-	if ch.IconName != "" {
-		return ch.IconName
-	}
-	return "applications-multimedia-symbolic"
+	return channelSymbolIconName(ch)
 }
 
 func (sv *SidebarView) countFilteredChannels(channels []models.ChannelInfo, sec models.ChannelSection, opts SidebarFilterOptions, onlySecret bool) int {

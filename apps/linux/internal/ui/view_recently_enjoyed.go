@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
 	"codeberg.org/puregotk/puregotk/v4/gdk"
+	"codeberg.org/puregotk/puregotk/v4/gio"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
@@ -15,8 +17,10 @@ import (
 )
 
 type coverSlotWidgets struct {
-	pic  *gtk.Picture
-	icon *gtk.Image
+	backdrop *gtk.Picture
+	pic      *gtk.Picture
+	plate    *gtk.Box
+	aspect   string
 }
 
 type RecentlyEnjoyedView struct {
@@ -30,6 +34,8 @@ type RecentlyEnjoyedView struct {
 	coverSlots       map[string]coverSlotWidgets
 	displayedEntries []coreabi.WatchHistoryEntry
 	selectedEntryID  string
+	contextEntry     *coreabi.WatchHistoryEntry
+	contextPopover   *gtk.PopoverMenu
 	filter           string
 	query            string
 	filterBs         []*gtk.Button
@@ -39,11 +45,13 @@ type RecentlyEnjoyedView struct {
 	onWatch          func(gtk.Button)
 	onListen         func(gtk.Button)
 	onRead           func(gtk.Button)
-	onRemoveOne      func(gtk.Button)
-	onHideOne        func(gtk.Button)
-	onRevealOne      func(gtk.Button)
 	onClear          func(gtk.Button)
 	onChildActivated func(gtk.FlowBox, uintptr)
+	onRightClick     func(gtk.GestureClick, int32, float64, float64)
+	onCtxResume      func(gio.SimpleAction, uintptr)
+	onCtxReveal      func(gio.SimpleAction, uintptr)
+	onCtxHide        func(gio.SimpleAction, uintptr)
+	onCtxRemove      func(gio.SimpleAction, uintptr)
 }
 
 func NewRecentlyEnjoyedView(app *AppController, mw *MainWindow) *RecentlyEnjoyedView {
@@ -65,9 +73,9 @@ func NewRecentlyEnjoyedView(app *AppController, mw *MainWindow) *RecentlyEnjoyed
 	bar.AddCssClass("scena-toolbar-strip")
 
 	btnAll := gtk.NewButtonWithLabel(state.Tr("history.filterAll", "All"))
-	btnWatch := gtk.NewButtonWithLabel(state.Tr("history.filterVideo", "Watch"))
-	btnListen := gtk.NewButtonWithLabel(state.Tr("history.filterAudio", "Listen"))
-	btnRead := gtk.NewButtonWithLabel(state.Tr("history.filterReading", "Read"))
+	btnWatch := gtk.NewButtonWithLabel(state.Tr("history.filterVideo", "Watching"))
+	btnListen := gtk.NewButtonWithLabel(state.Tr("history.filterAudio", "Listening"))
+	btnRead := gtk.NewButtonWithLabel(state.Tr("history.filterReading", "Reading"))
 	v.filterBs = []*gtk.Button{btnAll, btnWatch, btnListen, btnRead}
 	btnAll.AddCssClass("suggested-action")
 	btnWatch.AddCssClass("flat")
@@ -91,9 +99,9 @@ func NewRecentlyEnjoyedView(app *AppController, mw *MainWindow) *RecentlyEnjoyed
 	bar.Append(&spacer.Widget)
 
 	search := gtk.NewSearchEntry()
-	search.SetPlaceholderText(state.Tr("history.searchPlaceholder", "Search…"))
-	search.SetWidthChars(8)
-	search.SetMaxWidthChars(14)
+	search.SetPlaceholderText(state.Tr("history.searchPlaceholder", "Search watch history"))
+	search.SetWidthChars(10)
+	search.SetMaxWidthChars(18)
 	setA11yLabel(search, state.Tr("a11y.searchHistory", "Search history"))
 	v.searchEntry = search
 	v.onSearch = func(e gtk.SearchEntry) {
@@ -103,75 +111,21 @@ func NewRecentlyEnjoyedView(app *AppController, mw *MainWindow) *RecentlyEnjoyed
 	search.ConnectSearchChanged(&v.onSearch)
 	bar.Append(&search.Widget)
 
-	rmOneBtn := gtk.NewButtonFromIconName("list-remove-symbolic")
-	rmOneBtn.SetTooltipText(state.Tr("alert.removeFromHistory", "Remove latest/selected item"))
-	setA11yLabel(rmOneBtn, state.Tr("alert.removeFromHistory", "Remove selected history item"))
-	rmOneBtn.AddCssClass("flat")
-	v.onRemoveOne = func(_ gtk.Button) {
-		if target := v.activeHistoryEntry(); target != nil {
-			_ = v.app.History.Remove(target.ID)
-			v.selectedEntryID = ""
-			v.Refresh()
-			v.mw.ShowToast("Removed " + target.Title)
-		}
-	}
-	rmOneBtn.ConnectClicked(&v.onRemoveOne)
-	bar.Append(&rmOneBtn.Widget)
-
-	hideBtn := gtk.NewButtonFromIconName("view-conceal-symbolic")
-	hideBtn.SetTooltipText(state.Tr("library.hideFolder", "Hide item folder"))
-	setA11yLabel(hideBtn, state.Tr("library.hideFolder", "Hide item folder"))
-	hideBtn.AddCssClass("flat")
-	v.onHideOne = func(_ gtk.Button) {
-		if target := v.activeHistoryEntry(); target != nil && target.SourceKind == "local" {
-			_ = v.app.History.AddHiddenFolder(filepath.Dir(target.ResumeTarget))
-			v.mw.LocalMedia.Refresh()
-			v.mw.ShowToast("Hidden folder: " + filepath.Dir(target.ResumeTarget))
-		} else {
-			v.mw.ShowToast("Select a local media item to hide its folder")
-		}
-	}
-	hideBtn.ConnectClicked(&v.onHideOne)
-	bar.Append(&hideBtn.Widget)
-
-	revealBtn := gtk.NewButtonFromIconName("folder-open-symbolic")
-	revealBtn.SetTooltipText(state.Tr("action.openInDefaultApp", "Reveal item folder"))
-	setA11yLabel(revealBtn, state.Tr("action.openInDefaultApp", "Reveal item folder"))
-	revealBtn.AddCssClass("flat")
-	v.onRevealOne = func(_ gtk.Button) {
-		target := v.activeHistoryEntry()
-		if target == nil || target.SourceKind != "local" {
-			v.mw.ShowToast("Select a local media item to reveal")
-			return
-		}
-		uri := "file://" + filepath.Dir(target.ResumeTarget)
-		launcher := gtk.NewUriLauncher(uri)
-		cb, token := registerAsyncCallback(func(resPtr uintptr) {
-			ok, err := launcher.LaunchFinish(wrapAsyncResult(resPtr))
-			if err != nil || !ok {
-				v.mw.ShowToast("Reveal folder failed")
-			}
-		})
-		launcher.Launch(&v.mw.Win.Window, nil, cb, token)
-	}
-	revealBtn.ConnectClicked(&v.onRevealOne)
-	bar.Append(&revealBtn.Widget)
-
 	clearBtn := gtk.NewButtonFromIconName("user-trash-symbolic")
-	clearBtn.SetTooltipText(state.Tr("a11y.clearAllHistory", "Clear watch history"))
-	setA11yLabel(clearBtn, state.Tr("a11y.clearAllHistory", "Clear watch history"))
+	clearBtn.SetTooltipText(state.Tr("a11y.clearAllHistory", "Clear all watch history entries"))
+	setA11yLabel(clearBtn, state.Tr("a11y.clearAllHistory", "Clear all watch history entries"))
 	clearBtn.AddCssClass("flat")
 	v.onClear = func(_ gtk.Button) {
 		if len(v.app.History.Entries()) == 0 {
 			return
 		}
 		v.mw.ConfirmDestructive(
-			state.Tr("settings.clearHistoryConfirmTitle", "Clear Watch History?"),
-			state.Tr("settings.clearHistoryConfirmMessage", "All Recently Enjoyed items will be removed from local history."),
-			state.Tr("settings.clearHistoryAction", "Clear History"),
+			state.Tr("settings.clearHistoryConfirmTitle", "Clear Recently Watched?"),
+			state.Tr("settings.clearHistoryConfirmMessage", "This deletes all watch history entries and cached thumbnails. Your hidden folders list is kept."),
+			state.Tr("settings.clearRecentlyWatched", "Clear Recently Watched"),
 			func() {
 				if err := v.app.History.Clear(); err != nil {
-					v.mw.ShowToast("Failed to clear history: " + err.Error())
+					v.mw.ShowToast(err.Error())
 					return
 				}
 				v.Refresh()
@@ -191,24 +145,17 @@ func NewRecentlyEnjoyedView(app *AppController, mw *MainWindow) *RecentlyEnjoyed
 	scroller.SetVexpand(true)
 	scroller.SetPolicy(gtk.PolicyNeverValue, gtk.PolicyAutomaticValue)
 
-	clamp := adw.NewClamp()
-	clamp.SetMaximumSize(1180)
-	clamp.SetMarginTop(SpaceMD)
-	clamp.SetMarginBottom(SpaceLG)
-	clamp.SetMarginStart(SpaceMD)
-	clamp.SetMarginEnd(SpaceMD)
-
+	// Full-width responsive grid (no 1180px / 3-column cap so wide_1920 fills cleanly with 4-6 columns).
 	container := gtk.NewBox(gtk.OrientationVerticalValue, SpaceMD)
-	heroTitle := gtk.NewLabel(state.Tr("nav.continueWatching", "Continue Watching & Listening"))
+	container.SetMarginTop(SpaceLG)
+	container.SetMarginBottom(SpaceXL)
+	container.SetMarginStart(SpaceLG)
+	container.SetMarginEnd(SpaceLG)
+
+	heroTitle := gtk.NewLabel(state.Tr("nav.recentlyWatched", "Recently Enjoyed"))
 	heroTitle.SetXalign(0)
 	heroTitle.AddCssClass("title-2")
 	container.Append(&heroTitle.Widget)
-
-	heroSub := gtk.NewLabel(state.Tr("nav.crossChannelLibrary", "Mixed-aspect uniform-slot cards synchronized through Scena's shared Rust core."))
-	heroSub.SetXalign(0)
-	heroSub.SetWrap(true)
-	heroSub.AddCssClass("dim-label")
-	container.Append(&heroSub.Widget)
 
 	flow := gtk.NewFlowBox()
 	flow.SetSelectionMode(gtk.SelectionNoneValue)
@@ -216,11 +163,13 @@ func NewRecentlyEnjoyedView(app *AppController, mw *MainWindow) *RecentlyEnjoyed
 	flow.SetColumnSpacing(SpaceMD)
 	flow.SetRowSpacing(SpaceMD)
 	flow.SetMinChildrenPerLine(1)
-	flow.SetMaxChildrenPerLine(3)
+	flow.SetMaxChildrenPerLine(6)
 	flow.SetHomogeneous(true)
 	flow.SetValign(gtk.AlignStartValue)
 	setA11yLabel(flow, state.Tr("a11y.recentlyEnjoyedItems", "Recently enjoyed items"))
 	v.flow = flow
+
+	v.setupContextMenu(flow)
 
 	v.onChildActivated = func(_ gtk.FlowBox, childPtr uintptr) {
 		if childPtr == 0 {
@@ -241,13 +190,12 @@ func NewRecentlyEnjoyedView(app *AppController, mw *MainWindow) *RecentlyEnjoyed
 	flow.ConnectChildActivated(&v.onChildActivated)
 
 	container.Append(&flow.Widget)
-	clamp.SetChild(&container.Widget)
-	scroller.SetChild(&clamp.Widget)
+	scroller.SetChild(&container.Widget)
 
 	empty := adw.NewStatusPage()
 	empty.SetIconName("document-open-recent-symbolic")
-	empty.SetTitle(state.Tr("history.emptyTitle", "Nothing Matches Yet"))
-	empty.SetDescription(state.Tr("history.emptySubtitle", "Try clearing your search filter, or open a video file or streaming channel."))
+	empty.SetTitle(state.Tr("history.emptyTitle", "Nothing Watched Yet"))
+	empty.SetDescription(state.Tr("history.emptySubtitle", "Play a local video, open a stream URL, or watch Netflix and Prime Video to see items here."))
 
 	stack.AddNamed(&scroller.Widget, "grid")
 	stack.AddNamed(&empty.Widget, "empty")
@@ -257,22 +205,111 @@ func NewRecentlyEnjoyedView(app *AppController, mw *MainWindow) *RecentlyEnjoyed
 	return v
 }
 
+func (v *RecentlyEnjoyedView) setupContextMenu(flow *gtk.FlowBox) {
+	grp := gio.NewSimpleActionGroup()
+
+	actResume := gio.NewSimpleAction("resume", nil)
+	v.onCtxResume = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextEntry != nil {
+			v.resumeEntry(*v.contextEntry)
+		}
+	}
+	actResume.ConnectActivate(&v.onCtxResume)
+	grp.AddAction(actResume)
+
+	actReveal := gio.NewSimpleAction("reveal", nil)
+	v.onCtxReveal = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextEntry == nil || v.contextEntry.SourceKind != "local" {
+			return
+		}
+		v.revealFolder(filepath.Dir(v.contextEntry.ResumeTarget))
+	}
+	actReveal.ConnectActivate(&v.onCtxReveal)
+	grp.AddAction(actReveal)
+
+	actHide := gio.NewSimpleAction("hide", nil)
+	v.onCtxHide = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextEntry == nil || v.contextEntry.SourceKind != "local" {
+			return
+		}
+		dir := filepath.Dir(v.contextEntry.ResumeTarget)
+		_ = v.app.History.AddHiddenFolder(dir)
+		v.mw.LocalMedia.Refresh()
+		v.mw.ShowToast(state.Tr("history.hideFolder", "Hide Folder") + ": " + filepath.Base(dir))
+	}
+	actHide.ConnectActivate(&v.onCtxHide)
+	grp.AddAction(actHide)
+
+	actRemove := gio.NewSimpleAction("remove", nil)
+	v.onCtxRemove = func(_ gio.SimpleAction, _ uintptr) {
+		if v.contextEntry == nil {
+			return
+		}
+		id := v.contextEntry.ID
+		title := v.contextEntry.Title
+		_ = v.app.History.Remove(id)
+		v.contextEntry = nil
+		v.Refresh()
+		v.mw.ShowToast(title)
+	}
+	actRemove.ConnectActivate(&v.onCtxRemove)
+	grp.AddAction(actRemove)
+
+	v.Root.InsertActionGroup("histcard", grp)
+
+	pop := gtk.NewPopoverMenuFromModel(&gio.NewMenu().MenuModel)
+	pop.SetHasArrow(true)
+	pop.SetParent(&v.Root.Widget)
+	v.contextPopover = pop
+
+	right := gtk.NewGestureClick()
+	right.SetButton(3)
+	v.onRightClick = func(_ gtk.GestureClick, _ int32, x, y float64) {
+		child := flow.GetChildAtPos(int32(x), int32(y))
+		if child == nil {
+			return
+		}
+		idx := int(child.GetIndex())
+		if idx < 0 || idx >= len(v.displayedEntries) {
+			return
+		}
+		cp := v.displayedEntries[idx]
+		v.contextEntry = &cp
+		v.selectedEntryID = cp.ID
+
+		menu := gio.NewMenu()
+		menu.Append(state.Tr("history.resume", "Resume"), "histcard.resume")
+		if cp.SourceKind == "local" && !strings.HasPrefix(cp.ResumeTarget, "demo://") {
+			menu.Append(revealInFolderLabel(), "histcard.reveal")
+			menu.Append(state.Tr("history.hideFolder", "Hide Folder"), "histcard.hide")
+		}
+		menu.Append(state.Tr("history.remove", "Remove"), "histcard.remove")
+		v.contextPopover.SetMenuModel(&menu.MenuModel)
+		rx, ry := x, y
+		flow.TranslateCoordinates(&v.Root.Widget, x, y, &rx, &ry)
+		rect := gdk.Rectangle{X: int32(rx), Y: int32(ry), Width: 1, Height: 1}
+		v.contextPopover.SetPointingTo(&rect)
+		v.contextPopover.Popup()
+	}
+	right.ConnectPressed(&v.onRightClick)
+	flow.AddController(&right.EventController)
+}
+
+func (v *RecentlyEnjoyedView) revealFolder(dir string) {
+	launcher := gtk.NewUriLauncher("file://" + dir)
+	cb, token := registerAsyncCallback(func(resPtr uintptr) {
+		ok, err := launcher.LaunchFinish(wrapAsyncResult(resPtr))
+		if err != nil || !ok {
+			v.mw.ShowToast(state.Tr("action.openInDefaultApp", "Open folder failed"))
+		}
+	})
+	launcher.Launch(&v.mw.Win.Window, nil, cb, token)
+}
+
 func (v *RecentlyEnjoyedView) FocusSearch() {
 	if v.searchEntry != nil {
 		v.searchEntry.GrabFocus()
 	}
-}
-
-func (v *RecentlyEnjoyedView) activeHistoryEntry() *coreabi.WatchHistoryEntry {
-	for i := range v.displayedEntries {
-		if v.displayedEntries[i].ID == v.selectedEntryID {
-			return &v.displayedEntries[i]
-		}
-	}
-	if len(v.displayedEntries) > 0 {
-		return &v.displayedEntries[0]
-	}
-	return nil
 }
 
 func (v *RecentlyEnjoyedView) setFilter(f string, activeIdx int) {
@@ -291,25 +328,24 @@ func (v *RecentlyEnjoyedView) setFilter(f string, activeIdx int) {
 
 func (v *RecentlyEnjoyedView) Refresh() {
 	for _, ws := range v.coverSlots {
+		var empty *gdk.MemoryTexture
+		if ws.backdrop != nil {
+			ws.backdrop.SetPaintable(empty)
+			ws.backdrop.Unref()
+		}
 		if ws.pic != nil {
-			var empty *gdk.MemoryTexture
 			ws.pic.SetPaintable(empty)
 			ws.pic.Unref()
 		}
-		if ws.icon != nil {
-			ws.icon.Unref()
+		if ws.plate != nil {
+			ws.plate.Unref()
 		}
 	}
 	v.coverSlots = map[string]coverSlotWidgets{}
-	for {
-		child := v.flow.GetFirstChild()
-		if child == nil {
-			break
-		}
-		v.flow.Remove(child)
-	}
+	clearFlowBoxChildren(v.flow)
 	v.displayedEntries = nil
 
+	now := time.Now()
 	entries := v.app.History.Entries()
 	shown := 0
 	for _, entry := range entries {
@@ -327,7 +363,7 @@ func (v *RecentlyEnjoyedView) Refresh() {
 			}
 		}
 		v.displayedEntries = append(v.displayedEntries, entry)
-		v.appendCard(entry, shown)
+		v.appendCard(entry, shown, now)
 		shown++
 	}
 
@@ -338,19 +374,44 @@ func (v *RecentlyEnjoyedView) Refresh() {
 	}
 }
 
-func (v *RecentlyEnjoyedView) appendCard(entry coreabi.WatchHistoryEntry, idx int) {
-	card := gtk.NewBox(gtk.OrientationVerticalValue, SpaceSM)
+func (v *RecentlyEnjoyedView) entryChannelLabel(entry coreabi.WatchHistoryEntry) (name, iconName string) {
+	if entry.SourceKind == "local" {
+		return state.Tr("history.localSource", "Local"), "folder-videos-symbolic"
+	}
+	if entry.SourceKind == "url" || strings.Contains(strings.ToLower(entry.SourcePluginID), "podcast") {
+		if strings.Contains(strings.ToLower(entry.SourcePluginID), "podcast") {
+			return state.Tr("nav.podcasts", "Podcasts"), "audio-input-microphone-symbolic"
+		}
+		return state.Tr("history.urlSource", "Stream"), "applications-multimedia-symbolic"
+	}
+	if ch := v.app.Catalog.FindByPluginID(entry.SourcePluginID); ch != nil {
+		return ch.Name(), channelSymbolIconName(*ch)
+	}
+	return state.Tr("history.urlSource", "Stream"), channelSymbolIconForPluginID(entry.SourcePluginID, "applications-multimedia-symbolic")
+}
+
+func (v *RecentlyEnjoyedView) appendCard(entry coreabi.WatchHistoryEntry, idx int, now time.Time) {
+	card := gtk.NewBox(gtk.OrientationVerticalValue, 6)
 	card.AddCssClass("scena-media-card")
 	card.SetValign(gtk.AlignStartValue)
 	setA11yLabel(card, entry.Title)
+
+	aspect := "landscape"
+	if entry.CoverAspect != nil && *entry.CoverAspect != "" {
+		aspect = *entry.CoverAspect
+	}
+	chName, chIcon := v.entryChannelLabel(entry)
 
 	aspectFrame := gtk.NewAspectFrame(0.5, 0.5, 16.0/10.0, false)
 	aspectFrame.SetObeyChild(false)
 	aspectFrame.SetHexpand(true)
 	aspectFrame.SetValign(gtk.AlignStartValue)
+
 	overlay := gtk.NewOverlay()
+	overlay.AddCssClass("scena-art-frame")
 	overlay.SetOverflow(gtk.OverflowHiddenValue)
-	slot := gtk.NewBox(gtk.OrientationVerticalValue, SpaceXS)
+
+	slot := gtk.NewBox(gtk.OrientationVerticalValue, 0)
 	switch idx % 3 {
 	case 1:
 		slot.AddCssClass("scena-poster-slot-alt")
@@ -359,44 +420,76 @@ func (v *RecentlyEnjoyedView) appendCard(entry coreabi.WatchHistoryEntry, idx in
 	default:
 		slot.AddCssClass("scena-poster-slot")
 	}
-	slot.SetValign(gtk.AlignFillValue)
 	slot.SetHexpand(true)
 	slot.SetVexpand(true)
 
-	iconName := "video-x-generic-symbolic"
-	aspectText := "16:9"
-	if entry.CoverAspect != nil {
-		switch *entry.CoverAspect {
-		case "poster":
-			aspectText = "2:3"
-			iconName = "applications-multimedia-symbolic"
-		case "square":
-			aspectText = "1:1"
-			iconName = "audio-x-generic-symbolic"
-		default:
-			aspectText = "16:9"
-		}
-	}
+	// Atmospheric blurred backdrop layer fills the slot behind inset 2:3 posters / 1:1 album covers.
+	backdropPic := gtk.NewPicture()
+	backdropPic.SetCanShrink(true)
+	backdropPic.SetHexpand(true)
+	backdropPic.SetVexpand(true)
+	backdropPic.SetContentFit(gtk.ContentFitCoverValue)
+	backdropPic.SetVisible(false)
 
+	// Crisp foreground artwork layer (inset aspect-correct for poster/square, cover for landscape).
 	pic := gtk.NewPicture()
 	pic.AddCssClass("scena-cover-image")
 	pic.SetCanShrink(true)
 	pic.SetHexpand(true)
 	pic.SetVexpand(true)
-	pic.SetContentFit(gtk.ContentFitCoverValue)
+	if aspect == "poster" || aspect == "square" {
+		pic.SetContentFit(gtk.ContentFitContainValue)
+		pic.SetMarginTop(6)
+		pic.SetMarginBottom(6)
+		pic.SetMarginStart(10)
+		pic.SetMarginEnd(10)
+	} else {
+		pic.SetContentFit(gtk.ContentFitCoverValue)
+	}
 	pic.SetVisible(false)
 
-	artIcon := gtk.NewImageFromIconName(iconName)
-	artIcon.SetPixelSize(40)
-	artIcon.SetOpacity(0.55)
-	artIcon.SetVexpand(true)
-	artIcon.SetValign(gtk.AlignCenterValue)
+	// Plated rounded-square brand emblem fallback (matches macOS ChannelIconBadge.history).
+	plate := gtk.NewBox(gtk.OrientationVerticalValue, 0)
+	plate.AddCssClass("scena-plate-fallback")
+	plate.SetSizeRequest(60, 60)
+	plate.SetHalign(gtk.AlignCenterValue)
+	plate.SetValign(gtk.AlignCenterValue)
+	plate.SetVexpand(true)
+	plateIcon := gtk.NewImageFromIconName(chIcon)
+	plateIcon.AddCssClass("scena-plate-icon")
+	plateIcon.SetPixelSize(30)
+	plateIcon.SetHexpand(true)
+	plateIcon.SetVexpand(true)
+	plateIcon.SetHalign(gtk.AlignCenterValue)
+	plateIcon.SetValign(gtk.AlignCenterValue)
+	plate.Append(&plateIcon.Widget)
 
-	slot.Append(&pic.Widget)
-	slot.Append(&artIcon.Widget)
+	artStack := gtk.NewOverlay()
+	artStack.SetHexpand(true)
+	artStack.SetVexpand(true)
+	artStack.SetChild(&slot.Widget)
+	artStack.AddOverlay(&backdropPic.Widget)
+	artStack.AddOverlay(&pic.Widget)
+	artStack.AddOverlay(&plate.Widget)
+
+	// Subtle bottom vignette scrim keeps progress/pill overlays crisp.
+	scrim := gtk.NewBox(gtk.OrientationVerticalValue, 0)
+	scrim.AddCssClass("scena-art-scrim")
+	scrim.SetHexpand(true)
+	scrim.SetVexpand(true)
+	artStack.AddOverlay(&scrim.Widget)
+
+	overlay.SetChild(&artStack.Widget)
+
+	backdropPic.Ref()
 	pic.Ref()
-	artIcon.Ref()
-	v.coverSlots[entry.ID] = coverSlotWidgets{pic: pic, icon: artIcon}
+	plate.Ref()
+	v.coverSlots[entry.ID] = coverSlotWidgets{
+		backdrop: backdropPic,
+		pic:      pic,
+		plate:    plate,
+		aspect:   aspect,
+	}
 
 	if entry.ArtworkPathOrURL != nil && *entry.ArtworkPathOrURL != "" {
 		entryID := entry.ID
@@ -419,41 +512,48 @@ func (v *RecentlyEnjoyedView) appendCard(entry coreabi.WatchHistoryEntry, idx in
 		}
 	}
 
-	overlay.SetChild(&slot.Widget)
-
-	chipBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	chipBox.SetHalign(gtk.AlignStartValue)
-	chipBox.SetValign(gtk.AlignStartValue)
-	chipBox.SetMarginTop(SpaceSM)
-	chipBox.SetMarginStart(SpaceSM)
-	chip := gtk.NewLabel(aspectText)
-	chip.AddCssClass("scena-chip-badge")
-	chipBox.Append(&chip.Widget)
-	overlay.AddOverlay(&chipBox.Widget)
-
-	if entry.CoverProvenance != nil && *entry.CoverProvenance != "" {
-		provBox := gtk.NewBox(gtk.OrientationHorizontalValue, 0)
-		provBox.SetHalign(gtk.AlignStartValue)
-		provBox.SetValign(gtk.AlignEndValue)
-		provBox.SetMarginBottom(SpaceSM)
-		provBox.SetMarginStart(SpaceSM)
-		prov := gtk.NewLabel(strings.ReplaceAll(*entry.CoverProvenance, "_", " "))
-		prov.AddCssClass("scena-chip-badge")
-		provBox.Append(&prov.Widget)
-		overlay.AddOverlay(&provBox.Widget)
-	}
-
+	// Top-right IMDb rating badge (crisp gold pill).
 	if entry.IMDbRating != nil {
 		rBox := gtk.NewBox(gtk.OrientationHorizontalValue, 0)
 		rBox.SetHalign(gtk.AlignEndValue)
 		rBox.SetValign(gtk.AlignStartValue)
 		rBox.SetMarginTop(SpaceSM)
 		rBox.SetMarginEnd(SpaceSM)
-		rLbl := gtk.NewLabel(fmt.Sprintf("IMDb %.1f", *entry.IMDbRating))
+		rLbl := gtk.NewLabel(fmt.Sprintf("%s %.1f", state.Tr("ratings.imdbShort", "IMDb"), *entry.IMDbRating))
 		rLbl.AddCssClass("scena-rating-badge")
 		rLbl.AddCssClass("numeric")
 		rBox.Append(&rLbl.Widget)
 		overlay.AddOverlay(&rBox.Widget)
+	}
+
+	hasProgress := entry.PositionSeconds != nil && entry.DurationSeconds != nil && *entry.DurationSeconds > 0
+	if hasProgress {
+		frac := *entry.PositionSeconds / *entry.DurationSeconds
+		if frac < 0 {
+			frac = 0
+		}
+		if frac > 1 {
+			frac = 1
+		}
+		// Edge-to-edge bottom accent progress bar pinned cleanly to artwork bottom.
+		pb := gtk.NewProgressBar()
+		pb.AddCssClass("scena-progress-edge")
+		pb.SetFraction(frac)
+		pb.SetHexpand(true)
+		pb.SetHalign(gtk.AlignFillValue)
+		pb.SetValign(gtk.AlignEndValue)
+		overlay.AddOverlay(&pb.Widget)
+	} else {
+		// Clean "Resume on <Channel>" pill only when there is no progress bar.
+		resumeBox := gtk.NewBox(gtk.OrientationHorizontalValue, 4)
+		resumeBox.SetHalign(gtk.AlignStartValue)
+		resumeBox.SetValign(gtk.AlignEndValue)
+		resumeBox.SetMarginBottom(SpaceSM)
+		resumeBox.SetMarginStart(SpaceSM)
+		resumeLbl := gtk.NewLabel(trFmt("history.resumeOnFormat", "Resume on %s", chName))
+		resumeLbl.AddCssClass("scena-resume-chip")
+		resumeBox.Append(&resumeLbl.Widget)
+		overlay.AddOverlay(&resumeBox.Widget)
 	}
 
 	aspectFrame.SetChild(&overlay.Widget)
@@ -465,44 +565,28 @@ func (v *RecentlyEnjoyedView) appendCard(entry coreabi.WatchHistoryEntry, idx in
 	title.AddCssClass("heading")
 	card.Append(&title.Widget)
 
-	subText := entry.SourceKind
+	metaRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	subText := chName
 	if entry.Subtitle != nil && *entry.Subtitle != "" {
 		subText = *entry.Subtitle
 	}
-	lowSub := strings.ToLower(subText)
-	if entry.SourceKind == "local" {
-		if !strings.Contains(lowSub, "local") {
-			subText += " · " + state.Tr("availability.localMedia", "Local")
-		}
-	} else if ch := v.app.Catalog.FindByPluginID(entry.SourcePluginID); ch != nil {
-		if !strings.Contains(lowSub, strings.ToLower(ch.Name())) {
-			subText += " · " + ch.Name()
-		}
-	}
 	sub := gtk.NewLabel(subText)
 	sub.SetXalign(0)
+	sub.SetHexpand(true)
 	sub.SetEllipsize(pango.EllipsizeEndValue)
 	sub.AddCssClass("caption")
 	sub.AddCssClass("dim-label")
-	card.Append(&sub.Widget)
+	metaRow.Append(&sub.Widget)
 
-	if entry.PositionSeconds != nil && entry.DurationSeconds != nil && *entry.DurationSeconds > 0 {
-		frac := *entry.PositionSeconds / *entry.DurationSeconds
-		if frac < 0 {
-			frac = 0
-		}
-		if frac > 1 {
-			frac = 1
-		}
-		pb := gtk.NewProgressBar()
-		pb.SetFraction(frac)
-		card.Append(&pb.Widget)
+	if rel := formatRelativeTime(entry.LastWatchedAt, now); rel != "" {
+		relLbl := gtk.NewLabel(rel)
+		relLbl.AddCssClass("caption")
+		relLbl.AddCssClass("dim-label")
+		relLbl.AddCssClass("numeric")
+		relLbl.SetXalign(1)
+		metaRow.Append(&relLbl.Widget)
 	}
-
-	pill := gtk.NewLabel(state.Tr("history.resume", "Resume"))
-	pill.AddCssClass("scena-resume-pill")
-	pill.SetHalign(gtk.AlignFillValue)
-	card.Append(&pill.Widget)
+	card.Append(&metaRow.Widget)
 
 	v.flow.Insert(&card.Widget, -1)
 }
@@ -516,11 +600,36 @@ func (v *RecentlyEnjoyedView) applyCoverInPlace(entryID, localPath string) {
 	if err != nil || tex == nil {
 		return
 	}
+	needsBackdrop := widgets.aspect == "poster" || widgets.aspect == "square"
+	if !needsBackdrop {
+		if iw, ih, ok := imageDimensions(localPath); ok && ih > 0 {
+			ratio := float64(iw) / float64(ih)
+			if ratio < 1.25 {
+				needsBackdrop = true
+			}
+		}
+	}
+	if needsBackdrop {
+		widgets.pic.SetContentFit(gtk.ContentFitContainValue)
+		widgets.pic.SetMarginTop(6)
+		widgets.pic.SetMarginBottom(6)
+		widgets.pic.SetMarginStart(10)
+		widgets.pic.SetMarginEnd(10)
+		if widgets.backdrop != nil {
+			if blurTex := makeBlurBackdropTexture(localPath, 64, 40); blurTex != nil {
+				widgets.backdrop.SetPaintable(blurTex)
+				blurTex.Unref()
+				widgets.backdrop.SetVisible(true)
+			}
+		}
+	} else {
+		widgets.pic.SetContentFit(gtk.ContentFitCoverValue)
+	}
 	widgets.pic.SetPaintable(tex)
 	tex.Unref()
 	widgets.pic.SetVisible(true)
-	if widgets.icon != nil {
-		widgets.icon.SetVisible(false)
+	if widgets.plate != nil {
+		widgets.plate.SetVisible(false)
 	}
 }
 
@@ -533,7 +642,7 @@ func (v *RecentlyEnjoyedView) resumeEntry(entry coreabi.WatchHistoryEntry) {
 	}
 	if strings.HasPrefix(entry.ResumeTarget, "demo://") {
 		v.mw.Navigate(models.Route{Kind: "cinema"})
-		v.mw.ShowToast("Open a local media file to play " + entry.Title)
+		v.mw.ShowToast(state.Tr("action.openFile", "Open File…") + " · " + entry.Title)
 		return
 	}
 	seek := 0.0
@@ -546,4 +655,8 @@ func (v *RecentlyEnjoyedView) resumeEntry(entry coreabi.WatchHistoryEntry) {
 	}
 	v.mw.Navigate(models.Route{Kind: "cinema"})
 	v.mw.Cinema.OpenMediaWithArtwork(entry.ResumeTarget, entry.Title, "", art, seek)
+}
+
+func revealInFolderLabel() string {
+	return state.Tr("library.revealInFolder", "Reveal in Folder")
 }

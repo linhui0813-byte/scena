@@ -16,23 +16,15 @@ import (
 )
 
 type channelPrefRow struct {
-	pluginID       string
-	name           string
-	category       string
-	hostsLower     string
-	isCustom       bool
-	row            *adw.ExpanderRow
-	enabledSwitch  *adw.SwitchRow
-	isolatedSwitch *adw.SwitchRow
-	secretSwitch   *adw.SwitchRow
-	pinSwitch      *adw.SwitchRow
-	enabledNotify  notifySlot
-	isoNotify      notifySlot
-	secretNotify   notifySlot
-	pinNotify      notifySlot
-	onMoveUp       func(gtk.Button)
-	onMoveDown     func(gtk.Button)
-	onRemove       func(gtk.Button)
+	pluginID      string
+	name          string
+	category      string
+	hostsLower    string
+	isCustom      bool
+	row           *adw.ActionRow
+	enabledSwitch *gtk.Switch
+	enabledNotify notifySlot
+	onConfigure   func(gtk.Button)
 }
 
 // PreferencesDialogHolder owns a SINGLE lazily-built AdwPreferencesDialog (6 pages:
@@ -62,32 +54,38 @@ type PreferencesDialogHolder struct {
 	chanCatDrop     *gtk.DropDown
 	chanFilterCat   string
 	chanFilterQuery string
-	clearSecExitRow *adw.SwitchRow
-	extraHostsBox   *gtk.ListBox
-	extraHostItems  [][2]string
-	channelRows     []*channelPrefRow
-	wallLayoutRow   *adw.ComboRow
-	heatDirectorRow *adw.SwitchRow
-	doubanRow       *adw.SwitchRow
-	imdbStatusRow   *adw.ActionRow
-	cacheStatusRow  *adw.ActionRow
+	clearSecExitRow  *adw.SwitchRow
+	preferDarkWebRow *adw.SwitchRow
+	extraHostsBox    *gtk.ListBox
+	extraHostItems   [][2]string
+	chanFilterGrp    *adw.PreferencesGroup
+	chanListBox      *gtk.ListBox
+	channelRowCache  map[string]*channelPrefRow
+	channelRows      []*channelPrefRow
+	chanCfgDlg       *channelConfigDialog
+	wallLayoutRow    *adw.ComboRow
+	heatDirectorRow  *adw.SwitchRow
+	doubanRow        *adw.SwitchRow
+	imdbStatusRow    *adw.ActionRow
+	cacheStatusRow   *adw.ActionRow
 
 	addChanDlg     *adw.AlertDialog
 	addChanNameEnt *gtk.Entry
 	addChanURLEnt  *gtk.Entry
 	addChanSecChk  *gtk.CheckButton
 
-	themeNotify        notifySlot
-	autoNextNotify     notifySlot
-	loopNotify         notifySlot
-	speedNotify        notifySlot
-	eqEnableNotify     notifySlot
-	eqPresetNotify     notifySlot
-	subScaleNotify     notifySlot
-	masterChanNotify   notifySlot
-	chanCatNotify      notifySlot
-	clearSecExitNotify notifySlot
-	wallLayoutNotify   notifySlot
+	themeNotify         notifySlot
+	autoNextNotify      notifySlot
+	loopNotify          notifySlot
+	speedNotify         notifySlot
+	eqEnableNotify      notifySlot
+	eqPresetNotify      notifySlot
+	subScaleNotify      notifySlot
+	masterChanNotify    notifySlot
+	chanCatNotify       notifySlot
+	clearSecExitNotify  notifySlot
+	preferDarkWebNotify notifySlot
+	wallLayoutNotify    notifySlot
 	heatDirectorNotify notifySlot
 	doubanNotify       notifySlot
 	onAddFolder        func(gtk.Button)
@@ -114,6 +112,8 @@ func NewPreferencesDialogHolder(appCtrl *AppController, mw *MainWindow) *Prefere
 	}
 	dlg := adw.NewPreferencesDialog()
 	dlg.SetTitle(state.Tr("settings.title", "Preferences"))
+	dlg.SetContentWidth(680)
+	dlg.SetContentHeight(760)
 	dlg.SetSearchEnabled(true)
 	h.Dialog = dlg
 
@@ -268,7 +268,7 @@ func (h *PreferencesDialogHolder) buildPlaybackPage(dlg *adw.PreferencesDialog) 
 	h.pagesByName["playback"] = page
 
 	playGrp := adw.NewPreferencesGroup()
-	playGrp.SetTitle(state.Tr("cinema.title", "Cinema Player (libmpv)"))
+	playGrp.SetTitle(state.Tr("nav.nowPlaying", "Cinema Player"))
 
 	autoNextRow := adw.NewSwitchRow()
 	autoNextRow.SetTitle(state.Tr("settings.autoNextEpisode", "Auto-Next Episode"))
@@ -424,7 +424,7 @@ func (h *PreferencesDialogHolder) buildChannelsPage(dlg *adw.PreferencesDialog) 
 
 	// Add / Import custom channel + Secret reveal shortcut button.
 	actionsRow := adw.NewActionRow()
-	actionsRow.SetTitle(state.Tr("plugins.sectionChannels", "Manage Custom Channels"))
+	actionsRow.SetTitle(state.Tr("plugins.sectionChannels", "Custom Channels"))
 	btnBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 	btnBox.SetValign(gtk.AlignCenterValue)
 
@@ -439,7 +439,8 @@ func (h *PreferencesDialogHolder) buildChannelsPage(dlg *adw.PreferencesDialog) 
 	h.onImportChannel = func(_ gtk.Button) { h.promptImportChannelJSON() }
 	impBtn.ConnectClicked(&h.onImportChannel)
 
-	secBtn := gtk.NewButtonWithLabel(state.Tr("nav.revealSecretPlugins", "Secret (Ctrl+Alt+Shift+H)"))
+	secBtn := gtk.NewButtonWithLabel(state.Tr("nav.sectionSecret", "Secret"))
+	secBtn.SetTooltipText(state.Tr("nav.revealSecretPlugins", "Reveal Secret Plugins") + " (Ctrl+Alt+Shift+H)")
 	setA11yLabel(secBtn, state.Tr("nav.revealSecretPlugins", "Toggle Secret Channels"))
 	h.onToggleSecret = func(_ gtk.Button) { h.app.ToggleSecretRevealed() }
 	secBtn.ConnectClicked(&h.onToggleSecret)
@@ -451,9 +452,25 @@ func (h *PreferencesDialogHolder) buildChannelsPage(dlg *adw.PreferencesDialog) 
 	masterGrp.Add(&actionsRow.Widget)
 	page.Add(masterGrp)
 
-	// Shared profile & Widevine.
+	// Shared profile & website appearance.
 	profileGrp := adw.NewPreferencesGroup()
 	profileGrp.SetTitle(state.Tr("settings.unifiedSharedProfile", "Unified Shared Profile"))
+
+	preferDarkRow := adw.NewSwitchRow()
+	preferDarkRow.SetTitle(state.Tr("settings.preferDarkThemeOnWebChannels", "Prefer Dark Theme on Websites"))
+	setA11yLabel(preferDarkRow, state.Tr("settings.preferDarkThemeOnWebChannels", "Prefer Dark Theme on Websites"))
+	h.preferDarkWebRow = preferDarkRow
+	h.preferDarkWebNotify.watchBool(&preferDarkRow.Object, preferDarkRow.GetActive, func(active bool) {
+		if h.suppressEvents {
+			return
+		}
+		if err := h.app.Prefs.SetPreferDarkThemeOnWebsites(active); err != nil {
+			h.mw.ShowToast(err.Error())
+			return
+		}
+		h.mw.WebChannel.SyncColorScheme(active && h.app.IsDarkMode())
+	})
+	profileGrp.Add(&preferDarkRow.Widget)
 
 	clearSecRow := adw.NewSwitchRow()
 	clearSecRow.SetTitle(state.Tr("settings.clearSecretOnExit", "Clear Secret Profile on Exit"))
@@ -476,17 +493,17 @@ func (h *PreferencesDialogHolder) buildChannelsPage(dlg *adw.PreferencesDialog) 
 	setA11yLabel(resetBtn, state.Tr("settings.resetSharedProfile", "Reset Shared Default Profile"))
 	h.onResetShared = func(_ gtk.Button) {
 		h.mw.ConfirmDestructive(
-			"Reset Shared Default Profile?",
-			"This deletes cookies and cached logins for all channels using the shared Default profile.",
-			"Reset Profile",
+			state.Tr("settings.resetSharedProfile", "Reset Shared Default Profile?"),
+			state.Tr("settings.sharedProfileResetBody", "This deletes cookies and cached logins for all channels using the shared Default profile."),
+			state.Tr("settings.resetSharedProfile", "Reset Profile"),
 			func() {
 				h.mw.WebChannel.ShutdownClient()
 				defDir := filepath.Join(h.app.Prefs.WebChannelsRoot(), h.app.Catalog.DefaultProfileUUID)
 				if err := os.RemoveAll(defDir); err != nil {
-					h.mw.ShowToast("Failed to reset profile: " + err.Error())
+					h.mw.ShowToast(err.Error())
 					return
 				}
-				h.mw.ShowToast("Shared Default profile reset")
+				h.mw.ShowToast(state.Tr("settings.resetSharedProfile", "Shared Default profile reset"))
 			},
 		)
 	}
@@ -495,10 +512,12 @@ func (h *PreferencesDialogHolder) buildChannelsPage(dlg *adw.PreferencesDialog) 
 	profileGrp.Add(&resetSharedRow.Widget)
 	page.Add(profileGrp)
 
-	// Search & category filter.
+	// Search & category filter + clean single-line channel list (rebuilt live on reorder/add/import/remove).
 	filterGrp := adw.NewPreferencesGroup()
 	filterGrp.SetTitle(fmt.Sprintf(state.Tr("settings.channelsValidatedFormat", "Streaming Channels (%d validated)"), len(h.app.Catalog.Channels)))
+	h.chanFilterGrp = filterGrp
 	filterBar := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
+	filterBar.SetMarginBottom(SpaceSM)
 	search := gtk.NewSearchEntry()
 	search.SetPlaceholderText(state.Tr("plugins.searchPlaceholder", "Filter by name, host, or ID…"))
 	search.SetHexpand(true)
@@ -531,15 +550,12 @@ func (h *PreferencesDialogHolder) buildChannelsPage(dlg *adw.PreferencesDialog) 
 	filterBar.Append(&catDrop.Widget)
 	filterGrp.Add(&filterBar.Widget)
 
-	ordered := h.app.Catalog.Channels
-	if h.app.ChannelsState != nil {
-		ordered = h.app.Catalog.OrderedChannels(h.app.ChannelsState.Snapshot().ChannelOrder)
-	}
-	for _, ch := range ordered {
-		cr := buildChannelPrefRow(h, ch)
-		h.channelRows = append(h.channelRows, cr)
-		filterGrp.Add(&cr.row.Widget)
-	}
+	chanList := gtk.NewListBox()
+	chanList.AddCssClass("boxed-list")
+	chanList.SetSelectionMode(gtk.SelectionNoneValue)
+	h.chanListBox = chanList
+	h.rebuildChannelRows()
+	filterGrp.Add(&chanList.Widget)
 	page.Add(filterGrp)
 	dlg.Add(page)
 }
@@ -681,8 +697,8 @@ func (h *PreferencesDialogHolder) buildVideoWallPage(dlg *adw.PreferencesDialog)
 	grp.Add(&layoutRow.Widget)
 
 	heatRow := adw.NewSwitchRow()
-	heatRow.SetTitle(state.Tr("wall.heatDirector", "Heat Director (Most Replayed Auto-Focus)"))
-	heatRow.SetSubtitle("Automatically switch active audio toward peak engagement segments from .info.json heatmaps.")
+	heatRow.SetTitle(state.Tr("wall.heatDirector", "Heat Director"))
+	heatRow.SetSubtitle(escMarkup(state.Tr("wall.directorAndLayoutSection", "Director & Layout")))
 	setA11yLabel(heatRow, state.Tr("wall.heatDirector", "Heat Director"))
 	h.heatDirectorRow = heatRow
 	h.heatDirectorNotify.watchBool(&heatRow.Object, heatRow.GetActive, func(on bool) {
@@ -723,11 +739,11 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 	grp.Add(&doubanRow.Widget)
 
 	imdbRow := adw.NewActionRow()
-	imdbRow.SetTitle("IMDb Offline SQLite Database")
-	impBtn := gtk.NewButtonWithLabel("Import title.ratings.tsv.gz…")
+	imdbRow.SetTitle(state.Tr("ratings.imdbShort", "IMDb"))
+	impBtn := gtk.NewButtonWithLabel(state.Tr("settings.imdbImportTsvGz", "Import title.ratings.tsv.gz…"))
 	impBtn.AddCssClass("suggested-action")
 	impBtn.SetValign(gtk.AlignCenterValue)
-	setA11yLabel(impBtn, "Import IMDb gzip dataset")
+	setA11yLabel(impBtn, state.Tr("settings.imdbImportGzip", "Import IMDb Gzip…"))
 	h.onImportIMDb = func(_ gtk.Button) { h.promptImportIMDbGzip() }
 	impBtn.ConnectClicked(&h.onImportIMDb)
 	imdbRow.AddSuffix(&impBtn.Widget)
@@ -735,10 +751,10 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 	grp.Add(&imdbRow.Widget)
 
 	cacheRow := adw.NewActionRow()
-	cacheRow.SetTitle(escMarkup("Ratings & Match Pin Cache"))
+	cacheRow.SetTitle(escMarkup(state.Tr("settings.tmdbPurgeCache", "Ratings Cache")))
 	cacheBtns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 	cacheBtns.SetValign(gtk.AlignCenterValue)
-	expBtn := gtk.NewButtonWithLabel("Clear Expired")
+	expBtn := gtk.NewButtonWithLabel(state.Tr("settings.cacheClearExpired", "Clear Expired"))
 	setA11yLabel(expBtn, "Clear expired ratings cache entries")
 	h.onClearExpired = func(_ gtk.Button) {
 		if h.app.Kernel == nil || h.app.RatingsCacheHandle == "" {
