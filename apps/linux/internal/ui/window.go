@@ -605,6 +605,7 @@ func (mw *MainWindow) OpenPreferences() {
 		mw.prefsDlg = NewPreferencesDialogHolder(mw.App, mw)
 	}
 	mw.prefsDlg.Refresh()
+	mw.prefsDlg.isOpen = true
 	mw.prefsDlg.Dialog.Present(&mw.Win.Widget)
 }
 

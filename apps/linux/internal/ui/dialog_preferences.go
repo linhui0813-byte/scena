@@ -122,6 +122,8 @@ type PreferencesDialogHolder struct {
 	onFolderRemove     func(gtk.ListBox, uintptr)
 	onExtraHostRevoke  func(gtk.ListBox, uintptr)
 	onCheckUpdates     func(gtk.Button)
+	onClosed           func(adw.Dialog)
+	isOpen             bool
 }
 
 func NewPreferencesDialogHolder(appCtrl *AppController, mw *MainWindow) *PreferencesDialogHolder {
@@ -146,7 +148,15 @@ func NewPreferencesDialogHolder(appCtrl *AppController, mw *MainWindow) *Prefere
 	h.buildRatingsPage(dlg)
 
 	h.Refresh()
+	h.onClosed = func(_ adw.Dialog) {
+		h.isOpen = false
+	}
+	dlg.ConnectClosed(&h.onClosed)
 	return h
+}
+
+func (h *PreferencesDialogHolder) IsOpen() bool {
+	return h != nil && h.Dialog != nil && h.isOpen
 }
 
 func (h *PreferencesDialogHolder) ShowPage(name string) {
@@ -304,7 +314,7 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 	checkUpdatesBtn.SetValign(gtk.AlignCenterValue)
 	setA11yLabel(checkUpdatesBtn, state.Tr("updates.checkForUpdates", "Check for Updates…"))
 	h.onCheckUpdates = func(_ gtk.Button) {
-		h.mw.CheckForUpdates()
+		h.mw.checkForUpdates(true)
 	}
 	checkUpdatesBtn.ConnectClicked(&h.onCheckUpdates)
 	updatesRow.AddSuffix(&checkUpdatesBtn.Widget)

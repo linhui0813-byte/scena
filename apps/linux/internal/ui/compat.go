@@ -173,24 +173,46 @@ func (a *AppController) scheduleQuitArmExpiry() {
 	a.quitArmTimerID = glib.TimeoutAdd(uint32(QuitProtectionWindow/time.Millisecond), &a.onQuitArmTimer, 0)
 }
 
+func shouldShowUpdateToastInPrefs(preferPrefs, prefsOpen bool) bool {
+	return preferPrefs && prefsOpen
+}
+
+func (mw *MainWindow) showUpdateToast(t *adw.Toast, preferPrefs bool) {
+	if shouldShowUpdateToastInPrefs(preferPrefs, mw.prefsDlg.IsOpen()) {
+		mw.prefsDlg.Dialog.AddToast(t)
+		return
+	}
+	mw.ToastOverlay.AddToast(t)
+}
+
 // CheckForUpdates checks GitHub Releases asynchronously and shows a localized toast with an optional release link.
 func (mw *MainWindow) CheckForUpdates() {
+	mw.checkForUpdates(false)
+}
+
+func (mw *MainWindow) checkForUpdates(preferPrefs bool) {
 	if mw == nil || mw.App == nil || mw.App.updateCheckBusy {
 		return
 	}
 	mw.App.updateCheckBusy = true
-	mw.ShowToast(state.Tr("updates.checking", "Checking for updates…"))
+	checking := adw.NewToast(state.Tr("updates.checking", "Checking for updates…"))
+	checking.SetTimeout(4)
+	mw.showUpdateToast(checking, preferPrefs)
 	go func() {
 		info, hasUpdate, err := CheckLatestRelease(context.Background(), AppVersion, LatestReleaseAPIURL)
 		mw.App.dispatchUI(func() {
 			mw.App.updateCheckBusy = false
 			if err != nil {
-				mw.ShowToast(state.Tr("updates.checkFailed", "Could not check for updates"))
+				t := adw.NewToast(state.Tr("updates.checkFailed", "Could not check for updates"))
+				t.SetTimeout(4)
+				mw.showUpdateToast(t, preferPrefs)
 				return
 			}
 			if !hasUpdate {
 				mw.App.latestReleaseURL = ""
-				mw.ShowToast(state.Tr("updates.upToDate", "Scena is up to date"))
+				t := adw.NewToast(state.Tr("updates.upToDate", "Scena is up to date"))
+				t.SetTimeout(4)
+				mw.showUpdateToast(t, preferPrefs)
 				return
 			}
 			mw.App.latestReleaseURL = info.HTMLURL
@@ -200,7 +222,7 @@ func (mw *MainWindow) CheckForUpdates() {
 			t.SetTimeout(8)
 			t.SetButtonLabel(state.Tr("updates.openReleasePage", "View Release"))
 			t.SetActionName("app.open-update-release")
-			mw.ToastOverlay.AddToast(t)
+			mw.showUpdateToast(t, preferPrefs)
 		})
 	}()
 }

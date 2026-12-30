@@ -187,3 +187,15 @@ func TestCheckLatestRelease(t *testing.T) {
 		t.Fatal("expected non-200 response to return error")
 	}
 }
+
+func TestShouldShowUpdateToastInPrefs(t *testing.T) {
+	if !shouldShowUpdateToastInPrefs(true, true) {
+		t.Fatal("expected toast routed to Preferences when invoked from open Preferences")
+	}
+	if shouldShowUpdateToastInPrefs(true, false) {
+		t.Fatal("expected fallback to main window when Preferences closed before async result")
+	}
+	if shouldShowUpdateToastInPrefs(false, true) || shouldShowUpdateToastInPrefs(false, false) {
+		t.Fatal("expected main window toast when not invoked from Preferences")
+	}
+}
