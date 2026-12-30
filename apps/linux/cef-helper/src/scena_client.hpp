@@ -57,6 +57,8 @@ public:
     void OnAddressChange(CefRefPtr<CefBrowser> browser,
                          CefRefPtr<CefFrame> frame,
                          const CefString& url) override;
+    void OnLoadingProgressChange(CefRefPtr<CefBrowser> browser,
+                                 double progress) override;
 
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                   CefRefPtr<CefFrame> frame,
@@ -116,6 +118,8 @@ public:
     CefRefPtr<CefBrowser> GetActiveInputBrowser();
     void ClearHostData(const std::vector<std::string>& hosts);
     void SetColorScheme(bool dark_mode);
+    void InstallDocumentStartDarkTheme(CefRefPtr<CefBrowser> browser, bool dark_mode);
+    std::string BuildMediaIdentityJS() const;
 
 private:
     bool IsHostAllowed(const std::string& url, bool is_main_frame) const;

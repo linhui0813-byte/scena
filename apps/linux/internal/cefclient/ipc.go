@@ -58,26 +58,33 @@ type Command struct {
 	CoverTemplatesJSON string   `json:"coverTemplatesJSON,omitempty"`
 	UserScript         string   `json:"userScript,omitempty"`
 	CustomCSS          string   `json:"customCSS,omitempty"`
+	Query              string   `json:"query,omitempty"`
+	Forward            bool     `json:"forward,omitempty"`
+	MatchCase          bool     `json:"matchCase,omitempty"`
+	FindNext           bool     `json:"findNext,omitempty"`
+	ZoomLevel          *float64 `json:"zoomLevel,omitempty"`
 }
 
 // Event is emitted from scena-cef-helper back to the Go GTK shell.
 type Event struct {
-	Type         string `json:"type"`
-	URL          string `json:"url,omitempty"`
-	Title        string `json:"title,omitempty"`
-	Subtitle     string `json:"subtitle,omitempty"`
-	OGImageURL   string `json:"ogImageURL,omitempty"`
-	ArtworkStrat string `json:"artworkStrategy,omitempty"`
-	CanGoBack    bool   `json:"canGoBack,omitempty"`
-	CanGoForward bool   `json:"canGoForward,omitempty"`
-	Width        int    `json:"width,omitempty"`
-	Height       int    `json:"height,omitempty"`
-	Stride       int    `json:"stride,omitempty"`
-	ShmPath      string `json:"shmPath,omitempty"`
-	FrameSeq     uint64 `json:"frameSeq,omitempty"`
-	BlockedHost  string `json:"blockedHost,omitempty"`
-	Reason       string `json:"reason,omitempty"`
-	ErrorText    string `json:"error,omitempty"`
+	Type         string  `json:"type"`
+	URL          string  `json:"url,omitempty"`
+	Title        string  `json:"title,omitempty"`
+	Subtitle     string  `json:"subtitle,omitempty"`
+	OGImageURL   string  `json:"ogImageURL,omitempty"`
+	ArtworkStrat string  `json:"artworkStrategy,omitempty"`
+	PayloadJSON  string  `json:"payloadJSON,omitempty"`
+	Progress     float64 `json:"progress,omitempty"`
+	CanGoBack    bool    `json:"canGoBack,omitempty"`
+	CanGoForward bool    `json:"canGoForward,omitempty"`
+	Width        int     `json:"width,omitempty"`
+	Height       int     `json:"height,omitempty"`
+	Stride       int     `json:"stride,omitempty"`
+	ShmPath      string  `json:"shmPath,omitempty"`
+	FrameSeq     uint64  `json:"frameSeq,omitempty"`
+	BlockedHost  string  `json:"blockedHost,omitempty"`
+	Reason       string  `json:"reason,omitempty"`
+	ErrorText    string  `json:"error,omitempty"`
 }
 
 // MarshalJSONNoEscape encodes JSON with SetEscapeHTML(false) so '&' in URLs is never rewritten as \u0026.

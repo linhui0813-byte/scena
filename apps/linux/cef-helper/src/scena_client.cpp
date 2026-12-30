@@ -169,6 +169,22 @@ void ScenaClient::ApplyColorScheme(CefRefPtr<CefBrowser> browser, bool dark_mode
         std::string ua = "{\"id\":2,\"method\":\"Emulation.setUserAgentOverride\",\"params\":{\"userAgent\":\"" + scena::ipc::json_escape(policy_.user_agent) + "\"}}";
         browser->GetHost()->SendDevToolsMessage(ua.data(), ua.size());
     }
+    InstallDocumentStartDarkTheme(browser, dark_mode);
+}
+
+void ScenaClient::InstallDocumentStartDarkTheme(CefRefPtr<CefBrowser> browser, bool dark_mode) {
+    if (!browser || !browser->GetHost()) return;
+    std::string css_bg = dark_mode ? "color-scheme:dark;background-color:#0a0b0e;" : "color-scheme:light;";
+    std::string script = "(() => { try { document.documentElement.style.colorScheme = '" + std::string(dark_mode ? "dark" : "light") + "'; ";
+    if (dark_mode) {
+        script += "if (!document.getElementById('__scena_docstart_dark')) { const st = document.createElement('style'); st.id='__scena_docstart_dark'; st.textContent='html,body{" + css_bg + "}'; (document.head||document.documentElement).appendChild(st); } ";
+        if (!policy_.dark_theme_storage_js.empty()) {
+            script += policy_.dark_theme_storage_js + " ";
+        }
+    }
+    script += "} catch(_) {} })();";
+    std::string msg = "{\"id\":3,\"method\":\"Page.addScriptToEvaluateOnNewDocument\",\"params\":{\"source\":\"" + scena::ipc::json_escape(script) + "\"}}";
+    browser->GetHost()->SendDevToolsMessage(msg.data(), msg.size());
 }
 
 void ScenaClient::ApplyChannelHints(CefRefPtr<CefBrowser> browser, bool dark_mode) {
@@ -323,6 +339,116 @@ std::string ScenaClient::BuildBridgeJS() const {
     return js.str();
 }
 
+std::string ScenaClient::BuildMediaIdentityJS() const {
+    return R"JS((() => {
+  try {
+    const probe = () => {
+    try {
+    const norm = s => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '');
+    const utf8Len = s => { try { return new TextEncoder().encode(s).length; } catch (_) { return s.length * 2; } };
+    const blocks = [];
+    const nodes = document.querySelectorAll('script[type="application/ld+json"]');
+    for (let i = 0; i < nodes.length && blocks.length < 8; i++) {
+      const txt = (nodes[i].textContent || '').trim();
+      if (txt && utf8Len(txt) <= 16384) blocks.push(txt);
+    }
+    const readMeta = sel => {
+      try { const el = document.querySelector(sel); return el ? norm(el.getAttribute('content') || '').slice(0, 512) : ''; } catch (_) { return ''; }
+    };
+    const domSels = [
+      '[data-uia="video-title"] h4', '[data-uia="video-title"]',
+      '.previewModal--player-titleTreatment-logo[alt]',
+      'h1[data-uia="title-info-title"]', '[data-automation-id="title"]', 'h1'
+    ];
+    const ignored = new Set(['netflix', 'home', 'browse', 'sign in', 'prime video', 'amazon prime video']);
+    let domTitle = '';
+    for (const sel of domSels) {
+      const els = document.querySelectorAll(sel);
+      for (let i = 0; i < els.length && i < 4; i++) {
+        const el = els[i];
+        let raw = el.tagName === 'IMG' ? (el.getAttribute('alt') || '') : (el.textContent || '');
+        const t = norm(raw).slice(0, 256);
+        if (t && !ignored.has(t.toLowerCase())) { domTitle = t; break; }
+      }
+      if (domTitle) break;
+    }
+    let domYear = null;
+    for (const sel of ['.previewModal--detailsMetadata .year', '[data-uia="item-year"]', '[data-automation-id="release-year-badge"]']) {
+      const el = document.querySelector(sel);
+      if (el) {
+        const m = norm(el.textContent || '').match(/\b((?:18|19|20)\d{2})\b/);
+        if (m) { const y = parseInt(m[1], 10); if (y >= 1888 && y <= 2035) { domYear = y; break; } }
+      }
+    }
+    let domMediaTypeHint = '';
+    for (const sel of ['.previewModal--detailsMetadata .duration', '[data-uia="item-seasons"]']) {
+      const el = document.querySelector(sel);
+      if (el && /(?:seasons?|episodes?|limited series|季|集)/i.test(norm(el.textContent || ''))) { domMediaTypeHint = 'tv'; break; }
+    }
+    const domWatchProviders = [];
+    const seen = new Set();
+    const denied = /(?:watchlist|registration\/signin|ap\/signin|\blogin\b)/i;
+    for (const sel of ['[data-testid*="watch-option"]', 'a[aria-label*="Watch on"]', 'a[href*="offsite"]']) {
+      const pels = document.querySelectorAll(sel);
+      for (let i = 0; i < pels.length && domWatchProviders.length < 20; i++) {
+        const el = pels[i];
+        const a = el.tagName === 'A' ? el : (el.querySelector && el.querySelector('a[href]'));
+        const href = a ? (a.getAttribute('href') || '').trim() : '';
+        if (href && denied.test(href)) continue;
+        const img = el.querySelector && el.querySelector('img[alt]');
+        const aria = norm(el.getAttribute('aria-label') || (a ? a.getAttribute('aria-label') : '') || '').replace(/^watch on\s+/i, '');
+        const name = (aria || (img ? norm(img.getAttribute('alt') || '') : '') || norm(el.textContent || '')).slice(0, 48);
+        if (!name || seen.has(name.toLowerCase())) continue;
+        seen.add(name.toLowerCase());
+        const low = norm(el.textContent || '').toLowerCase();
+        const offer = /\bfree\b|\bads\b/.test(low) ? 'free' : (/\brent\b/.test(low) ? 'rent' : (/\bbuy\b/.test(low) ? 'buy' : 'subscription'));
+        domWatchProviders.push({ name, offer, href });
+      }
+    }
+    const ms = navigator.mediaSession && navigator.mediaSession.metadata;
+    const payload = JSON.stringify({
+      jsonLDBlocks: blocks,
+      ogTitle: readMeta('meta[property="og:title"]'),
+      ogType: readMeta('meta[property="og:type"]'),
+      ogImage: readMeta('meta[property="og:image"]'),
+      metaTitle: readMeta('meta[name="title"]'),
+      documentTitle: norm(document.title || '').slice(0, 512),
+      href: location.href,
+      mediaSessionTitle: ms ? norm(ms.title || '').slice(0, 256) : '',
+      mediaSessionArtist: ms ? norm(ms.artist || '').slice(0, 256) : '',
+      domTitle, domYear, domMediaTypeHint, domWatchProviders
+    });
+    if (utf8Len(payload) <= 65536 && window.scenaMediaIdentity) {
+      window.scenaMediaIdentity(payload);
+    }
+    } catch (_) {}
+    };
+    const isMain = !!window.__scenaIdentityProbe;
+    window.__scenaIdentityProbe = probe;
+    if (!isMain) {
+      const origP = history.pushState, origR = history.replaceState;
+      history.pushState = function(){ const r = origP.apply(this, arguments); setTimeout(probe, 450); setTimeout(probe, 1500); return r; };
+      history.replaceState = function(){ const r = origR.apply(this, arguments); setTimeout(probe, 450); setTimeout(probe, 1500); return r; };
+      window.addEventListener('popstate', () => { setTimeout(probe, 450); });
+    }
+    probe();
+  } catch (_) {}
+})();)JS";
+}
+
+void ScenaClient::OnLoadingProgressChange(CefRefPtr<CefBrowser> browser, double progress) {
+    if (!emit_ || !browser) return;
+    bool is_main_browser = false;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        is_main_browser = browser_ && browser->IsSame(browser_);
+    }
+    if (!is_main_browser) return;
+    std::ostringstream oss;
+    oss << "{\"type\":\"load_progress\",\"progress\":" << progress << "}";
+    emit_(oss.str());
+}
+
 void ScenaClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
                                   CefRefPtr<CefFrame> frame,
                                   const CefString& /*url*/) {
@@ -372,6 +498,8 @@ void ScenaClient::OnLoadEnd(CefRefPtr<CefBrowser> browser,
         EmitNavState(browser);
         ApplyChannelHints(browser, dark);
         frame->ExecuteJavaScript(js, frame->GetURL(), 0);
+        std::string id_js = BuildMediaIdentityJS();
+        frame->ExecuteJavaScript(id_js, frame->GetURL(), 0);
     }
 }
 
@@ -404,6 +532,16 @@ bool ScenaClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         is_main_browser = browser_ && browser && browser->IsSame(browser_);
     }
     if (!is_main_browser) return false;
+    if (message->GetName() == "scenaMediaIdentity" && message->GetArgumentList()->GetSize() > 0 && emit_) {
+        std::string raw = message->GetArgumentList()->GetString(0).ToString();
+        std::string page_url = scena::ipc::extract_json_string(raw, "href");
+        std::ostringstream oss;
+        oss << "{\"type\":\"media_identity\""
+            << ",\"url\":\"" << scena::ipc::json_escape(page_url) << "\""
+            << ",\"payloadJSON\":\"" << scena::ipc::json_escape(raw) << "\"}";
+        emit_(oss.str());
+        return true;
+    }
     if (message->GetName() == "scenaMediaReport" && message->GetArgumentList()->GetSize() > 0 && emit_) {
         std::string raw = message->GetArgumentList()->GetString(0).ToString();
         std::ostringstream oss;
@@ -442,6 +580,13 @@ void ScenaClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
         std::ostringstream oss;
         oss << "{\"type\":\"popup_open\",\"url\":\"" << scena::ipc::json_escape(url) << "\"}";
         emit_(oss.str());
+    } else if (!is_popup && browser) {
+        bool dark = true;
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            dark = dark_mode_;
+        }
+        ApplyColorScheme(browser, dark);
     }
 }
 

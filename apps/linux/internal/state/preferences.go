@@ -230,7 +230,19 @@ func clonePrefs(src models.Preferences) models.Preferences {
 	cp.DisabledPluginIDs = slices.Clone(src.DisabledPluginIDs)
 	cp.IsolatedChannelIDs = slices.Clone(src.IsolatedChannelIDs)
 	cp.SecretChannelIDs = slices.Clone(src.SecretChannelIDs)
+	cp.MutedChannelIDs = slices.Clone(src.MutedChannelIDs)
+	cp.PlayedPodcastEpisodeIDs = slices.Clone(src.PlayedPodcastEpisodeIDs)
 	cp.VideoWallTiles = slices.Clone(src.VideoWallTiles)
+	cp.WallBookmarks = slices.Clone(src.WallBookmarks)
+	cp.WallCollections = slices.Clone(src.WallCollections)
+	cp.PodcastSpeedByShow = make(map[string]float64, len(src.PodcastSpeedByShow))
+	for k, v := range src.PodcastSpeedByShow {
+		cp.PodcastSpeedByShow[k] = v
+	}
+	cp.PodcastResumeByEpisode = make(map[string]float64, len(src.PodcastResumeByEpisode))
+	for k, v := range src.PodcastResumeByEpisode {
+		cp.PodcastResumeByEpisode[k] = v
+	}
 	cp.SelectedRegionByID = make(map[string]string, len(src.SelectedRegionByID))
 	for k, v := range src.SelectedRegionByID {
 		cp.SelectedRegionByID[k] = v

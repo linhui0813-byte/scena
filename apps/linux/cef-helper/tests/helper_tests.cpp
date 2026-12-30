@@ -158,6 +158,17 @@ int main() {
     // Verify mouse_move held-button modifier bitmask parses cleanly (EVENTFLAG_LEFT_MOUSE_BUTTON = 16).
     CHECK(scena::ipc::extract_json_int(R"({"type":"mouse_move","x":120,"y":80,"modifiers":16})", "modifiers", 0) == 16);
 
-    std::cout << "OK: scena_cef_helper_tests passed (14/14 CHECK groups, NDEBUG-safe)." << std::endl;
+    // 15. Wave C2 IPC fields: find_in_page, set_zoom, load_progress, and media_identity payloadJSON.
+    std::string find_cmd = R"({"type":"find_in_page","query":"Arrival","forward":true,"matchCase":false,"findNext":true})";
+    CHECK(scena::ipc::extract_json_string(find_cmd, "type") == "find_in_page");
+    CHECK(scena::ipc::extract_json_string(find_cmd, "query") == "Arrival");
+    CHECK(scena::ipc::extract_json_bool(find_cmd, "forward", false) == true);
+    CHECK(scena::ipc::extract_json_bool(find_cmd, "matchCase", true) == false);
+    CHECK(scena::ipc::extract_json_bool(find_cmd, "findNext", false) == true);
+    CHECK(scena::ipc::extract_json_double(R"({"type":"set_zoom","zoomLevel":1.5})", "zoomLevel", 0.0) == 1.5);
+    CHECK(scena::ipc::extract_json_double(R"({"type":"load_progress","progress":0.42})", "progress", 0.0) == 0.42);
+    CHECK(scena::ipc::extract_json_string(R"({"type":"media_identity","url":"https://www.imdb.com/title/tt2543164/","payloadJSON":"{\"title\":\"Arrival\"}"})", "payloadJSON") == R"({"title":"Arrival"})");
+
+    std::cout << "OK: scena_cef_helper_tests passed (15/15 CHECK groups, NDEBUG-safe)." << std::endl;
     return 0;
 }

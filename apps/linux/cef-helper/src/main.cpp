@@ -242,6 +242,23 @@ void handle_command_on_ui(CefRefPtr<scena::cef::ScenaClient> client, const std::
         if (!txt.empty()) {
             target->GetHost()->ImeCommitText(CefString(txt), CefRange::InvalidRange(), 0);
         }
+    } else if (type == "find_in_page") {
+        std::string q = scena::ipc::extract_json_string(cmd, "query");
+        bool fwd = scena::ipc::extract_json_bool(cmd, "forward", true);
+        bool match_case = scena::ipc::extract_json_bool(cmd, "matchCase", false);
+        bool find_next = scena::ipc::extract_json_bool(cmd, "findNext", false);
+        if (!q.empty()) {
+            target->GetHost()->Find(CefString(q), fwd, match_case, find_next);
+        } else {
+            target->GetHost()->StopFinding(true);
+        }
+    } else if (type == "stop_finding") {
+        target->GetHost()->StopFinding(true);
+    } else if (type == "set_zoom") {
+        double z = scena::ipc::extract_json_double(cmd, "zoomLevel", 0.0);
+        if (z < -4.0) z = -4.0;
+        if (z > 6.0) z = 6.0;
+        target->GetHost()->SetZoomLevel(z);
     }
 }
 

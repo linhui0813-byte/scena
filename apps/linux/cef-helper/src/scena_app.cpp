@@ -53,6 +53,13 @@ bool ScenaV8Handler::Execute(const CefString& name,
         retval = CefV8Value::CreateBool(true);
         return true;
     }
+    if (name == "scenaMediaIdentity" && !arguments.empty() && arguments[0]->IsString() && browser_) {
+        auto msg = CefProcessMessage::Create("scenaMediaIdentity");
+        msg->GetArgumentList()->SetString(0, arguments[0]->GetStringValue());
+        browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, msg);
+        retval = CefV8Value::CreateBool(true);
+        return true;
+    }
     return false;
 }
 
@@ -109,6 +116,8 @@ void ScenaApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
     CefRefPtr<CefV8Handler> handler = new ScenaV8Handler(browser);
     CefRefPtr<CefV8Value> fn = CefV8Value::CreateFunction("scenaMediaReport", handler);
     global->SetValue("scenaMediaReport", fn, V8_PROPERTY_ATTRIBUTE_READONLY);
+    CefRefPtr<CefV8Value> idFn = CefV8Value::CreateFunction("scenaMediaIdentity", handler);
+    global->SetValue("scenaMediaIdentity", idFn, V8_PROPERTY_ATTRIBUTE_READONLY);
 }
 
 }  // namespace scena::cef

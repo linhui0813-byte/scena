@@ -41,11 +41,21 @@ type Preferences struct {
 	AutoNextEpisode                 bool                `json:"autoNextEpisode"`
 	LoopEnabled                     bool                `json:"loopEnabled"`
 	DoubanEnabled                   bool                `json:"doubanEnabled"`
+	ShowDoubanInToolbar             bool                `json:"showDoubanInToolbar,omitempty"`
+	DoubanEndpoint                  string              `json:"doubanEndpoint,omitempty"`
+	DoubanToken                     string              `json:"doubanToken,omitempty"`
+	DoubanBreakerUntilUnix          int64               `json:"doubanBreakerUntilUnix,omitempty"`
+	TMDBAPIKey                      string              `json:"tmdbAPIKey,omitempty"`
+	TMDBLanguage                    string              `json:"tmdbLanguage,omitempty"`
+	TMDBRegion                      string              `json:"tmdbRegion,omitempty"`
+	IMDbAutoRefresh                 bool                `json:"imdbAutoRefresh,omitempty"`
+	IMDbLastSyncUnix                int64               `json:"imdbLastSyncUnix,omitempty"`
 	LibraryFolders                  []string            `json:"libraryFolders"`
 	DisabledChannelIDs              []string            `json:"disabledChannelIDs"`
 	DisabledPluginIDs               []string            `json:"disabledPluginIDs,omitempty"`
 	IsolatedChannelIDs              []string            `json:"isolatedChannelIDs,omitempty"`
 	SecretChannelIDs                []string            `json:"secretChannelIDs,omitempty"`
+	MutedChannelIDs                 []string            `json:"mutedChannelIDs,omitempty"`
 	ClearSecretOnExit               bool                `json:"clearSecretOnExit,omitempty"`
 	ProfileMigrationNoticeDismissed bool                `json:"profileMigrationNoticeDismissed,omitempty"`
 	SelectedRegionByID              map[string]string   `json:"selectedRegionByID"`
@@ -58,13 +68,25 @@ type Preferences struct {
 	SubtitleOffsetSec               float64             `json:"subtitleOffsetSec,omitempty"`
 	SecondarySubtitleOffsetSec      float64             `json:"secondarySubtitleOffsetSec,omitempty"`
 	SubtitleFontScale               float64             `json:"subtitleFontScale,omitempty"`
+	SubtitleFontFamily              string              `json:"subtitleFontFamily,omitempty"`
+	SubtitleWeight                  int                 `json:"subtitleWeight,omitempty"`
+	SubtitleColor                   string              `json:"subtitleColor,omitempty"`
+	SubtitleBackdrop                string              `json:"subtitleBackdrop,omitempty"`
+	SubtitlePosPercent              float64             `json:"subtitlePosPercent,omitempty"`
+	SubtitleMarginPx                int                 `json:"subtitleMarginPx,omitempty"`
 	AudioEQEnabled                  bool                `json:"audioEQEnabled,omitempty"`
 	AudioEQPreset                   string              `json:"audioEQPreset,omitempty"`
+	AudioEQBands                    [10]float64         `json:"audioEQBands,omitempty"`
+	AudioBoostPct                   float64             `json:"audioBoostPct,omitempty"`
+	AudioDelayMS                    int                 `json:"audioDelayMS,omitempty"`
+	AudioDevice                     string              `json:"audioDevice,omitempty"`
 	WallLayout                      string              `json:"wallLayout,omitempty"`
 	HeatDirectorEnabled             bool                `json:"heatDirectorEnabled,omitempty"`
 	VideoWallTiles                  []TubeWallTile      `json:"videoWallTiles,omitempty"`
 	PodcastSpeedByShow              map[string]float64  `json:"podcastSpeedByShow,omitempty"`
 	PodcastVoiceClarity             bool                `json:"podcastVoiceClarity,omitempty"`
+	PlayedPodcastEpisodeIDs         []string            `json:"playedPodcastEpisodeIDs,omitempty"`
+	PodcastResumeByEpisode          map[string]float64  `json:"podcastResumeByEpisode,omitempty"`
 	WallBookmarks                   []WallBookmark      `json:"wallBookmarks,omitempty"`
 	WallCollections                 []WallCollection    `json:"wallCollections,omitempty"`
 	PreferDarkThemeOnWebsites       *bool               `json:"preferDarkThemeOnWebsites,omitempty"`
