@@ -37,6 +37,8 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         public double ZoomFactor { get; set; } = 1.0;
         public long NavSequence;
         public ContextualRatingState? CurrentRatings { get; set; }
+        public WebChannelSessionRatingState RatingState { get; } = new();
+        public WebChannelDarkThemeRegistration DarkThemeRegistration { get; } = new();
         public string PageInstanceId { get; } = Guid.NewGuid().ToString("N")[..8];
         public List<AuthPopupWindow> AuthPopups { get; } = [];
     }
@@ -48,7 +50,6 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     private bool _suppressRegionSelection;
     private bool _isDisposed;
     private bool _isStageVisible;
-    private CancellationTokenSource? _identityCts;
 
     public ChannelInfo? ActiveChannel => _activeSession?.Channel;
     public bool CanGoBack => _activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2?.CanGoBack == true;
@@ -102,17 +103,64 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         WindowHelper.MainWindow?.RefreshSidebarIndicators();
     }
 
-    private static void ApplyMuteToSession(PooledSession session)
+    private void ApplyMuteToSession(PooledSession session)
     {
         if (!session.Initialized || session.TornDown) return;
         try
         {
             if (session.WebView.CoreWebView2 is { } core)
             {
-                core.IsMuted = session.IsMuted;
+                bool isActive = ReferenceEquals(_activeSession, session);
+                core.IsMuted = WebChannelAudioPolicy.ResolveEffectiveMute(session.IsMuted, isActive);
             }
         }
         catch { }
+    }
+
+    private static void PauseSessionMedia(PooledSession session)
+    {
+        session.IsPlaying = false;
+        if (!session.Initialized || session.TornDown) return;
+        try
+        {
+            if (session.WebView.CoreWebView2 is { } core)
+            {
+                core.IsMuted = true;
+                _ = core.ExecuteScriptAsync("document.querySelectorAll('video,audio').forEach(el => { try { el.pause(); } catch (_) {} });");
+            }
+        }
+        catch { }
+    }
+
+    private void PauseAndMuteOtherSessions(string activePluginId)
+    {
+        bool changed = false;
+        foreach (string key in _pool.GetKeysMostRecentFirst())
+        {
+            if (string.Equals(key, activePluginId, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!_pool.TryGet(key, out var other) || other is null || other.TornDown) continue;
+            if (other.IsPlaying) changed = true;
+            PauseSessionMedia(other);
+            other.WebView.Visibility = Visibility.Collapsed;
+        }
+        if (changed) WindowHelper.MainWindow?.RefreshSidebarIndicators();
+    }
+
+    private void ClearSessionRatings(PooledSession session)
+    {
+        session.RatingState.Invalidate();
+        session.CurrentRatings = null;
+        if (_isStageVisible && ReferenceEquals(_activeSession, session))
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_isStageVisible && ReferenceEquals(_activeSession, session))
+                {
+                    UpdateImdbBadgeUi(null);
+                    WindowHelper.MainWindow?.SetContextualRatings(null);
+                }
+            });
+        }
     }
 
     public void SetStageVisible(bool visible)
@@ -143,15 +191,13 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             return;
         }
 
-        if (_activeSession is not null && !string.Equals(_activeSession.Channel.PluginId, channel.PluginId, StringComparison.OrdinalIgnoreCase))
-        {
-            _activeSession.WebView.Visibility = Visibility.Collapsed;
-        }
+        PauseAndMuteOtherSessions(channel.PluginId);
 
         if (_pool.TryGet(channel.PluginId, out var existing) && existing is not null && !existing.TornDown)
         {
             _activeSession = existing;
             existing.WebView.Visibility = Visibility.Visible;
+            ApplyMuteToSession(existing);
             SyncToolbarForSession(existing);
             WindowHelper.MainWindow?.SetContextualRatings(existing.CurrentRatings);
             UpdateImdbBadgeUi(existing.CurrentRatings);
@@ -160,6 +206,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                 && existing.WebView.CoreWebView2 is { } core
                 && !string.Equals(existing.LastObservedUrl, initialUrl, StringComparison.OrdinalIgnoreCase))
             {
+                ClearSessionRatings(existing);
                 existing.LastRequestedUrl = initialUrl!;
                 AddressTextBlock.Text = initialUrl!;
                 core.Navigate(initialUrl!);
@@ -236,7 +283,6 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     {
         if (_isDisposed) return;
         _isDisposed = true;
-        _identityCts?.Cancel();
         App.Services.Playback.UnregisterSource(PlaybackSourceKind.WebChannel);
         foreach (var session in _pool.DrainAll())
         {
@@ -250,6 +296,9 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         if (session.TornDown) return;
         session.TornDown = true;
         session.IsPlaying = false;
+        session.RatingState.Invalidate();
+        session.CurrentRatings = null;
+        string? staleScriptId = session.DarkThemeRegistration.TakeForDispose();
         foreach (var popup in session.AuthPopups.ToList()) popup.SafeClose();
         session.AuthPopups.Clear();
 
@@ -257,6 +306,10 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         {
             if (session.Initialized && session.WebView.CoreWebView2 is { } core)
             {
+                if (!string.IsNullOrEmpty(staleScriptId))
+                {
+                    try { core.RemoveScriptToExecuteOnDocumentCreated(staleScriptId); } catch { }
+                }
                 DetachHandlers(core);
                 try { _ = core.ExecuteScriptAsync("document.querySelectorAll('video,audio').forEach(el => { try { el.pause(); el.muted = true; } catch (_) {} });"); } catch { }
                 try { core.Stop(); } catch { }
@@ -347,15 +400,67 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     public void ApplyTheme(string theme)
     {
         var scheme = MapPreferredColorScheme(theme);
+        bool isDark = MainWindow.ResolveEffectiveIsDark(theme);
         foreach (string key in _pool.GetKeysMostRecentFirst())
         {
             if (!_pool.TryGet(key, out var s) || s is null || !s.Initialized || s.TornDown) continue;
             try
             {
-                if (s.WebView.CoreWebView2?.Profile is { } profile) profile.PreferredColorScheme = scheme;
+                if (s.WebView.CoreWebView2 is { } core)
+                {
+                    if (core.Profile is { } profile) profile.PreferredColorScheme = scheme;
+                    _ = ReconcileDarkThemeScriptAsync(s, core, isDark, updateLiveDocument: true);
+                }
             }
             catch { }
             foreach (var popup in s.AuthPopups.ToList()) popup.ApplyColorScheme(scheme);
+        }
+    }
+
+    private static async Task ReconcileDarkThemeScriptAsync(
+        PooledSession session,
+        CoreWebView2 core,
+        bool isDark,
+        bool updateLiveDocument)
+    {
+        var (gen, previousScriptId) = session.DarkThemeRegistration.BeginReconcile();
+        if (!string.IsNullOrEmpty(previousScriptId))
+        {
+            try { core.RemoveScriptToExecuteOnDocumentCreated(previousScriptId); } catch { }
+        }
+        if (session.TornDown) return;
+
+        var darkSpec = WebChannelDarkThemeHelper.LoadFromManifest(session.Channel);
+        string? newScriptId = null;
+        if (WebChannelDarkThemeHelper.BuildInjectionScript(darkSpec, isDark) is { } darkJs)
+        {
+            try
+            {
+                newScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(darkJs);
+            }
+            catch
+            {
+                newScriptId = null;
+            }
+        }
+
+        if (session.TornDown || !session.DarkThemeRegistration.TryCommit(gen, newScriptId))
+        {
+            if (!string.IsNullOrEmpty(newScriptId))
+            {
+                try { core.RemoveScriptToExecuteOnDocumentCreated(newScriptId); } catch { }
+            }
+            return;
+        }
+
+        if (updateLiveDocument && darkSpec is not null && !session.TornDown)
+        {
+            string schemeLiteral = isDark ? "dark" : "light";
+            try
+            {
+                _ = core.ExecuteScriptAsync($"try{{if(document.documentElement)document.documentElement.style.colorScheme='{schemeLiteral}';const m=document.querySelector('meta[name=\"color-scheme\"]');if(m)m.content='{schemeLiteral}';}}catch(_){{}}");
+            }
+            catch { }
         }
     }
 
@@ -408,15 +513,24 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             PlaybackSourceKind.WebChannel,
             pauseOrStop: () => DispatcherQueue.TryEnqueue(() =>
             {
-                if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { } core)
+                bool anyChanged = false;
+                foreach (string key in _pool.GetKeysMostRecentFirst())
                 {
-                    _ = core.ExecuteScriptAsync("document.querySelectorAll('video,audio').forEach(el => { try { el.pause(); } catch (_) {} });");
+                    if (!_pool.TryGet(key, out var s) || s is null || s.TornDown) continue;
+                    if (s.IsPlaying) anyChanged = true;
+                    s.IsPlaying = false;
+                    if (s.Initialized && s.WebView.CoreWebView2 is { } core)
+                    {
+                        try { _ = core.ExecuteScriptAsync("document.querySelectorAll('video,audio').forEach(el => { try { el.pause(); } catch (_) {} });"); } catch { }
+                    }
                 }
+                if (anyChanged) WindowHelper.MainWindow?.RefreshSidebarIndicators();
             }),
             play: () => DispatcherQueue.TryEnqueue(() =>
             {
                 if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { } core)
                 {
+                    ApplyMuteToSession(s);
                     _ = core.ExecuteScriptAsync("(() => { const els = Array.from(document.querySelectorAll('video,audio')); const target = els.find(el => el.readyState > 0) || els[0]; if (target) target.play().catch(()=>{}); })();");
                 }
             }),
@@ -424,6 +538,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             {
                 if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { } core)
                 {
+                    ApplyMuteToSession(s);
                     _ = core.ExecuteScriptAsync("(() => { const els = Array.from(document.querySelectorAll('video,audio')); const playing = els.filter(el => !el.paused && !el.ended); if (playing.length) { playing.forEach(el => { try { el.pause(); } catch (_) {} }); } else { const t = els.find(el => el.readyState > 0) || els[0]; if (t) t.play().catch(()=>{}); } })();");
                 }
             })));
@@ -510,16 +625,12 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             // Inject media bridge, WebChannelMediaIdentity observer, descriptor.darkTheme, and channel custom assets.
             await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildMediaBridgeScript(session.Channel));
             await core.AddScriptToExecuteOnDocumentCreatedAsync(WebChannelMediaIdentityParser.BuildMediaIdentityScript());
-            var darkSpec = WebChannelDarkThemeHelper.LoadFromManifest(session.Channel);
-            if (WebChannelDarkThemeHelper.BuildInjectionScript(darkSpec, isDark) is { } darkJs)
-            {
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(darkJs);
-            }
+            await ReconcileDarkThemeScriptAsync(session, core, isDark, updateLiveDocument: false);
             await InjectChannelCustomAssetsAsync(core, session.Channel);
             if (session.TornDown) { try { session.WebView.Close(); } catch { } return; }
 
             session.Initialized = true;
-            core.IsMuted = session.IsMuted;
+            ApplyMuteToSession(session);
             RegisterPlaybackSource();
 
             if (Uri.TryCreate(initialUrl, UriKind.Absolute, out var uri)) core.Navigate(uri.ToString());
@@ -611,6 +722,10 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             return;
         }
         Interlocked.Increment(ref session.NavSequence);
+        if (!string.Equals(args.Uri, session.LastObservedUrl, StringComparison.Ordinal))
+        {
+            ClearSessionRatings(session);
+        }
         session.LastRequestedUrl = args.Uri;
         if (ReferenceEquals(_activeSession, session))
         {
@@ -708,6 +823,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         if (!string.Equals(current, session.LastObservedUrl, StringComparison.Ordinal))
         {
             session.LastObservedUrl = current;
+            ClearSessionRatings(session);
             if (ReferenceEquals(_activeSession, session)) AddressTextBlock.Text = current;
             Interlocked.Increment(ref session.NavSequence);
             _ = sender.ExecuteScriptAsync("window.__scenaMedia && window.__scenaMedia.report();");
@@ -742,7 +858,14 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             if (root.TryGetProperty("type", out var typeProp) && typeProp.GetString() == "mediaIdentity")
             {
                 var identity = WebChannelMediaIdentityParser.Parse(raw, session.Channel, sourceUri.ToString());
-                if (identity is not null) _ = ResolveIdentityRatingsAsync(session, identity);
+                if (identity is not null)
+                {
+                    _ = ResolveIdentityRatingsAsync(session, identity);
+                }
+                else
+                {
+                    ClearSessionRatings(session);
+                }
                 return;
             }
 
@@ -758,6 +881,16 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             bool isPlayingTrue = root.TryGetProperty("isPlaying", out var ip) && ip.ValueKind == JsonValueKind.True;
             bool isPlayingFalse = root.TryGetProperty("isPlaying", out var ipf) && ipf.ValueKind == JsonValueKind.False;
 
+            bool isActiveSession = WebChannelAudioPolicy.ShouldAllowPlaybackReport(
+                _activeSession?.Channel.PluginId,
+                session.Channel.PluginId);
+            if (isPlayingTrue && !isActiveSession)
+            {
+                PauseSessionMedia(session);
+                DispatcherQueue.TryEnqueue(() => WindowHelper.MainWindow?.RefreshSidebarIndicators());
+                return;
+            }
+
             if (session.IsPlaying != isPlayingTrue && (isPlayingTrue || isPlayingFalse))
             {
                 session.IsPlaying = isPlayingTrue;
@@ -769,7 +902,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                 : null;
             string? chosenArtwork = cover?.TemplateCoverURL ?? parsed?.ArtworkURL ?? (parsed is null && IsHttpsUrl(ogImage) ? ogImage : null);
 
-            if (isPlayingTrue)
+            if (isPlayingTrue && isActiveSession)
             {
                 App.Services.Playback.ActivateSource(
                     PlaybackSourceKind.WebChannel,
@@ -778,7 +911,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                     chosenArtwork,
                     isPlaying: true);
             }
-            else if (isPlayingFalse && ReferenceEquals(_activeSession, session))
+            else if (isPlayingFalse && isActiveSession)
             {
                 App.Services.Playback.ReportPaused(PlaybackSourceKind.WebChannel);
             }
@@ -803,9 +936,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
 
     private async Task ResolveIdentityRatingsAsync(PooledSession session, WebChannelMediaIdentity identity)
     {
-        _identityCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _identityCts = cts;
+        var (gen, cts) = session.RatingState.BeginLookup();
         try
         {
             var resolved = await App.Services.Ratings.ResolveMediaRatingsAsync(
@@ -817,11 +948,12 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                 originalTitle: identity.OriginalTitle,
                 domProviders: identity.WatchProviders,
                 ct: cts.Token);
-            if (cts.IsCancellationRequested || session.TornDown) return;
+            if (session.TornDown || !session.RatingState.CanCommit(gen, cts)) return;
             session.CurrentRatings = resolved;
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (_isStageVisible && ReferenceEquals(_activeSession, session))
+                if (!session.TornDown && session.RatingState.CanCommit(gen, cts)
+                    && _isStageVisible && ReferenceEquals(_activeSession, session))
                 {
                     UpdateImdbBadgeUi(resolved);
                     WindowHelper.MainWindow?.SetContextualRatings(resolved);
@@ -1119,52 +1251,128 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
 
     public void SignOutChannel(string pluginId)
     {
-        if (_pool.TryGet(pluginId, out var s) && s is not null && ReferenceEquals(_activeSession, s))
+        _ = ClearChannelProfileAsync(pluginId);
+    }
+
+    private void SignOutButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeSession is not null)
         {
-            SignOutButton_Click(this, new RoutedEventArgs());
-        }
-        else if (_pool.Remove(pluginId, out var removed) && removed is not null)
-        {
-            DisposeSession(removed);
-            WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese ? "已关闭并重置该频道会话。" : "Closed and reset channel session.");
+            _ = ClearChannelProfileAsync(_activeSession.Channel.PluginId);
         }
     }
 
-    private async void SignOutButton_Click(object sender, RoutedEventArgs e)
+    private async Task ClearChannelProfileAsync(string pluginId)
     {
-        if (_activeSession is not { Initialized: true, TornDown: false } s || s.WebView.CoreWebView2 is not { } core) return;
+        var channel = App.Services.Channels.Channels.FirstOrDefault(
+            c => string.Equals(c.PluginId, pluginId, StringComparison.OrdinalIgnoreCase));
+        if (channel is null) return;
+
+        var dialogRoot = XamlRoot ?? WindowHelper.MainWindow?.Content?.XamlRoot;
+        if (dialogRoot is null) return;
+
         try
         {
-            bool isShared = s.ProfileMode != WebChannelProfileMode.Isolated;
+            bool isSecret = App.Services.ChannelsState.IsChannelSecret(channel.PluginId);
+            bool isIsolated = App.Services.Preferences.IsChannelIsolated(channel.PluginId);
+            bool isShared = WebChannelPolicyService.ResolveProfileMode(isSecret, isIsolated) != WebChannelProfileMode.Isolated;
             var dialog = new ContentDialog
             {
                 Title = LocalizedStrings.Get("webChannel_signOutConfirmTitle", "Clear Session Data?"),
                 Content = isShared
-                    ? LocalizedStrings.Format("webChannel_signOutMessageFormat", "This removes cookies and site data only for {0}.", s.Channel.Name)
-                    : $"This clears all cookies and site data inside {s.Channel.Name}'s isolated profile.",
+                    ? LocalizedStrings.Format("webChannel_signOutMessageFormat", "This removes cookies and site data only for {0}.", channel.Name)
+                    : $"This clears all cookies and site data inside {channel.Name}'s isolated profile.",
                 PrimaryButtonText = LocalizedStrings.Get("webChannel_signOutConfirmAction", "Clear Session"),
                 CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"),
                 DefaultButton = ContentDialogButton.Close,
-                XamlRoot = XamlRoot,
+                XamlRoot = dialogRoot,
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || s.TornDown) return;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
-            if (!isShared)
+            if (_pool.TryGet(channel.PluginId, out var pooled)
+                && pooled is { Initialized: true, TornDown: false }
+                && pooled.WebView.CoreWebView2 is { } core)
             {
-                await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllDomStorage | CoreWebView2BrowsingDataKinds.Cookies | CoreWebView2BrowsingDataKinds.DiskCache);
+                await ClearCoreChannelDataAsync(core, channel, isShared);
+                ClearSessionRatings(pooled);
+                if (ReferenceEquals(pooled, _activeSession))
+                {
+                    core.Navigate(GetEffectiveHomeUrl(channel, pooled.RegionId));
+                }
+                else if (_pool.Remove(channel.PluginId, out var removed) && removed is not null)
+                {
+                    DisposeSession(removed);
+                }
             }
             else
             {
-                var cookies = await core.CookieManager.GetCookiesAsync(null);
-                foreach (var c in cookies)
-                    if (WebChannelPolicyService.BelongsToChannelDomains(c.Domain, s.Channel)) core.CookieManager.DeleteCookie(c);
+                string storeFolder = WebChannelPolicyService.ResolveProfileFolder(channel, isSecret, isIsolated);
+                string userDataDir = Path.Combine(App.Services.Preferences.WebChannelsRootPath, storeFolder);
+                string normalized = NormalizePathKey(userDataDir);
+
+                if (!isShared && !EnvCache.ContainsKey(normalized))
+                {
+                    if (Directory.Exists(userDataDir)) Directory.Delete(userDataDir, recursive: true);
+                }
+                else if (Directory.Exists(userDataDir) || EnvCache.ContainsKey(normalized))
+                {
+                    var env = await GetOrCreateEnvironmentAsync(userDataDir);
+                    var probe = new WebView2();
+                    try
+                    {
+                        await probe.EnsureCoreWebView2Async(env);
+                        await ClearCoreChannelDataAsync(probe.CoreWebView2, channel, isShared);
+                    }
+                    finally
+                    {
+                        try { probe.Close(); } catch { }
+                    }
+                }
+                if (_pool.Remove(channel.PluginId, out var uninit) && uninit is not null)
+                {
+                    DisposeSession(uninit);
+                }
             }
-            WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.Format("webChannel_clearedSessionFormat", "Cleared session data for {0}.", s.Channel.Name));
-            core.Navigate(GetEffectiveHomeUrl(s.Channel, s.RegionId));
+
+            WindowHelper.MainWindow?.RefreshSidebarIndicators();
+            WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.Format("webChannel_clearedSessionFormat", "Cleared session data for {0}.", channel.Name));
         }
         catch (Exception ex)
         {
-            ShowRecoveryBanner(s, "Clear Session Failed", ex.Message, false);
+            if (_activeSession is { } active)
+            {
+                ShowRecoveryBanner(active, "Clear Session Failed", ex.Message, false);
+            }
+            else
+            {
+                WindowHelper.MainWindow?.ShowNotice($"Clear Session Failed: {ex.Message}");
+            }
+        }
+    }
+
+    private static async Task ClearCoreChannelDataAsync(CoreWebView2 core, ChannelInfo channel, bool isShared)
+    {
+        if (!isShared)
+        {
+            await core.Profile.ClearBrowsingDataAsync(
+                CoreWebView2BrowsingDataKinds.AllDomStorage
+                | CoreWebView2BrowsingDataKinds.Cookies
+                | CoreWebView2BrowsingDataKinds.CacheStorage
+                | CoreWebView2BrowsingDataKinds.DiskCache
+                | CoreWebView2BrowsingDataKinds.IndexedDb
+                | CoreWebView2BrowsingDataKinds.LocalStorage
+                | CoreWebView2BrowsingDataKinds.ServiceWorkers);
+        }
+        else
+        {
+            var cookies = await core.CookieManager.GetCookiesAsync(null);
+            foreach (var c in cookies)
+            {
+                if (WebChannelPolicyService.BelongsToChannelDomains(c.Domain, channel))
+                {
+                    core.CookieManager.DeleteCookie(c);
+                }
+            }
         }
     }
 

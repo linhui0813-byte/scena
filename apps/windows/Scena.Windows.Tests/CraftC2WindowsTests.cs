@@ -206,4 +206,113 @@ public sealed class CraftC2WindowsTests
         Assert.Contains("twilight.theme", WebChannelDarkThemeHelper.BuildInjectionScript(spec, isDarkTheme: true));
         Assert.Null(WebChannelDarkThemeHelper.BuildInjectionScript(spec, isDarkTheme: false));
     }
+
+    [Fact]
+    public void WallCrossfadeTracker_InterruptWithMuteAllOrSwitch_MutesSupersededTilesAndBlocksStaleComplete()
+    {
+        var tileA = new object();
+        var tileB = new object();
+        var tileC = new object();
+        var tracker = new WallCrossfadeTracker<object>();
+
+        long gen1 = tracker.Begin(tileA, tileB);
+        Assert.True(tracker.IsActive);
+
+        // Switching A->B then immediately to C (crossfade B->C) must return A to be muted right away.
+        var toMuteForSwitch = tracker.CancelAndCollectSuperseded(keepUnmuted: tileB);
+        Assert.Single(toMuteForSwitch);
+        Assert.Same(tileA, toMuteForSwitch[0]);
+        Assert.False(tracker.TryComplete(gen1));
+        Assert.False(tracker.IsActive);
+
+        // Interrupting B->C with Mute All (keepUnmuted: null) must return BOTH B and C.
+        long gen2 = tracker.Begin(tileB, tileC);
+        var toMuteForMuteAll = tracker.CancelAndCollectSuperseded(keepUnmuted: null);
+        Assert.Equal(2, toMuteForMuteAll.Count);
+        Assert.Contains(tileB, toMuteForMuteAll);
+        Assert.Contains(tileC, toMuteForMuteAll);
+        Assert.False(tracker.TryComplete(gen2));
+
+        // Normal completion clears tracker cleanly.
+        long gen3 = tracker.Begin(tileA, tileC);
+        Assert.True(tracker.TryComplete(gen3));
+        Assert.False(tracker.IsActive);
+        Assert.Empty(tracker.CancelAndCollectSuperseded(keepUnmuted: null));
+    }
+
+    [Fact]
+    public void WallTileHostReconciler_RejectsRecreatedTileWithSameId()
+    {
+        var oldTile = new object();
+        var recreatedTile = new object();
+        Assert.True(WallTileHostReconciler.CanReuseHost(oldTile, oldTile));
+        Assert.False(WallTileHostReconciler.CanReuseHost(oldTile, recreatedTile));
+        Assert.False(WallTileHostReconciler.CanReuseHost(null, recreatedTile));
+    }
+
+    [Fact]
+    public void WebChannelSessionRatingState_IsolatesSessions_ClearsOnInvalidate_AndRejectsStaleResults()
+    {
+        var sessionA = new WebChannelSessionRatingState();
+        var sessionB = new WebChannelSessionRatingState();
+
+        var (genA1, ctsA1) = sessionA.BeginLookup();
+        var (genB1, ctsB1) = sessionB.BeginLookup();
+
+        // Starting a background lookup on session B must NOT cancel session A.
+        Assert.False(ctsA1.IsCancellationRequested);
+        Assert.True(sessionA.CanCommit(genA1, ctsA1));
+        Assert.True(sessionB.CanCommit(genB1, ctsB1));
+
+        // Navigating to an ineligible page on session A cancels pending lookup and rejects stale commit.
+        sessionA.Invalidate();
+        Assert.True(ctsA1.IsCancellationRequested);
+        Assert.False(sessionA.CanCommit(genA1, ctsA1));
+        Assert.True(sessionB.CanCommit(genB1, ctsB1));
+
+        // Superseding lookup on session B invalidates genB1 cleanly.
+        var (genB2, ctsB2) = sessionB.BeginLookup();
+        Assert.True(ctsB1.IsCancellationRequested);
+        Assert.False(sessionB.CanCommit(genB1, ctsB1));
+        Assert.True(sessionB.CanCommit(genB2, ctsB2));
+    }
+
+    [Fact]
+    public void WebChannelDarkThemeRegistration_ReplacesScriptIdsAndRejectsStaleAsyncCommit()
+    {
+        var reg = new WebChannelDarkThemeRegistration();
+
+        var (g1, prev1) = reg.BeginReconcile();
+        Assert.Null(prev1);
+        Assert.True(reg.TryCommit(g1, "script-dark-1"));
+        Assert.Equal("script-dark-1", reg.ScriptId);
+
+        // Theme switch dark->light returns old ID so caller removes it.
+        var (g2, prev2) = reg.BeginReconcile();
+        Assert.Equal("script-dark-1", prev2);
+        Assert.True(reg.TryCommit(g2, null));
+        Assert.Null(reg.ScriptId);
+
+        // Race: g3 starts, then g4 supersedes before g3 finishes registering.
+        var (g3, _) = reg.BeginReconcile();
+        var (g4, _) = reg.BeginReconcile();
+        Assert.False(reg.TryCommit(g3, "script-stale"));
+        Assert.True(reg.TryCommit(g4, "script-dark-4"));
+        Assert.Equal("script-dark-4", reg.ScriptId);
+
+        Assert.Equal("script-dark-4", reg.TakeForDispose());
+        Assert.Null(reg.ScriptId);
+    }
+
+    [Fact]
+    public void WebChannelAudioPolicy_EnforcesSingleAudibleSession()
+    {
+        Assert.True(WebChannelAudioPolicy.ShouldAllowPlaybackReport("com.scenaplayer.plugin.youtube", "com.scenaplayer.plugin.youtube"));
+        Assert.False(WebChannelAudioPolicy.ShouldAllowPlaybackReport("com.scenaplayer.plugin.youtube", "com.scenaplayer.plugin.twitch"));
+        Assert.False(WebChannelAudioPolicy.ShouldAllowPlaybackReport(null, "com.scenaplayer.plugin.twitch"));
+
+        Assert.True(WebChannelAudioPolicy.ResolveEffectiveMute(userMuted: false, isActiveSession: false));
+        Assert.True(WebChannelAudioPolicy.ResolveEffectiveMute(userMuted: true, isActiveSession: true));
+        Assert.False(WebChannelAudioPolicy.ResolveEffectiveMute(userMuted: false, isActiveSession: true));
+    }
 }

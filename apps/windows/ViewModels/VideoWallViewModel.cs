@@ -164,6 +164,18 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         }
     }
 
+    public void ForceAudioActiveState(bool value, double activeVolumePercent = 100.0)
+    {
+        _player?.SetMuted(!value);
+        _player?.SetVolume(value ? activeVolumePercent : 0.0);
+        if (SetProperty(ref _isAudioActive, value, nameof(IsAudioActive)))
+        {
+            OnPropertyChanged(nameof(AudioGlyph));
+            OnPropertyChanged(nameof(AudioBadgeLabel));
+            OnPropertyChanged(nameof(BorderThicknessValue));
+        }
+    }
+
     public string AudioGlyph => IsAudioActive ? "\uE767" : "\uE74F";
     public string AudioBadgeLabel => IsAudioActive
         ? (LocalizedStrings.IsChinese ? "活动音频" : "Audio Active")
@@ -556,6 +568,7 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
     private bool _isStatusOpen;
 
     private CancellationTokenSource? _crossfadeCts;
+    private readonly WallCrossfadeTracker<VideoWallTileViewModel> _crossfadeTracker = new();
     public event EventHandler? LayoutInvalidated;
     public ObservableCollection<VideoWallTileViewModel> Tiles { get; } = [];
     public ObservableCollection<VideoWallBookmarkEntry> Bookmarks { get; } = [];
@@ -961,6 +974,22 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void CancelActiveCrossfade(VideoWallTileViewModel? keepUnmuted)
+    {
+        var oldCts = _crossfadeCts;
+        _crossfadeCts = null;
+        if (oldCts is not null)
+        {
+            try { oldCts.Cancel(); } catch { }
+            try { oldCts.Dispose(); } catch { }
+        }
+        foreach (var stale in _crossfadeTracker.CancelAndCollectSuperseded(keepUnmuted))
+        {
+            stale.SetMutedDirect(true);
+            stale.SetVolumeDirect(0);
+        }
+    }
+
     public void SelectAudioTile(VideoWallTileViewModel target)
     {
         if (!_services.VideoWall.SetActiveAudioTile(target.Id))
@@ -969,7 +998,6 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
             IsStatusOpen = true;
             return;
         }
-        _crossfadeCts?.Cancel();
         var previous = Tiles.FirstOrDefault(t => t.IsAudioActive && !ReferenceEquals(t, target));
         _lastActiveTileId = target.Id;
         target.IsUpNext = false;
@@ -979,26 +1007,36 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
             && !previous.IsWebTile
             && !target.IsWebTile;
 
+        CancelActiveCrossfade(keepUnmuted: crossfade ? previous : target);
+        double targetVol = Math.Clamp(_services.Preferences.Current.Volume * 100.0, 20.0, 150.0);
+
         if (crossfade && previous is not null)
         {
             foreach (var tile in Tiles)
             {
                 bool isTarget = ReferenceEquals(tile, target);
                 bool isPrev = ReferenceEquals(tile, previous);
-                tile.SetAudioActiveState(isTarget, applyImmediately: !isTarget && !isPrev);
+                if (isTarget || isPrev)
+                {
+                    tile.SetAudioActiveState(isTarget, applyImmediately: false);
+                }
+                else
+                {
+                    tile.ForceAudioActiveState(false);
+                }
             }
             var cts = new CancellationTokenSource();
             _crossfadeCts = cts;
-            double targetVol = Math.Clamp(_services.Preferences.Current.Volume * 100.0, 20.0, 150.0);
+            long fadeGen = _crossfadeTracker.Begin(previous, target);
             target.SetMutedDirect(false);
             target.SetVolumeDirect(0);
-            _ = RunCrossfadeAsync(previous, target, targetVol, cts.Token);
+            _ = RunCrossfadeAsync(previous, target, targetVol, fadeGen, cts.Token);
         }
         else
         {
             foreach (var tile in Tiles)
             {
-                tile.SetAudioActiveState(ReferenceEquals(tile, target), applyImmediately: true);
+                tile.ForceAudioActiveState(ReferenceEquals(tile, target), targetVol);
             }
         }
 
@@ -1013,10 +1051,11 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
             isPlaying: target.IsPlaying);
     }
 
-    private static async Task RunCrossfadeAsync(
+    private async Task RunCrossfadeAsync(
         VideoWallTileViewModel outgoing,
         VideoWallTileViewModel incoming,
         double targetVol,
+        long fadeGen,
         CancellationToken ct)
     {
         int steps = Math.Max(1, WallLayoutHelper.DefaultCrossfadeDurationMs / WallLayoutHelper.CrossfadeStepMs);
@@ -1030,22 +1069,26 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
                 outgoing.SetVolumeDirect(fadeOut);
                 incoming.SetVolumeDirect(fadeIn);
             }
-            outgoing.SetMutedDirect(true);
-            outgoing.SetVolumeDirect(0);
-            incoming.SetVolumeDirect(targetVol);
+            if (_crossfadeTracker.TryComplete(fadeGen))
+            {
+                outgoing.SetMutedDirect(true);
+                outgoing.SetVolumeDirect(0);
+                incoming.SetVolumeDirect(targetVol);
+            }
         }
         catch (OperationCanceledException)
         {
+            // Physical mute/zero of superseded outgoing/incoming tiles is enforced synchronously in CancelActiveCrossfade.
         }
     }
 
     public void MuteAll()
     {
-        _crossfadeCts?.Cancel();
+        CancelActiveCrossfade(keepUnmuted: null);
         _services.VideoWall.SetActiveAudioTile(null);
         foreach (var tile in Tiles)
         {
-            tile.IsAudioActive = false;
+            tile.ForceAudioActiveState(false);
         }
         OnPropertyChanged(nameof(IsAnyAudioActive));
         OnPropertyChanged(nameof(MuteAllGlyph));
@@ -1109,17 +1152,19 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         }
 
         bool wasActive = tile.IsAudioActive;
+        CancelActiveCrossfade(keepUnmuted: null);
         tile.TileStateChanged -= OnTileStateChanged;
         Tiles.Remove(tile);
         tile.Dispose();
 
         string? nextActiveId = _services.VideoWall.Document.ActiveAudioTileId;
         VideoWallTileViewModel? replacement = null;
+        double targetVol = Math.Clamp(_services.Preferences.Current.Volume * 100.0, 20.0, 150.0);
         foreach (var t in Tiles)
         {
             bool match = nextActiveId is not null
                 && string.Equals(t.Id, nextActiveId, StringComparison.OrdinalIgnoreCase);
-            t.IsAudioActive = match;
+            t.ForceAudioActiveState(match, targetVol);
             if (match)
             {
                 replacement = t;
@@ -1152,7 +1197,7 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
 
     private void DisposeTiles()
     {
-        _crossfadeCts?.Cancel();
+        CancelActiveCrossfade(keepUnmuted: null);
         foreach (var tile in Tiles)
         {
             tile.TileStateChanged -= OnTileStateChanged;

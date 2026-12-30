@@ -38,6 +38,7 @@ public sealed partial class CinemaInspectorView : UserControl
         {
             autoItem.Content = zh ? "自动" : "Auto";
         }
+        LocalizeEqPresetItems(zh);
         ZoomLabel.Text = zh ? "缩放" : "Zoom";
         AbHeader.Text = LocalizedStrings.Get("abLoop_sectionTitle", "A–B Loop");
         ChaptersHeader.Text = zh ? "章节" : "Chapters";
@@ -181,19 +182,44 @@ public sealed partial class CinemaInspectorView : UserControl
             : (Brush)Application.Current.Resources["ScenaCinemaTextBrush"];
     }
 
+    private void LocalizeEqPresetItems(bool zh)
+    {
+        foreach (var obj in EqPresetCombo.Items)
+        {
+            if (obj is not ComboBoxItem item || item.Tag is not string tag) continue;
+            item.Content = tag switch
+            {
+                "flat" => zh ? "平坦" : "Flat",
+                "dialogue" => zh ? "人声 / 对白" : "Dialogue / Voice",
+                "bassBoost" => zh ? "低音增强" : "Bass Boost",
+                "cinema" => zh ? "影院" : "Cinema",
+                "music" => zh ? "音乐" : "Music",
+                "lateNight" => zh ? "深夜" : "Late Night",
+                "trebleLift" => zh ? "高音提升" : "Treble Lift",
+                "custom" => zh ? "自定义" : "Custom",
+                _ => item.Content,
+            };
+        }
+    }
+
     private void PopulateAudioDevices()
     {
+        bool zh = LocalizedStrings.IsChinese;
         OutputDeviceCombo.Items.Clear();
         var devices = App.Services.CinemaPlayer.GetAudioDevices();
         if (devices.Count == 0)
         {
-            OutputDeviceCombo.Items.Add(new ComboBoxItem { Content = "System Default", Tag = "auto" });
+            OutputDeviceCombo.Items.Add(new ComboBoxItem { Content = zh ? "系统默认" : "System Default", Tag = "auto" });
             OutputDeviceCombo.SelectedIndex = 0;
             return;
         }
         foreach (var (name, desc) in devices)
         {
-            OutputDeviceCombo.Items.Add(new ComboBoxItem { Content = desc, Tag = name });
+            string label = zh && (string.Equals(name, "auto", StringComparison.OrdinalIgnoreCase)
+                                  || string.Equals(desc, "Autoselect device", StringComparison.OrdinalIgnoreCase))
+                ? "自动选择设备"
+                : desc;
+            OutputDeviceCombo.Items.Add(new ComboBoxItem { Content = label, Tag = name });
         }
         OutputDeviceCombo.SelectedIndex = 0;
     }

@@ -225,3 +225,98 @@ public static class WebChannelDarkThemeHelper
             """;
     }
 }
+
+/// <summary>
+/// Per-session rating lookup state enforcing session-scoped cancellation, generation gating,
+/// and immediate invalidation on navigation or ineligible page identity.
+/// </summary>
+public sealed class WebChannelSessionRatingState
+{
+    private CancellationTokenSource? _cts;
+    private long _generation;
+
+    public long CurrentGeneration => Interlocked.Read(ref _generation);
+
+    public (long Generation, CancellationTokenSource Cts) BeginLookup()
+    {
+        CancelPending();
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        long gen = Interlocked.Increment(ref _generation);
+        return (gen, cts);
+    }
+
+    public void Invalidate()
+    {
+        CancelPending();
+        Interlocked.Increment(ref _generation);
+    }
+
+    public bool CanCommit(long generation, CancellationTokenSource cts) =>
+        !cts.IsCancellationRequested
+        && ReferenceEquals(_cts, cts)
+        && Interlocked.Read(ref _generation) == generation;
+
+    private void CancelPending()
+    {
+        var old = _cts;
+        _cts = null;
+        if (old is not null)
+        {
+            try { old.Cancel(); } catch { }
+            try { old.Dispose(); } catch { }
+        }
+    }
+}
+
+/// <summary>
+/// Tracks registered document-start dark-theme script ID per WebView2 session so theme changes
+/// remove stale scripts and never stack duplicate registrations.
+/// </summary>
+public sealed class WebChannelDarkThemeRegistration
+{
+    private string? _scriptId;
+    private long _generation;
+
+    public string? ScriptId => _scriptId;
+
+    public (long Generation, string? PreviousScriptId) BeginReconcile()
+    {
+        long gen = Interlocked.Increment(ref _generation);
+        string? prev = _scriptId;
+        _scriptId = null;
+        return (gen, prev);
+    }
+
+    public bool TryCommit(long generation, string? newScriptId)
+    {
+        if (Interlocked.Read(ref _generation) != generation)
+        {
+            return false;
+        }
+        _scriptId = newScriptId;
+        return true;
+    }
+
+    public string? TakeForDispose()
+    {
+        Interlocked.Increment(ref _generation);
+        string? prev = _scriptId;
+        _scriptId = null;
+        return prev;
+    }
+}
+
+/// <summary>
+/// Pure helper enforcing single-audible-session semantics across pooled WebView2 channels.
+/// </summary>
+public static class WebChannelAudioPolicy
+{
+    public static bool ShouldAllowPlaybackReport(string? activeKey, string? reportingKey) =>
+        !string.IsNullOrWhiteSpace(activeKey)
+        && !string.IsNullOrWhiteSpace(reportingKey)
+        && string.Equals(activeKey, reportingKey, StringComparison.OrdinalIgnoreCase);
+
+    public static bool ResolveEffectiveMute(bool userMuted, bool isActiveSession) =>
+        !isActiveSession || userMuted;
+}

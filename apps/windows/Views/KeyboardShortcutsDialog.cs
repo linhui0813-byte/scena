@@ -62,10 +62,85 @@ public static class KeyboardShortcutsDialog
         };
     }
 
+    private static ElementTheme ResolveDialogTheme(XamlRoot xamlRoot, string focus)
+    {
+        if (focus.Equals("cinema", StringComparison.OrdinalIgnoreCase)
+            || focus.Equals("videowall", StringComparison.OrdinalIgnoreCase))
+        {
+            return ElementTheme.Dark;
+        }
+        if (WindowHelper.MainWindow is { } win)
+        {
+            return MainWindow.ResolveEffectiveIsDark(win.ActiveTheme) ? ElementTheme.Dark : ElementTheme.Light;
+        }
+        if (xamlRoot.Content is FrameworkElement fe && fe.ActualTheme != ElementTheme.Default)
+        {
+            return fe.ActualTheme;
+        }
+        return ElementTheme.Dark;
+    }
+
+    private static Brush ResolveThemeBrush(string key, ElementTheme theme, global::Windows.UI.Color darkFallback, global::Windows.UI.Color lightFallback)
+    {
+        string dictKey = theme == ElementTheme.Dark ? "Dark" : "Light";
+        if (Application.Current.Resources.ThemeDictionaries.TryGetValue(dictKey, out var obj)
+            && obj is ResourceDictionary rd
+            && rd.TryGetValue(key, out var bObj)
+            && bObj is Brush b)
+        {
+            return b;
+        }
+        foreach (var merged in Application.Current.Resources.MergedDictionaries)
+        {
+            if (merged.ThemeDictionaries.TryGetValue(dictKey, out var mObj)
+                && mObj is ResourceDictionary mrd
+                && mrd.TryGetValue(key, out var mbObj)
+                && mbObj is Brush mb)
+            {
+                return mb;
+            }
+        }
+        return new SolidColorBrush(theme == ElementTheme.Dark ? darkFallback : lightFallback);
+    }
+
     public static async Task ShowAsync(XamlRoot xamlRoot, string focus = "all")
     {
         bool zh = LocalizedStrings.IsChinese;
-        var rootStack = new StackPanel { Spacing = 14, MinWidth = 500 };
+        ElementTheme theme = ResolveDialogTheme(xamlRoot, focus);
+        bool dark = theme == ElementTheme.Dark;
+
+        var accentBrush = ResolveThemeBrush(
+            "AccentTextFillColorPrimaryBrush",
+            theme,
+            global::Windows.UI.Color.FromArgb(255, 96, 205, 255),
+            global::Windows.UI.Color.FromArgb(255, 0, 95, 184));
+        var cardBg = ResolveThemeBrush(
+            "SubtleFillColorSecondaryBrush",
+            theme,
+            global::Windows.UI.Color.FromArgb(20, 255, 255, 255),
+            global::Windows.UI.Color.FromArgb(14, 0, 0, 0));
+        var cardBorder = ResolveThemeBrush(
+            "CardStrokeColorDefaultBrush",
+            theme,
+            global::Windows.UI.Color.FromArgb(40, 255, 255, 255),
+            global::Windows.UI.Color.FromArgb(24, 0, 0, 0));
+        var keyCapBg = ResolveThemeBrush(
+            "CardBackgroundFillColorDefaultBrush",
+            theme,
+            global::Windows.UI.Color.FromArgb(36, 255, 255, 255),
+            global::Windows.UI.Color.FromArgb(255, 255, 255, 255));
+        var keyCapBorder = ResolveThemeBrush(
+            "ControlStrokeColorDefaultBrush",
+            theme,
+            global::Windows.UI.Color.FromArgb(64, 255, 255, 255),
+            global::Windows.UI.Color.FromArgb(40, 0, 0, 0));
+        var textPrimary = ResolveThemeBrush(
+            "TextFillColorPrimaryBrush",
+            theme,
+            global::Windows.UI.Color.FromArgb(255, 245, 247, 250),
+            global::Windows.UI.Color.FromArgb(255, 24, 26, 30));
+
+        var rootStack = new StackPanel { Spacing = 14, MinWidth = 500, RequestedTheme = theme };
 
         foreach (var category in BuildCatalog(focus))
         {
@@ -74,14 +149,14 @@ public static class KeyboardShortcutsDialog
             {
                 Text = category.Title,
                 Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"],
+                Foreground = accentBrush,
             });
 
             var card = new Border
             {
                 CornerRadius = new CornerRadius(10),
-                Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+                Background = cardBg,
+                BorderBrush = cardBorder,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(12, 8, 12, 8),
             };
@@ -96,13 +171,14 @@ public static class KeyboardShortcutsDialog
                 {
                     Text = entry.Description,
                     Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                    Foreground = textPrimary,
                     VerticalAlignment = VerticalAlignment.Center,
                 };
                 var keyCap = new Border
                 {
                     CornerRadius = new CornerRadius(5),
-                    Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-                    BorderBrush = (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"],
+                    Background = keyCapBg,
+                    BorderBrush = keyCapBorder,
                     BorderThickness = new Thickness(1),
                     Padding = new Thickness(8, 2, 8, 2),
                     Child = new TextBlock
@@ -110,6 +186,7 @@ public static class KeyboardShortcutsDialog
                         Text = entry.Keys,
                         FontFamily = new FontFamily("Consolas"),
                         Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                        Foreground = textPrimary,
                         VerticalAlignment = VerticalAlignment.Center,
                     },
                 };
@@ -127,16 +204,24 @@ public static class KeyboardShortcutsDialog
         var dialog = new ContentDialog
         {
             Title = zh ? "键盘快捷键" : "Keyboard Shortcuts",
+            RequestedTheme = theme,
+            Background = dark ? ResolveThemeBrush("ScenaCinemaHudBrush", theme, global::Windows.UI.Color.FromArgb(245, 24, 27, 34), global::Windows.UI.Color.FromArgb(255, 248, 249, 251)) : null,
             Content = new ScrollViewer
             {
                 MaxHeight = 460,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                RequestedTheme = theme,
                 Content = rootStack,
             },
             CloseButtonText = LocalizedStrings.Get("panel_close", zh ? "关闭" : "Close"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = xamlRoot,
         };
+        if (dark)
+        {
+            dialog.Foreground = textPrimary;
+            dialog.BorderBrush = cardBorder;
+        }
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(dialog, "KeyboardShortcutsDialog");
         await dialog.ShowAsync();
     }

@@ -137,8 +137,16 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
 
         foreach (var tile in ViewModel.Tiles)
         {
-            if (!_tileHosts.TryGetValue(tile.Id, out var host))
+            if (!_tileHosts.TryGetValue(tile.Id, out var host)
+                || !WallTileHostReconciler.CanReuseHost(host.Tile, tile))
             {
+                if (host is not null)
+                {
+                    host.PulseStoryboard?.Stop();
+                    host.Tile.DetachGpuSurface(GetPanelNativePtr(host.SwapPanel));
+                    WallCanvas.Children.Remove(host.Root);
+                    _tileHosts.Remove(tile.Id);
+                }
                 host = CreateTileHost(tile);
                 _tileHosts[tile.Id] = host;
                 WallCanvas.Children.Add(host.Root);
@@ -785,6 +793,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     {
         _heroTile?.DetachHeroSurface();
         _heroTile = null;
+        ClearTileHosts();
         ViewModel.LoadTiles();
         RebuildAndLayoutCanvas();
         SyncHeroSurface();

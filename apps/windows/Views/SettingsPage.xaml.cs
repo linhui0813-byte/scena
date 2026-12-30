@@ -180,6 +180,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         ImdbPathCard.Header = zh ? "IMDb 数据库路径" : "IMDb Database Path";
         TmdbExpander.Header = zh ? "TMDb 元数据与观看渠道" : "TMDb Metadata & Availability";
         TmdbApiKeyCard.Header = zh ? "API 密钥 / Bearer 令牌" : "API Key / Bearer Token";
+        TmdbApiKeyBox.PlaceholderText = zh ? "v3 密钥或 v4 Bearer 令牌" : "v3 key or v4 Bearer token";
         TmdbApiKeyCard.Description = zh ? "可选；使用 Windows DPAPI 加密保存，绝不写入日志。" : "Optional; stored encrypted via Windows DPAPI and never logged.";
         SaveTmdbKeyButton.Content = zh ? "保存" : "Save";
         ClearTmdbKeyButton.Content = zh ? "清除" : "Clear";

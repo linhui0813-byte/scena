@@ -235,3 +235,60 @@ public static class WallLayoutHelper
         return coords;
     }
 }
+
+/// <summary>
+/// Tracks an in-flight A→B audio crossfade so interrupting it with Mute All or another selection
+/// deterministically mutes and zeroes superseded players regardless of logical flag state.
+/// </summary>
+public sealed class WallCrossfadeTracker<TTile> where TTile : class
+{
+    private TTile? _outgoing;
+    private TTile? _incoming;
+    private long _generation;
+
+    public bool IsActive => _outgoing is not null || _incoming is not null;
+
+    public long Begin(TTile outgoing, TTile incoming)
+    {
+        _outgoing = outgoing;
+        _incoming = incoming;
+        return Interlocked.Increment(ref _generation);
+    }
+
+    public IReadOnlyList<TTile> CancelAndCollectSuperseded(TTile? keepUnmuted)
+    {
+        Interlocked.Increment(ref _generation);
+        var toMute = new List<TTile>(2);
+        if (_outgoing is not null && !ReferenceEquals(_outgoing, keepUnmuted))
+        {
+            toMute.Add(_outgoing);
+        }
+        if (_incoming is not null && !ReferenceEquals(_incoming, keepUnmuted) && !ReferenceEquals(_incoming, _outgoing))
+        {
+            toMute.Add(_incoming);
+        }
+        _outgoing = null;
+        _incoming = null;
+        return toMute;
+    }
+
+    public bool TryComplete(long generation)
+    {
+        if (Interlocked.Read(ref _generation) != generation)
+        {
+            return false;
+        }
+        _outgoing = null;
+        _incoming = null;
+        return true;
+    }
+}
+
+/// <summary>
+/// Pure helper determining whether a cached Video Wall tile host can be reused for a tile instance.
+/// </summary>
+public static class WallTileHostReconciler
+{
+    public static bool CanReuseHost<TTile>(TTile? existingHostTile, TTile incomingTile) where TTile : class =>
+        existingHostTile is not null && ReferenceEquals(existingHostTile, incomingTile);
+}
