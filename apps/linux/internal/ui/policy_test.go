@@ -199,3 +199,21 @@ func TestShouldShowUpdateToastInPrefs(t *testing.T) {
 		t.Fatal("expected main window toast when not invoked from Preferences")
 	}
 }
+
+func TestCompareSemverPrerelease(t *testing.T) {
+	if CompareSemver("0.1.4-beta", "0.1.4") != -1 {
+		t.Fatal("expected 0.1.4-beta < 0.1.4")
+	}
+	if CompareSemver("0.1.4", "0.1.4-beta") != 1 {
+		t.Fatal("expected 0.1.4 > 0.1.4-beta")
+	}
+	if CompareSemver("0.1.4-alpha.1", "0.1.4-alpha.2") != -1 {
+		t.Fatal("expected 0.1.4-alpha.1 < 0.1.4-alpha.2")
+	}
+	if CompareSemver("0.1.4-1", "0.1.4-alpha") != -1 {
+		t.Fatal("expected numeric prerelease < non-numeric prerelease")
+	}
+	if CompareSemver("0.1.4+build1", "0.1.4+build2") != 0 {
+		t.Fatal("expected build metadata ignored for equality")
+	}
+}

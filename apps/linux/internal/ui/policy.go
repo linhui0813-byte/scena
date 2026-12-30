@@ -265,38 +265,90 @@ type LatestReleaseInfo struct {
 	HTMLURL string `json:"html_url"`
 }
 
-// parseSemverCore extracts numeric (major, minor, patch) from strings like "v0.1.2-linux" or "0.2.0+build".
-func parseSemverCore(raw string) ([3]int, bool) {
+// parseSemver extracts numeric (major, minor, patch) and optional pre-release identifiers
+// (ignoring build metadata after '+') so 0.1.4-beta < 0.1.4 per SemVer 2.0.0.
+func parseSemver(raw string) ([3]int, []string, bool) {
 	s := strings.TrimSpace(raw)
 	s = strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
-	if idx := strings.IndexAny(s, "-+"); idx >= 0 {
+	if idx := strings.IndexByte(s, '+'); idx >= 0 {
+		s = s[:idx]
+	}
+	var prerelease []string
+	if idx := strings.IndexByte(s, '-'); idx >= 0 {
+		pre := strings.TrimSpace(s[idx+1:])
+		// Treat Scena's platform build suffix ("-linux") as release metadata, not a pre-release tag.
+		if pre != "" && !strings.EqualFold(pre, "linux") {
+			prerelease = strings.Split(pre, ".")
+		}
 		s = s[:idx]
 	}
 	if s == "" {
-		return [3]int{}, false
+		return [3]int{}, nil, false
 	}
 	parts := strings.Split(s, ".")
 	if len(parts) < 1 || len(parts) > 3 {
-		return [3]int{}, false
+		return [3]int{}, nil, false
 	}
 	var out [3]int
 	for i, part := range parts {
 		if part == "" {
-			return [3]int{}, false
+			return [3]int{}, nil, false
 		}
 		n, err := strconv.Atoi(part)
 		if err != nil || n < 0 {
-			return [3]int{}, false
+			return [3]int{}, nil, false
 		}
 		out[i] = n
 	}
-	return out, true
+	return out, prerelease, true
+}
+
+func comparePrerelease(a, b []string) int {
+	if len(a) == 0 && len(b) == 0 {
+		return 0
+	}
+	if len(a) == 0 {
+		return 1 // release > pre-release
+	}
+	if len(b) == 0 {
+		return -1 // pre-release < release
+	}
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] == b[i] {
+			continue
+		}
+		aNum, aErr := strconv.Atoi(a[i])
+		bNum, bErr := strconv.Atoi(b[i])
+		switch {
+		case aErr == nil && bErr == nil:
+			if aNum < bNum {
+				return -1
+			}
+			return 1
+		case aErr == nil:
+			return -1 // numeric identifiers have lower precedence than non-numeric
+		case bErr == nil:
+			return 1
+		default:
+			if a[i] < b[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	if len(a) < len(b) {
+		return -1
+	}
+	if len(a) > len(b) {
+		return 1
+	}
+	return 0
 }
 
 // CompareSemver returns -1 if current < latest, 0 if equal (or invalid), and 1 if current > latest.
 func CompareSemver(current, latest string) int {
-	a, okA := parseSemverCore(current)
-	b, okB := parseSemverCore(latest)
+	a, preA, okA := parseSemver(current)
+	b, preB, okB := parseSemver(latest)
 	if !okA || !okB {
 		return 0
 	}
@@ -308,7 +360,7 @@ func CompareSemver(current, latest string) int {
 			return 1
 		}
 	}
-	return 0
+	return comparePrerelease(preA, preB)
 }
 
 // IsSafeReleaseURL validates that raw is an HTTPS URL pointing strictly inside Scena's GitHub Releases path.

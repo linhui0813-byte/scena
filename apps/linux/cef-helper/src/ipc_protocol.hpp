@@ -181,27 +181,97 @@ inline std::string decode_json_string_at(const std::string& json, size_t& pos) {
     return out;
 }
 
-inline std::string extract_json_string(const std::string& json, const std::string& key) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return {};
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return {};
+inline void skip_json_ws(const std::string& json, size_t& pos) {
+    while (pos < json.size() &&
+           (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == '\r')) {
+        ++pos;
+    }
+}
+
+inline bool skip_json_value(const std::string& json, size_t& pos) {
+    skip_json_ws(json, pos);
+    if (pos >= json.size()) return false;
+    char c = json[pos];
+    if (c == '"') {
+        ++pos;
+        (void)decode_json_string_at(json, pos);
+        return true;
+    }
+    if (c == '{' || c == '[') {
+        char open = c;
+        char close = (c == '{') ? '}' : ']';
+        int depth = 1;
+        ++pos;
+        while (pos < json.size() && depth > 0) {
+            char ch = json[pos++];
+            if (ch == '"') {
+                while (pos < json.size()) {
+                    char s = json[pos++];
+                    if (s == '\\' && pos < json.size()) {
+                        ++pos;
+                    } else if (s == '"') {
+                        break;
+                    }
+                }
+            } else if (ch == open) {
+                ++depth;
+            } else if (ch == close) {
+                --depth;
+            }
+        }
+        return depth == 0;
+    }
+    while (pos < json.size()) {
+        char ch = json[pos];
+        if (ch == ',' || ch == '}' || ch == ']' ||
+            ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
+            break;
+        }
+        ++pos;
+    }
+    return true;
+}
+
+// Scans only top-level keys of a JSON object, properly skipping string literals and nested {}/[].
+inline bool find_top_level_json_value(const std::string& json, const std::string& key, size_t& out_pos) {
+    size_t pos = 0;
+    skip_json_ws(json, pos);
+    if (pos >= json.size() || json[pos] != '{') return false;
     ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == '\r')) ++pos;
+    while (pos < json.size()) {
+        skip_json_ws(json, pos);
+        if (pos >= json.size() || json[pos] == '}') return false;
+        if (json[pos] == ',') {
+            ++pos;
+            continue;
+        }
+        if (json[pos] != '"') return false;
+        ++pos;
+        std::string cur_key = decode_json_string_at(json, pos);
+        skip_json_ws(json, pos);
+        if (pos >= json.size() || json[pos] != ':') return false;
+        ++pos;
+        skip_json_ws(json, pos);
+        if (cur_key == key) {
+            out_pos = pos;
+            return true;
+        }
+        if (!skip_json_value(json, pos)) return false;
+    }
+    return false;
+}
+
+inline std::string extract_json_string(const std::string& json, const std::string& key) {
+    size_t pos = 0;
+    if (!find_top_level_json_value(json, key, pos)) return {};
     if (pos >= json.size() || json[pos] != '"') return {};
     ++pos;
     return decode_json_string_at(json, pos);
 }
 
 inline int extract_json_int(const std::string& json, const std::string& key, int fallback = 0) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return fallback;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return fallback;
-    ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
+    size_t pos = 0;
+    if (!find_top_level_json_value(json, key, pos)) return fallback;
     if (pos >= json.size()) return fallback;
     char* end = nullptr;
     long v = std::strtol(json.c_str() + pos, &end, 10);
@@ -210,13 +280,8 @@ inline int extract_json_int(const std::string& json, const std::string& key, int
 }
 
 inline double extract_json_double(const std::string& json, const std::string& key, double fallback = 0.0) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return fallback;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return fallback;
-    ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == '\r')) ++pos;
+    size_t pos = 0;
+    if (!find_top_level_json_value(json, key, pos)) return fallback;
     if (pos >= json.size()) return fallback;
     char* end = nullptr;
     double v = std::strtod(json.c_str() + pos, &end);
@@ -224,19 +289,20 @@ inline double extract_json_double(const std::string& json, const std::string& ke
     return v;
 }
 
+inline bool is_json_value_boundary(const std::string& json, size_t pos) {
+    if (pos >= json.size()) return true;
+    char c = json[pos];
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ',' || c == '}' || c == ']';
+}
+
 inline bool has_json_bool(const std::string& json, const std::string& key, bool& out) {
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return false;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return false;
-    ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == '\r')) ++pos;
-    if (json.compare(pos, 4, "true") == 0) {
+    size_t pos = 0;
+    if (!find_top_level_json_value(json, key, pos)) return false;
+    if (json.compare(pos, 4, "true") == 0 && is_json_value_boundary(json, pos + 4)) {
         out = true;
         return true;
     }
-    if (json.compare(pos, 5, "false") == 0) {
+    if (json.compare(pos, 5, "false") == 0 && is_json_value_boundary(json, pos + 5)) {
         out = false;
         return true;
     }
@@ -250,15 +316,17 @@ inline bool extract_json_bool(const std::string& json, const std::string& key, b
 
 inline std::vector<std::string> extract_json_string_array(const std::string& json, const std::string& key) {
     std::vector<std::string> out;
-    std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle);
-    if (pos == std::string::npos) return out;
-    pos = json.find('[', pos + needle.size());
-    if (pos == std::string::npos) return out;
+    size_t pos = 0;
+    if (!find_top_level_json_value(json, key, pos)) return out;
+    if (pos >= json.size() || json[pos] != '[') return out;
     ++pos;
     while (pos < json.size()) {
-        while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == '\r' || json[pos] == ',')) ++pos;
+        skip_json_ws(json, pos);
         if (pos >= json.size() || json[pos] == ']') break;
+        if (json[pos] == ',') {
+            ++pos;
+            continue;
+        }
         if (json[pos] != '"') break;
         ++pos;
         out.push_back(decode_json_string_at(json, pos));
@@ -297,9 +365,20 @@ inline std::string extract_host(const std::string& url) {
     return to_lower_ascii(authority);
 }
 
+inline std::string normalize_host_pattern(std::string p) {
+    p = to_lower_ascii(std::move(p));
+    while (!p.empty() && p.front() == ' ') p.erase(p.begin());
+    while (!p.empty() && p.back() == ' ') p.pop_back();
+    if (p.rfind("*.", 0) == 0) p.erase(0, 2);
+    while (!p.empty() && p.front() == '.') p.erase(p.begin());
+    while (!p.empty() && p.back() == '.') p.pop_back();
+    return p;
+}
+
 inline bool host_matches(const std::string& host, const std::string& pattern) {
     std::string h = to_lower_ascii(host);
-    std::string p = to_lower_ascii(pattern);
+    while (!h.empty() && h.back() == '.') h.pop_back();
+    std::string p = normalize_host_pattern(pattern);
     if (h.empty() || p.empty()) return false;
     if (h == p) return true;
     return h.size() > p.size() + 1 &&

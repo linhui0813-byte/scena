@@ -80,6 +80,7 @@ type Event struct {
 	Width        int     `json:"width,omitempty"`
 	Height       int     `json:"height,omitempty"`
 	Stride       int     `json:"stride,omitempty"`
+	BufferIndex  int     `json:"bufferIndex,omitempty"`
 	ShmPath      string  `json:"shmPath,omitempty"`
 	FrameSeq     uint64  `json:"frameSeq,omitempty"`
 	BlockedHost  string  `json:"blockedHost,omitempty"`
@@ -143,7 +144,7 @@ type Client struct {
 	shmPath     string
 	storeUUID   string
 	widevineDir string
-	onEvent     func(Event)
+	onEvent     func(*Client, Event)
 	closed      bool
 }
 
@@ -185,7 +186,7 @@ func ResolveHelperBinary() string {
 }
 
 // Start spawns scena-cef-helper bound to a fresh Unix domain socket and opens the IPC session.
-func Start(helperBin, widevineDir, storeUUID string, darkMode bool, onEvent func(Event)) (*Client, error) {
+func Start(helperBin, widevineDir, storeUUID string, darkMode bool, onEvent func(*Client, Event)) (*Client, error) {
 	if helperBin == "" {
 		helperBin = ResolveHelperBinary()
 	}
@@ -267,7 +268,7 @@ func (c *Client) readLoop(conn net.Conn) {
 			c.mu.Unlock()
 			c.cleanup(false)
 			if !wasClosed && cb != nil {
-				cb(Event{Type: "disconnected", ErrorText: err.Error()})
+				cb(c, Event{Type: "disconnected", ErrorText: err.Error()})
 			}
 			return
 		}
@@ -275,7 +276,7 @@ func (c *Client) readLoop(conn net.Conn) {
 		cb := c.onEvent
 		c.mu.Unlock()
 		if cb != nil {
-			cb(ev)
+			cb(c, ev)
 		}
 	}
 }
@@ -291,16 +292,23 @@ func (c *Client) Send(cmd Command) error {
 
 func (c *Client) ShmPath() string { return c.shmPath }
 
-// ReadFrameBGRA copies the latest OSR BGRA frame from the shared backing file.
-func (c *Client) ReadFrameBGRA(path string, width, height, stride int) ([]byte, error) {
+// ReadFrameBGRA copies the latest OSR BGRA frame from the requested double-buffered SHM slot.
+func (c *Client) ReadFrameBGRA(path string, width, height, stride, bufferIndex int) ([]byte, error) {
 	if path == "" {
 		path = c.shmPath
 	}
 	if width <= 0 || height <= 0 || stride < width*4 {
 		return nil, errors.New("invalid frame dimensions")
 	}
-	need := stride * height
-	f, err := os.Open(path)
+	if bufferIndex < 0 || bufferIndex > 1 {
+		return nil, errors.New("invalid frame buffer index")
+	}
+	need := int64(stride) * int64(height)
+	offset := int64(bufferIndex) * need
+	if need <= 0 || offset < 0 {
+		return nil, errors.New("invalid frame size")
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -309,15 +317,15 @@ func (c *Client) ReadFrameBGRA(path string, width, height, stride int) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
-	if int(st.Size()) < need {
+	if !st.Mode().IsRegular() || st.Size() < offset+need {
 		return nil, errors.New("shm buffer smaller than frame")
 	}
-	data, err := syscall.Mmap(int(f.Fd()), 0, need, syscall.PROT_READ, syscall.MAP_SHARED)
+	data, err := syscall.Mmap(int(f.Fd()), 0, int(offset+need), syscall.PROT_READ, syscall.MAP_SHARED)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]byte, need)
-	copy(out, data)
+	out := make([]byte, int(need))
+	copy(out, data[int(offset):int(offset+need)])
 	_ = syscall.Munmap(data)
 	return out, nil
 }

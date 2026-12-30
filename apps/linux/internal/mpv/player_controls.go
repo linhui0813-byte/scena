@@ -79,19 +79,26 @@ func NextQueueRemotePreconnectURL(queue []string, queueIdx int, loopStatus strin
 var (
 	preconnectMu        sync.Mutex
 	preconnectCooldowns = make(map[string]time.Time)
+	preconnectClient    = &http.Client{Timeout: 5 * time.Second}
 )
 
-// PreconnectRemoteURL performs a bounded, cooldown-throttled HEAD request to warm DNS/TLS with zero body download.
+// PreconnectRemoteURL performs a bounded, cooldown-throttled HTTPS HEAD request to warm DNS/TLS with zero body download.
 func PreconnectRemoteURL(rawURL string) {
-	if !IsRemoteHTTPURI(rawURL) {
+	target := strings.TrimSpace(rawURL)
+	if !strings.HasPrefix(strings.ToLower(target), "https://") {
 		return
 	}
-	host := HostFromURI(rawURL)
+	host := HostFromURI(target)
 	if host == "" {
 		return
 	}
 	now := time.Now()
 	preconnectMu.Lock()
+	for h, ts := range preconnectCooldowns {
+		if now.Sub(ts) >= PreconnectHostCooldownSeconds*time.Second {
+			delete(preconnectCooldowns, h)
+		}
+	}
 	if last, ok := preconnectCooldowns[host]; ok && now.Sub(last) < PreconnectHostCooldownSeconds*time.Second {
 		preconnectMu.Unlock()
 		return
@@ -99,17 +106,16 @@ func PreconnectRemoteURL(rawURL string) {
 	preconnectCooldowns[host] = now
 	preconnectMu.Unlock()
 
-	go func(target string) {
-		client := &http.Client{Timeout: 5 * time.Second}
-		req, err := http.NewRequest(http.MethodHead, target, nil)
+	go func(u string) {
+		req, err := http.NewRequest(http.MethodHead, u, nil)
 		if err != nil {
 			return
 		}
-		resp, err := client.Do(req)
+		resp, err := preconnectClient.Do(req)
 		if err == nil && resp != nil && resp.Body != nil {
 			_ = resp.Body.Close()
 		}
-	}(strings.TrimSpace(rawURL))
+	}(target)
 }
 
 // StreamStartupProfile classifies startup buffering policy.
@@ -225,13 +231,17 @@ func StartupMPVProperties(plan StreamStartupPlan) [][2]string {
 	if wait < 0 {
 		wait = 0
 	}
+	cachePause := "no"
+	if plan.WaitToMinimizeStalling {
+		cachePause = "yes"
+	}
 	return [][2]string{
 		{"cache", "yes"},
 		{"cache-secs", "15"},
 		{"demuxer-readahead-secs", "10"},
 		{"demuxer-max-bytes", "64MiB"},
-		{"cache-pause", "yes"},
-		{"cache-pause-initial", "yes"},
+		{"cache-pause", cachePause},
+		{"cache-pause-initial", cachePause},
 		{"cache-pause-wait", fmt.Sprintf("%.1f", wait)},
 		{"hls-bitrate", plan.MPVHLSBitrate},
 	}
@@ -250,6 +260,7 @@ type BandwidthMemoryStore struct {
 	dirty               bool
 	hasPersistedOnce    bool
 	lastPersistEpochSec float64
+	lastSampleEpochSec  float64
 	persistWrites       int
 }
 
@@ -295,6 +306,9 @@ func (s *BandwidthMemoryStore) RecordSample(host string, bitsPerSecond float64, 
 	if norm := normalizeBandwidthHost(host); norm != "" {
 		s.updateLocked(norm, bitsPerSecond, nowEpochSec)
 	}
+	if nowEpochSec > s.lastSampleEpochSec {
+		s.lastSampleEpochSec = nowEpochSec
+	}
 	s.dirty = true
 	if !s.hasPersistedOnce || nowEpochSec < s.lastPersistEpochSec || (nowEpochSec-s.lastPersistEpochSec) >= BandwidthPersistIntervalSec {
 		s.persistLocked(nowEpochSec)
@@ -308,7 +322,11 @@ func (s *BandwidthMemoryStore) Flush() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.dirty {
-		s.persistLocked(float64(time.Now().UnixNano()) / 1e9)
+		now := s.lastSampleEpochSec
+		if now <= 0 {
+			now = float64(time.Now().UnixNano()) / 1e9
+		}
+		s.persistLocked(now)
 	}
 }
 
@@ -353,14 +371,40 @@ func (s *BandwidthMemoryStore) persistLocked(nowEpochSec float64) {
 	if s.path == "" {
 		return
 	}
+	for k, sample := range s.samples {
+		if !isBandwidthSampleFresh(sample, nowEpochSec) {
+			delete(s.samples, k)
+		}
+	}
 	raw, err := json.Marshal(s.samples)
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
 	}
-	if err := os.WriteFile(s.path, raw, 0o600); err != nil {
+	tmp, err := os.CreateTemp(dir, ".bandwidth-memory-*.tmp")
+	if err != nil {
+		return
+	}
+	tmpName := tmp.Name()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return
+	}
+	if _, err := tmp.Write(raw); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return
+	}
+	if err := os.Rename(tmpName, s.path); err != nil {
+		_ = os.Remove(tmpName)
 		return
 	}
 	s.dirty = false

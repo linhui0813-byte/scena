@@ -103,7 +103,7 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 			}
 		}
 		darkScheme, darkStorageJS := buildDarkThemeHints(ch.Descriptor.DarkTheme)
-		userScript, customCSS := loadChannelUserAssets(ch.ManifestPath)
+		userScript, customCSS := loadChannelUserAssets(ch)
 		ua := ch.Descriptor.UserAgent
 		if customUA := v.app.Prefs.GetCustomUserAgent(ch.PluginID()); customUA != "" {
 			ua = customUA
@@ -133,14 +133,16 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 		}
 	}
 	if err := v.client.Send(cmd); err != nil {
-		v.mw.ShowToast("CEF command failed: " + err.Error())
+		v.mw.ShowToast(state.Tr("webChannel.cefCommandFailed", "CEF command failed: ") + err.Error())
 		v.restartBtn.SetVisible(true)
 		v.contentStack.SetVisibleChildName("fallback")
 		return
 	}
 	// Explicitly sync unmuted state on return (fixes P0-2 permanent mute!).
+	v.backgroundPaused = false
 	_ = v.client.Send(cefclient.Command{Type: "mute", Muted: cefclient.BoolPtr(v.backgroundMuted)})
 	v.contentStack.SetVisibleChildName("osr")
+	v.app.SyncSNIPlayback()
 }
 
 func (v *WebChannelView) ensureClientForChannel(channelID, profileUUID, widevineDir string, darkMode bool) (bool, error) {
@@ -155,10 +157,8 @@ func (v *WebChannelView) ensureClientForChannel(channelID, profileUUID, widevine
 		v.pendingEvs = nil
 		v.evMu.Unlock()
 	}
-	var c *cefclient.Client
-	var err error
-	c, err = cefclient.Start("", widevineDir, profileUUID, darkMode, func(ev cefclient.Event) {
-		v.enqueueEvent(c, ev)
+	c, err := cefclient.Start("", widevineDir, profileUUID, darkMode, func(cli *cefclient.Client, ev cefclient.Event) {
+		v.enqueueEvent(cli, ev)
 	})
 	if err != nil {
 		return false, err
@@ -175,7 +175,7 @@ func (v *WebChannelView) enqueueEvent(c *cefclient.Client, ev cefclient.Event) {
 		if c == nil {
 			return
 		}
-		bgra, err := c.ReadFrameBGRA(ev.ShmPath, ev.Width, ev.Height, ev.Stride)
+		bgra, err := c.ReadFrameBGRA(ev.ShmPath, ev.Width, ev.Height, ev.Stride, ev.BufferIndex)
 		if err != nil || len(bgra) == 0 {
 			return
 		}
@@ -235,7 +235,7 @@ func (v *WebChannelView) drainPendingOnUI() {
 			v.fwdBtn.SetSensitive(ev.CanGoForward)
 		case "popup_open":
 			v.popupCloseBtn.SetVisible(true)
-			v.mw.ShowToast("Sign-in popup opened")
+			v.mw.ShowToast(state.Tr("webChannel.popupOpened", "Sign-in popup opened"))
 		case "popup_closed":
 			v.popupCloseBtn.SetVisible(false)
 		case "load_progress":
@@ -262,15 +262,15 @@ func (v *WebChannelView) drainPendingOnUI() {
 			}
 			v.pendingBlockURL = ev.URL
 			v.pendingBlockHst = ev.BlockedHost
-			v.blockedBanner.SetTitle(fmt.Sprintf("Blocked host '%s' outside channel allowlist.", ev.BlockedHost))
-			v.blockedBanner.SetButtonLabel("Allow Host")
+			v.blockedBanner.SetTitle(fmt.Sprintf(state.Tr("webChannel.blockedHostFormat", "Blocked host '%s' outside channel allowlist."), ev.BlockedHost))
+			v.blockedBanner.SetButtonLabel(state.Tr("a11y.allowBlockedHost", "Allow Host"))
 			v.blockedBanner.SetRevealed(true)
 		case "error":
 			// Hide Allow Host action and clear pending blocked state on load errors.
 			v.pendingBlockURL = ""
 			v.pendingBlockHst = ""
 			v.blockedBanner.SetButtonLabel("")
-			v.blockedBanner.SetTitle(fmt.Sprintf("Channel load failed (%s). Use Open in Browser if network-restricted.", ev.ErrorText))
+			v.blockedBanner.SetTitle(fmt.Sprintf(state.Tr("webChannel.loadFailedFormat", "Channel load failed (%s). Use Open in Browser if network-restricted."), ev.ErrorText))
 			v.blockedBanner.SetRevealed(true)
 		case "media":
 			v.recordMediaEvent(ev)
@@ -288,9 +288,11 @@ func (v *WebChannelView) drainPendingOnUI() {
 			// Clear crash/disconnect recovery UI instead of frozen black frame (P1-8).
 			v.client = nil
 			v.activeChannelID = ""
+			v.backgroundPaused = true
 			v.backBtn.SetSensitive(false)
 			v.fwdBtn.SetSensitive(false)
 			v.popupCloseBtn.SetVisible(false)
+			v.app.SyncSNIPlayback()
 			detail := ev.ErrorText
 			if detail == "" {
 				detail = "IPC connection closed"
@@ -434,8 +436,18 @@ func buildDarkThemeHints(dt *coreabi.WebChannelDarkThemeConfig) (scheme, storage
 		if ck.Name == "" {
 			continue
 		}
-		cv, _ := json.Marshal(ck.Name + "=" + ck.Value + "; path=/; SameSite=Lax")
-		parts = append(parts, fmt.Sprintf("try{document.cookie=%s;}catch(_){}", string(cv)))
+		nameJ, _ := cefclient.MarshalJSONNoEscape(ck.Name)
+		valJ, _ := cefclient.MarshalJSONNoEscape(ck.Value)
+		skipJ, _ := cefclient.MarshalJSONNoEscape(ck.SkipIfContains)
+		sep := ""
+		if ck.MergeSeparator != nil {
+			sep = *ck.MergeSeparator
+		}
+		sepJ, _ := cefclient.MarshalJSONNoEscape(sep)
+		parts = append(parts, fmt.Sprintf(
+			"try{const _n=%s,_v=%s,_sk=%s,_sp=%s,_m=document.cookie.match(new RegExp('(?:^|;\\\\s*)'+_n.replace(/[.*+?^${}()|[\\\\]\\\\\\\\]/g,'\\\\\\\\$&')+'=([^;]*)')),_cur=_m?_m[1]:'';if(_sk&&_sk.some(t=>t&&_cur.includes(t))){}else{const _nv=(_sp&&_cur)?(_cur.includes(_v)?_cur:_cur+_sp+_v):_v;document.cookie=_n+'='+_nv+'; path=/; SameSite=Lax';}}catch(_){}",
+			string(nameJ), string(valJ), string(skipJ), string(sepJ),
+		))
 	}
 	if len(parts) > 0 {
 		storageJS = "(() => {" + strings.Join(parts, "") + "})();"
@@ -443,23 +455,27 @@ func buildDarkThemeHints(dt *coreabi.WebChannelDarkThemeConfig) (scheme, storage
 	return scheme, storageJS
 }
 
-func loadChannelUserAssets(manifestPath string) (userScript, customCSS string) {
-	if manifestPath == "" {
+func loadChannelUserAssets(ch models.ChannelInfo) (userScript, customCSS string) {
+	if ch.ManifestPath == "" {
 		return "", ""
 	}
-	dir := filepath.Dir(manifestPath)
+	dir := filepath.Dir(ch.ManifestPath)
 	realDir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", ""
 	}
-	readCapped := func(name string) string {
-		p := filepath.Join(dir, name)
+	readCapped := func(relName string) string {
+		clean := filepath.Clean(relName)
+		if clean == "." || clean == "" || filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
+			return ""
+		}
+		p := filepath.Join(dir, clean)
 		lst, err := os.Lstat(p)
 		if err != nil || lst.Mode()&os.ModeSymlink != 0 || lst.IsDir() || lst.Size() > 256*1024 {
 			return ""
 		}
 		realFile, err := filepath.EvalSymlinks(p)
-		if err != nil || filepath.Dir(realFile) != realDir {
+		if err != nil || !strings.HasPrefix(realFile, realDir+string(filepath.Separator)) {
 			return ""
 		}
 		b, err := os.ReadFile(realFile)
@@ -468,7 +484,15 @@ func loadChannelUserAssets(manifestPath string) (userScript, customCSS string) {
 		}
 		return string(b)
 	}
-	return readCapped("userscript.js"), readCapped("custom.css")
+	jsName := "userscript.js"
+	if ch.Descriptor.UserScriptPath != nil && strings.TrimSpace(*ch.Descriptor.UserScriptPath) != "" {
+		jsName = strings.TrimSpace(*ch.Descriptor.UserScriptPath)
+	}
+	cssName := "custom.css"
+	if ch.Descriptor.CustomCSSPath != nil && strings.TrimSpace(*ch.Descriptor.CustomCSSPath) != "" {
+		cssName = strings.TrimSpace(*ch.Descriptor.CustomCSSPath)
+	}
+	return readCapped(jsName), readCapped(cssName)
 }
 
 func (v *WebChannelView) Close() {

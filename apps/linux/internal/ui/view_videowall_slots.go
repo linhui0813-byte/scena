@@ -9,18 +9,19 @@ import (
 	"codeberg.org/puregotk/puregotk/v4/gdk"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
+	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
 func (v *VideoWallView) OpenHeroWindow() {
 	if v.heroWin == nil {
 		win := adw.NewWindow()
-		win.SetTitle("Hero Display — Video Wall")
+		win.SetTitle(state.Tr("wall.heroDisplayTitle", "Hero Display — Video Wall"))
 		win.SetDefaultSize(1024, 576)
 		win.SetHideOnClose(true)
 
 		tv := adw.NewToolbarView()
 		hb := adw.NewHeaderBar()
-		lbl := gtk.NewLabel("Hero Stage")
+		lbl := gtk.NewLabel(state.Tr("wall.heroStage", "Hero Stage"))
 		lbl.AddCssClass("heading")
 		hb.SetTitleWidget(&lbl.Widget)
 		v.heroTitleLbl = lbl
@@ -68,7 +69,7 @@ func (v *VideoWallView) attachActiveToHeroWindow() {
 	v.slots[idx].surface.SetPlayer(nil)
 	v.heroSurface.SetPlayer(p)
 	v.heroTileIdx = idx
-	v.heroTitleLbl.SetText("On Stage: " + v.tiles[idx].Title)
+	v.heroTitleLbl.SetText(state.Tr("wall.onStagePrefix", "On Stage: ") + v.tiles[idx].Title)
 }
 
 func (v *VideoWallView) restoreHeroPlayerToWall() {
@@ -172,7 +173,7 @@ func (v *VideoWallView) createFixedSlot(idx int) *wallSlot {
 	s.subLbl = sLbl
 	ctrlRow.Append(&sLbl.Widget)
 
-	preBtn := gtk.NewButtonWithLabel("Pre-Cue")
+	preBtn := gtk.NewButtonWithLabel(state.Tr("wall.preCue", "Pre-Cue"))
 	preBtn.AddCssClass("flat")
 	s.onPreCue = func(_ gtk.Button) {
 		if idx < len(v.tiles) {
@@ -186,8 +187,8 @@ func (v *VideoWallView) createFixedSlot(idx int) *wallSlot {
 
 	audioBtn := gtk.NewButtonFromIconName("audio-volume-muted-symbolic")
 	audioBtn.AddCssClass("flat")
-	audioBtn.SetTooltipText("Toggle active audio for this tile")
-	setA11yLabel(audioBtn, "Toggle tile audio")
+	audioBtn.SetTooltipText(state.Tr("wall.toggleTileAudio", "Toggle active audio for this tile"))
+	setA11yLabel(audioBtn, state.Tr("wall.toggleTileAudio", "Toggle tile audio"))
 	s.onAudio = func(_ gtk.Button) {
 		if idx < len(v.tiles) {
 			v.SelectAudioTile(v.tiles[idx].ID)
@@ -199,12 +200,12 @@ func (v *VideoWallView) createFixedSlot(idx int) *wallSlot {
 
 	expandBtn := gtk.NewButtonFromIconName("view-fullscreen-symbolic")
 	expandBtn.AddCssClass("flat")
-	expandBtn.SetTooltipText("Open tile in Cinema Player")
-	setA11yLabel(expandBtn, "Open tile in Cinema Player")
+	expandBtn.SetTooltipText(state.Tr("cinema.openInCinema", "Open tile in Cinema Player"))
+	setA11yLabel(expandBtn, state.Tr("cinema.openInCinema", "Open tile in Cinema Player"))
 	s.onExpand = func(_ gtk.Button) {
 		if idx < len(v.tiles) && v.tiles[idx].Source != "" {
 			if isUnsupportedWebTile(v.tiles[idx].Source) {
-				v.mw.ShowToast("Web tiles open via their WebChannel sidebar item.")
+				v.mw.ShowToast(state.Tr("wall.webTileNotice", "Web tiles open via their WebChannel sidebar item."))
 				return
 			}
 			v.mw.PlayInCinema(v.tiles[idx].Source, v.tiles[idx].Title, "", 0)
@@ -216,8 +217,8 @@ func (v *VideoWallView) createFixedSlot(idx int) *wallSlot {
 
 	clearBtn := gtk.NewButtonFromIconName("edit-clear-symbolic")
 	clearBtn.AddCssClass("flat")
-	clearBtn.SetTooltipText("Remove tile from Video Wall")
-	setA11yLabel(clearBtn, "Remove tile")
+	clearBtn.SetTooltipText(state.Tr("wall.removeTile", "Remove tile from Video Wall"))
+	setA11yLabel(clearBtn, state.Tr("wall.removeTile", "Remove tile"))
 	s.onClear = func(_ gtk.Button) { v.RemoveTile(idx) }
 	clearBtn.ConnectClicked(&s.onClear)
 	s.clearBtn = clearBtn
@@ -262,29 +263,29 @@ func (v *VideoWallView) updateSlotChrome() {
 		case t.ID == v.activeTileID || t.IsAudioOn:
 			s.card.AddCssClass("scena-wall-tile-stage")
 			s.badgeLbl.AddCssClass("scena-badge-onstage")
-			s.badgeLbl.SetText("On Stage")
+			s.badgeLbl.SetText(state.Tr("wall.onStage", "On Stage"))
 			s.badgeLbl.SetVisible(true)
-			s.subLbl.SetText("Audio ON")
+			s.subLbl.SetText(state.Tr("wall.audioOn", "Audio ON"))
 			s.audioBtn.SetIconName("audio-volume-high-symbolic")
 		case t.ID == v.preCueTileID:
 			s.card.AddCssClass("scena-wall-tile-next")
 			s.badgeLbl.AddCssClass("scena-badge-upnext")
-			s.badgeLbl.SetText("Up Next")
+			s.badgeLbl.SetText(state.Tr("wall.upNext", "Up Next"))
 			s.badgeLbl.SetVisible(true)
-			s.subLbl.SetText("Pre-Cued")
+			s.subLbl.SetText(state.Tr("wall.preCued", "Pre-Cued"))
 			s.audioBtn.SetIconName("audio-volume-muted-symbolic")
 		default:
 			s.card.AddCssClass("scena-wall-tile-clean")
 			s.badgeLbl.SetVisible(false)
 			if isUnsupportedWebTile(t.Source) {
-				s.subLbl.SetText("Open via WebChannel")
+				s.subLbl.SetText(state.Tr("wall.openViaWebChannel", "Open via WebChannel"))
 			} else {
-				s.subLbl.SetText("Muted")
+				s.subLbl.SetText(state.Tr("wall.muted", "Muted"))
 			}
 			s.audioBtn.SetIconName("audio-volume-muted-symbolic")
 		}
 		if v.heroTileIdx == i {
-			s.subLbl.SetText("On Hero Display")
+			s.subLbl.SetText(state.Tr("wall.onHeroDisplay", "On Hero Display"))
 		}
 	}
 }

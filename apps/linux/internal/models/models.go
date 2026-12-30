@@ -92,6 +92,9 @@ type Preferences struct {
 	WallCollections                 []WallCollection    `json:"wallCollections,omitempty"`
 	PreferDarkThemeOnWebsites       *bool               `json:"preferDarkThemeOnWebsites,omitempty"`
 	DockAnimationEnabled            *bool               `json:"dockAnimationEnabled,omitempty"`
+	CloseToTray                     bool                `json:"closeToTray,omitempty"`
+	WindowWidth                     int                 `json:"windowWidth,omitempty"`
+	WindowHeight                    int                 `json:"windowHeight,omitempty"`
 	CustomUserAgentByChannel        map[string]string   `json:"customUserAgentByChannel,omitempty"`
 	WatchedLocalPaths               []string            `json:"watchedLocalPaths,omitempty"`
 }

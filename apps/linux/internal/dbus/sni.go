@@ -63,6 +63,8 @@ type SNIService struct {
 	reelLoadTried bool
 	animEnabled   bool
 	isPlaying     bool
+	suspended     bool
+	showingStatic bool
 	animInterval  time.Duration
 	animStop      chan struct{}
 	animDone      chan struct{}
@@ -135,10 +137,10 @@ func (m dbusMenu) GetLayout(parentID, _ int32, _ []string) (uint32, menuLayout, 
 			"enabled": dbus.MakeVariant(false),
 		}}),
 		dbus.MakeVariant(menuLayout{ID: 11, Props: map[string]dbus.Variant{"type": dbus.MakeVariant("separator")}}),
-		dbus.MakeVariant(menuLayout{ID: 20, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Previous")}}),
+		dbus.MakeVariant(menuLayout{ID: 20, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("a11y.previousItem", "Previous"))}}),
 		dbus.MakeVariant(menuLayout{ID: 2, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.playPause", "Play / Pause"))}}),
-		dbus.MakeVariant(menuLayout{ID: 21, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Next")}}),
-		dbus.MakeVariant(menuLayout{ID: 22, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Mute / Unmute")}}),
+		dbus.MakeVariant(menuLayout{ID: 21, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("a11y.nextItem", "Next"))}}),
+		dbus.MakeVariant(menuLayout{ID: 22, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("action.mute", "Mute / Unmute"))}}),
 	}
 	if len(chs) > 0 {
 		children = append(children, dbus.MakeVariant(menuLayout{ID: 30, Props: map[string]dbus.Variant{"type": dbus.MakeVariant("separator")}}))
@@ -393,9 +395,10 @@ func StartSNI(cb SNICallbacks) (*SNIService, error) {
 		conn:       conn,
 		cb:         cb,
 		bus:         busName,
-		iconName:    iconName,
-		iconPixmap:  iconPixmap,
-		sigCh:       make(chan *dbus.Signal, 8),
+		iconName:      iconName,
+		iconPixmap:    iconPixmap,
+		showingStatic: len(iconPixmap) > 0,
+		sigCh:         make(chan *dbus.Signal, 8),
 		done:        make(chan struct{}),
 		animEnabled: true,
 	}
@@ -576,11 +579,26 @@ func (s *SNIService) SetPlaying(playing bool) {
 		return
 	}
 	s.mu.Lock()
-	if s.closed {
+	if s.closed || s.isPlaying == playing {
 		s.mu.Unlock()
 		return
 	}
 	s.isPlaying = playing
+	s.mu.Unlock()
+	s.reconcileAnimation()
+}
+
+// SetSuspended pauses SNI tray reel animation while fullscreen without clearing logical playback state.
+func (s *SNIService) SetSuspended(suspended bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.closed || s.suspended == suspended {
+		s.mu.Unlock()
+		return
+	}
+	s.suspended = suspended
 	s.mu.Unlock()
 	s.reconcileAnimation()
 }
@@ -618,7 +636,7 @@ func (s *SNIService) reconcileAnimation() {
 		s.mu.Unlock()
 		return
 	}
-	shouldRun := s.isPlaying && s.animEnabled
+	shouldRun := s.isPlaying && s.animEnabled && !s.suspended
 	if shouldRun {
 		if s.animStop != nil {
 			s.mu.Unlock()
@@ -639,6 +657,7 @@ func (s *SNIService) reconcileAnimation() {
 		s.animStop = stop
 		s.animDone = done
 		s.animFrame = 0
+		s.showingStatic = false
 		frames := s.reelFrames
 		s.mu.Unlock()
 
@@ -652,6 +671,11 @@ func (s *SNIService) reconcileAnimation() {
 	s.animStop = nil
 	s.animDone = nil
 	s.animFrame = 0
+	if stop == nil && s.showingStatic {
+		s.mu.Unlock()
+		return
+	}
+	s.showingStatic = true
 	s.mu.Unlock()
 
 	if stop != nil {

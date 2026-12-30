@@ -38,6 +38,7 @@ type PreferencesDialogHolder struct {
 
 	themeRow        *adw.ComboRow
 	dockAnimRow     *adw.SwitchRow
+	closeToTrayRow  *adw.SwitchRow
 	addFolderRow    *adw.ActionRow
 	folderRowsBox   *gtk.ListBox
 	folderPaths     []string
@@ -85,6 +86,7 @@ type PreferencesDialogHolder struct {
 
 	themeNotify         notifySlot
 	dockAnimNotify      notifySlot
+	closeToTrayNotify   notifySlot
 	autoNextNotify      notifySlot
 	loopNotify          notifySlot
 	speedNotify         notifySlot
@@ -221,6 +223,21 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 		h.app.SNI.SetAnimationEnabled(on)
 	})
 	appearGrp.Add(&dockAnimRow.Widget)
+
+	closeToTrayRow := adw.NewSwitchRow()
+	closeToTrayRow.SetTitle(state.Tr("settings.closeToTray", "Close window to system tray"))
+	closeToTrayRow.SetSubtitle(state.Tr("settings.closeToTrayDesc", "Keep Scena running in the tray when closing the main window"))
+	setA11yLabel(closeToTrayRow, state.Tr("settings.closeToTray", "Close window to system tray"))
+	h.closeToTrayRow = closeToTrayRow
+	h.closeToTrayNotify.watchBool(&closeToTrayRow.Object, closeToTrayRow.GetActive, func(on bool) {
+		if h.suppressEvents {
+			return
+		}
+		if err := h.app.Prefs.Update(func(p *models.Preferences) { p.CloseToTray = on }); err != nil {
+			h.mw.ShowToast(state.Tr("settings.saveFailed", "Failed to save setting: ") + err.Error())
+		}
+	})
+	appearGrp.Add(&closeToTrayRow.Widget)
 	page.Add(appearGrp)
 
 	libGrp := adw.NewPreferencesGroup()

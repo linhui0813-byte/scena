@@ -17,6 +17,7 @@
 #include <mutex>
 #include <string>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <thread>
 #include <unistd.h>
@@ -28,8 +29,19 @@ namespace {
 std::atomic<bool> g_running{true};
 std::atomic<bool> g_shutdown_requested{false};
 std::mutex g_send_mu;
+std::mutex g_server_mu;
+int g_server_fd = -1;
 int g_client_fd = -1;
 bool g_initial_dark_mode = true;
+
+void close_server_fd() {
+    std::lock_guard<std::mutex> lock(g_server_mu);
+    if (g_server_fd >= 0) {
+        ::shutdown(g_server_fd, SHUT_RDWR);
+        ::close(g_server_fd);
+        g_server_fd = -1;
+    }
+}
 
 void emit_event(const std::string& json) {
     std::lock_guard<std::mutex> lock(g_send_mu);
@@ -277,8 +289,14 @@ int create_unix_server(const std::string& sock_path) {
         ::close(fd);
         return -1;
     }
+    if (::chmod(sock_path.c_str(), 0600) != 0) {
+        ::close(fd);
+        ::unlink(sock_path.c_str());
+        return -1;
+    }
     if (::listen(fd, 1) != 0) {
         ::close(fd);
+        ::unlink(sock_path.c_str());
         return -1;
     }
     return fd;
@@ -321,8 +339,13 @@ int main(int argc, char* argv[]) {
         return 3;
     }
 
+    {
+        std::lock_guard<std::mutex> lock(g_server_mu);
+        g_server_fd = server_fd;
+    }
+
     CefSettings settings;
-    settings.no_sandbox = true;
+    settings.no_sandbox = !scena::cef::has_suid_sandbox();
     settings.windowless_rendering_enabled = true;
     settings.log_severity = LOGSEVERITY_ERROR;
     settings.multi_threaded_message_loop = false;
@@ -346,7 +369,7 @@ int main(int argc, char* argv[]) {
     }
 
     if (!CefInitialize(main_args, settings, app, nullptr)) {
-        ::close(server_fd);
+        close_server_fd();
         ::unlink(sock_path.c_str());
         return 4;
     }
@@ -354,10 +377,23 @@ int main(int argc, char* argv[]) {
     CefRefPtr<scena::cef::ScenaClient> client(
         new scena::cef::ScenaClient(shm_path, 1024, 640, emit_event));
 
-    std::thread ipc_thread([server_fd, client]() {
-        int conn_fd = ::accept(server_fd, nullptr, nullptr);
-        ::close(server_fd);
+    std::thread ipc_thread([client]() {
+        int srv = -1;
+        {
+            std::lock_guard<std::mutex> lock(g_server_mu);
+            srv = g_server_fd;
+        }
+        int conn_fd = (srv >= 0) ? ::accept(srv, nullptr, nullptr) : -1;
+        close_server_fd();
         if (conn_fd < 0) {
+            CefPostTask(TID_UI, base::BindOnce([]() { CefQuitMessageLoop(); }));
+            return;
+        }
+        struct ucred cred {};
+        socklen_t cred_len = sizeof(cred);
+        if (::getsockopt(conn_fd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) != 0 ||
+            cred.uid != ::geteuid()) {
+            ::close(conn_fd);
             CefPostTask(TID_UI, base::BindOnce([]() { CefQuitMessageLoop(); }));
             return;
         }
@@ -383,10 +419,11 @@ int main(int argc, char* argv[]) {
 
     CefRunMessageLoop();
     g_running.store(false);
+    // Wake any blocking accept() or read() inside ipc_thread before joining.
+    close_server_fd();
     {
         std::lock_guard<std::mutex> lock(g_send_mu);
         if (g_client_fd >= 0) {
-            // Wake any blocking read() inside ipc_thread before joining.
             ::shutdown(g_client_fd, SHUT_RDWR);
         }
     }

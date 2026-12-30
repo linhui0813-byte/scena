@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -371,8 +373,8 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 
 	noSel := adw.NewStatusPage()
 	noSel.SetIconName("audio-input-microphone-symbolic")
-	noSel.SetTitle("Select a Podcast")
-	noSel.SetDescription("Choose a show on the left to browse episodes, notes, and offline downloads.")
+	noSel.SetTitle(state.Tr("podcasts.selectShowTitle", "Select a Podcast"))
+	noSel.SetDescription(state.Tr("podcasts.selectShowSubtitle", "Choose a show on the left to browse episodes, notes, and offline downloads."))
 
 	detailStack.AddNamed(&noSel.Widget, "none")
 	detailStack.AddNamed(&epScroll.Widget, "show")
@@ -474,16 +476,60 @@ func (v *PodcastsView) downloadsDir() string {
 	return dir
 }
 
-func (v *PodcastsView) localEpisodePath(epID string) string {
-	safe := strings.Map(func(r rune) rune {
+var podcastAudioExts = []string{".mp3", ".m4a", ".opus", ".ogg", ".aac", ".flac", ".wav"}
+
+func episodeDownloadStem(epID string) string {
+	prefix := strings.Map(func(r rune) rune {
 		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
 			return r
 		}
 		return '_'
 	}, epID)
-	p := filepath.Join(v.downloadsDir(), safe+".mp3")
-	if st, err := os.Stat(p); err == nil && st.Size() > 0 {
-		return p
+	if len(prefix) > 32 {
+		prefix = prefix[:32]
+	}
+	prefix = strings.Trim(prefix, "_")
+	if prefix == "" {
+		prefix = "ep"
+	}
+	sum := sha256.Sum256([]byte(epID))
+	return prefix + "_" + hex.EncodeToString(sum[:8])
+}
+
+func episodeAudioExt(audioURL string) string {
+	u, err := url.Parse(strings.TrimSpace(audioURL))
+	if err == nil {
+		ext := strings.ToLower(filepath.Ext(u.Path))
+		for _, okExt := range podcastAudioExts {
+			if ext == okExt {
+				return ext
+			}
+		}
+	}
+	return ".mp3"
+}
+
+func (v *PodcastsView) localEpisodePath(epID string) string {
+	dir := v.downloadsDir()
+	stem := episodeDownloadStem(epID)
+	for _, ext := range podcastAudioExts {
+		p := filepath.Join(dir, stem+ext)
+		if st, err := os.Stat(p); err == nil && st.Size() > 0 {
+			return p
+		}
+	}
+	// Legacy fallback for previously downloaded unsalted filenames that fit OS path limits.
+	if len(epID) > 0 && len(epID) <= 120 {
+		safe := strings.Map(func(r rune) rune {
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+				return r
+			}
+			return '_'
+		}, epID)
+		p := filepath.Join(dir, safe+".mp3")
+		if st, err := os.Stat(p); err == nil && st.Size() > 0 {
+			return p
+		}
 	}
 	return ""
 }

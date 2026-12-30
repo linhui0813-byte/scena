@@ -553,6 +553,11 @@
 .scena-sub-weight-medium { font-weight: 500; }
 .scena-sub-weight-bold { font-weight: 700; }
 
+.scena-sub-font-sans { font-family: sans-serif; }
+.scena-sub-font-serif { font-family: serif; }
+.scena-sub-font-mono { font-family: monospace; }
+.scena-sub-font-cjk { font-family: "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; }
+
 /* Broadcast Video Wall hover-only chrome & status badges */
 .scena-wall-tile-clean {
   background-color: @scena_dark_background;

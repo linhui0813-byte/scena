@@ -57,17 +57,135 @@ inline std::string extract_path_and_query(const std::string& url) {
         frag == std::string::npos ? url.substr(path_start) : url.substr(path_start, frag - path_start));
 }
 
+inline const std::vector<std::string>& amazon_auth_gateway_hosts() {
+    static const std::vector<std::string> hosts = {
+        "amazon.com",
+        "amazon.co.jp",
+        "amazon.co.uk",
+        "amazon.de",
+        "amazon.ca",
+        "amazon.com.au",
+    };
+    return hosts;
+}
+
+inline std::string percent_decode_utf8(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    auto hex = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '%' && i + 2 < s.size()) {
+            int hi = hex(s[i + 1]);
+            int lo = hex(s[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                out.push_back(static_cast<char>((hi << 4) | lo));
+                i += 2;
+                continue;
+            }
+        }
+        out.push_back(s[i]);
+    }
+    return out;
+}
+
+inline std::string extract_path_only(const std::string& url) {
+    auto scheme_end = url.find("://");
+    if (scheme_end == std::string::npos) return {};
+    auto path_start = url.find('/', scheme_end + 3);
+    if (path_start == std::string::npos) return "/";
+    auto end = url.find_first_of("?#", path_start);
+    return end == std::string::npos ? url.substr(path_start) : url.substr(path_start, end - path_start);
+}
+
+inline bool has_dot_dot_path_segment(const std::string& raw_url) {
+    std::string raw_path = extract_path_only(raw_url);
+    std::string decoded = percent_decode_utf8(raw_path);
+    for (const std::string* cand : {&raw_path, &decoded}) {
+        size_t start = 0;
+        while (start <= cand->size()) {
+            size_t end = cand->find_first_of("/\\", start);
+            std::string seg = (end == std::string::npos)
+                ? cand->substr(start)
+                : cand->substr(start, end - start);
+            if (seg == ".." || percent_decode_utf8(seg) == "..") {
+                return true;
+            }
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+    }
+    return false;
+}
+
+inline std::string normalized_amazon_gateway_bare_host(const std::string& url) {
+    if (extract_scheme(url) != "https") return {};
+    std::string host = scena::ipc::extract_host(url);
+    while (!host.empty() && host.back() == '.') host.pop_back();
+    if (host.empty()) return {};
+    std::string bare = (host.size() > 4 && host.rfind("www.", 0) == 0) ? host.substr(4) : host;
+    for (const auto& gw : amazon_auth_gateway_hosts()) {
+        if (bare == gw) return bare;
+    }
+    return {};
+}
+
+// Allows Amazon's path-scoped auth gateways (/ap/, /ax/) on regional retail hosts only for
+// channels configured with Amazon SSO auth hosts, without opening retail pages like /dp/.
+inline bool is_scoped_amazon_auth_parsed(const std::string& raw_url,
+                                         const std::vector<std::string>& auth_hosts) {
+    if (normalized_amazon_gateway_bare_host(raw_url).empty() || has_dot_dot_path_segment(raw_url)) {
+        return false;
+    }
+    std::string low_path = scena::ipc::to_lower_ascii(extract_path_only(raw_url));
+    if (low_path.rfind("/ap/", 0) != 0 && low_path.rfind("/ax/", 0) != 0) {
+        return false;
+    }
+    for (const auto& entry : auth_hosts) {
+        std::string norm = scena::ipc::normalize_host_pattern(entry);
+        for (const auto& gw : amazon_auth_gateway_hosts()) {
+            if (norm == gw || (norm.size() > gw.size() + 1 &&
+                               norm[norm.size() - gw.size() - 1] == '.' &&
+                               norm.compare(norm.size() - gw.size(), gw.size(), gw) == 0)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Allows Prime Video's path-scoped video routes (/gp/video, /detail/) on regional Amazon hosts
+// without widening allowedHosts to retail commerce pages like /dp/.
+inline bool is_scoped_prime_video_amazon_parsed(const std::string& raw_url,
+                                                const std::string& channel_id) {
+    if (scena::ipc::to_lower_ascii(channel_id) != "com.scenaplayer.plugin.primevideo") {
+        return false;
+    }
+    if (normalized_amazon_gateway_bare_host(raw_url).empty() || has_dot_dot_path_segment(raw_url)) {
+        return false;
+    }
+    std::string low_path = scena::ipc::to_lower_ascii(extract_path_only(raw_url));
+    return low_path == "/gp/video" ||
+           low_path.rfind("/gp/video/", 0) == 0 ||
+           low_path.rfind("/detail/", 0) == 0;
+}
+
 // Strict navigation allowlist check (P0-4):
 // - Disallows chrome:, file:, javascript:, etc.
 // - Main frame allows about:blank and about:srcdoc only for non-network schemes.
 // - Subframes allow https:, blob:, data:.
 // - Fails CLOSED when both allowed_hosts and auth_hosts are empty.
-// - Always checks COMMON_AUTH_HOSTS + extra_allowed_hosts alongside channel hosts.
+// - Always checks COMMON_AUTH_HOSTS + extra_allowed_hosts + scoped Amazon auth/Prime routes.
 inline bool is_host_allowed(const std::string& url,
                             bool is_main_frame,
                             const std::vector<std::string>& allowed_hosts,
                             const std::vector<std::string>& auth_hosts,
-                            const std::vector<std::string>& extra_allowed_hosts) {
+                            const std::vector<std::string>& extra_allowed_hosts,
+                            const std::string& channel_id = "") {
     std::string trimmed = url;
     while (!trimmed.empty() && (trimmed.front() == ' ' || trimmed.front() == '\t')) {
         trimmed.erase(trimmed.begin());
@@ -100,6 +218,8 @@ inline bool is_host_allowed(const std::string& url,
     for (const auto& p : common_auth_hosts()) {
         if (scena::ipc::host_matches(host, p)) return true;
     }
+    if (is_scoped_amazon_auth_parsed(trimmed, auth_hosts)) return true;
+    if (is_scoped_prime_video_amazon_parsed(trimmed, channel_id)) return true;
     return false;
 }
 
