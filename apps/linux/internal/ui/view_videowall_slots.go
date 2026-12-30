@@ -1,0 +1,390 @@
+package ui
+
+import (
+	"fmt"
+
+	"time"
+
+	"codeberg.org/puregotk/puregotk/v4/adw"
+	"codeberg.org/puregotk/puregotk/v4/gdk"
+	"codeberg.org/puregotk/puregotk/v4/gtk"
+	"codeberg.org/puregotk/puregotk/v4/pango"
+)
+
+func (v *VideoWallView) OpenHeroWindow() {
+	if v.heroWin == nil {
+		win := adw.NewWindow()
+		win.SetTitle("Hero Display — Video Wall")
+		win.SetDefaultSize(1024, 576)
+		win.SetHideOnClose(true)
+
+		tv := adw.NewToolbarView()
+		hb := adw.NewHeaderBar()
+		lbl := gtk.NewLabel("Hero Stage")
+		lbl.AddCssClass("heading")
+		hb.SetTitleWidget(&lbl.Widget)
+		v.heroTitleLbl = lbl
+		tv.AddTopBar(&hb.Widget)
+
+		surf := NewLabeledVideoSurface("videowall-hero", nil)
+		surf.Stack.SetVexpand(true)
+		surf.Stack.SetHexpand(true)
+		surf.Stack.AddCssClass("scena-cinema-root")
+		v.heroSurface = surf
+		tv.SetContent(&surf.Stack.Widget)
+		win.SetContent(&tv.Widget)
+
+		v.onHeroClose = func(_ gtk.Window) bool {
+			v.restoreHeroPlayerToWall()
+			win.SetVisible(false)
+			return true
+		}
+		win.ConnectCloseRequest(&v.onHeroClose)
+		v.heroWin = win
+	}
+	v.attachActiveToHeroWindow()
+	v.heroWin.Present()
+}
+
+func (v *VideoWallView) attachActiveToHeroWindow() {
+	if v.heroSurface == nil || len(v.tiles) == 0 {
+		return
+	}
+	idx := 0
+	for i, t := range v.tiles {
+		if t.ID == v.activeTileID {
+			idx = i
+			break
+		}
+	}
+	if v.heroTileIdx == idx {
+		return
+	}
+	v.restoreHeroPlayerToWall()
+	p := v.slots[idx].player
+	if p == nil {
+		return
+	}
+	v.slots[idx].surface.SetPlayer(nil)
+	v.heroSurface.SetPlayer(p)
+	v.heroTileIdx = idx
+	v.heroTitleLbl.SetText("On Stage: " + v.tiles[idx].Title)
+}
+
+func (v *VideoWallView) restoreHeroPlayerToWall() {
+	if v.heroSurface == nil || v.heroTileIdx < 0 || v.heroTileIdx >= maxWallSlots {
+		v.heroTileIdx = -1
+		return
+	}
+	idx := v.heroTileIdx
+	p := v.slots[idx].player
+	v.heroSurface.SetPlayer(nil)
+	if p != nil && v.slots[idx].surface != nil {
+		v.slots[idx].surface.SetPlayer(p)
+	}
+	v.heroTileIdx = -1
+}
+
+
+func (v *VideoWallView) createFixedSlot(idx int) *wallSlot {
+	s := &wallSlot{}
+	card := gtk.NewOverlay()
+	card.AddCssClass("scena-wall-tile-clean")
+	card.SetOverflow(gtk.OverflowHiddenValue)
+	card.SetVexpand(true)
+	card.SetHexpand(true)
+	s.card = card
+
+	surface := NewLabeledVideoSurface(fmt.Sprintf("videowall-%d", idx), nil)
+	surface.Stack.SetVexpand(true)
+	surface.Stack.SetHexpand(true)
+	surface.OnStateChanged = func(_ string) { v.updateSlotChrome() }
+	s.surface = surface
+	card.SetChild(&surface.Stack.Widget)
+
+	// Hover-only TOP chrome overlay (status pill + title).
+	topRev := gtk.NewRevealer()
+	topRev.SetTransitionType(gtk.RevealerTransitionTypeCrossfadeValue)
+	topRev.SetRevealChild(false)
+	topRev.SetValign(gtk.AlignStartValue)
+	topBar := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	topBar.AddCssClass("scena-wall-tile-overlay-top")
+
+	tLbl := gtk.NewLabel("")
+	tLbl.SetXalign(0)
+	tLbl.SetHexpand(true)
+	tLbl.SetEllipsize(pango.EllipsizeEndValue)
+	tLbl.AddCssClass("heading")
+	s.titleLbl = tLbl
+
+	bLbl := gtk.NewLabel("")
+	bLbl.AddCssClass("scena-badge-onstage")
+	bLbl.SetVisible(false)
+	s.badgeLbl = bLbl
+
+	topBar.Append(&tLbl.Widget)
+	topBar.Append(&bLbl.Widget)
+	topRev.SetChild(&topBar.Widget)
+	s.topRev = topRev
+	card.AddOverlay(&topRev.Widget)
+
+	// Hover-only BOTTOM chrome overlay (clickable 0Hz heatmap + controls).
+	botRev := gtk.NewRevealer()
+	botRev.SetTransitionType(gtk.RevealerTransitionTypeCrossfadeValue)
+	botRev.SetRevealChild(false)
+	botRev.SetValign(gtk.AlignEndValue)
+	botBar := gtk.NewBox(gtk.OrientationVerticalValue, 4)
+	botBar.AddCssClass("scena-wall-tile-overlay-bottom")
+
+	heatPic := gtk.NewPicture()
+	heatPic.SetCanShrink(true)
+	heatPic.SetHexpand(true)
+	heatPic.SetSizeRequest(-1, 24)
+	s.heatmapPic = heatPic
+	hClick := gtk.NewGestureClick()
+	hClick.SetButton(1)
+	s.onHeatClick = func(_ gtk.GestureClick, _ int32, x, _ float64) {
+		if idx >= len(v.tiles) || s.player == nil {
+			return
+		}
+		w := float64(heatPic.GetWidth())
+		dur := s.player.Snapshot().Duration
+		if w > 1 && dur > 0 {
+			frac := x / w
+			if frac < 0 {
+				frac = 0
+			}
+			if frac > 1 {
+				frac = 1
+			}
+			s.player.SeekAbsolute(frac * dur)
+		}
+	}
+	hClick.ConnectPressed(&s.onHeatClick)
+	heatPic.AddController(&hClick.EventController)
+	botBar.Append(&heatPic.Widget)
+
+	ctrlRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	sLbl := gtk.NewLabel("")
+	sLbl.SetXalign(0)
+	sLbl.SetHexpand(true)
+	sLbl.AddCssClass("caption")
+	s.subLbl = sLbl
+	ctrlRow.Append(&sLbl.Widget)
+
+	preBtn := gtk.NewButtonWithLabel("Pre-Cue")
+	preBtn.AddCssClass("flat")
+	s.onPreCue = func(_ gtk.Button) {
+		if idx < len(v.tiles) {
+			v.preCueTileID = v.tiles[idx].ID
+			v.updateSlotChrome()
+		}
+	}
+	preBtn.ConnectClicked(&s.onPreCue)
+	s.preCueBtn = preBtn
+	ctrlRow.Append(&preBtn.Widget)
+
+	audioBtn := gtk.NewButtonFromIconName("audio-volume-muted-symbolic")
+	audioBtn.AddCssClass("flat")
+	audioBtn.SetTooltipText("Toggle active audio for this tile")
+	setA11yLabel(audioBtn, "Toggle tile audio")
+	s.onAudio = func(_ gtk.Button) {
+		if idx < len(v.tiles) {
+			v.SelectAudioTile(v.tiles[idx].ID)
+		}
+	}
+	audioBtn.ConnectClicked(&s.onAudio)
+	s.audioBtn = audioBtn
+	ctrlRow.Append(&audioBtn.Widget)
+
+	expandBtn := gtk.NewButtonFromIconName("view-fullscreen-symbolic")
+	expandBtn.AddCssClass("flat")
+	expandBtn.SetTooltipText("Open tile in Cinema Player")
+	setA11yLabel(expandBtn, "Open tile in Cinema Player")
+	s.onExpand = func(_ gtk.Button) {
+		if idx < len(v.tiles) && v.tiles[idx].Source != "" {
+			if isUnsupportedWebTile(v.tiles[idx].Source) {
+				v.mw.ShowToast("Web tiles open via their WebChannel sidebar item.")
+				return
+			}
+			v.mw.PlayInCinema(v.tiles[idx].Source, v.tiles[idx].Title, "", 0)
+		}
+	}
+	expandBtn.ConnectClicked(&s.onExpand)
+	s.expandBtn = expandBtn
+	ctrlRow.Append(&expandBtn.Widget)
+
+	clearBtn := gtk.NewButtonFromIconName("edit-clear-symbolic")
+	clearBtn.AddCssClass("flat")
+	clearBtn.SetTooltipText("Remove tile from Video Wall")
+	setA11yLabel(clearBtn, "Remove tile")
+	s.onClear = func(_ gtk.Button) { v.RemoveTile(idx) }
+	clearBtn.ConnectClicked(&s.onClear)
+	s.clearBtn = clearBtn
+	ctrlRow.Append(&clearBtn.Widget)
+
+	botBar.Append(&ctrlRow.Widget)
+	botRev.SetChild(&botBar.Widget)
+	s.botRev = botRev
+	card.AddOverlay(&botRev.Widget)
+
+	motion := gtk.NewEventControllerMotion()
+	s.onMotionEn = func(_ gtk.EventControllerMotion, _, _ float64) {
+		s.hovered = true
+		s.topRev.SetRevealChild(true)
+		s.botRev.SetRevealChild(true)
+	}
+	s.onMotionLv = func(_ gtk.EventControllerMotion) {
+		s.hovered = false
+		s.topRev.SetRevealChild(false)
+		s.botRev.SetRevealChild(false)
+	}
+	motion.ConnectEnter(&s.onMotionEn)
+	motion.ConnectLeave(&s.onMotionLv)
+	card.AddController(&motion.EventController)
+
+	return s
+}
+
+
+func (v *VideoWallView) updateSlotChrome() {
+	for i := 0; i < len(v.tiles) && i < maxWallSlots; i++ {
+		s := v.slots[i]
+		t := v.tiles[i]
+		s.titleLbl.SetText(t.Title)
+		s.card.RemoveCssClass("scena-wall-tile-clean")
+		s.card.RemoveCssClass("scena-wall-tile-stage")
+		s.card.RemoveCssClass("scena-wall-tile-next")
+		s.badgeLbl.RemoveCssClass("scena-badge-onstage")
+		s.badgeLbl.RemoveCssClass("scena-badge-upnext")
+
+		switch {
+		case t.ID == v.activeTileID || t.IsAudioOn:
+			s.card.AddCssClass("scena-wall-tile-stage")
+			s.badgeLbl.AddCssClass("scena-badge-onstage")
+			s.badgeLbl.SetText("On Stage")
+			s.badgeLbl.SetVisible(true)
+			s.subLbl.SetText("Audio ON")
+			s.audioBtn.SetIconName("audio-volume-high-symbolic")
+		case t.ID == v.preCueTileID:
+			s.card.AddCssClass("scena-wall-tile-next")
+			s.badgeLbl.AddCssClass("scena-badge-upnext")
+			s.badgeLbl.SetText("Up Next")
+			s.badgeLbl.SetVisible(true)
+			s.subLbl.SetText("Pre-Cued")
+			s.audioBtn.SetIconName("audio-volume-muted-symbolic")
+		default:
+			s.card.AddCssClass("scena-wall-tile-clean")
+			s.badgeLbl.SetVisible(false)
+			if isUnsupportedWebTile(t.Source) {
+				s.subLbl.SetText("Open via WebChannel")
+			} else {
+				s.subLbl.SetText("Muted")
+			}
+			s.audioBtn.SetIconName("audio-volume-muted-symbolic")
+		}
+		if v.heroTileIdx == i {
+			s.subLbl.SetText("On Hero Display")
+		}
+	}
+}
+
+func (v *VideoWallView) renderAllSlots() {
+	if v.heroWin != nil && v.heroWin.IsVisible() && v.heroSurface != nil {
+		v.heroSurface.Present(false)
+	}
+	for i := 0; i < len(v.tiles) && i < maxWallSlots; i++ {
+		s := v.slots[i]
+		if s.player == nil {
+			continue
+		}
+		if ev := s.player.PollEvents(); ev.ErrorMsg != "" {
+			s.subLbl.SetText("Load error: " + ev.ErrorMsg)
+			continue
+		}
+		if v.heroTileIdx != i && s.surface != nil {
+			s.surface.Present(false)
+		}
+		// Refresh heatmap curve bitmap when progress ticks by >= 1% or when hovered.
+		snap := s.player.Snapshot()
+		if snap.Duration > 0 && s.heatmapPic != nil {
+			prog := snap.Position / snap.Duration
+			bms := v.bookmarkFractionsForTile(v.tiles[i], snap.Duration)
+			key := fmt.Sprintf("%.2f|%d|%d", prog, len(s.heatCurve), len(bms))
+			if key != s.lastHeatKey {
+				s.lastHeatKey = key
+				if rgba := RenderHeatmapCurveRGBA(240, 24, s.heatCurve, prog, bms); rgba != nil {
+					if tex := renderRGBAtoTexture(rgba, 240, 24); tex != nil {
+						s.heatmapPic.SetPaintable(tex)
+						tex.Unref()
+					}
+				}
+			}
+		}
+	}
+}
+
+
+func (v *VideoWallView) HandleKey(keyval uint32, _ gdk.ModifierType) bool {
+	switch keyval {
+	case uint32(gdk.KEY_space):
+		v.TogglePlayPause()
+		return true
+	case 'n', 'N':
+		v.PromoteNextToStage()
+		return true
+	case 'l', 'L':
+		order := []string{"1x2", "2x2", "2x3", "stageRail"}
+		for i, l := range order {
+			if l == v.layout {
+				next := order[(i+1)%len(order)]
+				v.SetLayout(next)
+				v.mw.ShowToast("Wall Layout: " + next)
+				return true
+			}
+		}
+	case 'b', 'B':
+		v.BookmarkActiveTile()
+		return true
+	case 'm', 'M':
+		v.MuteAll()
+		return true
+	case '?':
+		v.mw.ShowShortcutsDialog()
+		return true
+	case uint32(gdk.KEY_Escape):
+		if v.heroWin != nil && v.heroWin.IsVisible() {
+			v.restoreHeroPlayerToWall()
+			v.heroWin.SetVisible(false)
+			return true
+		}
+	}
+	return false
+}
+
+func (v *VideoWallView) updateCrossfade() {
+	if !v.fadeActive {
+		return
+	}
+	elapsed := float64(time.Since(v.fadeStartAt).Milliseconds())
+	outPct, inPct := InterpolateCrossfadeStep(elapsed, 400.0)
+	if v.fadeFromIdx >= 0 && v.fadeFromIdx < maxWallSlots && v.slots[v.fadeFromIdx].player != nil {
+		p := v.slots[v.fadeFromIdx].player
+		p.SetVolume(outPct)
+		if elapsed >= 400.0 {
+			p.SetMute(true)
+			p.SetVolume(100)
+		}
+	}
+	if v.fadeToIdx >= 0 && v.fadeToIdx < maxWallSlots && v.slots[v.fadeToIdx].player != nil {
+		p := v.slots[v.fadeToIdx].player
+		p.SetMute(false)
+		p.SetVolume(inPct)
+	}
+	if elapsed >= 400.0 {
+		v.fadeActive = false
+		v.fadeFromIdx = -1
+		v.fadeToIdx = -1
+	}
+}
+
