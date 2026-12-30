@@ -92,6 +92,7 @@ type WallCollection struct {
 type LocalMediaItem struct {
 	Path        string
 	Title       string
+	ShowTitle   string
 	Kind        string
 	Year        *int
 	Season      *int

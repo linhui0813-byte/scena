@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,6 +24,7 @@ import (
 
 type libraryGridEntry struct {
 	isShow   bool
+	showKey  string
 	showName string
 	rep      models.LocalMediaItem
 	episodes []models.LocalMediaItem
@@ -244,7 +246,7 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 		}
 		ge := v.gridEntries[idx]
 		if ge.isShow {
-			v.activeShowKey = ge.showName
+			v.activeShowKey = ge.showKey
 			v.openShowDrillIn(ge)
 			return
 		}
@@ -271,6 +273,7 @@ func NewLocalMediaView(app *AppController, mw *MainWindow) *LocalMediaView {
 	backBtn.AddCssClass("flat")
 	v.onBackShow = func(_ gtk.Button) {
 		v.activeShowKey = ""
+		v.activeEpisodes = nil
 		v.applyFilter()
 	}
 	backBtn.ConnectClicked(&v.onBackShow)
@@ -538,6 +541,7 @@ func (v *LocalMediaView) FocusSearch() {
 func (v *LocalMediaView) setTab(kind string, activeIdx int) {
 	v.tabFilter = kind
 	v.activeShowKey = ""
+	v.activeEpisodes = nil
 	for i, b := range v.tabButtons {
 		if i == activeIdx {
 			b.RemoveCssClass("flat")
@@ -550,6 +554,37 @@ func (v *LocalMediaView) setTab(kind string, activeIdx int) {
 	v.applyFilter()
 }
 
+func resolvePlaybackQueue(activeShowKey string, activeEpisodes, allItems []models.LocalMediaItem, target models.LocalMediaItem) (paths []string, idx int) {
+	var queue []models.LocalMediaItem
+	if activeShowKey != "" && len(activeEpisodes) > 0 {
+		for _, ep := range activeEpisodes {
+			if ep.Path == target.Path {
+				queue = activeEpisodes
+				break
+			}
+		}
+	}
+	if len(queue) == 0 {
+		for _, it := range allItems {
+			if it.Path == target.Path {
+				queue = allItems
+				break
+			}
+		}
+	}
+	if len(queue) == 0 {
+		return []string{target.Path}, 0
+	}
+	paths = make([]string, len(queue))
+	for i, q := range queue {
+		paths[i] = q.Path
+		if q.Path == target.Path {
+			idx = i
+		}
+	}
+	return paths, idx
+}
+
 func (v *LocalMediaView) playItem(it models.LocalMediaItem, seek float64) {
 	if seek < 0 {
 		seek = v.historyPositionFor(it.Path)
@@ -558,18 +593,7 @@ func (v *LocalMediaView) playItem(it models.LocalMediaItem, seek float64) {
 	if len(it.SubtitlePaths) > 0 {
 		sub = it.SubtitlePaths[0]
 	}
-	queue := v.activeEpisodes
-	if len(queue) == 0 {
-		queue = v.allItems
-	}
-	paths := make([]string, len(queue))
-	qIdx := 0
-	for i, q := range queue {
-		paths[i] = q.Path
-		if q.Path == it.Path {
-			qIdx = i
-		}
-	}
+	paths, qIdx := resolvePlaybackQueue(v.activeShowKey, v.activeEpisodes, v.allItems, it)
 	v.mw.Cinema.SetQueue(paths, qIdx)
 	v.mw.Navigate(models.Route{Kind: "cinema"})
 	v.mw.Cinema.OpenMediaWithArtwork(it.Path, it.Title, sub, it.PosterPath, seek)
@@ -798,6 +822,31 @@ func isTVItem(it models.LocalMediaItem) bool {
 	return kind == "tv" || kind == "episode" || it.Season != nil
 }
 
+var seasonFolderRe = regexp.MustCompile(`(?i)^(?:season\s*\d+|s\d{1,2}|specials)$`)
+
+// tvShowGroupKey groups TV episodes by show folder (stripping Season subdirs) and stable series title,
+// preventing episode-specific NFO titles (e.g. "Pilot") from splitting a show or merging unrelated shows.
+func tvShowGroupKey(it models.LocalMediaItem) (key, displayName string) {
+	showDir := filepath.Clean(filepath.Dir(it.Path))
+	if seasonFolderRe.MatchString(filepath.Base(showDir)) {
+		parent := filepath.Dir(showDir)
+		if parent != "" && parent != showDir {
+			showDir = filepath.Clean(parent)
+		}
+	}
+	displayName = strings.TrimSpace(it.ShowTitle)
+	if displayName == "" {
+		base := filepath.Base(showDir)
+		if base != "" && base != "." && base != string(filepath.Separator) {
+			displayName = base
+		} else {
+			displayName = strings.TrimSpace(it.Title)
+		}
+	}
+	key = strings.ToLower(showDir) + "|" + strings.ToLower(displayName)
+	return key, displayName
+}
+
 func (v *LocalMediaView) applyFilter() {
 	clearFlowBoxChildren(v.gridFlow)
 	filtered := make([]models.LocalMediaItem, 0, len(v.allItems))
@@ -819,18 +868,18 @@ func (v *LocalMediaView) applyFilter() {
 		if v.tabFilter == "audio" && strings.ToLower(it.Kind) != "audio" {
 			continue
 		}
-		if v.query != "" && !strings.Contains(strings.ToLower(it.Title), v.query) && !strings.Contains(strings.ToLower(it.Plot), v.query) {
+		if v.query != "" && !strings.Contains(strings.ToLower(it.Title), v.query) && !strings.Contains(strings.ToLower(it.ShowTitle), v.query) && !strings.Contains(strings.ToLower(it.Plot), v.query) {
 			continue
 		}
 		filtered = append(filtered, it)
 	}
 
-	// Group TV episodes into Show Cards!
+	// Group TV episodes into Show Cards using stable showDir + series title key!
 	showIdx := map[string]int{}
 	entries := make([]libraryGridEntry, 0, len(filtered))
 	for _, it := range filtered {
 		if isTVItem(it) {
-			key := strings.ToLower(strings.TrimSpace(it.Title))
+			key, showName := tvShowGroupKey(it)
 			if idx, ok := showIdx[key]; ok {
 				entries[idx].episodes = append(entries[idx].episodes, it)
 				if !v.app.Prefs.IsLocalWatched(it.Path) {
@@ -846,10 +895,13 @@ func (v *LocalMediaView) applyFilter() {
 				unw = 1
 			}
 			showIdx[key] = len(entries)
+			rep := it
+			rep.Title = showName
 			entries = append(entries, libraryGridEntry{
 				isShow:   true,
-				showName: it.Title,
-				rep:      it,
+				showKey:  key,
+				showName: showName,
+				rep:      rep,
 				episodes: []models.LocalMediaItem{it},
 				unwatch:  unw,
 			})
@@ -865,12 +917,13 @@ func (v *LocalMediaView) applyFilter() {
 	// Stay inside TV show drill-in view if still active.
 	if v.activeShowKey != "" {
 		for _, ge := range entries {
-			if ge.isShow && ge.showName == v.activeShowKey {
+			if ge.isShow && ge.showKey == v.activeShowKey {
 				v.openShowDrillIn(ge)
 				return
 			}
 		}
 		v.activeShowKey = ""
+		v.activeEpisodes = nil
 	}
 
 	if len(entries) == 0 {

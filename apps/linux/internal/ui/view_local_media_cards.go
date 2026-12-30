@@ -172,7 +172,11 @@ func (v *LocalMediaView) appendPosterCard(ge libraryGridEntry, idx int) {
 	aspectFrame.SetChild(&overlay.Widget)
 	card.Append(&aspectFrame.Widget)
 
-	title := gtk.NewLabel(it.Title)
+	displayTitle := it.Title
+	if ge.isShow && ge.showName != "" {
+		displayTitle = ge.showName
+	}
+	title := gtk.NewLabel(displayTitle)
 	title.SetXalign(0)
 	title.SetEllipsize(pango.EllipsizeEndValue)
 	title.AddCssClass("heading")

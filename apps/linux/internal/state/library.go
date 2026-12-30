@@ -56,6 +56,11 @@ func isHiddenPathWithKernel(kernel *coreabi.Kernel, path string, hiddenFolders [
 	return isHiddenPath(path, hiddenFolders)
 }
 
+// IsPathHidden reports whether path lies inside any configured hidden folder.
+func IsPathHidden(path string, hiddenFolders []string) bool {
+	return isHiddenPath(path, hiddenFolders)
+}
+
 func isHiddenPath(path string, hiddenFolders []string) bool {
 	if len(hiddenFolders) == 0 {
 		return false
@@ -143,15 +148,22 @@ func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath, ratingsCacheH
 		Kind:  "movie",
 	}
 
+	filenameTitle := stem
 	if kernel != nil {
 		if parsed, err := kernel.ParseMediaFilename(path); err == nil {
 			item.Title = parsed.Title
+			filenameTitle = parsed.Title
 			item.Kind = parsed.Kind
 			item.Year = parsed.Year
 			item.Season = parsed.Season
 			item.Episode = parsed.Episode
 			item.SourceTags = parsed.SourceTags
 		}
+	}
+
+	// Preserve filename-parsed series title before episode-specific .nfo files overwrite item.Title.
+	if item.Kind == "tv" || item.Kind == "episode" || item.Season != nil {
+		item.ShowTitle = strings.TrimSpace(filenameTitle)
 	}
 
 	// Sidecar .nfo metadata (raw bytes passed as dataBase64 to preserve UTF-16/legacy encodings).
@@ -164,6 +176,9 @@ func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath, ratingsCacheH
 		if raw, err := os.ReadFile(cand); err == nil && kernel != nil {
 			if nfo, err := kernel.ParseNFOBytes(raw); err == nil {
 				if nfo.Title != nil && *nfo.Title != "" {
+					if filepath.Base(cand) == "tvshow.nfo" {
+						item.ShowTitle = strings.TrimSpace(*nfo.Title)
+					}
 					item.Title = *nfo.Title
 				}
 				if nfo.Year != nil {

@@ -235,6 +235,7 @@ func (v *RecentlyEnjoyedView) setupContextMenu(flow *gtk.FlowBox) {
 		dir := filepath.Dir(v.contextEntry.ResumeTarget)
 		_ = v.app.History.AddHiddenFolder(dir)
 		v.mw.LocalMedia.Refresh()
+		v.Refresh()
 		v.mw.ShowToast(state.Tr("history.hideFolder", "Hide Folder") + ": " + filepath.Base(dir))
 	}
 	actHide.ConnectActivate(&v.onCtxHide)
@@ -326,6 +327,33 @@ func (v *RecentlyEnjoyedView) setFilter(f string, activeIdx int) {
 	v.Refresh()
 }
 
+func filterHistoryEntries(entries []coreabi.WatchHistoryEntry, hiddenFolders []string, filter, query string, isHidden func(string, []string) bool) []coreabi.WatchHistoryEntry {
+	q := strings.ToLower(strings.TrimSpace(query))
+	out := make([]coreabi.WatchHistoryEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.SourceKind == "local" && len(hiddenFolders) > 0 && !strings.HasPrefix(entry.ResumeTarget, "demo://") {
+			if isHidden != nil && isHidden(entry.ResumeTarget, hiddenFolders) {
+				continue
+			}
+		}
+		cat := state.EntryCategory(entry)
+		if filter != "all" && cat != filter {
+			continue
+		}
+		if q != "" {
+			sub := ""
+			if entry.Subtitle != nil {
+				sub = *entry.Subtitle
+			}
+			if !strings.Contains(strings.ToLower(entry.Title), q) && !strings.Contains(strings.ToLower(sub), q) {
+				continue
+			}
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
 func (v *RecentlyEnjoyedView) Refresh() {
 	for _, ws := range v.coverSlots {
 		var empty *gdk.MemoryTexture
@@ -346,28 +374,22 @@ func (v *RecentlyEnjoyedView) Refresh() {
 	v.displayedEntries = nil
 
 	now := time.Now()
-	entries := v.app.History.Entries()
-	shown := 0
-	for _, entry := range entries {
-		cat := state.EntryCategory(entry)
-		if v.filter != "all" && cat != v.filter {
-			continue
-		}
-		if v.query != "" {
-			sub := ""
-			if entry.Subtitle != nil {
-				sub = *entry.Subtitle
-			}
-			if !strings.Contains(strings.ToLower(entry.Title), v.query) && !strings.Contains(strings.ToLower(sub), v.query) {
-				continue
+	hidden := v.app.History.HiddenFolderPaths()
+	isHidden := func(path string, folders []string) bool {
+		if v.app.Kernel != nil {
+			if res, err := v.app.Kernel.IsPathHidden(path, folders); err == nil {
+				return res.Hidden
 			}
 		}
+		return state.IsPathHidden(path, folders)
+	}
+	visible := filterHistoryEntries(v.app.History.Entries(), hidden, v.filter, v.query, isHidden)
+	for i, entry := range visible {
 		v.displayedEntries = append(v.displayedEntries, entry)
-		v.appendCard(entry, shown, now)
-		shown++
+		v.appendCard(entry, i, now)
 	}
 
-	if shown == 0 {
+	if len(visible) == 0 {
 		v.statusStack.SetVisibleChildName("empty")
 	} else {
 		v.statusStack.SetVisibleChildName("grid")

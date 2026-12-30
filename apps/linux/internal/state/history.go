@@ -61,7 +61,9 @@ func (s *WatchHistoryStore) Reload() {
 		s.corrupt = msg
 	} else {
 		s.corrupt = ""
-		// Preserve optional UI-display imdbRating fields from JSON that Rust core omits on round-trip.
+		// Restore optional UI-display imdbRating fields not serialized by Rust core:
+		// read legacy inline values from watch-history.json, overlaid with the atomic sidecar.
+		ratings := map[string]float64{}
 		if raw, rErr := os.ReadFile(s.path); rErr == nil {
 			var doc struct {
 				Entries []struct {
@@ -69,24 +71,37 @@ func (s *WatchHistoryStore) Reload() {
 					IMDbRating *float64 `json:"imdbRating"`
 				} `json:"entries"`
 			}
-			if json.Unmarshal(raw, &doc) == nil && len(doc.Entries) > 0 {
-				ratings := make(map[string]float64, len(doc.Entries))
+			if json.Unmarshal(raw, &doc) == nil {
 				for _, e := range doc.Entries {
 					if e.ID != "" && e.IMDbRating != nil && *e.IMDbRating > 0 {
 						ratings[e.ID] = *e.IMDbRating
 					}
 				}
-				for i := range s.doc.Entries {
-					if s.doc.Entries[i].IMDbRating == nil {
-						if r, ok := ratings[s.doc.Entries[i].ID]; ok {
-							rv := r
-							s.doc.Entries[i].IMDbRating = &rv
-						}
+			}
+		}
+		if sideRaw, sErr := os.ReadFile(s.ratingsSidecarPath()); sErr == nil {
+			var sidecar map[string]float64
+			if json.Unmarshal(sideRaw, &sidecar) == nil {
+				for id, val := range sidecar {
+					if id != "" && val > 0 {
+						ratings[id] = val
 					}
 				}
 			}
 		}
+		for i := range s.doc.Entries {
+			if s.doc.Entries[i].IMDbRating == nil {
+				if r, ok := ratings[s.doc.Entries[i].ID]; ok {
+					rv := r
+					s.doc.Entries[i].IMDbRating = &rv
+				}
+			}
+		}
 	}
+}
+
+func (s *WatchHistoryStore) ratingsSidecarPath() string {
+	return s.path + ".ratings.json"
 }
 
 func (s *WatchHistoryStore) CorruptError() string {
@@ -352,10 +367,30 @@ func (s *WatchHistoryStore) SeedDemoIfEmpty() {
 }
 
 func (s *WatchHistoryStore) saveLocked() error {
+	var err error
 	if s.kernel == nil {
-		return writeJSONAtomic(s.path, s.doc)
+		err = writeJSONAtomic(s.path, s.doc)
+	} else {
+		err = s.kernel.SaveWatchHistoryAtomic(s.path, s.doc)
 	}
-	return s.kernel.SaveWatchHistoryAtomic(s.path, s.doc)
+	if err != nil {
+		return err
+	}
+	// Persist surviving non-zero imdbRating values in an atomic 0600 sidecar so Rust core
+	// round-trips never drop display ratings after deleting/updating an entry.
+	ratings := make(map[string]float64, len(s.doc.Entries))
+	for _, e := range s.doc.Entries {
+		if e.ID != "" && e.IMDbRating != nil && *e.IMDbRating > 0 {
+			ratings[e.ID] = *e.IMDbRating
+		}
+	}
+	if len(ratings) == 0 {
+		if rmErr := os.Remove(s.ratingsSidecarPath()); rmErr != nil && !os.IsNotExist(rmErr) {
+			return rmErr
+		}
+		return nil
+	}
+	return writeJSONAtomic(s.ratingsSidecarPath(), ratings)
 }
 
 func derefStr(p *string) string {
