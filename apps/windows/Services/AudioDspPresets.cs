@@ -3,12 +3,13 @@ using System.Globalization;
 namespace Scena.Windows.Services;
 
 /// <summary>
-/// Builds libmpv <c>af</c> filter chains for 10-band EQ presets and Podcast Voice Clarity.
+/// Builds libmpv <c>af</c> filter chains for 10-band EQ presets, custom band sliders, and Podcast Voice Clarity.
 /// Pure WinUI-free helper shared by Cinema, Podcasts, and unit tests.
 /// </summary>
 public static class AudioDspPresets
 {
-    private static readonly int[] Frequencies = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+    public static readonly int[] Frequencies = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+    public static readonly string[] FrequencyLabels = ["31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"];
 
     public static readonly IReadOnlyDictionary<string, double[]> Presets =
         new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase)
@@ -23,21 +24,38 @@ public static class AudioDspPresets
             ["voiceClarity"] = [-4, -3, -1, 1, 3, 5, 4, 2, 0, -1],
         };
 
+    public static double[] GetBandsForPreset(string? preset)
+    {
+        string key = string.IsNullOrWhiteSpace(preset) ? "flat" : preset.Trim();
+        if (!Presets.TryGetValue(key, out double[]? gains))
+        {
+            gains = Presets["flat"];
+        }
+        return [.. gains];
+    }
+
     public static string BuildFilterString(string? preset, bool enabled)
     {
         if (!enabled)
         {
             return string.Empty;
         }
-        string key = string.IsNullOrWhiteSpace(preset) ? "flat" : preset.Trim();
-        if (!Presets.TryGetValue(key, out double[]? gains))
+        return BuildCustomBandsFilterString(GetBandsForPreset(preset), enabled: true);
+    }
+
+    public static string BuildCustomBandsFilterString(IReadOnlyList<double>? bands, bool enabled)
+    {
+        if (!enabled || bands is null || bands.Count == 0)
         {
-            gains = Presets["flat"];
+            return string.Empty;
         }
         var filters = new List<string>(Frequencies.Length);
-        for (int i = 0; i < Frequencies.Length; i++)
+        int count = Math.Min(Frequencies.Length, bands.Count);
+        for (int i = 0; i < count; i++)
         {
-            double g = Math.Clamp(gains[i], -12.0, 12.0);
+            double raw = bands[i];
+            if (!double.IsFinite(raw)) continue;
+            double g = Math.Clamp(raw, -12.0, 12.0);
             if (Math.Abs(g) < 0.05)
             {
                 continue;

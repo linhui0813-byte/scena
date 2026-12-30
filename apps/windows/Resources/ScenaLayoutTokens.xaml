@@ -17,6 +17,9 @@
             <SolidColorBrush x:Key="ScenaCardAtmosphereScrimBrush" Color="#550C0E14" />
             <SolidColorBrush x:Key="ScenaCardOverlayPillBrush" Color="#D612151E" />
             <SolidColorBrush x:Key="ScenaCardOverlayTextBrush" Color="#FFF8FAFC" />
+            <Color x:Key="ScenaColorScrimTransparent">#00050608</Color>
+            <Color x:Key="ScenaColorScrimOpaque">#D9050608</Color>
+            <SolidColorBrush x:Key="ScenaAbLoopRangeBrush" Color="#55FFD166" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="ScenaCinemaSurfaceBrush" Color="#FF050608" />
@@ -32,6 +35,9 @@
             <SolidColorBrush x:Key="ScenaCardAtmosphereScrimBrush" Color="#66080A10" />
             <SolidColorBrush x:Key="ScenaCardOverlayPillBrush" Color="#D612151E" />
             <SolidColorBrush x:Key="ScenaCardOverlayTextBrush" Color="#FFF8FAFC" />
+            <Color x:Key="ScenaColorScrimTransparent">#00050608</Color>
+            <Color x:Key="ScenaColorScrimOpaque">#D9050608</Color>
+            <SolidColorBrush x:Key="ScenaAbLoopRangeBrush" Color="#55FFD166" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="ScenaCinemaSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
@@ -47,6 +53,9 @@
             <SolidColorBrush x:Key="ScenaCardAtmosphereScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="ScenaCardOverlayPillBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="ScenaCardOverlayTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <Color x:Key="ScenaColorScrimTransparent">{ThemeResource SystemColorWindowColor}</Color>
+            <Color x:Key="ScenaColorScrimOpaque">{ThemeResource SystemColorWindowColor}</Color>
+            <SolidColorBrush x:Key="ScenaAbLoopRangeBrush" Color="{ThemeResource SystemColorHighlightColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

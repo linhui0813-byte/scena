@@ -34,6 +34,10 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     private bool _suppressSeekChange;
     private bool _suppressSpeedChange;
     private DispatcherTimer? _sleepTimer;
+    private DispatcherTimer? _hudIdleTimer;
+    private DispatcherTimer? _osdTimer;
+    private bool _hudVisible = true;
+    private bool _pointerOverHud;
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcher;
 
     public CinemaStageViewModel ViewModel { get; }
@@ -41,8 +45,12 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     public CinemaStagePage()
     {
         ViewModel = new CinemaStageViewModel(App.Services);
+        ViewModel.ContextualRatingsChanged = state =>
+            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() =>
+                WindowHelper.MainWindow?.SetContextualRatings(state));
         _dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         InitializeComponent();
+        InspectorView.Bind(ViewModel);
         Unloaded += (_, _) => UnsubscribeAndDetach();
         CinemaInfoBar.Title = LocalizedStrings.Get("cinema_title", "Cinema Player");
         EmptyCinemaTitleText.Text = LocalizedStrings.Get("cinema_stageReady", "Cinema Stage Ready");
@@ -90,11 +98,141 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         Sleep60Item.Text = LocalizedStrings.Get("sleepTimer_60m", "60 Minutes");
         SleepEofItem.Text = LocalizedStrings.Get("sleepTimer_endOfItem", "End of Current Item");
 
+        _hudIdleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _hudIdleTimer.Tick += (_, _) =>
+        {
+            if (ViewModel.IsPlaying && !_pointerOverHud && !ViewModel.IsInspectorVisible && !ViewModel.IsScrubbing)
+            {
+                SetHudVisible(false);
+            }
+        };
+        _hudIdleTimer.Start();
+
         SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(SeekSlider_PointerPressed), handledEventsToo: true);
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), handledEventsToo: true);
         SyncSpeedSelector(ViewModel.PlaybackSpeed);
         ApplySubtitleStyle();
+        RenderScrubberOverlay();
     }
+
+    private void SetHudVisible(bool visible)
+    {
+        _hudVisible = visible;
+        double targetOpacity = visible ? 1.0 : 0.0;
+        TopFloatingHud.Opacity = targetOpacity;
+        TopFloatingHud.IsHitTestVisible = visible;
+        BottomFloatingHud.Opacity = targetOpacity;
+        BottomFloatingHud.IsHitTestVisible = visible;
+        BottomHudScrim.Opacity = targetOpacity;
+        ApplySubtitleStyle();
+    }
+
+    private void WakeHud()
+    {
+        if (!_hudVisible) SetHudVisible(true);
+        _hudIdleTimer?.Stop();
+        _hudIdleTimer?.Start();
+    }
+
+    private void ShowOsd(string message)
+    {
+        OsdPillText.Text = message;
+        OsdPill.Opacity = 1.0;
+        _osdTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
+        _osdTimer.Stop();
+        _osdTimer.Tick -= OnOsdTimerTick;
+        _osdTimer.Tick += OnOsdTimerTick;
+        _osdTimer.Start();
+    }
+
+    private void OnOsdTimerTick(object? sender, object e)
+    {
+        _osdTimer?.Stop();
+        OsdPill.Opacity = 0.0;
+    }
+
+    private void StageRoot_PointerMoved(object sender, PointerRoutedEventArgs e) => WakeHud();
+    private void Hud_PointerEntered(object sender, PointerRoutedEventArgs e) { _pointerOverHud = true; WakeHud(); }
+    private void Hud_PointerExited(object sender, PointerRoutedEventArgs e) { _pointerOverHud = false; WakeHud(); }
+
+    private void InspectorToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.IsInspectorVisible) InspectorView.RefreshAll();
+        WakeHud();
+    }
+
+    private void InspectorView_CloseRequested(object sender, EventArgs e)
+    {
+        ViewModel.IsInspectorVisible = false;
+        WakeHud();
+    }
+
+    private async void CinemaShortcutsButton_Click(object sender, RoutedEventArgs e)
+    {
+        await KeyboardShortcutsDialog.ShowAsync(XamlRoot, "cinema");
+    }
+
+    private void ScrubberOverlayCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RenderScrubberOverlay();
+
+    private void RenderScrubberOverlay()
+    {
+        double w = ScrubberOverlayCanvas.ActualWidth;
+        double h = ScrubberOverlayCanvas.ActualHeight;
+        double dur = ViewModel.DurationSeconds;
+        ScrubberOverlayCanvas.Children.Clear();
+        if (w <= 0 || dur <= 0) return;
+
+        // Translucent A–B loop range bar
+        if (ViewModel.AbLoopA is { } a)
+        {
+            double xA = Math.Clamp((a / dur) * w, 0, w);
+            double xB = ViewModel.AbLoopB is { } b ? Math.Clamp((b / dur) * w, xA, w) : xA + 2;
+            var range = new Microsoft.UI.Xaml.Shapes.Rectangle
+            {
+                Width = Math.Max(2, xB - xA),
+                Height = 6,
+                RadiusX = 3,
+                RadiusY = 3,
+                Fill = LookupThemeBrush("ScenaAbLoopRangeBrush"),
+            };
+            Canvas.SetLeft(range, xA);
+            Canvas.SetTop(range, Math.Max(0, (h - 6) * 0.5));
+            ScrubberOverlayCanvas.Children.Add(range);
+        }
+
+        // 1pt chapter ticks
+        foreach (var ch in ViewModel.Chapters)
+        {
+            double x = Math.Clamp((ch.TimeSeconds / dur) * w, 0, w - 1);
+            var tick = new Microsoft.UI.Xaml.Shapes.Rectangle
+            {
+                Width = 1,
+                Height = 10,
+                Fill = LookupThemeBrush("ScenaCinemaTextBrush"),
+                Opacity = 0.72,
+            };
+            Canvas.SetLeft(tick, x);
+            Canvas.SetTop(tick, Math.Max(0, (h - 10) * 0.5));
+            ScrubberOverlayCanvas.Children.Add(tick);
+        }
+    }
+
+    private void SeekSlider_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!ViewModel.HasMediaLoaded || SeekSlider.ActualWidth <= 0 || ViewModel.DurationSeconds <= 0)
+        {
+            ScrubPreviewBubble.Visibility = Visibility.Collapsed;
+            return;
+        }
+        double x = Math.Clamp(e.GetCurrentPoint(SeekSlider).Position.X, 0, SeekSlider.ActualWidth);
+        double sec = (x / SeekSlider.ActualWidth) * ViewModel.DurationSeconds;
+        ScrubPreviewText.Text = SubtitleOverlayHelper.FormatTimestamp(sec);
+        Canvas.SetLeft(ScrubPreviewBubble, Math.Clamp(x - 24, 0, Math.Max(0, SeekSlider.ActualWidth - 52)));
+        ScrubPreviewBubble.Visibility = Visibility.Visible;
+    }
+
+    private void SeekSlider_PointerExited(object sender, PointerRoutedEventArgs e) =>
+        ScrubPreviewBubble.Visibility = Visibility.Collapsed;
 
     public Visibility BoolToVisibility(bool value) =>
         value ? Visibility.Visible : Visibility.Collapsed;
@@ -185,6 +323,10 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         _isActive = false;
         _sleepTimer?.Stop();
         _sleepTimer = null;
+        _hudIdleTimer?.Stop();
+        _hudIdleTimer = null;
+        _osdTimer?.Stop();
+        _osdTimer = null;
 
         if (_eventsSubscribed && App.Services is not null)
         {
@@ -306,6 +448,8 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             if (_isActive)
             {
                 ViewModel.OnFileLoaded(source);
+                RenderScrubberOverlay();
+                if (ViewModel.IsInspectorVisible) InspectorView.RefreshAll();
             }
         });
     }
@@ -493,8 +637,10 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         var layout = SubtitleOverlayHelper.ResolveOverlayLayout(spec, surfaceH);
         TopSubtitlesHost.Spacing = layout.DualGapPx;
         TopSubtitlesHost.Margin = new Thickness(24, layout.TopMarginPx, 24, 0);
+        // Smooth subtitle lift: stay cleanly above floating bottom HUD when visible, settle down when hidden.
+        double bottomOffset = _hudVisible ? Math.Max(layout.BottomMarginPx, 118.0) : layout.BottomMarginPx;
         SubtitleOverlayBorder.VerticalAlignment = VerticalAlignment.Bottom;
-        SubtitleOverlayBorder.Margin = new Thickness(24, 0, 24, layout.BottomMarginPx);
+        SubtitleOverlayBorder.Margin = new Thickness(24, 0, 24, bottomOffset);
     }
 
     private static Microsoft.UI.Xaml.Media.Brush LookupThemeBrush(string key) =>
@@ -684,7 +830,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         ViewModel.ShowStatus(LocalizedStrings.IsChinese ? $"睡眠定时器：{minutes} 分钟" : $"Sleep timer: {minutes} min", "Informational");
     }
 
-    private void CinemaPage_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    private async void CinemaPage_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var focused = FocusManager.GetFocusedElement(XamlRoot);
         if (focused is TextBox or AutoSuggestBox or ComboBox)
@@ -693,51 +839,82 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         }
         bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
             .HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
+        bool ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+            .HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
         switch (e.Key)
         {
+            case VirtualKey.I when ctrl:
+                ViewModel.IsInspectorVisible = !ViewModel.IsInspectorVisible;
+                if (ViewModel.IsInspectorVisible) InspectorView.RefreshAll();
+                ShowOsd(ViewModel.IsInspectorVisible ? "Inspector" : "Inspector Off");
+                WakeHud();
+                e.Handled = true;
+                break;
+            case (VirtualKey)191 when ctrl || shift: // Ctrl+/ or ?
+                e.Handled = true;
+                await KeyboardShortcutsDialog.ShowAsync(XamlRoot, "cinema");
+                break;
             case VirtualKey.Space:
-                if (TryToggleSpacePlayPause()) e.Handled = true;
+                if (TryToggleSpacePlayPause())
+                {
+                    ShowOsd(ViewModel.IsPlaying ? "Pause" : "Play");
+                    WakeHud();
+                    e.Handled = true;
+                }
                 break;
             case VirtualKey.Left:
                 App.Services.CinemaPlayer.SeekRelative(shift ? -30 : -10);
+                ShowOsd(shift ? "−30s" : "−10s");
                 e.Handled = true;
                 break;
             case VirtualKey.Right:
                 App.Services.CinemaPlayer.SeekRelative(shift ? 30 : 10);
+                ShowOsd(shift ? "+30s" : "+10s");
                 e.Handled = true;
                 break;
             case VirtualKey.Up:
-                ViewModel.VolumePercent = Math.Min(150, ViewModel.VolumePercent + 5);
+                ViewModel.VolumePercent = Math.Min(200, ViewModel.VolumePercent + 5);
+                ShowOsd($"Volume {Math.Round(ViewModel.VolumePercent)}%");
                 e.Handled = true;
                 break;
             case VirtualKey.Down:
                 ViewModel.VolumePercent = Math.Max(0, ViewModel.VolumePercent - 5);
+                ShowOsd($"Volume {Math.Round(ViewModel.VolumePercent)}%");
                 e.Handled = true;
                 break;
             case VirtualKey.M:
                 ViewModel.ToggleMute();
+                ShowOsd(ViewModel.IsMuted ? "Muted" : "Audio On");
                 e.Handled = true;
                 break;
             case (VirtualKey)219: // [
                 ViewModel.PlaybackSpeed = Math.Max(0.5, ViewModel.PlaybackSpeed - 0.25);
                 SyncSpeedSelector(ViewModel.PlaybackSpeed);
+                ShowOsd($"{ViewModel.PlaybackSpeed:0.00}×");
                 e.Handled = true;
                 break;
             case (VirtualKey)221: // ]
                 ViewModel.PlaybackSpeed = Math.Min(3.0, ViewModel.PlaybackSpeed + 0.25);
                 SyncSpeedSelector(ViewModel.PlaybackSpeed);
+                ShowOsd($"{ViewModel.PlaybackSpeed:0.00}×");
                 e.Handled = true;
                 break;
             case VirtualKey.A:
                 ViewModel.SetAbLoopA();
+                RenderScrubberOverlay();
+                ShowOsd($"A: {SubtitleOverlayHelper.FormatTimestamp(ViewModel.PositionSeconds)}");
                 e.Handled = true;
                 break;
             case VirtualKey.B:
                 ViewModel.SetAbLoopB();
+                RenderScrubberOverlay();
+                ShowOsd($"Loop {ViewModel.AbLoopBadge}");
                 e.Handled = true;
                 break;
             case VirtualKey.X:
                 ViewModel.ClearAbLoop();
+                RenderScrubberOverlay();
+                ShowOsd("A–B Loop Cleared");
                 e.Handled = true;
                 break;
             case VirtualKey.F:

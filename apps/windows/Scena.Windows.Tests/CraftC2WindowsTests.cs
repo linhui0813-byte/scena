@@ -151,4 +151,23 @@ public sealed class CraftC2WindowsTests
         Assert.Equal(3, curve.Count);
         Assert.True(curve[1].Y < curve[0].Y);
     }
+
+    [Fact]
+    public void AudioDspPresets_Builds10BandCustomEqLavfiChain_AndClampsGains()
+    {
+        Assert.Equal(10, AudioDspPresets.Frequencies.Length);
+        Assert.Equal(10, AudioDspPresets.FrequencyLabels.Length);
+        Assert.Equal(string.Empty, AudioDspPresets.BuildCustomBandsFilterString([6, 3, 0, 0, 0, 0, 0, 0, 0, 0], enabled: false));
+
+        double[] custom = [18.0, 0, 0, 0, 3.5, 0, 0, 0, 0, -20.0];
+        string af = AudioDspPresets.BuildCustomBandsFilterString(custom, enabled: true);
+        Assert.Contains("equalizer=f=31:t=q:w=1.4:g=12.0", af);
+        Assert.Contains("equalizer=f=500:t=q:w=1.4:g=3.5", af);
+        Assert.Contains("equalizer=f=16000:t=q:w=1.4:g=-12.0", af);
+        Assert.DoesNotContain("f=62:", af);
+
+        string presetAf = AudioDspPresets.BuildFilterString("cinema", enabled: true);
+        Assert.Contains("equalizer=f=31:", presetAf);
+        Assert.Contains("equalizer=f=16000:", presetAf);
+    }
 }

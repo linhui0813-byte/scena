@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:Scena.Windows.Models"
     xmlns:vm="using:Scena.Windows.ViewModels"
+    xmlns:local="using:Scena.Windows.Views"
     Background="{ThemeResource ScenaCinemaSurfaceBrush}"
     PreviewKeyDown="CinemaPage_PreviewKeyDown">
     <Page.Resources>
@@ -49,8 +50,12 @@
 
     <Grid x:Name="StageRoot"
           RequestedTheme="Dark"
-          RowDefinitions="Auto,*,Auto"
-          Background="{ThemeResource ScenaCinemaSurfaceBrush}">
+          ColumnDefinitions="*,Auto"
+          Background="{ThemeResource ScenaCinemaSurfaceBrush}"
+          PointerMoved="StageRoot_PointerMoved">
+      <Grid Grid.Column="0"
+            RowDefinitions="Auto,*"
+            Background="{ThemeResource ScenaCinemaSurfaceBrush}">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
                 <VisualState x:Name="CinemaCompactState">
@@ -163,8 +168,9 @@
                 </StackPanel>
             </Border>
 
-            <!-- Floating top glass bar -->
-            <Border VerticalAlignment="Top"
+            <!-- Floating top glass bar (auto-hides with HUD) -->
+            <Border x:Name="TopFloatingHud"
+                    VerticalAlignment="Top"
                     HorizontalAlignment="Stretch"
                     Margin="{StaticResource ScenaMarginCinemaOverlay}"
                     Padding="{StaticResource ScenaPadCinemaTop}"
@@ -172,7 +178,7 @@
                     Background="{ThemeResource ScenaCinemaHudBrush}"
                     BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
                     BorderThickness="1">
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
                     <Button x:Name="BackToLibraryButton"
                             Click="BackToLibraryButton_Click"
                             Padding="{StaticResource ScenaPadIconButton}"
@@ -278,7 +284,44 @@
                                        Foreground="{ThemeResource ScenaCinemaSubTextBrush}" />
                         </StackPanel>
                     </Border>
+
+                    <ToggleButton x:Name="InspectorToggleButton"
+                                  Grid.Column="10"
+                                  IsChecked="{x:Bind ViewModel.IsInspectorVisible, Mode=TwoWay}"
+                                  Click="InspectorToggleButton_Click"
+                                  Padding="{StaticResource ScenaPadIconButton}"
+                                  AutomationProperties.AutomationId="CinemaInspectorToggleButton"
+                                  AutomationProperties.Name="Toggle Cinema Inspector (Ctrl+I)">
+                        <FontIcon Glyph="&#xE946;" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                    </ToggleButton>
+
+                    <Button x:Name="CinemaShortcutsButton"
+                            Grid.Column="11"
+                            Click="CinemaShortcutsButton_Click"
+                            Padding="{StaticResource ScenaPadIconButton}"
+                            AutomationProperties.AutomationId="CinemaShortcutsButton"
+                            AutomationProperties.Name="Keyboard shortcuts (?)">
+                        <FontIcon Glyph="&#xE897;" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaSubTextBrush}" />
+                    </Button>
                 </Grid>
+            </Border>
+
+            <!-- Centered OSD Feedback Pill -->
+            <Border x:Name="OsdPill"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Padding="18,10"
+                    CornerRadius="16"
+                    Background="{ThemeResource ScenaCinemaHudBrush}"
+                    BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                    BorderThickness="1"
+                    Opacity="0"
+                    IsHitTestVisible="False"
+                    AutomationProperties.AutomationId="CinemaOsdPill">
+                <TextBlock x:Name="OsdPillText"
+                           Text=""
+                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                           Foreground="{ThemeResource ScenaCinemaTextBrush}" />
             </Border>
 
             <!-- Unified top subtitle host (prevents overlap when both Primary and Secondary sit at Top) -->
@@ -431,173 +474,224 @@
                     </Grid>
                 </StackPanel>
             </Border>
-        </Grid>
+            <!-- Bottom Gradient Scrim (fades with HUD) -->
+            <Border x:Name="BottomHudScrim"
+                    VerticalAlignment="Bottom"
+                    HorizontalAlignment="Stretch"
+                    Height="{StaticResource ScenaSpaceHudScrimHeight}"
+                    IsHitTestVisible="False">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="{ThemeResource ScenaColorScrimTransparent}" Offset="0.0" />
+                        <GradientStop Color="{ThemeResource ScenaColorScrimOpaque}" Offset="1.0" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
 
-        <!-- Bottom transport & track bar -->
-        <Border Grid.Row="2"
-                Padding="{StaticResource ScenaPadCinemaHud}"
-                Background="{ThemeResource ScenaCinemaHudBrush}"
-                BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
-                BorderThickness="0,1,0,0">
-            <Grid RowDefinitions="Auto,Auto" RowSpacing="{StaticResource ScenaSpaceSm}">
-                <!-- Seek scrubber -->
-                <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource ScenaSpaceMd}">
-                    <TextBlock Text="{x:Bind ViewModel.PositionLabel, Mode=OneWay}"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
-                               VerticalAlignment="Center"
-                               MinWidth="{StaticResource ScenaSpaceTimeLabelWidth}"
-                               AutomationProperties.AutomationId="CinemaPositionText" />
-                    <Slider x:Name="SeekSlider"
-                            Grid.Column="1"
-                            Minimum="0"
-                            Maximum="{x:Bind ViewModel.SeekMaximum, Mode=OneWay}"
-                            Value="{x:Bind ViewModel.PositionSeconds, Mode=OneWay}"
-                            IsEnabled="{x:Bind ViewModel.HasMediaLoaded, Mode=OneWay}"
-                            PointerCaptureLost="SeekSlider_PointerCaptureLost"
-                            ManipulationStarted="SeekSlider_ManipulationStarted"
-                            ManipulationCompleted="SeekSlider_ManipulationCompleted"
-                            ValueChanged="SeekSlider_ValueChanged"
-                            AutomationProperties.AutomationId="CinemaSeekSlider"
-                            AutomationProperties.Name="Playback seek bar" />
-                    <TextBlock Grid.Column="2"
-                               Text="{x:Bind ViewModel.DurationLabel, Mode=OneWay}"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
-                               VerticalAlignment="Center"
-                               MinWidth="{StaticResource ScenaSpaceTimeLabelWidth}"
-                               TextAlignment="Right"
-                               AutomationProperties.AutomationId="CinemaDurationText" />
-                </Grid>
+            <!-- Auto-Hiding Floating Bottom Dark Glass HUD Capsule -->
+            <Border x:Name="BottomFloatingHud"
+                    VerticalAlignment="Bottom"
+                    HorizontalAlignment="Center"
+                    MaxWidth="{StaticResource ScenaSpaceHudMaxWidth}"
+                    Margin="20,0,20,20"
+                    Padding="16,10"
+                    CornerRadius="{StaticResource ScenaRadiusHud}"
+                    Background="{ThemeResource ScenaCinemaHudBrush}"
+                    BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                    BorderThickness="1"
+                    PointerEntered="Hud_PointerEntered"
+                    PointerExited="Hud_PointerExited"
+                    AutomationProperties.AutomationId="CinemaFloatingHud">
+                <Grid RowDefinitions="Auto,Auto" RowSpacing="{StaticResource ScenaSpaceSm}">
+                    <!-- Scrubber with 1pt chapter ticks + translucent A–B range + hover timestamp bubble -->
+                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource ScenaSpaceMd}">
+                        <TextBlock Text="{x:Bind ViewModel.PositionLabel, Mode=OneWay}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
+                                   VerticalAlignment="Center"
+                                   MinWidth="{StaticResource ScenaSpaceTimeLabelWidth}"
+                                   AutomationProperties.AutomationId="CinemaPositionText" />
+                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                            <Canvas x:Name="ScrubPreviewHost" Height="0" VerticalAlignment="Top" IsHitTestVisible="False">
+                                <Border x:Name="ScrubPreviewBubble"
+                                        Canvas.Top="-34"
+                                        Padding="8,3"
+                                        CornerRadius="8"
+                                        Background="{ThemeResource ScenaCardOverlayPillBrush}"
+                                        BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                                        BorderThickness="1"
+                                        Visibility="Collapsed">
+                                    <TextBlock x:Name="ScrubPreviewText"
+                                               Text="00:00"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                </Border>
+                            </Canvas>
+                            <Canvas x:Name="ScrubberOverlayCanvas"
+                                    Height="18"
+                                    VerticalAlignment="Center"
+                                    IsHitTestVisible="False"
+                                    SizeChanged="ScrubberOverlayCanvas_SizeChanged" />
+                            <Slider x:Name="SeekSlider"
+                                    Minimum="0"
+                                    Maximum="{x:Bind ViewModel.SeekMaximum, Mode=OneWay}"
+                                    Value="{x:Bind ViewModel.PositionSeconds, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.HasMediaLoaded, Mode=OneWay}"
+                                    PointerMoved="SeekSlider_PointerMoved"
+                                    PointerExited="SeekSlider_PointerExited"
+                                    PointerCaptureLost="SeekSlider_PointerCaptureLost"
+                                    ManipulationStarted="SeekSlider_ManipulationStarted"
+                                    ManipulationCompleted="SeekSlider_ManipulationCompleted"
+                                    ValueChanged="SeekSlider_ValueChanged"
+                                    AutomationProperties.AutomationId="CinemaSeekSlider"
+                                    AutomationProperties.Name="Playback seek bar" />
+                        </Grid>
+                        <TextBlock Grid.Column="2"
+                                   Text="{x:Bind ViewModel.DurationLabel, Mode=OneWay}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
+                                   VerticalAlignment="Center"
+                                   MinWidth="{StaticResource ScenaSpaceTimeLabelWidth}"
+                                   TextAlignment="Right"
+                                   AutomationProperties.AutomationId="CinemaDurationText" />
+                    </Grid>
 
-                <!-- Transport controls + tracks + volume + toggles -->
-                <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaDimSix}">
-                    <Button Click="PreviousButton_Click"
-                            IsEnabled="{x:Bind ViewModel.CanPlayPrevious, Mode=OneWay}"
-                            Padding="{StaticResource ScenaPadIconButton}"
-                            AutomationProperties.AutomationId="CinemaPrevButton"
-                            AutomationProperties.Name="Previous item">
-                        <FontIcon Glyph="&#xE892;" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
-                    </Button>
-                    <Button Grid.Column="1"
-                            Click="PlayPauseButton_Click"
-                            Style="{StaticResource AccentButtonStyle}"
-                            Padding="{StaticResource ScenaPadButton}"
-                            AutomationProperties.AutomationId="CinemaPlayPauseButton"
-                            AutomationProperties.Name="{x:Bind ViewModel.PlayPauseLabel, Mode=OneWay}">
-                        <FontIcon Glyph="{x:Bind ViewModel.PlayPauseGlyph, Mode=OneWay}" FontSize="{StaticResource ScenaDimGlyphMd}" />
-                    </Button>
-                    <Button Grid.Column="2"
-                            Click="NextButton_Click"
-                            IsEnabled="{x:Bind ViewModel.CanPlayNext, Mode=OneWay}"
-                            Padding="{StaticResource ScenaPadIconButton}"
-                            AutomationProperties.AutomationId="CinemaNextButton"
-                            AutomationProperties.Name="Next item">
-                        <FontIcon Glyph="&#xE893;" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
-                    </Button>
-
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceXs}" VerticalAlignment="Center">
-                        <Button Click="MuteButton_Click"
+                    <!-- Transport controls + tracks + volume (0-200%) + toggles -->
+                    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaDimSix}">
+                        <Button Click="PreviousButton_Click"
+                                IsEnabled="{x:Bind ViewModel.CanPlayPrevious, Mode=OneWay}"
                                 Padding="{StaticResource ScenaPadIconButton}"
-                                AutomationProperties.AutomationId="CinemaMuteButton"
-                                AutomationProperties.Name="Toggle mute">
-                            <FontIcon Glyph="{x:Bind ViewModel.MuteGlyph, Mode=OneWay}" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                AutomationProperties.AutomationId="CinemaPrevButton"
+                                AutomationProperties.Name="Previous item">
+                            <FontIcon Glyph="&#xE892;" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
                         </Button>
-                        <Slider Width="{StaticResource ScenaDimVolumeSliderSm}"
-                                Minimum="0"
-                                Maximum="150"
-                                StepFrequency="5"
-                                Value="{x:Bind ViewModel.VolumePercent, Mode=TwoWay}"
-                                VerticalAlignment="Center"
-                                AutomationProperties.AutomationId="CinemaVolumeSlider"
-                                AutomationProperties.Name="Volume" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}" VerticalAlignment="Center">
-                        <ComboBox x:Name="SpeedComboBox"
-                                  MinWidth="{StaticResource ScenaDimSpeedComboMinWidth}"
-                                  SelectionChanged="SpeedComboBox_SelectionChanged"
-                                  AutomationProperties.AutomationId="CinemaSpeedComboBox"
-                                  AutomationProperties.Name="Playback speed">
-                            <ComboBoxItem Content="0.5×" Tag="0.5" />
-                            <ComboBoxItem Content="0.75×" Tag="0.75" />
-                            <ComboBoxItem Content="1.0×" Tag="1.0" />
-                            <ComboBoxItem Content="1.25×" Tag="1.25" />
-                            <ComboBoxItem Content="1.5×" Tag="1.5" />
-                            <ComboBoxItem Content="2.0×" Tag="2.0" />
-                            <ComboBoxItem Content="3.0×" Tag="3.0" />
-                        </ComboBox>
-
-                        <Button x:Name="CompactTracksOverflowButton"
-                                Visibility="Collapsed"
+                        <Button Grid.Column="1"
+                                Click="PlayPauseButton_Click"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Padding="{StaticResource ScenaPadButton}"
+                                AutomationProperties.AutomationId="CinemaPlayPauseButton"
+                                AutomationProperties.Name="{x:Bind ViewModel.PlayPauseLabel, Mode=OneWay}">
+                            <FontIcon Glyph="{x:Bind ViewModel.PlayPauseGlyph, Mode=OneWay}" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                        </Button>
+                        <Button Grid.Column="2"
+                                Click="NextButton_Click"
+                                IsEnabled="{x:Bind ViewModel.CanPlayNext, Mode=OneWay}"
                                 Padding="{StaticResource ScenaPadIconButton}"
-                                Flyout="{StaticResource CompactTracksMenuFlyout}"
-                                AutomationProperties.AutomationId="CinemaTracksOverflowButton"
-                                AutomationProperties.Name="Audio and subtitle tracks">
-                            <FontIcon Glyph="&#xE7F0;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                AutomationProperties.AutomationId="CinemaNextButton"
+                                AutomationProperties.Name="Next item">
+                            <FontIcon Glyph="&#xE893;" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
                         </Button>
 
-                        <StackPanel x:Name="InlineTrackSelectors" Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}" VerticalAlignment="Center">
-                            <ComboBox x:Name="AudioTrackComboBox"
-                                      MinWidth="{StaticResource ScenaDimTrackComboMinWidth}"
-                                      MaxWidth="{StaticResource ScenaDimTrackComboMaxWidth}"
-                                      PlaceholderText="Audio"
-                                      ItemsSource="{x:Bind ViewModel.AudioTracks, Mode=OneWay}"
-                                      DisplayMemberPath="DisplayLabel"
-                                      SelectionChanged="AudioTrackComboBox_SelectionChanged"
-                                      AutomationProperties.AutomationId="CinemaAudioTrackComboBox"
-                                      AutomationProperties.Name="Audio track" />
-
-                            <ComboBox x:Name="PrimarySubComboBox"
-                                      MinWidth="{StaticResource ScenaDimTrackComboMinWidth}"
-                                      MaxWidth="{StaticResource ScenaDimTrackComboMaxWidth}"
-                                      PlaceholderText="Sub 1"
-                                      ItemsSource="{x:Bind ViewModel.SubtitleOptions, Mode=OneWay}"
-                                      DisplayMemberPath="Label"
-                                      SelectionChanged="PrimarySubComboBox_SelectionChanged"
-                                      AutomationProperties.AutomationId="CinemaPrimarySubComboBox"
-                                      AutomationProperties.Name="Primary subtitle track" />
-
-                            <ComboBox x:Name="SecondarySubComboBox"
-                                      MinWidth="{StaticResource ScenaDimTrackComboMinWidth}"
-                                      MaxWidth="{StaticResource ScenaDimTrackComboMaxWidth}"
-                                      PlaceholderText="Sub 2"
-                                      ItemsSource="{x:Bind ViewModel.SubtitleOptions, Mode=OneWay}"
-                                      DisplayMemberPath="Label"
-                                      SelectionChanged="SecondarySubComboBox_SelectionChanged"
-                                      AutomationProperties.AutomationId="CinemaSecondarySubComboBox"
-                                      AutomationProperties.Name="Secondary subtitle track" />
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceXs}" VerticalAlignment="Center">
+                            <Button Click="MuteButton_Click"
+                                    Padding="{StaticResource ScenaPadIconButton}"
+                                    AutomationProperties.AutomationId="CinemaMuteButton"
+                                    AutomationProperties.Name="Toggle mute">
+                                <FontIcon Glyph="{x:Bind ViewModel.MuteGlyph, Mode=OneWay}" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                            </Button>
+                            <Slider Width="{StaticResource ScenaDimVolumeSliderSm}"
+                                    Minimum="0"
+                                    Maximum="200"
+                                    StepFrequency="5"
+                                    Value="{x:Bind ViewModel.VolumePercent, Mode=TwoWay}"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="CinemaVolumeSlider"
+                                    AutomationProperties.Name="Volume" />
                         </StackPanel>
-                    </StackPanel>
 
-                    <ToggleButton x:Name="AutoNextToggle"
-                                  Grid.Column="6"
-                                  IsChecked="{x:Bind ViewModel.AutoNext, Mode=TwoWay}"
-                                  Padding="{StaticResource ScenaPadIconButton}"
-                                  AutomationProperties.AutomationId="CinemaAutoNextToggle"
-                                  AutomationProperties.Name="Auto-next episode">
-                        <FontIcon Glyph="&#xE895;" FontSize="{StaticResource ScenaDimGlyphSm}" />
-                    </ToggleButton>
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}" VerticalAlignment="Center">
+                            <ComboBox x:Name="SpeedComboBox"
+                                      MinWidth="{StaticResource ScenaDimSpeedComboMinWidth}"
+                                      SelectionChanged="SpeedComboBox_SelectionChanged"
+                                      AutomationProperties.AutomationId="CinemaSpeedComboBox"
+                                      AutomationProperties.Name="Playback speed">
+                                <ComboBoxItem Content="0.5×" Tag="0.5" />
+                                <ComboBoxItem Content="0.75×" Tag="0.75" />
+                                <ComboBoxItem Content="1.0×" Tag="1.0" />
+                                <ComboBoxItem Content="1.25×" Tag="1.25" />
+                                <ComboBoxItem Content="1.5×" Tag="1.5" />
+                                <ComboBoxItem Content="2.0×" Tag="2.0" />
+                                <ComboBoxItem Content="3.0×" Tag="3.0" />
+                            </ComboBox>
 
-                    <ToggleButton x:Name="LoopToggle"
-                                  Grid.Column="7"
-                                  IsChecked="{x:Bind ViewModel.LoopEnabled, Mode=TwoWay}"
-                                  Padding="{StaticResource ScenaPadIconButton}"
-                                  AutomationProperties.AutomationId="CinemaLoopToggle"
-                                  AutomationProperties.Name="Loop playback">
-                        <FontIcon Glyph="&#xE8EE;" FontSize="{StaticResource ScenaDimGlyphSm}" />
-                    </ToggleButton>
+                            <Button x:Name="CompactTracksOverflowButton"
+                                    Visibility="Collapsed"
+                                    Padding="{StaticResource ScenaPadIconButton}"
+                                    Flyout="{StaticResource CompactTracksMenuFlyout}"
+                                    AutomationProperties.AutomationId="CinemaTracksOverflowButton"
+                                    AutomationProperties.Name="Audio and subtitle tracks">
+                                <FontIcon Glyph="&#xE7F0;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                            </Button>
 
-                    <Button x:Name="FullscreenButton"
-                            Grid.Column="8"
-                            Click="FullscreenButton_Click"
-                            Padding="{StaticResource ScenaPadIconButton}"
-                            AutomationProperties.AutomationId="CinemaFullscreenButton"
-                            AutomationProperties.Name="Toggle fullscreen">
-                        <FontIcon Glyph="{x:Bind ViewModel.FullscreenGlyph, Mode=OneWay}" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
-                    </Button>
+                            <StackPanel x:Name="InlineTrackSelectors" Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}" VerticalAlignment="Center">
+                                <ComboBox x:Name="AudioTrackComboBox"
+                                          MinWidth="{StaticResource ScenaDimTrackComboMinWidth}"
+                                          MaxWidth="{StaticResource ScenaDimTrackComboMaxWidth}"
+                                          PlaceholderText="Audio"
+                                          ItemsSource="{x:Bind ViewModel.AudioTracks, Mode=OneWay}"
+                                          DisplayMemberPath="DisplayLabel"
+                                          SelectionChanged="AudioTrackComboBox_SelectionChanged"
+                                          AutomationProperties.AutomationId="CinemaAudioTrackComboBox"
+                                          AutomationProperties.Name="Audio track" />
+
+                                <ComboBox x:Name="PrimarySubComboBox"
+                                          MinWidth="{StaticResource ScenaDimTrackComboMinWidth}"
+                                          MaxWidth="{StaticResource ScenaDimTrackComboMaxWidth}"
+                                          PlaceholderText="Sub 1"
+                                          ItemsSource="{x:Bind ViewModel.SubtitleOptions, Mode=OneWay}"
+                                          DisplayMemberPath="Label"
+                                          SelectionChanged="PrimarySubComboBox_SelectionChanged"
+                                          AutomationProperties.AutomationId="CinemaPrimarySubComboBox"
+                                          AutomationProperties.Name="Primary subtitle track" />
+
+                                <ComboBox x:Name="SecondarySubComboBox"
+                                          MinWidth="{StaticResource ScenaDimTrackComboMinWidth}"
+                                          MaxWidth="{StaticResource ScenaDimTrackComboMaxWidth}"
+                                          PlaceholderText="Sub 2"
+                                          ItemsSource="{x:Bind ViewModel.SubtitleOptions, Mode=OneWay}"
+                                          DisplayMemberPath="Label"
+                                          SelectionChanged="SecondarySubComboBox_SelectionChanged"
+                                          AutomationProperties.AutomationId="CinemaSecondarySubComboBox"
+                                          AutomationProperties.Name="Secondary subtitle track" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <ToggleButton x:Name="AutoNextToggle"
+                                      Grid.Column="6"
+                                      IsChecked="{x:Bind ViewModel.AutoNext, Mode=TwoWay}"
+                                      Padding="{StaticResource ScenaPadIconButton}"
+                                      AutomationProperties.AutomationId="CinemaAutoNextToggle"
+                                      AutomationProperties.Name="Auto-next episode">
+                            <FontIcon Glyph="&#xE895;" FontSize="{StaticResource ScenaDimGlyphSm}" />
+                        </ToggleButton>
+
+                        <ToggleButton x:Name="LoopToggle"
+                                      Grid.Column="7"
+                                      IsChecked="{x:Bind ViewModel.LoopEnabled, Mode=TwoWay}"
+                                      Padding="{StaticResource ScenaPadIconButton}"
+                                      AutomationProperties.AutomationId="CinemaLoopToggle"
+                                      AutomationProperties.Name="Loop playback">
+                            <FontIcon Glyph="&#xE8EE;" FontSize="{StaticResource ScenaDimGlyphSm}" />
+                        </ToggleButton>
+
+                        <Button x:Name="FullscreenButton"
+                                Grid.Column="8"
+                                Click="FullscreenButton_Click"
+                                Padding="{StaticResource ScenaPadIconButton}"
+                                AutomationProperties.AutomationId="CinemaFullscreenButton"
+                                AutomationProperties.Name="Toggle fullscreen">
+                            <FontIcon Glyph="{x:Bind ViewModel.FullscreenGlyph, Mode=OneWay}" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                        </Button>
+                    </Grid>
                 </Grid>
-            </Grid>
-        </Border>
+            </Border>
+        </Grid>
+      </Grid>
+
+      <!-- Collapsible Right Inspector (Ctrl+I) -->
+      <local:CinemaInspectorView x:Name="InspectorView"
+                                 Grid.Column="1"
+                                 Visibility="{x:Bind BoolToVisibility(ViewModel.IsInspectorVisible), Mode=OneWay}"
+                                 CloseRequested="InspectorView_CloseRequested" />
     </Grid>
 </Page>

@@ -1,0 +1,322 @@
+using System.Globalization;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Scena.Windows.Services;
+using Scena.Windows.ViewModels;
+
+namespace Scena.Windows.Views;
+
+public sealed partial class CinemaInspectorView : UserControl
+{
+    private CinemaStageViewModel? _vm;
+    private bool _suppressUi;
+    private readonly Slider[] _bandSliders = new Slider[10];
+    private readonly TextBlock[] _bandValueLabels = new TextBlock[10];
+
+    public event EventHandler? CloseRequested;
+
+    public CinemaInspectorView()
+    {
+        InitializeComponent();
+        BuildEqBands();
+        ApplyLocalization();
+    }
+
+    private void ApplyLocalization()
+    {
+        bool zh = LocalizedStrings.IsChinese;
+        InspectorHeaderText.Text = zh ? "检查器" : "Inspector";
+        MediaInfoHeader.Text = zh ? "媒体信息" : "Media Info";
+        AudioHeader.Text = zh ? "音频与 10 段均衡器" : "Audio & 10-Band EQ";
+        AudioBoostLabel.Text = zh ? "音量增益 (0–200%)" : "Audio Boost (0–200%)";
+        AudioDelayLabel.Text = zh ? "音频延迟" : "Audio Delay";
+        OutputDeviceCombo.Header = LocalizedStrings.Get("audio_outputDevice", zh ? "输出设备" : "Output Device");
+        VideoHeader.Text = zh ? "画面变换" : "Video Transform";
+        AspectCombo.Header = zh ? "宽高比" : "Aspect Ratio";
+        ZoomLabel.Text = zh ? "缩放" : "Zoom";
+        AbHeader.Text = LocalizedStrings.Get("abLoop_sectionTitle", "A–B Loop");
+        ChaptersHeader.Text = zh ? "章节" : "Chapters";
+        QueueHeader.Text = zh ? "接下来播放" : "Up Next";
+    }
+
+    private void BuildEqBands()
+    {
+        EqBandsGrid.ColumnDefinitions.Clear();
+        EqBandsGrid.Children.Clear();
+
+        for (int i = 0; i < 10; i++)
+        {
+            int bandIdx = i;
+            EqBandsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var colStack = new Grid { RowSpacing = 2 };
+            colStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            colStack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            colStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var valLabel = new TextBlock
+            {
+                Text = "0",
+                FontSize = 9,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = (Brush)Application.Current.Resources["ScenaCinemaSubTextBrush"],
+            };
+            var slider = new Slider
+            {
+                Orientation = Orientation.Vertical,
+                Minimum = -12,
+                Maximum = 12,
+                StepFrequency = 0.5,
+                Value = 0,
+                Height = 84,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(slider, $"InspectorEqBand{i}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, $"EQ {AudioDspPresets.FrequencyLabels[i]} Hz");
+            slider.ValueChanged += (_, args) =>
+            {
+                valLabel.Text = args.NewValue.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+                if (!_suppressUi && _vm is not null)
+                {
+                    _vm.SetEqBandGain(bandIdx, args.NewValue);
+                }
+            };
+
+            var freqLabel = new TextBlock
+            {
+                Text = AudioDspPresets.FrequencyLabels[i],
+                FontSize = 9,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = (Brush)Application.Current.Resources["ScenaCinemaSubTextBrush"],
+            };
+
+            Grid.SetRow(valLabel, 0);
+            Grid.SetRow(slider, 1);
+            Grid.SetRow(freqLabel, 2);
+            colStack.Children.Add(valLabel);
+            colStack.Children.Add(slider);
+            colStack.Children.Add(freqLabel);
+
+            Grid.SetColumn(colStack, i);
+            EqBandsGrid.Children.Add(colStack);
+            _bandSliders[i] = slider;
+            _bandValueLabels[i] = valLabel;
+        }
+    }
+
+    public void Bind(CinemaStageViewModel vm)
+    {
+        _vm = vm;
+        RefreshAll();
+    }
+
+    public void RefreshAll()
+    {
+        if (_vm is null) return;
+        _suppressUi = true;
+        try
+        {
+            MediaTitleText.Text = _vm.Title;
+            MediaBadgeText.Text = _vm.MediaBadge;
+            MediaPathText.Text = _vm.CurrentMediaPath;
+
+            EqEnableToggle.IsOn = App.Services.Preferences.Current.AudioEQEnabled;
+            string preset = App.Services.Preferences.Current.AudioEQPreset;
+            for (int i = 0; i < EqPresetCombo.Items.Count; i++)
+            {
+                if (EqPresetCombo.Items[i] is ComboBoxItem item && string.Equals(item.Tag as string, preset, StringComparison.OrdinalIgnoreCase))
+                {
+                    EqPresetCombo.SelectedIndex = i;
+                    break;
+                }
+            }
+            var gains = _vm.GetActiveEqBands();
+            for (int i = 0; i < 10; i++)
+            {
+                double g = i < gains.Length ? gains[i] : 0;
+                _bandSliders[i].Value = g;
+                _bandValueLabels[i].Text = g.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+            }
+
+            AudioBoostSlider.Value = _vm.VolumePercent;
+            UpdateBoostColor(_vm.VolumePercent);
+            AudioDelayValueText.Text = $"{_vm.AudioDelayMs:+0;-0;0}ms";
+            ZoomSlider.Value = _vm.VideoZoom;
+            ZoomValueText.Text = _vm.VideoZoom.ToString("0.00", CultureInfo.InvariantCulture);
+            FlipHToggle.IsChecked = _vm.VideoFlipH;
+            FlipVToggle.IsChecked = _vm.VideoFlipV;
+            AbStatusText.Text = _vm.HasAbLoop ? _vm.AbLoopBadge : (LocalizedStrings.IsChinese ? "关闭" : "Off");
+
+            PopulateAudioDevices();
+            RebuildChapters();
+            RebuildQueue();
+        }
+        finally
+        {
+            _suppressUi = false;
+        }
+    }
+
+    private void UpdateBoostColor(double volPercent)
+    {
+        AudioBoostValueText.Text = $"{Math.Round(volPercent)}%";
+        AudioBoostValueText.Foreground = volPercent > 100.5
+            ? (Brush)Application.Current.Resources["ScenaBrushAnticipationAmber"]
+            : (Brush)Application.Current.Resources["ScenaCinemaTextBrush"];
+    }
+
+    private void PopulateAudioDevices()
+    {
+        OutputDeviceCombo.Items.Clear();
+        var devices = App.Services.CinemaPlayer.GetAudioDevices();
+        if (devices.Count == 0)
+        {
+            OutputDeviceCombo.Items.Add(new ComboBoxItem { Content = "System Default", Tag = "auto" });
+            OutputDeviceCombo.SelectedIndex = 0;
+            return;
+        }
+        foreach (var (name, desc) in devices)
+        {
+            OutputDeviceCombo.Items.Add(new ComboBoxItem { Content = desc, Tag = name });
+        }
+        OutputDeviceCombo.SelectedIndex = 0;
+    }
+
+    private void RebuildChapters()
+    {
+        ChaptersStack.Children.Clear();
+        if (_vm is null || _vm.Chapters.Count == 0)
+        {
+            ChaptersSection.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ChaptersSection.Visibility = Visibility.Visible;
+        foreach (var ch in _vm.Chapters)
+        {
+            var btn = new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(8, 5, 8, 5),
+                Content = $"{SubtitleOverlayHelper.FormatTimestamp(ch.TimeSeconds)}  ·  {ch.Title}",
+            };
+            double target = ch.TimeSeconds;
+            btn.Click += (_, _) => App.Services.CinemaPlayer.Seek(target);
+            ChaptersStack.Children.Add(btn);
+        }
+    }
+
+    private void RebuildQueue()
+    {
+        QueueStack.Children.Clear();
+        if (_vm is null || _vm.QueueItems.Count <= 1)
+        {
+            QueueSection.Visibility = Visibility.Collapsed;
+            return;
+        }
+        QueueSection.Visibility = Visibility.Visible;
+        for (int i = 0; i < _vm.QueueItems.Count; i++)
+        {
+            int idx = i;
+            var item = _vm.QueueItems[i];
+            var row = new Grid { ColumnSpacing = 4 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var labelBtn = new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = new SolidColorBrush(item.IsCurrent
+                    ? global::Windows.UI.Color.FromArgb(64, 77, 163, 255)
+                    : Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(6, 4, 6, 4),
+                Content = new TextBlock
+                {
+                    Text = item.Title,
+                    Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                },
+            };
+            labelBtn.Click += (_, _) => { _vm.PlayQueueIndex(idx); RebuildQueue(); };
+
+            var upBtn = new Button { Content = "↑", Padding = new Thickness(5, 2, 5, 2), IsEnabled = idx > 0 };
+            upBtn.Click += (_, _) => { _vm.MoveQueueItem(idx, -1); RebuildQueue(); };
+            var dnBtn = new Button { Content = "↓", Padding = new Thickness(5, 2, 5, 2), IsEnabled = idx + 1 < _vm.QueueItems.Count };
+            dnBtn.Click += (_, _) => { _vm.MoveQueueItem(idx, 1); RebuildQueue(); };
+
+            Grid.SetColumn(labelBtn, 0);
+            Grid.SetColumn(upBtn, 1);
+            Grid.SetColumn(dnBtn, 2);
+            row.Children.Add(labelBtn);
+            row.Children.Add(upBtn);
+            row.Children.Add(dnBtn);
+            QueueStack.Children.Add(row);
+        }
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
+
+    private void EqEnableToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_suppressUi && _vm is not null) _vm.SetEqEnabled(EqEnableToggle.IsOn);
+    }
+
+    private void EqPresetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressUi && _vm is not null && EqPresetCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+        {
+            if (tag != "custom")
+            {
+                _vm.ApplyEqPreset(tag);
+                RefreshAll();
+            }
+        }
+    }
+
+    private void AudioBoostSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        UpdateBoostColor(e.NewValue);
+        if (!_suppressUi && _vm is not null) _vm.VolumePercent = e.NewValue;
+    }
+
+    private void AudioDelayStep_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm is null || sender is not Button btn || !int.TryParse(btn.Tag as string, out int delta)) return;
+        _vm.AdjustAudioDelayMs(delta);
+        AudioDelayValueText.Text = $"{_vm.AudioDelayMs:+0;-0;0}ms";
+    }
+
+    private void OutputDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressUi && OutputDeviceCombo.SelectedItem is ComboBoxItem item && item.Tag is string name)
+        {
+            App.Services.CinemaPlayer.SetAudioDevice(name);
+        }
+    }
+
+    private void AspectCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressUi && _vm is not null && AspectCombo.SelectedItem is ComboBoxItem item && item.Tag is string aspect)
+        {
+            _vm.SetVideoAspect(aspect);
+        }
+    }
+
+    private void ZoomSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        ZoomValueText.Text = e.NewValue.ToString("0.00", CultureInfo.InvariantCulture);
+        if (!_suppressUi && _vm is not null) _vm.SetVideoZoom(e.NewValue);
+    }
+
+    private void RotateButton_Click(object sender, RoutedEventArgs e) => _vm?.RotateVideo90();
+    private void FlipToggle_Click(object sender, RoutedEventArgs e) =>
+        _vm?.SetVideoFlip(FlipHToggle.IsChecked == true, FlipVToggle.IsChecked == true);
+    private void ScreenshotButton_Click(object sender, RoutedEventArgs e) => _vm?.CaptureScreenshot();
+    private void SetAButton_Click(object sender, RoutedEventArgs e) { _vm?.SetAbLoopA(); RefreshAll(); }
+    private void SetBButton_Click(object sender, RoutedEventArgs e) { _vm?.SetAbLoopB(); RefreshAll(); }
+    private void ClearAbButton_Click(object sender, RoutedEventArgs e) { _vm?.ClearAbLoop(); RefreshAll(); }
+}

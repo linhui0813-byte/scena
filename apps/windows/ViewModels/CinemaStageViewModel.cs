@@ -6,6 +6,8 @@ using Scena.Windows.Services;
 namespace Scena.Windows.ViewModels;
 
 public sealed record SubtitleTrackOption(string Id, string Label, IReadOnlyList<SubtitleCue> Cues);
+public sealed record CinemaChapterItem(string Title, double TimeSeconds);
+public sealed record CinemaQueueItem(int Index, string Path, string Title, bool IsCurrent);
 
 public sealed class CinemaStageViewModel : ObservableObject
 {
@@ -46,9 +48,160 @@ public sealed class CinemaStageViewModel : ObservableObject
     private double? _pendingResumePositionSeconds;
     private bool _hasMediaLoaded;
     private bool _isScrubbing;
+    private bool _isInspectorVisible;
+    private long _audioDelayMs;
+    private string _videoAspect = "auto";
+    private double _videoZoom;
+    private int _videoRotateDeg;
+    private bool _videoFlipH;
+    private bool _videoFlipV;
 
     public ObservableCollection<MediaTrackInfo> AudioTracks { get; } = [];
     public ObservableCollection<SubtitleTrackOption> SubtitleOptions { get; } = [];
+    public ObservableCollection<CinemaChapterItem> Chapters { get; } = [];
+    public ObservableCollection<CinemaQueueItem> QueueItems { get; } = [];
+    public Action<ContextualRatingState?>? ContextualRatingsChanged { get; set; }
+    public double? AbLoopA => _abLoopA;
+    public double? AbLoopB => _abLoopB;
+    public long AudioDelayMs => _audioDelayMs;
+    public string VideoAspect => _videoAspect;
+    public double VideoZoom => _videoZoom;
+    public int VideoRotateDeg => _videoRotateDeg;
+    public bool VideoFlipH => _videoFlipH;
+    public bool VideoFlipV => _videoFlipV;
+
+    public bool IsInspectorVisible
+    {
+        get => _isInspectorVisible;
+        set
+        {
+            if (SetProperty(ref _isInspectorVisible, value))
+            {
+                _services.Preferences.Update(p => p.CinemaInspectorVisible = value);
+            }
+        }
+    }
+
+    public double[] GetActiveEqBands()
+    {
+        var prefs = _services.Preferences.Current;
+        if (string.Equals(prefs.AudioEQPreset, "custom", StringComparison.OrdinalIgnoreCase)
+            && prefs.AudioEQCustomBands is { Length: >= 10 })
+        {
+            return [.. prefs.AudioEQCustomBands.Take(10)];
+        }
+        return AudioDspPresets.GetBandsForPreset(prefs.AudioEQPreset);
+    }
+
+    public void SetEqEnabled(bool enabled)
+    {
+        _services.Preferences.Update(p => p.AudioEQEnabled = enabled);
+        _services.CinemaPlayer.SetAudioFilterChain(AudioDspPresets.BuildCustomBandsFilterString(GetActiveEqBands(), enabled));
+    }
+
+    public void ApplyEqPreset(string preset)
+    {
+        var bands = AudioDspPresets.GetBandsForPreset(preset);
+        _services.Preferences.Update(p =>
+        {
+            p.AudioEQEnabled = true;
+            p.AudioEQPreset = preset;
+            p.AudioEQCustomBands = bands;
+        });
+        _services.CinemaPlayer.SetAudioFilterChain(AudioDspPresets.BuildCustomBandsFilterString(bands, enabled: true));
+    }
+
+    public void SetEqBandGain(int index, double gain)
+    {
+        if (index is < 0 or >= 10 || !double.IsFinite(gain)) return;
+        var bands = GetActiveEqBands();
+        bands[index] = Math.Clamp(gain, -12.0, 12.0);
+        _services.Preferences.Update(p =>
+        {
+            p.AudioEQEnabled = true;
+            p.AudioEQPreset = "custom";
+            p.AudioEQCustomBands = bands;
+        });
+        _services.CinemaPlayer.SetAudioFilterChain(AudioDspPresets.BuildCustomBandsFilterString(bands, enabled: true));
+    }
+
+    public void AdjustAudioDelayMs(int deltaMs)
+    {
+        long next = Math.Clamp(_audioDelayMs + deltaMs, -2000, 2000);
+        _audioDelayMs = next;
+        _services.Preferences.Update(p => p.AudioDelayMs = next);
+        _services.CinemaPlayer.SetAudioDelay(next / 1000.0);
+        OnPropertyChanged(nameof(AudioDelayMs));
+    }
+
+    public void SetVideoAspect(string aspect)
+    {
+        _videoAspect = string.IsNullOrWhiteSpace(aspect) ? "auto" : aspect;
+        _services.CinemaPlayer.SetVideoAspectOverride(_videoAspect);
+        OnPropertyChanged(nameof(VideoAspect));
+    }
+
+    public void SetVideoZoom(double zoom)
+    {
+        _videoZoom = double.IsFinite(zoom) ? Math.Clamp(zoom, -0.5, 1.0) : 0;
+        _services.CinemaPlayer.SetVideoZoom(_videoZoom);
+        OnPropertyChanged(nameof(VideoZoom));
+    }
+
+    public void RotateVideo90()
+    {
+        _videoRotateDeg = (_videoRotateDeg + 90) % 360;
+        _services.CinemaPlayer.SetVideoTransform(_videoRotateDeg, _videoFlipH, _videoFlipV);
+        OnPropertyChanged(nameof(VideoRotateDeg));
+    }
+
+    public void SetVideoFlip(bool flipH, bool flipV)
+    {
+        _videoFlipH = flipH;
+        _videoFlipV = flipV;
+        _services.CinemaPlayer.SetVideoTransform(_videoRotateDeg, _videoFlipH, _videoFlipV);
+        OnPropertyChanged(nameof(VideoFlipH));
+        OnPropertyChanged(nameof(VideoFlipV));
+    }
+
+    public void RefreshChapters()
+    {
+        Chapters.Clear();
+        foreach (var (title, time) in _services.CinemaPlayer.GetChapters())
+        {
+            Chapters.Add(new CinemaChapterItem(title, time));
+        }
+    }
+
+    public void RebuildQueueItems()
+    {
+        QueueItems.Clear();
+        for (int i = 0; i < _playlist.Count; i++)
+        {
+            QueueItems.Add(new CinemaQueueItem(i, _playlist[i], Path.GetFileNameWithoutExtension(_playlist[i]), i == _playlistIndex));
+        }
+    }
+
+    public void MoveQueueItem(int index, int delta)
+    {
+        int target = index + delta;
+        if (index < 0 || index >= _playlist.Count || target < 0 || target >= _playlist.Count) return;
+        string item = _playlist[index];
+        _playlist.RemoveAt(index);
+        _playlist.Insert(target, item);
+        if (_playlistIndex == index) _playlistIndex = target;
+        else if (_playlistIndex == target) _playlistIndex = index;
+        RebuildQueueItems();
+        OnPropertyChanged(nameof(CanPlayNext));
+        OnPropertyChanged(nameof(CanPlayPrevious));
+    }
+
+    public void PlayQueueIndex(int index)
+    {
+        if (index < 0 || index >= _playlist.Count) return;
+        _playlistIndex = index;
+        LoadMedia(_playlist[index], playlist: null);
+    }
 
     public string Title
     {
@@ -203,7 +356,7 @@ public sealed class CinemaStageViewModel : ObservableObject
         get => _volumePercent;
         set
         {
-            double clamped = double.IsFinite(value) ? Math.Clamp(value, 0, 150) : 100;
+            double clamped = double.IsFinite(value) ? Math.Clamp(value, 0, 200) : 100;
             if (SetProperty(ref _volumePercent, clamped))
             {
                 OnPropertyChanged(nameof(VolumeLabel));
@@ -412,34 +565,38 @@ public sealed class CinemaStageViewModel : ObservableObject
     public CinemaStageViewModel(AppServices services)
     {
         _services = services;
-        _volumePercent = Math.Round(Math.Clamp(services.Preferences.Current.Volume * 100.0, 0, 150));
+        _volumePercent = Math.Round(Math.Clamp(services.Preferences.Current.Volume * 100.0, 0, 200));
         _playbackSpeed = Math.Clamp(services.Preferences.Current.PlaybackSpeed, 0.5, 3.0);
         _autoNext = services.Preferences.Current.AutoNextEpisode;
         _loopEnabled = services.Preferences.Current.LoopEnabled;
+        _audioDelayMs = services.Preferences.Current.AudioDelayMs;
+        _isInspectorVisible = services.Preferences.Current.CinemaInspectorVisible;
 
         SubtitleOptions.Add(new SubtitleTrackOption("off", LocalizedStrings.Get("subtitle_off", "Off"), []));
     }
 
     public void SyncFromPreferences()
     {
-        double vol = Math.Round(Math.Clamp(_services.Preferences.Current.Volume * 100.0, 0, 150));
+        double vol = Math.Round(Math.Clamp(_services.Preferences.Current.Volume * 100.0, 0, 200));
         double spd = Math.Clamp(_services.Preferences.Current.PlaybackSpeed, 0.5, 3.0);
         _volumePercent = vol;
         _playbackSpeed = spd;
         _autoNext = _services.Preferences.Current.AutoNextEpisode;
         _loopEnabled = _services.Preferences.Current.LoopEnabled;
+        _audioDelayMs = _services.Preferences.Current.AudioDelayMs;
         OnPropertyChanged(nameof(VolumePercent));
         OnPropertyChanged(nameof(VolumeLabel));
         OnPropertyChanged(nameof(PlaybackSpeed));
         OnPropertyChanged(nameof(AutoNext));
         OnPropertyChanged(nameof(LoopEnabled));
+        OnPropertyChanged(nameof(AudioDelayMs));
 
         _services.CinemaPlayer.SetVolume(vol);
         _services.CinemaPlayer.SetSpeed(spd);
         _services.CinemaPlayer.SetLoop(_loopEnabled);
         _services.CinemaPlayer.SetAudioFilterChain(
-            AudioDspPresets.BuildFilterString(_services.Preferences.Current.AudioEQPreset, _services.Preferences.Current.AudioEQEnabled));
-        _services.CinemaPlayer.SetAudioDelay(_services.Preferences.Current.AudioDelayMs / 1000.0);
+            AudioDspPresets.BuildCustomBandsFilterString(GetActiveEqBands(), _services.Preferences.Current.AudioEQEnabled));
+        _services.CinemaPlayer.SetAudioDelay(_audioDelayMs / 1000.0);
         NotifySubtitleStyleChanged();
     }
 
@@ -574,7 +731,31 @@ public sealed class CinemaStageViewModel : ObservableObject
 
         OnPropertyChanged(nameof(CanPlayNext));
         OnPropertyChanged(nameof(CanPlayPrevious));
+        RebuildQueueItems();
+        _ = PushContextualRatingsForMediaAsync(mediaPath, Title);
         return true;
+    }
+
+    private async Task PushContextualRatingsForMediaAsync(string mediaPath, string title)
+    {
+        try
+        {
+            string? imdbId = null;
+            int? year = null;
+            if (_services.Kernel.IsAvailable)
+            {
+                var parsed = _services.Kernel.ParseMediaFilename(mediaPath);
+                year = parsed.Year;
+                if (!string.IsNullOrWhiteSpace(parsed.Title)) title = parsed.Title;
+            }
+            var resolved = await _services.Ratings.ResolveMediaRatingsAsync(
+                title: title,
+                year: year,
+                knownImdbId: imdbId,
+                subjectPinKey: LocalLibraryService.BuildPinSubjectKey(mediaPath));
+            ContextualRatingsChanged?.Invoke(resolved);
+        }
+        catch { }
     }
 
     public bool LoadSubtitleFile(string path, bool isSecondary, bool notifyOnSuccess = true)
@@ -675,6 +856,8 @@ public sealed class CinemaStageViewModel : ObservableObject
         {
             PositionSeconds = _lastRecordedPosition;
         }
+        RefreshChapters();
+        RebuildQueueItems();
     }
 
     public void OnEndOfFile(string finishedSource)
