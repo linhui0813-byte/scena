@@ -1,0 +1,55 @@
+{
+  "id": "com.scenaplayer.plugin.douyin",
+  "name": "Douyin",
+  "version": "1.0.0",
+  "summary": "Watch Douyin web videos and livestreams in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "music.note.tv",
+    "homeURL": "https://www.douyin.com/",
+    "allowedHosts": [
+      "douyin.com",
+      "douyinpic.com",
+      "douyinvod.com",
+      "douyincdn.com",
+      "bytedance.com",
+      "byteimg.com",
+      "ibytedtos.com",
+      "snssdk.com"
+    ],
+    "authHosts": [
+      "sso.douyin.com",
+      "open.douyin.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "xui.ptlogin2.qq.com"
+    ],
+    "historyPatterns": [
+      "/video/",
+      "/note/",
+      "/lvdetail/",
+      "/live/",
+      "^/[0-9]{4,}/?$"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "video",
+      "coverAspect": "landscape",
+      "drmProtected": false,
+      "coverStrategies": [
+        "ogImage",
+        "mediaSession",
+        "snapshot"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "none"
+    }
+  }
+}

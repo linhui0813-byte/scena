@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Scena.Windows.Views.WebChannelStagePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
+        <!-- Channel command toolbar -->
+        <Grid Grid.Row="0"
+              ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,28"
+              ColumnSpacing="{StaticResource ScenaDimSix}"
+              Padding="{StaticResource ScenaPadToolbar}"
+              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="0,0,0,1">
+            <Button x:Name="BackButton" Click="BackButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelBackButton" AutomationProperties.Name="Go back" ToolTipService.ToolTip="Back (Alt+Left)">
+                <FontIcon Glyph="&#xE72B;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+            <Button x:Name="ForwardButton" Grid.Column="1" Click="ForwardButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelForwardButton" AutomationProperties.Name="Go forward" ToolTipService.ToolTip="Forward (Alt+Right)">
+                <FontIcon Glyph="&#xE72A;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+            <Button x:Name="ReloadButton" Grid.Column="2" Click="ReloadButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelReloadButton" AutomationProperties.Name="Reload page" ToolTipService.ToolTip="Reload (F5)">
+                <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+            <Button x:Name="HomeButton" Grid.Column="3" Click="HomeButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelHomeButton" AutomationProperties.Name="Channel home" ToolTipService.ToolTip="Home">
+                <FontIcon Glyph="&#xE80F;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+
+            <Border Grid.Column="4"
+                    Padding="{StaticResource ScenaPadAddress}"
+                    CornerRadius="{StaticResource ControlCornerRadius}"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    VerticalAlignment="Center">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+                    <FontIcon Glyph="&#xE72E;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="AddressTextBlock"
+                               Grid.Column="1"
+                               Text=""
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="IsolationBadgeTextBlock"
+                               Grid.Column="2"
+                               Text="Shared Profile"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                               VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <ComboBox x:Name="RegionComboBox"
+                      Grid.Column="5"
+                      MinWidth="{StaticResource ScenaDimRegionMinWidth}"
+                      Visibility="Collapsed"
+                      SelectionChanged="RegionComboBox_SelectionChanged"
+                      AutomationProperties.AutomationId="ChannelRegionComboBox"
+                      AutomationProperties.Name="Channel region preset" />
+
+            <Button x:Name="SignOutButton"
+                    Grid.Column="6"
+                    Click="SignOutButton_Click"
+                    Padding="{StaticResource ScenaPadIconButton}"
+                    AutomationProperties.AutomationId="ChannelSignOutButton"
+                    AutomationProperties.Name="Sign out or clear channel session"
+                    ToolTipService.ToolTip="Sign out / Clear session for this channel">
+                <FontIcon Glyph="&#xE8F8;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+
+            <Button x:Name="OpenExternalButton" Grid.Column="7" Click="OpenExternalButton_Click" Padding="{StaticResource ScenaPadButton}" AutomationProperties.AutomationId="ChannelOpenExternalButton" AutomationProperties.Name="Open in browser" ToolTipService.ToolTip="Open current page in default browser">
+                <FontIcon Glyph="&#xE8A7;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+
+            <ProgressRing x:Name="LoadingRing"
+                          Grid.Column="8"
+                          Width="{StaticResource ScenaDimRing}"
+                          Height="{StaticResource ScenaDimRing}"
+                          IsActive="False"
+                          Margin="{StaticResource ScenaMarginLeadingXs}" />
+        </Grid>
+
+        <!-- One-time legacy per-channel profile migration notice -->
+        <InfoBar x:Name="LegacyProfileInfoBar"
+                 Grid.Row="1"
+                 Margin="{StaticResource ScenaMarginStageBanner}"
+                 Severity="Informational"
+                 IsClosable="True"
+                 IsOpen="False"
+                 Title="Shared SSO Profile"
+                 Closed="LegacyProfileInfoBar_Closed"
+                 AutomationProperties.AutomationId="LegacyProfileInfoBar" />
+
+        <!-- Runtime missing / fail-closed InfoBar -->
+        <InfoBar x:Name="RuntimeInfoBar"
+                 Grid.Row="2"
+                 Margin="{StaticResource ScenaMarginStageBanner}"
+                 Severity="Error"
+                 IsClosable="False"
+                 IsOpen="False"
+                 Title="WebView2 Runtime Required"
+                 AutomationProperties.AutomationId="WebView2RuntimeInfoBar" />
+
+        <!-- Process / Navigation error recovery InfoBar with Retry -->
+        <InfoBar x:Name="RecoveryInfoBar"
+                 Grid.Row="3"
+                 Margin="{StaticResource ScenaMarginStageBanner}"
+                 Severity="Error"
+                 IsClosable="True"
+                 IsOpen="False"
+                 Title="Page Failed to Load"
+                 AutomationProperties.AutomationId="WebView2RecoveryInfoBar">
+            <InfoBar.ActionButton>
+                <Button x:Name="RetryButton"
+                        Click="RetryButton_Click"
+                        Content="Retry"
+                        AutomationProperties.AutomationId="WebView2RetryButton"
+                        AutomationProperties.Name="Retry loading channel" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
+        <!-- Blocked host InfoBar with Allow Host & Open in Browser -->
+        <InfoBar x:Name="BlockedHostInfoBar"
+                 Grid.Row="4"
+                 Margin="{StaticResource ScenaMarginStageBanner}"
+                 Severity="Warning"
+                 IsClosable="True"
+                 IsOpen="False"
+                 Title="Navigation Held by Channel Allowlist"
+                 AutomationProperties.AutomationId="BlockedHostInfoBar">
+            <InfoBar.ActionButton>
+                <Button x:Name="AllowHostButton" Click="AllowHostButton_Click" Content="Allow Host" AutomationProperties.AutomationId="AllowBlockedHostButton" AutomationProperties.Name="Allow blocked host" />
+            </InfoBar.ActionButton>
+            <InfoBar.Content>
+                <Button x:Name="OpenBlockedExternalButton" Click="OpenBlockedExternalButton_Click" Content="Open in Browser" Margin="{StaticResource ScenaMarginTopBarTrailing}" AutomationProperties.AutomationId="OpenBlockedExternalButton" AutomationProperties.Name="Open blocked URL in browser" />
+            </InfoBar.Content>
+        </InfoBar>
+
+        <!-- Real WebView2 (Shared Default / Shared Secret / Per-Channel Isolated profile; PlayReady + Widevine native on Windows 11) -->
+        <Grid x:Name="WebViewHost" Grid.Row="5">
+            <WebView2 x:Name="ChannelWebView"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      AutomationProperties.AutomationId="ChannelWebView2"
+                      AutomationProperties.Name="Web channel stage" />
+        </Grid>
+    </Grid>
+</Page>

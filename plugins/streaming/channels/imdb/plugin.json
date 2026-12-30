@@ -1,0 +1,65 @@
+{
+  "id": "com.scenaplayer.plugin.imdb",
+  "name": "IMDb",
+  "version": "1.0.0",
+  "summary": "Browse IMDb ratings, cast, trailers, and streaming availability in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "film",
+    "homeURL": "https://www.imdb.com/",
+    "allowedHosts": [
+      "imdb.com",
+      "www.imdb.com",
+      "m.imdb.com",
+      "media-amazon.com",
+      "ssl-images-amazon.com",
+      "imdb-video.media-imdb.com"
+    ],
+    "authHosts": [
+      "imdb.com",
+      "www.imdb.com",
+      "signin.imdb.com",
+      "ap.imdb.com",
+      "m.imdb.com",
+      "signin.amazon.com",
+      "ap.amazon.com",
+      "na.account.amazon.com",
+      "eu.account.amazon.com",
+      "fe.account.amazon.com",
+      "signin.amazon.co.jp",
+      "ap.amazon.co.jp",
+      "signin.amazon.co.uk",
+      "ap.amazon.co.uk",
+      "signin.amazon.de",
+      "ap.amazon.de",
+      "signin.amazon.ca",
+      "ap.amazon.ca",
+      "signin.amazon.com.au",
+      "ap.amazon.com.au"
+    ],
+    "historyPatterns": [
+      "/title/tt"
+    ],
+    "category": "international",
+    "darkTheme": {
+      "colorScheme": "dark"
+    },
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich"
+      ],
+      "enrichment": "imdb"
+    }
+  }
+}

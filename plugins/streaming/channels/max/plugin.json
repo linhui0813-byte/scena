@@ -1,0 +1,42 @@
+{
+  "id": "com.scenaplayer.plugin.max",
+  "name": "Max",
+  "version": "1.0.0",
+  "summary": "Stream Max series, films, and live programming in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "film.stack",
+    "homeURL": "https://play.max.com/",
+    "allowedHosts": [
+      "max.com",
+      "hbomax.com",
+      "wbd.com",
+      "warnermediacdn.com"
+    ],
+    "authHosts": [
+      "auth.max.com",
+      "auth.hbomax.com",
+      "auth.wbd.com"
+    ],
+    "historyPatterns": [
+      "/video/watch/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": true,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich"
+      ],
+      "enrichment": "imdb"
+    }
+  }
+}

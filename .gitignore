@@ -1,0 +1,24 @@
+# AI tooling: machine-local, written wherever the tools run, never project source.
+# Bare names, not rules anchored to this directory.
+.cc-suite/
+.cc-suite.md
+.codex/
+CLAUDE.md
+
+# Build & macOS artifacts
+.build/
+build/
+.faber/
+.DS_Store
+*.swiftpm/
+core/target/
+core/**/*.dylib
+core/**/*.so
+core/**/*.dll
+
+# Windows build & binary artifacts (Assets/Icons remain tracked)
+apps/windows/**/bin/
+apps/windows/**/obj/
+apps/windows/**/*.dll
+apps/windows/**/*.exe
+apps/windows/**/*.pdb

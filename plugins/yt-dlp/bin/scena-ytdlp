@@ -1,0 +1,824 @@
+#!/usr/bin/env python3
+"""External JSON-RPC 2.0 stdio plugin for Scena powered by .info.json and yt-dlp."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, Mapping
+from urllib.parse import urlparse
+from urllib.request import getproxies, getproxies_environment, proxy_bypass
+
+try:
+    from urllib.request import getproxies_macosx_sysconf
+except ImportError:
+    getproxies_macosx_sysconf = None
+
+EPS = 1e-6
+INTRO_FRACTION = 0.05
+INTRO_SPIKE_MULTIPLIER = 1.35
+INTRO_CLAMP_FACTOR = 0.95
+MIN_PEAK_X = 0.05
+MIN_PEAK_SEPARATION = 0.08
+MIN_PEAK_INTENSITY = 0.35
+MIN_PEAK_PROMINENCE = 0.08
+MIN_END_PEAK_RISE = 0.15
+MAX_PEAKS = 5
+MAX_CURVE_POINTS = 100
+YTDLP_TIMEOUT_SECONDS = 30
+YTDLP_SOCKET_TIMEOUT_SECONDS = 15
+
+
+def format_timestamp(seconds: float) -> str:
+    total = max(0, int(math.floor(seconds)))
+    hours = total // 3600
+    minutes = (total % 3600) // 60
+    secs = total % 60
+    if hours > 0:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def _is_finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def _validated_http_url(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    trimmed = raw.strip()
+    if not trimmed:
+        return None
+    parsed = urlparse(trimmed)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return None
+    return trimmed
+
+
+def _clean_text(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    return text if text else None
+
+
+def _format_upload_date(raw: Any) -> str | None:
+    text = _clean_text(raw)
+    if text and re.fullmatch(r"\d{8}", text):
+        return f"{text[0:4]}-{text[4:6]}-{text[6:8]}"
+    return None
+
+
+def _format_resolution(payload: dict[str, Any]) -> str | None:
+    width = payload.get("width")
+    height = payload.get("height")
+    if isinstance(width, int) and not isinstance(width, bool) and isinstance(height, int) and not isinstance(height, bool):
+        if width > 0 and height > 0:
+            return f"{width}×{height}"
+    raw_res = _clean_text(payload.get("resolution"))
+    if raw_res:
+        match = re.fullmatch(r"(\d+)\s*[xX×]\s*(\d+)", raw_res)
+        if match:
+            return f"{match.group(1)}×{match.group(2)}"
+    return None
+
+
+def load_sidecar(media_path: Path) -> dict[str, Any] | None:
+    """Reads ONLY the exact sibling <video-stem>.info.json file."""
+    candidate = media_path.with_name(f"{media_path.stem}.info.json")
+    try:
+        if not candidate.is_file():
+            return None
+        with candidate.open("r", encoding="utf-8") as fh:
+            payload = json.load(fh)
+        if isinstance(payload, dict):
+            return payload
+    except (OSError, json.JSONDecodeError, ValueError, TypeError):
+        return None
+    return None
+
+
+def _resample_curve(mid_xs: list[float], norm_vals: list[float], target_count: int) -> list[float]:
+    n = len(mid_xs)
+    if n == 0:
+        return []
+    if n == 1:
+        return [round(norm_vals[0], 4), round(norm_vals[0], 4)]
+    count = max(2, min(MAX_CURVE_POINTS, target_count))
+    out: list[float] = []
+    j = 0
+    for k in range(count):
+        x = k / (count - 1)
+        if x <= mid_xs[0]:
+            y = norm_vals[0]
+        elif x >= mid_xs[-1]:
+            y = norm_vals[-1]
+        else:
+            while j + 1 < n and mid_xs[j + 1] < x:
+                j += 1
+            x0, x1 = mid_xs[j], mid_xs[j + 1]
+            y0, y1 = norm_vals[j], norm_vals[j + 1]
+            span = x1 - x0
+            t = 0.0 if span <= EPS else (x - x0) / span
+            y = y0 + (y1 - y0) * t
+        out.append(round(max(0.0, min(1.0, y)), 4))
+    return out
+
+
+def _compute_prominence(values: list[float], start: int, end: int) -> tuple[float, float]:
+    peak_val = values[start]
+    n = len(values)
+
+    left_min = peak_val
+    for idx in range(start - 1, -1, -1):
+        v = values[idx]
+        if v > peak_val + EPS:
+            break
+        if v < left_min:
+            left_min = v
+    left_drop = peak_val - left_min if start > 0 else 0.0
+
+    if end + 1 >= n:
+        return left_drop, left_drop
+
+    right_min = peak_val
+    for idx in range(end + 1, n):
+        v = values[idx]
+        if v > peak_val + EPS:
+            break
+        if v < right_min:
+            right_min = v
+    right_drop = peak_val - right_min
+    return left_drop, right_drop
+
+
+def detect_peaks(
+    buckets: list[dict[str, float]],
+    norm_vals: list[float],
+    total_duration: float,
+) -> list[dict[str, Any]]:
+    n = len(buckets)
+    candidates: list[tuple[float, float, float]] = []
+
+    idx = 0
+    while idx < n:
+        val = norm_vals[idx]
+        end = idx
+        while end + 1 < n and abs(norm_vals[end + 1] - val) <= EPS:
+            end += 1
+
+        left_val = norm_vals[idx - 1] if idx > 0 else -1.0
+        right_val = norm_vals[end + 1] if end + 1 < n else -1.0
+
+        mid_time = 0.5 * (buckets[idx]["start_time"] + buckets[end]["end_time"])
+        norm_x = max(0.0, min(1.0, mid_time / total_duration))
+
+        is_end_plateau = end + 1 >= n
+        strict_left = val > left_val + EPS
+        strict_right = (val - left_val >= MIN_END_PEAK_RISE) if is_end_plateau else (val > right_val + EPS)
+
+        if norm_x >= MIN_PEAK_X and val >= MIN_PEAK_INTENSITY and strict_left and strict_right:
+            left_drop, right_drop = _compute_prominence(norm_vals, idx, end)
+            if min(left_drop, right_drop) >= MIN_PEAK_PROMINENCE:
+                candidates.append((val, norm_x, mid_time))
+
+        idx = end + 1
+
+    # Greedy peak selection enforcing >= MIN_PEAK_SEPARATION, then sort chronologically.
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    selected: list[tuple[float, float, float]] = []
+    for cand in candidates:
+        if len(selected) >= MAX_PEAKS:
+            break
+        _, cand_x, _ = cand
+        if all(abs(cand_x - kept[1]) >= MIN_PEAK_SEPARATION for kept in selected):
+            selected.append(cand)
+
+    selected.sort(key=lambda item: item[2])
+    return [
+        {
+            "time": round(peak_time, 3),
+            "normalizedX": round(norm_x, 4),
+            "intensity": round(intensity, 4),
+            "label": format_timestamp(peak_time),
+        }
+        for intensity, norm_x, peak_time in selected
+    ]
+
+
+def analyze_heatmap(
+    payload: dict[str, Any],
+    param_duration: float = 0.0,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
+    raw_points = payload.get("heatmap")
+    if not isinstance(raw_points, list) or not raw_points:
+        return None, None, None
+
+    buckets: list[dict[str, float]] = []
+    for item in raw_points:
+        if not isinstance(item, dict):
+            continue
+        start = item.get("start_time")
+        end = item.get("end_time")
+        value = item.get("value")
+        if not (_is_finite_number(start) and _is_finite_number(end) and _is_finite_number(value)):
+            continue
+        start_f = float(start)
+        end_f = float(end)
+        val_f = max(0.0, float(value))
+        if end_f < start_f:
+            continue
+        buckets.append({"start_time": start_f, "end_time": end_f, "value": val_f})
+
+    if not buckets:
+        return None, None, None
+
+    buckets.sort(key=lambda b: (b["start_time"], b["end_time"]))
+    sidecar_dur = float(payload["duration"]) if _is_finite_number(payload.get("duration")) else 0.0
+    total_duration = max(sidecar_dur, max(0.0, param_duration), buckets[-1]["end_time"])
+    if not math.isfinite(total_duration) or total_duration <= 0.0:
+        return None, None, None
+
+    intro_cutoff = total_duration * INTRO_FRACTION
+    rest_values = [b["value"] for b in buckets if b["start_time"] >= intro_cutoff]
+    if not rest_values and len(buckets) > 1:
+        rest_values = [b["value"] for b in buckets[1:]]
+    rest_max = max(rest_values) if rest_values else 0.0
+
+    intro_clamped = False
+    adjusted: list[float] = []
+    for idx, b in enumerate(buckets):
+        v = b["value"]
+        is_intro = b["start_time"] < intro_cutoff or (
+            idx == 0 and b["start_time"] <= 0.0 and len(buckets) > 1 and not rest_values
+        )
+        if is_intro and rest_max > 0.0 and v > INTRO_SPIKE_MULTIPLIER * rest_max:
+            intro_clamped = True
+            adjusted.append(rest_max * INTRO_CLAMP_FACTOR)
+        else:
+            adjusted.append(v)
+
+    min_val = min(adjusted)
+    max_val = max(adjusted)
+    span = max_val - min_val
+    if span <= 1e-9:
+        return None, None, None
+
+    norm_vals = [max(0.0, min(1.0, (v - min_val) / span)) for v in adjusted]
+    mid_xs = [
+        max(0.0, min(1.0, (0.5 * (b["start_time"] + b["end_time"])) / total_duration))
+        for b in buckets
+    ]
+    sample_count = min(MAX_CURVE_POINTS, max(len(buckets), 32))
+    curve_points = _resample_curve(mid_xs, norm_vals, sample_count)
+    markers = detect_peaks(buckets, norm_vals, total_duration)
+
+    caption = (
+        "Intro spike clamped for readability"
+        if intro_clamped
+        else "Normalized replay intensity curve"
+    )
+    overlay = {
+        "kind": "timelineCurve",
+        "points": curve_points,
+        "markers": markers,
+    }
+    section = None
+    if markers:
+        section = {
+            "title": "Most Replayed",
+            "kind": "intensityList",
+            "caption": caption,
+            "items": [
+                {
+                    "label": m["label"],
+                    "detail": f"{int(round(m['intensity'] * 100))}%",
+                    "intensity": m["intensity"],
+                    "seekTo": m["time"],
+                }
+                for m in markers
+            ],
+        }
+    return overlay, section, caption
+
+
+def build_source_section(payload: dict[str, Any]) -> dict[str, Any] | None:
+    rows: list[dict[str, Any]] = []
+
+    channel = _clean_text(payload.get("uploader")) or _clean_text(payload.get("channel"))
+    if channel:
+        rows.append({"label": "Channel", "value": channel})
+
+    uploaded = _format_upload_date(payload.get("upload_date"))
+    if uploaded:
+        rows.append({"label": "Uploaded", "value": uploaded})
+
+    resolution = _format_resolution(payload)
+    if resolution:
+        rows.append({"label": "Resolution", "value": resolution})
+
+    webpage_url = _validated_http_url(payload.get("webpage_url"))
+    if webpage_url:
+        host = urlparse(webpage_url).hostname or webpage_url
+        if host.lower().startswith("www."):
+            host = host[4:]
+        rows.append({"label": "Webpage", "value": host, "openURL": webpage_url})
+
+    if not rows:
+        return None
+    return {
+        "title": "Source",
+        "kind": "metadata",
+        "rows": rows,
+    }
+
+
+def build_chapters_section(payload: dict[str, Any]) -> dict[str, Any] | None:
+    raw_chapters = payload.get("chapters")
+    if not isinstance(raw_chapters, list) or not raw_chapters:
+        return None
+
+    items: list[dict[str, Any]] = []
+    for entry in raw_chapters:
+        if not isinstance(entry, dict):
+            continue
+        start = entry.get("start_time")
+        title = _clean_text(entry.get("title"))
+        if not _is_finite_number(start) or not title:
+            continue
+        start_f = max(0.0, float(start))
+        items.append(
+            {
+                "label": format_timestamp(start_f),
+                "title": title,
+                "seekTo": round(start_f, 3),
+            }
+        )
+
+    if not items:
+        return None
+    return {
+        "title": "Chapters",
+        "kind": "timelineList",
+        "items": items,
+    }
+
+
+def build_inspect_result(payload: dict[str, Any], param_duration: float = 0.0) -> dict[str, Any]:
+    sections: list[dict[str, Any]] = []
+
+    source_section = build_source_section(payload)
+    if source_section:
+        sections.append(source_section)
+
+    chapters_section = build_chapters_section(payload)
+    if chapters_section:
+        sections.append(chapters_section)
+
+    overlay, replay_section, caption = analyze_heatmap(payload, param_duration=param_duration)
+    if replay_section:
+        sections.append(replay_section)
+
+    if not overlay and not sections:
+        return {}
+
+    result: dict[str, Any] = {}
+    if overlay:
+        result["overlay"] = overlay
+    inspector: dict[str, Any] = {
+        "title": "yt-dlp",
+        "systemImage": "play.square.stack",
+    }
+    if caption:
+        inspector["caption"] = caption
+    if sections:
+        inspector["sections"] = sections
+    result["inspector"] = inspector
+    return result
+
+
+def find_ytdlp_binary() -> str | None:
+    found = shutil.which("yt-dlp")
+    if found:
+        return found
+    for candidate in ("/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"):
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def _select_stream_and_headers(info: dict[str, Any]) -> tuple[str | None, dict[str, str]]:
+    chosen_url = _validated_http_url(info.get("url"))
+    chosen_headers = info.get("http_headers") if isinstance(info.get("http_headers"), dict) else {}
+
+    if not chosen_url:
+        candidates: list[dict[str, Any]] = []
+        for list_key in ("requested_formats", "formats"):
+            raw_list = info.get(list_key)
+            if isinstance(raw_list, list):
+                candidates.extend(entry for entry in raw_list if isinstance(entry, dict))
+
+        def rank(fmt: dict[str, Any]) -> tuple[int, int]:
+            url = _validated_http_url(fmt.get("url"))
+            if not url:
+                return (99, 0)
+            vcodec = str(fmt.get("vcodec") or "none").lower()
+            acodec = str(fmt.get("acodec") or "none").lower()
+            ext = str(fmt.get("ext") or "").lower()
+            proto = str(fmt.get("protocol") or "").lower()
+            height = int(fmt["height"]) if isinstance(fmt.get("height"), int) and not isinstance(fmt.get("height"), bool) else 0
+            is_hls = "m3u8" in proto or ".m3u8" in url.lower()
+            if vcodec != "none" and acodec != "none" and not is_hls and ext == "mp4":
+                return (0, -height)
+            if vcodec != "none" and acodec != "none" and not is_hls:
+                return (1, -height)
+            if is_hls:
+                return (2, -height)
+            return (3, -height)
+
+        valid_candidates = [fmt for fmt in candidates if _validated_http_url(fmt.get("url"))]
+        if valid_candidates:
+            best = min(valid_candidates, key=rank)
+            chosen_url = _validated_http_url(best.get("url"))
+            if isinstance(best.get("http_headers"), dict):
+                chosen_headers = best["http_headers"]
+
+    sanitized_headers: dict[str, str] = {}
+    for source_map in (info.get("http_headers"), chosen_headers):
+        if not isinstance(source_map, dict):
+            continue
+        for key, value in source_map.items():
+            if not isinstance(key, str) or not isinstance(value, str):
+                continue
+            low = key.strip().lower()
+            clean_val = value.strip()
+            if "\r" in clean_val or "\n" in clean_val or not clean_val:
+                continue
+            if low == "user-agent":
+                sanitized_headers["User-Agent"] = clean_val
+            elif low == "referer":
+                sanitized_headers["Referer"] = clean_val
+
+    return chosen_url, sanitized_headers
+
+
+def handle_media_inspect(req_id: Any, params: Any) -> dict[str, Any]:
+    if not isinstance(params, dict):
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+    raw_path = params.get("path")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+
+    param_duration = float(params["duration"]) if _is_finite_number(params.get("duration")) else 0.0
+    media_path = Path(os.path.expanduser(raw_path))
+    sidecar = load_sidecar(media_path)
+    if sidecar is None:
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+
+    result = build_inspect_result(sidecar, param_duration=param_duration)
+    return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+
+_ACTIVE_PROCESS: subprocess.Popen[str] | None = None
+
+
+def _terminate_active_process(grace_seconds: float = 0.5) -> None:
+    proc = _ACTIVE_PROCESS
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+    except OSError:
+        return
+    try:
+        proc.wait(timeout=grace_seconds)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    except OSError:
+        return
+    if proc.poll() is None:
+        try:
+            proc.kill()
+            proc.wait(timeout=0.5)
+        except Exception:
+            pass
+
+
+def _handle_sigterm(_signum: int, _frame: Any) -> None:
+    _terminate_active_process(grace_seconds=0.5)
+    raise SystemExit(143)
+
+
+def _read_effective_proxies(env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Merge macOS system proxy config with env overrides so NO_PROXY alone never drops sysconf proxies."""
+    merged: dict[str, str] = {}
+    if sys.platform == "darwin" and getproxies_macosx_sysconf is not None:
+        try:
+            sys_proxies = getproxies_macosx_sysconf()
+            if isinstance(sys_proxies, Mapping):
+                for k, v in sys_proxies.items():
+                    if isinstance(v, str) and v.strip():
+                        merged[str(k).lower()] = v.strip()
+        except Exception:
+            pass
+    if env is None:
+        env_proxies = getproxies_environment() if sys.platform == "darwin" else getproxies()
+        if isinstance(env_proxies, Mapping):
+            for k, v in env_proxies.items():
+                if isinstance(v, str) and v.strip():
+                    merged[str(k).lower()] = v.strip()
+    else:
+        for env_key, scheme_key in (
+            ("HTTP_PROXY", "http"), ("http_proxy", "http"),
+            ("HTTPS_PROXY", "https"), ("https_proxy", "https"),
+            ("ALL_PROXY", "all"), ("all_proxy", "all"),
+            ("NO_PROXY", "no"), ("no_proxy", "no"),
+        ):
+            val = env.get(env_key, "")
+            if isinstance(val, str) and val.strip():
+                merged[scheme_key] = val.strip()
+    return merged
+
+
+def build_ytdlp_env(
+    url: str,
+    env: Mapping[str, str] | None = None,
+    proxies: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Build subprocess env inheriting macOS system proxies per-scheme without overriding explicit env vars."""
+    base_env = dict(os.environ if env is None else env)
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").strip()
+    if host:
+        try:
+            if proxy_bypass(host):
+                return base_env
+        except Exception:
+            pass
+
+    active_proxies = _read_effective_proxies(env=base_env) if proxies is None else proxies
+    if not isinstance(active_proxies, Mapping):
+        return base_env
+
+    def _has_env(*keys: str) -> bool:
+        return any((base_env.get(k) or "").strip() for k in keys)
+
+    def _normalize_proxy(raw: Any) -> str | None:
+        if not isinstance(raw, str):
+            return None
+        trimmed = raw.strip()
+        if not trimmed:
+            return None
+        return trimmed
+
+    # Populate per-scheme env vars only when unset, preserving yt-dlp's native per-scheme proxy routing.
+    scheme_map = (
+        ("http", ("HTTP_PROXY", "http_proxy")),
+        ("https", ("HTTPS_PROXY", "https_proxy")),
+        ("all", ("ALL_PROXY", "all_proxy")),
+    )
+    for scheme_key, env_keys in scheme_map:
+        if _has_env(*env_keys):
+            continue
+        candidate = _normalize_proxy(active_proxies.get(scheme_key))
+        if candidate:
+            base_env[env_keys[0]] = candidate
+            base_env[env_keys[1]] = candidate
+
+    # Handle socks entry from system proxy settings when ALL_PROXY is unset.
+    if not _has_env("ALL_PROXY", "all_proxy"):
+        socks_proxy = _normalize_proxy(active_proxies.get("socks"))
+        if socks_proxy:
+            base_env["ALL_PROXY"] = socks_proxy
+            base_env["all_proxy"] = socks_proxy
+
+    if not _has_env("NO_PROXY", "no_proxy"):
+        no_proxy = _normalize_proxy(active_proxies.get("no"))
+        if no_proxy:
+            base_env["NO_PROXY"] = no_proxy
+            base_env["no_proxy"] = no_proxy
+
+    return base_env
+
+
+def resolve_system_proxy(url: str, env: Mapping[str, str] | None = None) -> str | None:
+    """Returns a macOS/system proxy URL for the target scheme when proxy env vars are not explicitly set."""
+    active_env = os.environ if env is None else env
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        value = active_env.get(key, "")
+        if isinstance(value, str) and value.strip():
+            return None
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").strip()
+    if host:
+        try:
+            if proxy_bypass(host):
+                return None
+        except Exception:
+            pass
+    proxies = getproxies()
+    if not isinstance(proxies, dict):
+        return None
+    scheme = parsed.scheme.lower()
+    for candidate_key in (scheme, "all", "socks"):
+        raw = proxies.get(candidate_key)
+        if isinstance(raw, str):
+            trimmed = raw.strip()
+            if trimmed:
+                return trimmed
+    return None
+
+
+def _run_ytdlp(cmd: list[str], env: dict[str, str], timeout: int) -> subprocess.CompletedProcess[str]:
+    global _ACTIVE_PROCESS
+    # Stay inside the host-managed POSIX_SPAWN_SETPGROUP process group so host SIGTERM/SIGKILL reaps yt-dlp too.
+    proc = subprocess.Popen(
+        cmd,
+        shell=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    _ACTIVE_PROCESS = proc
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _terminate_active_process(grace_seconds=0.5)
+        raise
+    finally:
+        _ACTIVE_PROCESS = None
+    return subprocess.CompletedProcess(args=cmd, returncode=proc.returncode or 0, stdout=stdout, stderr=stderr)
+
+
+def handle_url_resolve(req_id: Any, params: Any) -> dict[str, Any]:
+    if not isinstance(params, dict):
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32602, "message": "Invalid params for url.resolve."},
+        }
+
+    url = _validated_http_url(params.get("url"))
+    if not url:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32602, "message": "Only http:// and https:// URLs are supported."},
+        }
+
+    raw_max_h = params.get("maxHeight", 1080)
+    if isinstance(raw_max_h, int) and not isinstance(raw_max_h, bool):
+        max_height = max(144, min(4320, raw_max_h))
+    else:
+        max_height = 1080
+
+    ytdlp_bin = find_ytdlp_binary()
+    if not ytdlp_bin:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {
+                "code": -32001,
+                "message": "yt-dlp not found. Install it with: brew install yt-dlp",
+            },
+        }
+
+    # Prefer higher-res HLS/MP4 up to max_height instead of progressive 360p format 18.
+    format_selector = f"best[height<={max_height}]/best"
+    cmd = [
+        ytdlp_bin,
+        "--no-playlist",
+        "--playlist-items",
+        "1",
+        "--dump-json",
+        "--socket-timeout",
+        str(YTDLP_SOCKET_TIMEOUT_SECONDS),
+        "--no-warnings",
+        "-f",
+        format_selector,
+        "--",
+        url,
+    ]
+    child_env = build_ytdlp_env(url)
+
+    try:
+        proc = _run_ytdlp(cmd, env=child_env, timeout=YTDLP_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32002, "message": "yt-dlp timed out while resolving URL."},
+        }
+    except OSError as exc:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32003, "message": f"Failed to run yt-dlp: {exc}"},
+        }
+
+    if proc.returncode != 0:
+        stderr = (proc.stderr or "").strip()
+        last_line = stderr.splitlines()[-1] if stderr else f"yt-dlp exited with status {proc.returncode}"
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32004, "message": last_line},
+        }
+
+    stdout_lines = [line.strip() for line in (proc.stdout or "").splitlines() if line.strip()]
+    if not stdout_lines:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {
+                "code": -32005,
+                "message": "No single video found at this URL. Homepage or playlist links are not supported — paste a specific video URL (e.g., watch?v=...) or a direct .mp4/.m3u8 stream link.",
+            },
+        }
+
+    try:
+        info = json.loads(stdout_lines[-1])
+        if not isinstance(info, dict):
+            raise ValueError("yt-dlp JSON output must be an object")
+    except (json.JSONDecodeError, ValueError) as exc:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32005, "message": f"Invalid yt-dlp JSON output: {exc}"},
+        }
+
+    stream_url, headers = _select_stream_and_headers(info)
+    if not stream_url:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32006, "message": "No playable http/https stream URL found."},
+        }
+
+    duration = float(info["duration"]) if _is_finite_number(info.get("duration")) and float(info["duration"]) >= 0 else None
+    result: dict[str, Any] = {"streamURL": stream_url}
+
+    title = _clean_text(info.get("title"))
+    if title:
+        result["title"] = title
+    if duration is not None:
+        result["duration"] = duration
+    thumb = _validated_http_url(info.get("thumbnail"))
+    if thumb and urlparse(thumb).scheme.lower() == "https":
+        result["thumbnailURL"] = thumb
+    if headers:
+        result["httpHeaders"] = headers
+
+    inspect_payload = build_inspect_result(info, param_duration=duration or 0.0)
+    if "overlay" in inspect_payload:
+        result["overlay"] = inspect_payload["overlay"]
+    if "inspector" in inspect_payload:
+        result["inspector"] = inspect_payload["inspector"]
+
+    return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+
+def handle_request(request: dict[str, Any]) -> dict[str, Any]:
+    req_id = request.get("id", 1)
+    method = request.get("method")
+    if method == "media.inspect":
+        return handle_media_inspect(req_id, request.get("params"))
+    if method == "url.resolve":
+        return handle_url_resolve(req_id, request.get("params"))
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "error": {"code": -32601, "message": f"Method not found: {method}"},
+    }
+
+
+def main() -> int:
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+    raw = sys.stdin.read().strip()
+    if not raw:
+        print(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Empty request"}}))
+        return 0
+    try:
+        request = json.loads(raw)
+        if not isinstance(request, dict):
+            raise ValueError("Request must be a JSON object")
+    except (json.JSONDecodeError, ValueError) as exc:
+        print(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}))
+        return 0
+
+    response = handle_request(request)
+    print(json.dumps(response))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,42 @@
+{
+  "id": "com.scenaplayer.plugin.paramountplus",
+  "name": "Paramount+",
+  "version": "1.0.0",
+  "summary": "Stream Paramount+ movies, shows, and live events in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "star.square.on.square",
+    "homeURL": "https://www.paramountplus.com/",
+    "allowedHosts": [
+      "paramountplus.com",
+      "cbsaavideo.com",
+      "cbsivideo.com",
+      "cbsistatic.com"
+    ],
+    "authHosts": [
+      "auth.paramountplus.com",
+      "id.paramount.com"
+    ],
+    "historyPatterns": [
+      "/movies/",
+      "/shows/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": true,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich"
+      ],
+      "enrichment": "imdb"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "id": "com.scenaplayer.plugin.twitch",
+  "name": "Twitch",
+  "version": "1.0.0",
+  "summary": "Watch Twitch livestreams and VODs in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "dot.radiowaves.left.and.right",
+    "homeURL": "https://www.twitch.tv/",
+    "allowedHosts": [
+      "twitch.tv",
+      "ttvnw.net",
+      "jtvnw.net",
+      "twitchcdn.net"
+    ],
+    "authHosts": [
+      "id.twitch.tv",
+      "passport.twitch.tv"
+    ],
+    "historyPatterns": [
+      "/videos/",
+      "/clip/",
+      "/clips/",
+      "^/[A-Za-z0-9_]{3,25}/?$"
+    ],
+    "darkTheme": {
+      "colorScheme": "dark",
+      "localStorage": {
+        "twilight.theme": "1"
+      }
+    },
+    "recentlyEnjoyed": {
+      "mediaKind": "video",
+      "coverAspect": "landscape",
+      "drmProtected": false,
+      "coverStrategies": [
+        "ogImage",
+        "mediaSession",
+        "snapshot"
+      ],
+      "enrichment": "none"
+    }
+  }
+}

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap rescap">
+
+  <Identity
+      Name="com.scenaplayer.windows"
+      Publisher="CN=Scena"
+      Version="0.1.0.0" />
+
+  <mp:PhoneIdentity PhoneProductId="e84a9e60-6a9c-4d3d-9b30-7a1d28e6421b" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+
+  <Properties>
+    <DisplayName>Scena</DisplayName>
+    <PublisherDisplayName>Scena</PublisherDisplayName>
+    <Logo>Assets\Icons\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="zh-Hans" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+          DisplayName="Scena"
+          Description="Cinema-first modular media theater for Windows 11"
+          BackgroundColor="transparent"
+          Square150x150Logo="Assets\Icons\Square150x150Logo.png"
+          Square44x44Logo="Assets\Icons\Square44x44Logo.png">
+        <uap:DefaultTile ShortName="Scena" />
+        <uap:LockScreen Notification="badge" BadgeLogo="Assets\Icons\BadgeLogo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- MSIX packaging registers scena:// automatically via this declaration.
+             For unpackaged development launches (WindowsPackageType=None), run
+             scripts/register-protocol.ps1 or pass --register-protocol explicitly. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="scena">
+            <uap:DisplayName>Scena Route</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

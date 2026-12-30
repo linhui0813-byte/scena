@@ -1,0 +1,191 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
+using Scena.Windows.Services;
+using Scena.Windows.ViewModels;
+using Windows.Storage.Pickers;
+using WinRT.Interop;
+
+namespace Scena.Windows.Views;
+
+public sealed partial class VideoWallPage : Page, IStagePageActions
+{
+    private bool _suppressLayoutSelection;
+
+    public VideoWallViewModel ViewModel { get; }
+
+    public VideoWallPage()
+    {
+        ViewModel = new VideoWallViewModel(App.Services, DispatcherQueue);
+        ViewModel.OpenInCinemaHandler = path => WindowHelper.MainWindow?.OpenCinema(path);
+        InitializeComponent();
+        string pageTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
+        PageTitleText.Text = pageTitle;
+        StatusInfoBar.Title = pageTitle;
+
+        SyncLayoutSelector(ViewModel.Layout);
+    }
+
+    public Visibility BoolToVisibility(bool value) =>
+        value ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Thickness AudioBorderThickness(bool isActive) =>
+        isActive ? new Thickness(2) : new Thickness(1);
+
+    public static Brush AudioBorderBrush(bool isActive)
+    {
+        string key = isActive ? "ScenaBrushPrimary" : "ScenaCinemaRimBrush";
+        if (Application.Current.Resources.TryGetValue(key, out object? res) && res is Brush brush)
+        {
+            return brush;
+        }
+        return (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        ViewModel.LoadTiles();
+        DispatcherQueue.TryEnqueue(() => UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight));
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        ViewModel.Dispose();
+    }
+
+    private void SyncLayoutSelector(string layout)
+    {
+        _suppressLayoutSelection = true;
+        LayoutComboBox.SelectedIndex = layout switch
+        {
+            "1x2" => 0,
+            "2x3" => 2,
+            _ => 1,
+        };
+        _suppressLayoutSelection = false;
+    }
+
+    private void WallGridView_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateTileSizes(e.NewSize.Width, e.NewSize.Height);
+
+    private void UpdateTileSizes(double containerWidth, double containerHeight)
+    {
+        if (containerWidth <= 0)
+        {
+            return;
+        }
+        if (WallGridView.ItemsPanelRoot is ItemsWrapGrid wrap)
+        {
+            int cols = containerWidth < 760 ? 1 : ViewModel.DesiredColumns;
+            int rows = containerWidth < 760 ? Math.Max(1, ViewModel.Tiles.Count) : ViewModel.DesiredRows;
+            double gap = 14.0;
+            double tileWidth = Math.Max(260, (containerWidth - (cols * gap)) / cols);
+            double heightBudget = containerHeight > 0
+                ? (containerHeight - (rows * gap)) / rows
+                : Math.Round(tileWidth * 0.62);
+            double minTileHeight = rows == 1 ? 340 : 240;
+            wrap.ItemWidth = tileWidth;
+            wrap.ItemHeight = Math.Max(minTileHeight, Math.Min(heightBudget, Math.Round(tileWidth * 0.72)));
+            wrap.MaximumRowsOrColumns = cols;
+        }
+    }
+
+    private async void AddLocalTileButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker
+            {
+                SuggestedStartLocation = PickerLocationId.VideosLibrary,
+            };
+            foreach (string ext in LocalLibraryService.SupportedVideoExtensions)
+            {
+                picker.FileTypeFilter.Add(ext);
+            }
+            if (WindowHelper.MainWindow is { } win)
+            {
+                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
+            }
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null)
+            {
+                ViewModel.AddTile(Path.GetFileNameWithoutExtension(file.Path), file.Path, "local");
+                UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ShowError($"Failed to open video picker: {ex.Message}");
+        }
+    }
+
+    private void AddStreamButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.AddTileFromInput())
+        {
+            UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
+        }
+    }
+
+    private void LayoutComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressLayoutSelection)
+        {
+            return;
+        }
+        if (LayoutComboBox.SelectedItem is ComboBoxItem item && item.Tag is string layout)
+        {
+            ViewModel.Layout = layout;
+            UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
+        }
+    }
+
+    private void MuteAllButton_Click(object sender, RoutedEventArgs e) => ViewModel.MuteAll();
+
+    private void TileAudioButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
+        {
+            ViewModel.SelectAudioTile(tile);
+        }
+    }
+
+    private void TilePlayPauseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
+        {
+            tile.TogglePlayPause();
+        }
+    }
+
+    private void TileOpenCinemaButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
+        {
+            tile.RequestOpenCinema();
+        }
+    }
+
+    private void TileRemoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
+        {
+            tile.RequestRemove();
+        }
+    }
+
+    public void FocusSearch() => StreamUrlBox.Focus(FocusState.Programmatic);
+    public void RefreshContent() => ViewModel.LoadTiles();
+    public bool TryNavigateBack() => false;
+    public bool TryNavigateForward() => false;
+    public void HandleEscape()
+    {
+        if (ViewModel.IsStatusOpen)
+        {
+            ViewModel.IsStatusOpen = false;
+        }
+    }
+}

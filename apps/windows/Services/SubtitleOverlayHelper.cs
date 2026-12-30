@@ -1,0 +1,140 @@
+using Scena.Windows.Models;
+
+namespace Scena.Windows.Services;
+
+public static class SubtitleOverlayHelper
+{
+    private const int LookbackWindow = 16;
+
+    private static readonly string[] SupportedExtensions = [".srt", ".vtt", ".ass", ".ssa"];
+
+    public static string? DetectFormat(string filePath)
+    {
+        string ext = Path.GetExtension(filePath).TrimStart('.').ToLowerInvariant();
+        return ext is "srt" or "vtt" or "ass" or "ssa" ? ext : null;
+    }
+
+    /// <summary>
+    /// Binary-searches sorted subtitle cues (matching Rust core's lookback window for stacked cues).
+    /// </summary>
+    public static string? ActiveCueText(IReadOnlyList<SubtitleCue>? cues, double timeSeconds)
+    {
+        if (cues is null || cues.Count == 0 || !double.IsFinite(timeSeconds) || timeSeconds < 0)
+        {
+            return null;
+        }
+
+        int low = 0;
+        int high = cues.Count - 1;
+        int candidate = -1;
+        while (low <= high)
+        {
+            int mid = low + ((high - low) / 2);
+            if (cues[mid].StartTime <= timeSeconds)
+            {
+                candidate = mid;
+                low = mid + 1;
+            }
+            else
+            {
+                high = mid - 1;
+            }
+        }
+
+        if (candidate < 0)
+        {
+            return null;
+        }
+
+        int floor = Math.Max(0, candidate - LookbackWindow);
+        List<string> active = [];
+        for (int i = floor; i <= candidate; i++)
+        {
+            var cue = cues[i];
+            if (cue.StartTime <= timeSeconds
+                && timeSeconds < cue.EndTime
+                && !string.IsNullOrWhiteSpace(cue.Text)
+                && !active.Contains(cue.Text, StringComparer.Ordinal))
+            {
+                active.Add(cue.Text);
+            }
+        }
+
+        return active.Count == 0 ? null : string.Join("\n", active);
+    }
+
+    /// <summary>
+    /// Discovers sidecar subtitle files adjacent to <paramref name="mediaPath"/> matching its stem.
+    /// </summary>
+    public static IReadOnlyList<string> DiscoverSidecarSubtitles(string mediaPath)
+    {
+        if (string.IsNullOrWhiteSpace(mediaPath))
+        {
+            return [];
+        }
+
+        string? dir = Path.GetDirectoryName(mediaPath);
+        string stem = Path.GetFileNameWithoutExtension(mediaPath);
+        if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(stem) || !Directory.Exists(dir))
+        {
+            return [];
+        }
+
+        List<string> matches = [];
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(dir))
+            {
+                string ext = Path.GetExtension(file).ToLowerInvariant();
+                if (!SupportedExtensions.Contains(ext, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+                string name = Path.GetFileNameWithoutExtension(file);
+                if (string.Equals(name, stem, StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith(stem + "_", StringComparison.OrdinalIgnoreCase))
+                {
+                    matches.Add(Path.GetFullPath(file));
+                }
+            }
+        }
+        catch
+        {
+            return [];
+        }
+
+        return matches
+            .OrderBy(p => Path.GetFileName(p).Length)
+            .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public static string FormatTimestamp(double seconds)
+    {
+        if (!double.IsFinite(seconds) || seconds < 0)
+        {
+            return "00:00";
+        }
+        var ts = TimeSpan.FromSeconds(seconds);
+        return ts.TotalHours >= 1
+            ? $"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}"
+            : $"{ts.Minutes:00}:{ts.Seconds:00}";
+    }
+
+    public static string InferLabel(string filePath)
+    {
+        string ext = Path.GetExtension(filePath).TrimStart('.').ToUpperInvariant();
+        string name = Path.GetFileNameWithoutExtension(filePath);
+        int dot = name.LastIndexOf('.');
+        if (dot > 0 && dot + 1 < name.Length)
+        {
+            string suffix = name[(dot + 1)..].ToUpperInvariant();
+            if (suffix.Length is >= 2 and <= 6)
+            {
+                return string.IsNullOrEmpty(ext) ? suffix : $"{suffix} · {ext}";
+            }
+        }
+        return string.IsNullOrEmpty(ext) ? Path.GetFileName(filePath) : ext;
+    }
+}

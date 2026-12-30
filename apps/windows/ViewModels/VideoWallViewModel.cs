@@ -1,0 +1,547 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Scena.Windows.Models;
+using Scena.Windows.Services;
+using System.Runtime.InteropServices.WindowsRuntime;
+
+namespace Scena.Windows.ViewModels;
+
+public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
+{
+    private readonly DispatcherQueue _dispatcher;
+    private readonly Action<VideoWallTileViewModel> _onAudioRequested;
+    private readonly Action<VideoWallTileViewModel> _onRemoveRequested;
+    private readonly Action<VideoWallTileViewModel> _onOpenCinemaRequested;
+
+    private MpvPlayerService? _player;
+    private WriteableBitmap? _bitmap;
+    private byte[] _uiFrameBuffer = [];
+    private int _frameDispatchPending;
+    private bool _isAudioActive;
+    private bool _isPlaying;
+    private bool _disposed;
+    private string _statusBadge = "Idle";
+
+    public event EventHandler<VideoWallTileViewModel>? TileStateChanged;
+
+    public VideoWallTileEntry Entry { get; }
+    public string Id => Entry.Id;
+    public string Title => Entry.Title;
+    public string SourceUri => Entry.SourceUri;
+    public string KindLabel => Entry.Kind.ToUpperInvariant();
+
+    public WriteableBitmap? FrameBitmap
+    {
+        get => _bitmap;
+        private set => SetProperty(ref _bitmap, value);
+    }
+
+    public bool HasFrame => FrameBitmap is not null;
+
+    public bool IsAudioActive
+    {
+        get => _isAudioActive;
+        set
+        {
+            if (SetProperty(ref _isAudioActive, value))
+            {
+                _player?.SetMuted(!value);
+                OnPropertyChanged(nameof(AudioGlyph));
+                OnPropertyChanged(nameof(AudioBadgeLabel));
+                OnPropertyChanged(nameof(BorderThicknessValue));
+            }
+        }
+    }
+
+    public string AudioGlyph => IsAudioActive ? "\uE767" : "\uE74F";
+    public string AudioBadgeLabel => IsAudioActive ? "Audio Active" : "Muted";
+    public double BorderThicknessValue => IsAudioActive ? 2.0 : 1.0;
+
+    public bool IsPlaying
+    {
+        get => _isPlaying;
+        private set
+        {
+            if (SetProperty(ref _isPlaying, value))
+            {
+                OnPropertyChanged(nameof(PlayPauseGlyph));
+            }
+        }
+    }
+
+    public string PlayPauseGlyph => IsPlaying ? "\uE769" : "\uE768";
+
+    public string StatusBadge
+    {
+        get => _statusBadge;
+        private set => SetProperty(ref _statusBadge, value);
+    }
+
+    public VideoWallTileViewModel(
+        VideoWallTileEntry entry,
+        DispatcherQueue dispatcher,
+        bool isAudioActive,
+        Action<VideoWallTileViewModel> onAudioRequested,
+        Action<VideoWallTileViewModel> onRemoveRequested,
+        Action<VideoWallTileViewModel> onOpenCinemaRequested)
+    {
+        Entry = entry;
+        _dispatcher = dispatcher;
+        _isAudioActive = isAudioActive;
+        _onAudioRequested = onAudioRequested;
+        _onRemoveRequested = onRemoveRequested;
+        _onOpenCinemaRequested = onOpenCinemaRequested;
+    }
+
+    public void StartPlayback(bool autoPlay = true)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        if (_player is null)
+        {
+            _player = new MpvPlayerService(MpvRenderMode.Video, initialWidth: 640, initialHeight: 360);
+            if (!_player.IsAvailable)
+            {
+                StatusBadge = "libmpv missing";
+                return;
+            }
+            _player.SetMuted(!_isAudioActive);
+            _player.SetLoop(true);
+            _player.FrameAvailable += OnFrameAvailable;
+            _player.StateChanged += OnPlayerStateChanged;
+        }
+
+        if (_player.Load(Entry.SourceUri, autoPlay))
+        {
+            StatusBadge = _isAudioActive ? "Live · Audio" : "Live · Muted";
+        }
+        else
+        {
+            StatusBadge = "Unavailable";
+        }
+    }
+
+    public void RequestAudioFocus() => _onAudioRequested(this);
+    public void RequestRemove() => _onRemoveRequested(this);
+    public void RequestOpenCinema() => _onOpenCinemaRequested(this);
+
+    public void Play()
+    {
+        if (_player is null || !_player.IsAvailable)
+        {
+            StartPlayback(autoPlay: true);
+            return;
+        }
+        _player.Play();
+    }
+
+    public void TogglePlayPause()
+    {
+        if (_player is null || !_player.IsAvailable)
+        {
+            StartPlayback(autoPlay: true);
+            return;
+        }
+        if (!_player.State.IsLoaded)
+        {
+            _player.Play();
+            return;
+        }
+        _player.TogglePause();
+    }
+
+    public void Pause()
+    {
+        _player?.Pause();
+    }
+
+    private void OnPlayerStateChanged(object? sender, MpvStateSnapshot snap)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            IsPlaying = snap.IsPlaying;
+            string stateLabel = snap.IsPlaying ? "Playing" : "Paused";
+            StatusBadge = _isAudioActive ? $"{stateLabel} · Audio" : $"{stateLabel} · Muted";
+            TileStateChanged?.Invoke(this, this);
+        });
+    }
+
+    private void OnFrameAvailable(object? sender, EventArgs e)
+    {
+        if (_disposed || Interlocked.Exchange(ref _frameDispatchPending, 1) == 1)
+        {
+            return;
+        }
+        _dispatcher.TryEnqueue(() =>
+        {
+            try
+            {
+                if (_disposed || _player is null)
+                {
+                    return;
+                }
+                if (_player.TryCopyLatestFrame(ref _uiFrameBuffer, out int w, out int h, out _))
+                {
+                    if (_bitmap is null || _bitmap.PixelWidth != w || _bitmap.PixelHeight != h)
+                    {
+                        FrameBitmap = new WriteableBitmap(w, h);
+                        OnPropertyChanged(nameof(HasFrame));
+                    }
+                    using var stream = _bitmap!.PixelBuffer.AsStream();
+                    stream.Seek(0, SeekOrigin.Begin);
+                    stream.Write(_uiFrameBuffer, 0, _uiFrameBuffer.Length);
+                    _bitmap.Invalidate();
+                }
+            }
+            catch
+            {
+                // Ignore transient bitmap copy during tile teardown.
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _frameDispatchPending, 0);
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        if (_player is not null)
+        {
+            _player.FrameAvailable -= OnFrameAvailable;
+            _player.StateChanged -= OnPlayerStateChanged;
+            _player.Dispose();
+            _player = null;
+        }
+    }
+}
+
+public sealed class VideoWallViewModel : ObservableObject, IDisposable
+{
+    private readonly AppServices _services;
+    private readonly DispatcherQueue _dispatcher;
+    private string _layout = "2x2";
+    private string _streamInput = string.Empty;
+    private string _statusMessage = string.Empty;
+    private bool _isStatusOpen;
+
+    public ObservableCollection<VideoWallTileViewModel> Tiles { get; } = [];
+
+    public string Layout
+    {
+        get => _layout;
+        set
+        {
+            string normalized = value is "1x2" or "2x2" or "2x3" ? value : "2x2";
+            if (SetProperty(ref _layout, normalized))
+            {
+                _services.VideoWall.SetLayout(normalized);
+                OnPropertyChanged(nameof(DesiredColumns));
+            }
+        }
+    }
+
+    public int DesiredColumns => Layout switch
+    {
+        "1x2" => 2,
+        "2x3" => 3,
+        _ => 2,
+    };
+
+    public int DesiredRows => Layout switch
+    {
+        "1x2" => 1,
+        _ => 2,
+    };
+
+    public string StreamInput
+    {
+        get => _streamInput;
+        set => SetProperty(ref _streamInput, value);
+    }
+
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        set => SetProperty(ref _statusMessage, value);
+    }
+
+    public bool IsStatusOpen
+    {
+        get => _isStatusOpen;
+        set => SetProperty(ref _isStatusOpen, value);
+    }
+
+    public bool HasNoTiles => Tiles.Count == 0;
+    public bool HasTiles => Tiles.Count > 0;
+
+    public VideoWallViewModel(AppServices services, DispatcherQueue dispatcher)
+    {
+        _services = services;
+        _dispatcher = dispatcher;
+        _layout = _services.VideoWall.Document.Layout;
+
+        _services.Playback.RegisterSource(new PlaybackSourceRegistration(
+            PlaybackSourceKind.VideoWall,
+            pauseOrStop: PauseAllTiles,
+            play: () => _dispatcher.TryEnqueue(ResumeActiveTile),
+            togglePlayPause: () => _dispatcher.TryEnqueue(ToggleActiveTile)));
+    }
+
+    public Action<string>? OpenInCinemaHandler { get; set; }
+
+    public void LoadTiles()
+    {
+        DisposeTiles();
+        bool hasActive = false;
+        VideoWallTileViewModel? activeVm = null;
+        foreach (var entry in _services.VideoWall.Document.Tiles)
+        {
+            bool active = _services.VideoWall.IsTileAudioActive(entry.Id);
+            var vm = CreateTileVm(entry, active);
+            Tiles.Add(vm);
+            if (active)
+            {
+                hasActive = true;
+                activeVm = vm;
+            }
+        }
+        OnPropertyChanged(nameof(HasNoTiles));
+        OnPropertyChanged(nameof(HasTiles));
+
+        bool allowedToPlay = true;
+        if (hasActive && activeVm is not null)
+        {
+            allowedToPlay = _services.Playback.ActivateSource(
+                PlaybackSourceKind.VideoWall,
+                activeVm.Title,
+                $"Video Wall ({Layout})",
+                isPlaying: true);
+        }
+        if (allowedToPlay)
+        {
+            foreach (var tile in Tiles)
+            {
+                tile.StartPlayback(autoPlay: true);
+            }
+        }
+
+        if (_services.VideoWall.IsCorruptStore && !string.IsNullOrWhiteSpace(_services.VideoWall.StatusMessage))
+        {
+            StatusMessage = _services.VideoWall.StatusMessage!;
+            IsStatusOpen = true;
+        }
+    }
+
+    public void ShowError(string message)
+    {
+        StatusMessage = message;
+        IsStatusOpen = true;
+    }
+
+    public bool AddTileFromInput()
+    {
+        if (!VideoWallService.ValidateSource(StreamInput, out string normalizedUri, out string kind, out string title, out string? error))
+        {
+            ShowError(error ?? "Enter a valid http:// or https:// stream URL or an existing local video path.");
+            return false;
+        }
+        IsStatusOpen = false;
+        AddTile(title, normalizedUri, kind);
+        if (!IsStatusOpen)
+        {
+            StreamInput = string.Empty;
+            return true;
+        }
+        return false;
+    }
+
+    public void AddTile(string title, string sourceUri, string kind)
+    {
+        var entry = _services.VideoWall.AddTile(title, sourceUri, kind);
+        if (entry is null)
+        {
+            StatusMessage = _services.VideoWall.StatusMessage ?? "Enter a valid local file path or HTTPS stream URL.";
+            IsStatusOpen = true;
+            return;
+        }
+        bool isActive = _services.VideoWall.IsTileAudioActive(entry.Id);
+        if (isActive)
+        {
+            // Enforce single active-audio invariant even if another window previously muted all tiles.
+            foreach (var existing in Tiles)
+            {
+                existing.IsAudioActive = false;
+            }
+        }
+        var vm = CreateTileVm(entry, isActive);
+        Tiles.Add(vm);
+        OnPropertyChanged(nameof(HasNoTiles));
+        OnPropertyChanged(nameof(HasTiles));
+        if (isActive)
+        {
+            if (_services.Playback.ActivateSource(PlaybackSourceKind.VideoWall, vm.Title, $"Video Wall ({Layout})", isPlaying: true))
+            {
+                vm.StartPlayback(autoPlay: true);
+            }
+        }
+        else
+        {
+            vm.StartPlayback(autoPlay: true);
+        }
+    }
+
+    public void SelectAudioTile(VideoWallTileViewModel target)
+    {
+        if (!_services.VideoWall.SetActiveAudioTile(target.Id))
+        {
+            StatusMessage = _services.VideoWall.StatusMessage ?? "Failed to update active audio tile.";
+            IsStatusOpen = true;
+            return;
+        }
+        foreach (var tile in Tiles)
+        {
+            tile.IsAudioActive = string.Equals(tile.Id, target.Id, StringComparison.OrdinalIgnoreCase);
+        }
+        _services.Playback.ActivateSource(
+            PlaybackSourceKind.VideoWall,
+            target.Title,
+            $"Video Wall ({Layout})",
+            isPlaying: target.IsPlaying);
+    }
+
+    public void MuteAll()
+    {
+        _services.VideoWall.SetActiveAudioTile(null);
+        foreach (var tile in Tiles)
+        {
+            tile.IsAudioActive = false;
+        }
+        _services.Playback.ClearActiveSource(PlaybackSourceKind.VideoWall);
+    }
+
+    public void PauseAllTiles()
+    {
+        foreach (var tile in Tiles.ToList())
+        {
+            tile.Pause();
+        }
+    }
+
+    private void ResumeActiveTile()
+    {
+        var active = Tiles.FirstOrDefault(t => t.IsAudioActive) ?? Tiles.FirstOrDefault();
+        active?.Play();
+    }
+
+    private void ToggleActiveTile()
+    {
+        var active = Tiles.FirstOrDefault(t => t.IsAudioActive) ?? Tiles.FirstOrDefault();
+        active?.TogglePlayPause();
+    }
+
+    private VideoWallTileViewModel CreateTileVm(VideoWallTileEntry entry, bool isActive)
+    {
+        var vm = new VideoWallTileViewModel(
+            entry,
+            _dispatcher,
+            isActive,
+            onAudioRequested: SelectAudioTile,
+            onRemoveRequested: RemoveTile,
+            onOpenCinemaRequested: t => OpenInCinemaHandler?.Invoke(t.SourceUri));
+        vm.TileStateChanged += OnTileStateChanged;
+        return vm;
+    }
+
+    private void OnTileStateChanged(object? sender, VideoWallTileViewModel tile)
+    {
+        if (tile.IsAudioActive)
+        {
+            _services.Playback.UpdateState(
+                PlaybackSourceKind.VideoWall,
+                isPlaying: tile.IsPlaying,
+                title: tile.Title,
+                subtitle: $"Video Wall ({Layout})");
+        }
+    }
+
+    private void RemoveTile(VideoWallTileViewModel tile)
+    {
+        if (!_services.VideoWall.RemoveTile(tile.Id))
+        {
+            StatusMessage = _services.VideoWall.StatusMessage ?? "Could not persist video wall removal.";
+            IsStatusOpen = true;
+            return;
+        }
+
+        bool wasActive = tile.IsAudioActive;
+        tile.TileStateChanged -= OnTileStateChanged;
+        Tiles.Remove(tile);
+        tile.Dispose();
+
+        string? nextActiveId = _services.VideoWall.Document.ActiveAudioTileId;
+        VideoWallTileViewModel? replacement = null;
+        foreach (var t in Tiles)
+        {
+            bool match = nextActiveId is not null
+                && string.Equals(t.Id, nextActiveId, StringComparison.OrdinalIgnoreCase);
+            t.IsAudioActive = match;
+            if (match)
+            {
+                replacement = t;
+            }
+        }
+
+        if (wasActive)
+        {
+            if (replacement is not null)
+            {
+                _services.Playback.UpdateState(
+                    PlaybackSourceKind.VideoWall,
+                    isPlaying: replacement.IsPlaying,
+                    title: replacement.Title,
+                    subtitle: $"Video Wall ({Layout})");
+            }
+            else
+            {
+                _services.Playback.ClearActiveSource(PlaybackSourceKind.VideoWall);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasNoTiles));
+        OnPropertyChanged(nameof(HasTiles));
+    }
+
+    private void DisposeTiles()
+    {
+        foreach (var tile in Tiles)
+        {
+            tile.TileStateChanged -= OnTileStateChanged;
+            tile.Dispose();
+        }
+        Tiles.Clear();
+    }
+
+    public void Dispose()
+    {
+        _services.Playback.UnregisterSource(PlaybackSourceKind.VideoWall);
+        DisposeTiles();
+    }
+}

@@ -1,0 +1,420 @@
+import Foundation
+import Observation
+
+/// Pure-Swift unified watch history store with zero-trace Hidden Folders exclusion.
+/// Contains zero AppKit, WebKit, or AVFoundation imports so all invariants are unit-testable.
+@MainActor
+@Observable
+public final class WatchHistoryStore {
+    public static let currentSchemaVersion = 1
+    public static let defaultMaxEntries = 200
+    public static let completionThreshold = 0.95
+
+    public let fileURL: URL
+    public let thumbsDirectoryURL: URL
+    public let maxEntries: Int
+
+    public private(set) var isHistoryPaused: Bool = false
+    public private(set) var hiddenFolderPaths: [String] = []
+    public private(set) var entries: [WatchHistoryEntry] = []
+    public private(set) var thumbnailRevision: Int = 0
+    public private(set) var lastLoadError: String?
+    public private(set) var lastSaveError: String?
+    var didFailToLoadExistingFile: Bool = false
+    var didBackupCorruptFile: Bool = false
+    var canonicalHiddenFolders: [String] = []
+    var canonicalPathCache: [String: String] = [:]
+    static let maxCanonicalPathCacheEntries = 512
+    private let ioQueue = DispatchQueue(label: "com.scenaplayer.watchhistory.io", qos: .utility)
+
+    public init(
+        appSupportDir: URL = WatchHistoryStore.defaultAppSupportDirectory(),
+        maxEntries: Int = WatchHistoryStore.defaultMaxEntries
+    ) {
+        self.fileURL = appSupportDir.appendingPathComponent("watch-history.json")
+        self.thumbsDirectoryURL = appSupportDir.appendingPathComponent("history-thumbs", isDirectory: true)
+        self.maxEntries = max(1, maxEntries)
+        load()
+    }
+
+    public static func defaultAppSupportDirectory() -> URL {
+        if let override = ProcessInfo.processInfo.environment["SCENA_SUPPORT_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        return base.appendingPathComponent("Scena", isDirectory: true)
+    }
+
+    public func isPathHidden(_ rawPath: String) -> Bool {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !canonicalHiddenFolders.isEmpty else { return false }
+        let candidate = cachedCanonicalPath(for: trimmed)
+        return canonicalHiddenFolders.contains { folder in
+            if folder == "/" {
+                return candidate.hasPrefix("/")
+            }
+            let normalizedFolder = folder.hasSuffix("/") ? String(folder.dropLast()) : folder
+            guard !normalizedFolder.isEmpty else { return false }
+            return candidate == normalizedFolder || candidate.hasPrefix(normalizedFolder + "/")
+        }
+    }
+
+    public func shouldRecord(localPath: String?) -> Bool {
+        if isHistoryPaused { return false }
+        if let localPath, isPathHidden(localPath) { return false }
+        return true
+    }
+
+    @discardableResult
+    public func record(
+        id: String,
+        sourcePluginID: String,
+        sourceKind: WatchSourceKind,
+        title: String,
+        subtitle: String? = nil,
+        resumeTarget: String,
+        artworkPathOrURL: String? = nil,
+        coverAspect: String? = nil,
+        coverProvenance: String? = nil,
+        positionSeconds: Double? = nil,
+        durationSeconds: Double? = nil,
+        watchedAt: Date = Date(),
+        incrementPlayCount: Bool = false,
+        persist: Bool = true,
+        persistAsync: Bool = false
+    ) -> WatchHistoryEntry? {
+        guard !isHistoryPaused else { return nil }
+
+        let isLocal = sourceKind == .local || id.hasPrefix("file:") || (sourceKind == .tubeWall && resumeTarget.hasPrefix("/"))
+        let effectiveTarget: String
+        let effectiveID: String
+        if isLocal {
+            let canonical = Self.canonicalizePath(resumeTarget)
+            guard !isPathHidden(canonical) else { return nil }
+            effectiveTarget = canonical
+            effectiveID = id.hasPrefix("file:") ? "file:\(canonical)" : id
+        } else {
+            effectiveTarget = resumeTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+            effectiveID = id
+        }
+
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalTitle = cleanTitle.isEmpty ? effectiveTarget : cleanTitle
+        let cleanPos = positionSeconds.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        let cleanDur = durationSeconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+
+        let cleanAspect = coverAspect?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let normalizedAspect = (cleanAspect?.isEmpty == true) ? nil : cleanAspect
+        let cleanProvenance = coverProvenance?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let normalizedProvenance = (cleanProvenance?.isEmpty == true) ? nil : cleanProvenance
+
+        let sanitizedArtwork = sanitizeArtwork(artworkPathOrURL)
+        let resultEntry: WatchHistoryEntry
+        if let idx = entries.firstIndex(where: { $0.id == effectiveID }) {
+            var existing = entries[idx]
+            if sourceKind == .webChannel {
+                let incomingGeneric = Self.isGenericWebChannelTitle(finalTitle, channelName: subtitle ?? existing.subtitle, sourcePluginID: sourcePluginID, resumeTarget: effectiveTarget)
+                let existingGeneric = Self.isGenericWebChannelTitle(existing.title, channelName: existing.subtitle ?? subtitle, sourcePluginID: sourcePluginID, resumeTarget: existing.resumeTarget)
+                if !incomingGeneric || existingGeneric { existing.title = finalTitle }
+            } else {
+                existing.title = finalTitle
+            }
+            if let subtitle, !subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               !Self.shouldPreserveExistingSubtitle(existing: existing.subtitle, incoming: subtitle) {
+                existing.subtitle = subtitle
+            }
+            existing.resumeTarget = effectiveTarget
+            if let normalizedAspect, existing.coverAspect == nil || existing.localThumbnailFilename == nil {
+                existing.coverAspect = normalizedAspect
+            }
+            if let sanitizedArtwork {
+                let keepsLocalThumb = existing.localThumbnailFilename != nil && sanitizedArtwork.lowercased().hasPrefix("https://")
+                if !keepsLocalThumb {
+                    let incomingRank = Self.incomingCoverProvenanceRank(normalizedProvenance)
+                    let existingRank = Self.effectiveCoverProvenanceRank(for: existing)
+                    if existing.artworkPathOrURL == nil || existingRank == 0 || incomingRank >= existingRank {
+                        existing.artworkPathOrURL = sanitizedArtwork
+                        if let normalizedProvenance {
+                            existing.coverProvenance = normalizedProvenance
+                        }
+                        if let normalizedAspect {
+                            existing.coverAspect = normalizedAspect
+                        }
+                    }
+                }
+            }
+            if let cleanPos { existing.positionSeconds = cleanPos }
+            if let cleanDur { existing.durationSeconds = cleanDur }
+            if let pos = existing.positionSeconds, let dur = existing.durationSeconds, dur > 0 {
+                existing.isCompleted = (pos / dur) >= Self.completionThreshold
+            }
+            existing.lastWatchedAt = max(existing.lastWatchedAt, watchedAt)
+            if incrementPlayCount { existing.playCount += 1 }
+            entries[idx] = existing
+            resultEntry = existing
+        } else {
+            let completed: Bool
+            if let cleanPos, let cleanDur, cleanDur > 0 {
+                completed = (cleanPos / cleanDur) >= Self.completionThreshold
+            } else {
+                completed = false
+            }
+            let created = WatchHistoryEntry(
+                id: effectiveID,
+                sourcePluginID: sourcePluginID,
+                sourceKind: sourceKind,
+                title: finalTitle,
+                subtitle: subtitle,
+                resumeTarget: effectiveTarget,
+                artworkPathOrURL: sanitizedArtwork,
+                coverAspect: normalizedAspect,
+                coverProvenance: sanitizedArtwork != nil ? normalizedProvenance : nil,
+                positionSeconds: cleanPos,
+                durationSeconds: cleanDur,
+                lastWatchedAt: watchedAt,
+                playCount: 1,
+                isCompleted: completed
+            )
+            entries.append(created)
+            resultEntry = created
+        }
+
+        sortAndTrimEntries()
+        if persist { save(async: persistAsync) }
+        return resultEntry
+    }
+
+    public func setHistoryPaused(_ paused: Bool) {
+        guard isHistoryPaused != paused else { return }
+        if !paused && didFailToLoadExistingFile && !didBackupCorruptFile {
+            lastLoadError = "Cannot resume watch history: existing watch-history.json failed to load and backup failed. Clear history to reset."
+            return
+        }
+        isHistoryPaused = paused
+        if !paused {
+            didFailToLoadExistingFile = false
+            didBackupCorruptFile = false
+            lastLoadError = nil
+        }
+        save()
+    }
+
+    @discardableResult
+    public func addHiddenFolder(_ rawPath: String) -> [String] {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        let canonical = Self.canonicalizePath(trimmed)
+        if !hiddenFolderPaths.contains(canonical) {
+            hiddenFolderPaths.append(canonical)
+            hiddenFolderPaths.sort()
+            rebuildCanonicalHiddenFolders()
+        }
+        let purgedIDs = purgeEntries(matchingFolder: canonical)
+        save()
+        return purgedIDs
+    }
+
+    public func removeHiddenFolder(_ rawPath: String) {
+        let canonical = Self.canonicalizePath(rawPath)
+        let before = hiddenFolderPaths.count
+        hiddenFolderPaths.removeAll { Self.canonicalizePath($0) == canonical }
+        if hiddenFolderPaths.count != before {
+            rebuildCanonicalHiddenFolders()
+            save()
+        }
+    }
+
+    public func removeEntry(id: String) {
+        let removed = entries.filter { $0.id == id }
+        guard !removed.isEmpty else { return }
+        entries.removeAll { $0.id == id }
+        deleteUnreferencedThumbnails(for: removed)
+        thumbnailRevision += 1
+        save()
+    }
+
+    public func clearAllHistory() {
+        entries.removeAll()
+        wipeThumbsDirectory()
+        thumbnailRevision += 1
+        didFailToLoadExistingFile = false
+        didBackupCorruptFile = false
+        lastLoadError = nil
+        save()
+    }
+
+    public func entry(id: String) -> WatchHistoryEntry? {
+        entries.first { $0.id == id }
+    }
+
+    func markUnwatched(entryID: String) {
+        guard let idx = entries.firstIndex(where: { $0.id == entryID }) else { return }
+        entries[idx].positionSeconds = 0
+        entries[idx].isCompleted = false
+        save()
+    }
+
+    public func flush() {
+        save()
+    }
+
+    public func load() {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else {
+            isHistoryPaused = false
+            hiddenFolderPaths = []
+            rebuildCanonicalHiddenFolders()
+            entries = []
+            didFailToLoadExistingFile = false
+            didBackupCorruptFile = false
+            lastLoadError = nil
+            return
+        }
+
+        let doc: WatchHistoryDocument
+        do {
+            let data = try Data(contentsOf: fileURL)
+            doc = try JSONDecoder.watchHistoryDecoder.decode(WatchHistoryDocument.self, from: data)
+        } catch {
+            didFailToLoadExistingFile = true
+            let backupResult = preserveCorruptHistoryFile()
+            didBackupCorruptFile = backupResult.succeeded
+            isHistoryPaused = true
+            hiddenFolderPaths = []
+            rebuildCanonicalHiddenFolders()
+            entries = []
+            if backupResult.succeeded {
+                lastLoadError = "Failed to load watch history (paused fail-closed): \(error.localizedDescription)"
+            } else {
+                lastLoadError = "Failed to load watch history (paused fail-closed; backup failed: \(backupResult.error ?? "unknown")): \(error.localizedDescription)"
+            }
+            return
+        }
+
+        didFailToLoadExistingFile = false
+        didBackupCorruptFile = false
+        lastLoadError = nil
+        isHistoryPaused = doc.isHistoryPaused
+        var canonicalFolders: [String] = []
+        for folder in doc.hiddenFolderPaths {
+            let c = Self.canonicalizePath(folder)
+            if !canonicalFolders.contains(c) {
+                canonicalFolders.append(c)
+            }
+        }
+        hiddenFolderPaths = canonicalFolders.sorted()
+        rebuildCanonicalHiddenFolders()
+
+        var keptByID: [String: WatchHistoryEntry] = [:]
+        var purged: [WatchHistoryEntry] = []
+        for var item in doc.entries {
+            if item.isLocalFile {
+                let canonical = Self.canonicalizePath(item.resumeTarget)
+                if isPathHidden(canonical) {
+                    purged.append(item)
+                    continue
+                }
+                if canonical != item.resumeTarget {
+                    item.resumeTarget = canonical
+                }
+                if item.id.hasPrefix("file:") {
+                    let canonicalID = Self.localEntryID(for: canonical)
+                    if canonicalID != item.id {
+                        item = WatchHistoryEntry(
+                            id: canonicalID,
+                            sourcePluginID: item.sourcePluginID,
+                            sourceKind: item.sourceKind,
+                            title: item.title,
+                            subtitle: item.subtitle,
+                            resumeTarget: canonical,
+                            artworkPathOrURL: item.artworkPathOrURL,
+                            coverAspect: item.coverAspect,
+                            coverProvenance: item.coverProvenance,
+                            positionSeconds: item.positionSeconds,
+                            durationSeconds: item.durationSeconds,
+                            lastWatchedAt: item.lastWatchedAt,
+                            playCount: item.playCount,
+                            isCompleted: item.isCompleted
+                        )
+                    }
+                }
+            }
+            if let existing = keptByID[item.id] {
+                if item.lastWatchedAt >= existing.lastWatchedAt {
+                    keptByID[item.id] = item
+                }
+            } else {
+                keptByID[item.id] = item
+            }
+        }
+        let hadDuplicateOrNonCanonical = keptByID.count != doc.entries.count - purged.count
+        entries = Array(keptByID.values)
+        sortAndTrimEntries()
+        if !purged.isEmpty || hadDuplicateOrNonCanonical {
+            deleteUnreferencedThumbnails(for: purged)
+            save()
+        }
+        // Startup orphan sweep strictly guarded by healthy load (never deletes on corrupt JSON).
+        if lastLoadError == nil {
+            sweepOrphanedThumbnails()
+        }
+    }
+
+    func save(async: Bool = false) {
+        guard lastLoadError == nil, (!didFailToLoadExistingFile || didBackupCorruptFile) else {
+            return
+        }
+        let doc = WatchHistoryDocument(
+            schemaVersion: Self.currentSchemaVersion,
+            isHistoryPaused: isHistoryPaused,
+            hiddenFolderPaths: hiddenFolderPaths,
+            entries: entries
+        )
+        let targetURL = fileURL
+        if async {
+            ioQueue.async { [weak self] in
+                let errMsg = Self.writeDocumentOffMain(doc, to: targetURL)
+                Task { @MainActor [weak self] in self?.lastSaveError = errMsg }
+            }
+        } else {
+            lastSaveError = ioQueue.sync { Self.writeDocumentOffMain(doc, to: targetURL) }
+        }
+    }
+
+    func updateEntry(at index: Int, _ body: (inout WatchHistoryEntry) -> Void) {
+        body(&entries[index])
+    }
+
+    func bumpThumbnailRevision() {
+        thumbnailRevision += 1
+    }
+
+    private func sortAndTrimEntries() {
+        entries.sort { $0.lastWatchedAt != $1.lastWatchedAt ? $0.lastWatchedAt > $1.lastWatchedAt : $0.id < $1.id }
+        if entries.count > maxEntries {
+            let evicted = Array(entries[maxEntries...])
+            entries = Array(entries.prefix(maxEntries))
+            deleteUnreferencedThumbnails(for: evicted)
+        }
+    }
+
+    private func purgeEntries(matchingFolder canonicalFolder: String) -> [String] {
+        let matching = entries.filter { $0.isLocalFile && Self.isPath($0.resumeTarget, insideFolder: canonicalFolder) }
+        guard !matching.isEmpty else { return [] }
+        let removedIDs = matching.map(\.id)
+        let removedIDSet = Set(removedIDs)
+        entries.removeAll { removedIDSet.contains($0.id) }
+        deleteUnreferencedThumbnails(for: matching)
+        thumbnailRevision += 1
+        return removedIDs
+    }
+}
+
+private extension JSONDecoder {
+    static var watchHistoryDecoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+}

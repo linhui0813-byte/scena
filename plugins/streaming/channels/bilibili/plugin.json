@@ -1,0 +1,56 @@
+{
+  "id": "com.scenaplayer.plugin.bilibili",
+  "name": "Bilibili",
+  "version": "1.0.0",
+  "summary": "Watch Bilibili videos, bangumi, and livestreams in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "play.tv.fill",
+    "homeURL": "https://www.bilibili.com/",
+    "allowedHosts": [
+      "bilibili.com",
+      "b23.tv",
+      "hdslb.com",
+      "bilivideo.com",
+      "bilivideo.cn"
+    ],
+    "authHosts": [
+      "passport.bilibili.com",
+      "account.bilibili.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "xui.ptlogin2.qq.com"
+    ],
+    "historyPatterns": [
+      "/video/",
+      "/bangumi/play/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "video",
+      "coverAspect": "landscape",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage",
+        "snapshot"
+      ],
+      "domSelectors": {
+        "title": [
+          "h1.video-title"
+        ],
+        "subtitle": [],
+        "coverImage": []
+      },
+      "refererPolicy": "channelOrigin",
+      "enrichment": "none"
+    }
+  }
+}

@@ -1,0 +1,1417 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Scena.Windows.Models;
+
+namespace Scena.Windows.Services;
+
+public sealed class AppPreferencesStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly string _mutexName;
+    private readonly TimeSpan _mutexTimeout;
+
+    public string SupportDirectory { get; }
+    public string PreferencesPath { get; }
+    public string WatchHistoryPath { get; }
+    public string PodcastSubscriptionsPath { get; }
+    public string VideoWallLayoutPath { get; }
+    public string ImdbDatabasePath { get; }
+    public string RatingsCachePath { get; }
+    public string WebChannelsRootPath { get; }
+    public AppPreferences Current { get; private set; } = new();
+    public string MutexName => _mutexName;
+
+    public AppPreferencesStore(string? supportDirOverride = null, TimeSpan? mutexTimeout = null)
+    {
+        string defaultBase = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Scena");
+        SupportDirectory = string.IsNullOrWhiteSpace(supportDirOverride)
+            ? defaultBase
+            : supportDirOverride;
+        Directory.CreateDirectory(SupportDirectory);
+
+        PreferencesPath = Path.Combine(SupportDirectory, "preferences.json");
+        WatchHistoryPath = Path.Combine(SupportDirectory, "watch-history.json");
+        PodcastSubscriptionsPath = Path.Combine(SupportDirectory, "podcasts.json");
+        VideoWallLayoutPath = Path.Combine(SupportDirectory, "video-wall.json");
+        ImdbDatabasePath = Path.Combine(SupportDirectory, "imdb_ratings.sqlite");
+        RatingsCachePath = Path.Combine(SupportDirectory, "ratings_cache.sqlite");
+        WebChannelsRootPath = Path.Combine(SupportDirectory, "WebChannels");
+        Directory.CreateDirectory(WebChannelsRootPath);
+
+        _mutexTimeout = mutexTimeout ?? TimeSpan.FromSeconds(5);
+        _mutexName = BuildScopedMutexName("Scena.Preferences", PreferencesPath);
+    }
+
+    internal static string BuildScopedMutexName(string prefixName, string filePath)
+    {
+        string normalized = Path.GetFullPath(filePath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .ToLowerInvariant();
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
+        string shortHash = Convert.ToHexString(hash)[..16];
+        return OperatingSystem.IsWindows()
+            ? $"Local\\{prefixName}.{shortHash}"
+            : $"{prefixName}.{shortHash}";
+    }
+
+    private bool WithPreferencesMutex(Func<bool> action)
+    {
+        using var mutex = new Mutex(false, _mutexName);
+        bool acquired = false;
+        try
+        {
+            try
+            {
+                acquired = mutex.WaitOne(_mutexTimeout);
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+            if (!acquired)
+            {
+                return false;
+            }
+            return action();
+        }
+        finally
+        {
+            if (acquired)
+            {
+                mutex.ReleaseMutex();
+            }
+        }
+    }
+
+    private bool TryReadFromDiskUnlocked(out AppPreferences preferences)
+    {
+        preferences = new AppPreferences();
+        try
+        {
+            string raw = File.ReadAllText(PreferencesPath);
+            var parsed = JsonSerializer.Deserialize<AppPreferences>(raw, JsonOptions);
+            if (parsed is null)
+            {
+                return false;
+            }
+            preferences = parsed;
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            preferences = new AppPreferences();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private bool WriteToDiskUnlocked(AppPreferences value)
+    {
+        Directory.CreateDirectory(SupportDirectory);
+        string temp = $"{PreferencesPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            string json = JsonSerializer.Serialize(value, JsonOptions);
+            File.WriteAllText(temp, json);
+            File.Move(temp, PreferencesPath, overwrite: true);
+            return true;
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(temp))
+                {
+                    File.Delete(temp);
+                }
+            }
+            catch
+            {
+                // Ignore temp cleanup failure.
+            }
+            return false;
+        }
+    }
+
+    public void Load(string? themeOverride = null)
+    {
+        AppPreferences loaded = new();
+        bool ok = WithPreferencesMutex(() => TryReadFromDiskUnlocked(out loaded));
+        if (ok)
+        {
+            Current = loaded;
+        }
+        if (themeOverride is "dark" or "light" or "system")
+        {
+            Current.Theme = themeOverride;
+        }
+    }
+
+    public bool Update(Action<AppPreferences> mutate)
+    {
+        return WithPreferencesMutex(() =>
+        {
+            if (!TryReadFromDiskUnlocked(out var latest))
+            {
+                return false;
+            }
+            mutate(latest);
+            if (!WriteToDiskUnlocked(latest))
+            {
+                return false;
+            }
+            Current = latest;
+            return true;
+        });
+    }
+
+    public bool IsChannelEnabled(string pluginId) =>
+        !Current.DisabledPluginIds.Contains(pluginId, StringComparer.OrdinalIgnoreCase);
+
+    public bool SetChannelEnabled(string pluginId, bool enabled)
+    {
+        return Update(p =>
+        {
+            p.DisabledPluginIds.RemoveAll(id => string.Equals(id, pluginId, StringComparison.OrdinalIgnoreCase));
+            if (!enabled)
+            {
+                p.DisabledPluginIds.Add(pluginId);
+            }
+        });
+    }
+
+    public string? GetSelectedRegion(string pluginId, string? fallback) =>
+        Current.SelectedChannelRegions.TryGetValue(pluginId, out var r) && !string.IsNullOrWhiteSpace(r)
+            ? r
+            : fallback;
+
+    public bool SetSelectedRegion(string pluginId, string regionId)
+    {
+        return Update(p => p.SelectedChannelRegions[pluginId] = regionId);
+    }
+
+    public IReadOnlyList<string> GetExtraAllowedHosts(string pluginId) =>
+        Current.ExtraAllowedHosts.TryGetValue(pluginId, out var list) ? list : [];
+
+    public bool IsChannelIsolated(string pluginId) =>
+        Current.IsolatedProfilePluginIds.Contains(pluginId, StringComparer.OrdinalIgnoreCase);
+
+    public bool SetChannelIsolated(string pluginId, bool isolated)
+    {
+        return Update(p =>
+        {
+            p.IsolatedProfilePluginIds.RemoveAll(id => string.Equals(id, pluginId, StringComparison.OrdinalIgnoreCase));
+            if (isolated)
+            {
+                p.IsolatedProfilePluginIds.Add(pluginId);
+            }
+        });
+    }
+
+    public bool IsChannelSecret(string pluginId) =>
+        Current.SecretPluginIds.Contains(pluginId, StringComparer.OrdinalIgnoreCase);
+
+    public bool SetChannelSecret(string pluginId, bool secret)
+    {
+        return Update(p =>
+        {
+            p.SecretPluginIds.RemoveAll(id => string.Equals(id, pluginId, StringComparison.OrdinalIgnoreCase));
+            if (secret)
+            {
+                p.SecretPluginIds.Add(pluginId);
+            }
+        });
+    }
+
+    public bool RemoveExtraAllowedHost(string pluginId, string host)
+    {
+        string normalized = host.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return false;
+        }
+        return Update(p =>
+        {
+            if (p.ExtraAllowedHosts.TryGetValue(pluginId, out var list))
+            {
+                list.RemoveAll(h => string.Equals(h, normalized, StringComparison.OrdinalIgnoreCase));
+                if (list.Count == 0)
+                {
+                    p.ExtraAllowedHosts.Remove(pluginId);
+                }
+            }
+        });
+    }
+
+    public bool AddExtraAllowedHost(string pluginId, string host)
+    {
+        string normalized = host.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return false;
+        }
+        return Update(p =>
+        {
+            if (!p.ExtraAllowedHosts.TryGetValue(pluginId, out var list))
+            {
+                list = [];
+                p.ExtraAllowedHosts[pluginId] = list;
+            }
+            if (!list.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+            {
+                list.Add(normalized);
+            }
+        });
+    }
+}
+
+public sealed class WatchHistoryService
+{
+    private readonly CoreKernelService _kernel;
+    private readonly AppPreferencesStore _prefs;
+    private readonly string _mutexName;
+    private readonly TimeSpan _mutexTimeout;
+    private readonly HashSet<string> _countedNavKeys = new(StringComparer.OrdinalIgnoreCase);
+    private (DateTime LastWriteUtc, long Length)? _corruptFileStamp;
+
+    public WatchHistoryDocument Document { get; private set; } = new();
+    public string? StatusMessage { get; private set; }
+    public bool IsCorruptRecovery { get; private set; }
+    public string MutexName => _mutexName;
+
+    public WatchHistoryService(CoreKernelService kernel, AppPreferencesStore prefs, TimeSpan? mutexTimeout = null)
+    {
+        _kernel = kernel;
+        _prefs = prefs;
+        _mutexTimeout = mutexTimeout ?? TimeSpan.FromSeconds(5);
+        _mutexName = BuildMutexName(prefs.SupportDirectory);
+    }
+
+    private static string BuildMutexName(string supportDir)
+    {
+        string normalized = Path.GetFullPath(supportDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToLowerInvariant();
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
+        string prefix = Convert.ToHexString(hash)[..16];
+        return OperatingSystem.IsWindows()
+            ? $"Local\\Scena.WatchHistory.{prefix}"
+            : $"Scena.WatchHistory.{prefix}";
+    }
+
+    private bool WithHistoryMutex(Func<bool> action)
+    {
+        using var mutex = new Mutex(false, _mutexName);
+        bool acquired = false;
+        try
+        {
+            try
+            {
+                acquired = mutex.WaitOne(_mutexTimeout);
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+            if (!acquired)
+            {
+                StatusMessage = "Watch history is locked by another Scena window; skipped update to prevent data loss.";
+                return false;
+            }
+            return action();
+        }
+        finally
+        {
+            if (acquired)
+            {
+                mutex.ReleaseMutex();
+            }
+        }
+    }
+
+    public void Load()
+    {
+        if (!_kernel.IsAvailable)
+        {
+            StatusMessage = _kernel.UnavailableReason ?? "Native core unavailable; watch history cannot load.";
+            return;
+        }
+
+        if (IsCorruptRecovery && IsUnchangedCorruptFile())
+        {
+            return;
+        }
+
+        _ = WithHistoryMutex(() =>
+        {
+            if (IsCorruptRecovery && IsUnchangedCorruptFile())
+            {
+                return true;
+            }
+            LoadLocked();
+            return true;
+        });
+    }
+
+    private (DateTime LastWriteUtc, long Length)? TryGetHistoryFileStamp()
+    {
+        try
+        {
+            var info = new FileInfo(_prefs.WatchHistoryPath);
+            if (!info.Exists)
+            {
+                return null;
+            }
+            return (info.LastWriteTimeUtc, info.Length);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private bool IsUnchangedCorruptFile()
+    {
+        if (_corruptFileStamp is null)
+        {
+            return false;
+        }
+        var current = TryGetHistoryFileStamp();
+        return current is not null && current.Value == _corruptFileStamp.Value;
+    }
+
+    private void LoadLocked()
+    {
+        var result = _kernel.LoadWatchHistory(_prefs.WatchHistoryPath);
+        Document = result.Document;
+        if (result.Corrupt)
+        {
+            IsCorruptRecovery = true;
+            _corruptFileStamp = TryGetHistoryFileStamp();
+            StatusMessage = result.BackupSucceeded == true && !string.IsNullOrWhiteSpace(result.BackupPath)
+                ? $"Recovered from corrupt watch history. Backup saved to {result.BackupPath}. Recording paused."
+                : $"Watch history could not be parsed: {result.Error}. Recording paused.";
+        }
+        else
+        {
+            IsCorruptRecovery = false;
+            _corruptFileStamp = null;
+            StatusMessage = null;
+        }
+    }
+
+    public bool RecordWebChannelVisit(
+        ChannelInfo channel,
+        ParsedWatchItem item,
+        string? incomingArtworkUrl,
+        string? incomingProvenance,
+        string? navigationKey = null)
+    {
+        if (!_kernel.IsAvailable || Document.IsHistoryPaused || IsCorruptRecovery)
+        {
+            return false;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            if (Document.IsHistoryPaused || IsCorruptRecovery)
+            {
+                return false;
+            }
+
+            // Reload latest on-disk state so concurrent instances never clobber each other's entries.
+            LoadLocked();
+            if (Document.IsHistoryPaused || IsCorruptRecovery)
+            {
+                return false;
+            }
+
+            string navDedupeKey = string.IsNullOrWhiteSpace(navigationKey)
+                ? $"{channel.PluginId}|{item.CanonicalURL}"
+                : $"{channel.PluginId}|{item.CanonicalURL}|{navigationKey}";
+            bool shouldBumpPlayCount = navigationKey is null || !_countedNavKeys.Contains(navDedupeKey);
+
+            var canonical = _kernel.CanonicalEntryId("channel", pluginId: channel.PluginId, contentId: item.ContentID);
+            var existing = Document.Entries.FirstOrDefault(e => e.Id == canonical.EntryId);
+
+            string? artwork = incomingArtworkUrl ?? item.ArtworkURL;
+            string? prov = incomingProvenance ?? item.ArtworkStrategy;
+            string aspect = channel.CoverAspect;
+
+            if (existing is not null)
+            {
+                var merged = _kernel.MergeCover(
+                    existing.ArtworkPathOrURL,
+                    existing.CoverProvenance,
+                    existing.CoverAspect,
+                    artwork,
+                    prov,
+                    aspect);
+                existing.Title = item.Title;
+                existing.Subtitle = item.Subtitle ?? channel.Name;
+                existing.ResumeTarget = item.CanonicalURL;
+                existing.ArtworkPathOrURL = merged.ArtworkPathOrUrl;
+                existing.CoverProvenance = merged.CoverProvenance;
+                existing.CoverAspect = merged.CoverAspect ?? aspect;
+                existing.LastWatchedAt = DateTimeOffset.UtcNow.ToString("O");
+                if (shouldBumpPlayCount)
+                {
+                    existing.PlayCount++;
+                }
+            }
+            else
+            {
+                Document.Entries.Insert(0, new WatchHistoryEntry
+                {
+                    Id = canonical.EntryId,
+                    SourcePluginID = channel.PluginId,
+                    SourceKind = "webChannel",
+                    Title = item.Title,
+                    Subtitle = item.Subtitle ?? channel.Name,
+                    ResumeTarget = item.CanonicalURL,
+                    ArtworkPathOrURL = artwork,
+                    CoverAspect = aspect,
+                    CoverProvenance = prov,
+                    LastWatchedAt = DateTimeOffset.UtcNow.ToString("O"),
+                    PlayCount = 1,
+                });
+            }
+
+            Document.Entries = Document.Entries
+                .OrderByDescending(e => e.LastWatchedAt, StringComparer.Ordinal)
+                .Take(200)
+                .ToList();
+            bool saved;
+            try
+            {
+                saved = _kernel.SaveWatchHistory(_prefs.WatchHistoryPath, Document);
+            }
+            catch
+            {
+                saved = false;
+            }
+            if (saved && navigationKey is not null)
+            {
+                _countedNavKeys.Add(navDedupeKey);
+            }
+            return saved;
+        });
+    }
+
+    public static double? ResolveResumePosition(double? positionSeconds, bool isCompleted) =>
+        isCompleted ? 0 : positionSeconds;
+
+    public bool RecordLocalMediaVisit(
+        string filePathOrUrl,
+        string title,
+        string? subtitle,
+        string? artworkUrl = null,
+        double? positionSeconds = null,
+        double? durationSeconds = null,
+        string? navigationKey = null,
+        bool isCompletedOverride = false)
+    {
+        if (!_kernel.IsAvailable || string.IsNullOrWhiteSpace(filePathOrUrl) || Document.IsHistoryPaused || IsCorruptRecovery)
+        {
+            return false;
+        }
+
+        string trimmed = filePathOrUrl.Trim();
+        bool isStreamUrl = Uri.TryCreate(trimmed, UriKind.Absolute, out var streamUri)
+            && (string.Equals(streamUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(streamUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase));
+
+        if (isStreamUrl)
+        {
+            return RecordStreamVisit(streamUri!.AbsoluteUri, title, subtitle, artworkUrl, positionSeconds, durationSeconds, navigationKey, isCompletedOverride);
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(trimmed);
+        }
+        catch
+        {
+            return false;
+        }
+
+        if (IsPathHiddenCombined(fullPath))
+        {
+            return false;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            if (Document.IsHistoryPaused || IsCorruptRecovery)
+            {
+                return false;
+            }
+
+            LoadLocked();
+            if (Document.IsHistoryPaused || IsCorruptRecovery || IsPathHiddenCombined(fullPath))
+            {
+                return false;
+            }
+
+            var canonical = _kernel.CanonicalEntryId("local", path: fullPath);
+            string resumeTarget = canonical.CanonicalPath ?? fullPath;
+            string navDedupeKey = string.IsNullOrWhiteSpace(navigationKey)
+                ? $"local|{resumeTarget}"
+                : $"local|{resumeTarget}|{navigationKey}";
+            bool shouldBumpPlayCount = navigationKey is null || !_countedNavKeys.Contains(navDedupeKey);
+            bool isCompleted = isCompletedOverride || (durationSeconds is > 0 && positionSeconds is > 0
+                && positionSeconds.Value >= durationSeconds.Value * 0.95);
+
+            var existing = Document.Entries.FirstOrDefault(e => e.Id == canonical.EntryId);
+            if (existing is not null)
+            {
+                existing.Title = string.IsNullOrWhiteSpace(title) ? existing.Title : title;
+                if (!string.IsNullOrWhiteSpace(subtitle))
+                {
+                    existing.Subtitle = subtitle;
+                }
+                existing.ResumeTarget = resumeTarget;
+                if (positionSeconds.HasValue && double.IsFinite(positionSeconds.Value))
+                {
+                    existing.PositionSeconds = Math.Max(0, positionSeconds.Value);
+                }
+                if (durationSeconds is > 0 && double.IsFinite(durationSeconds.Value))
+                {
+                    existing.DurationSeconds = durationSeconds.Value;
+                }
+                existing.IsCompleted = isCompleted;
+                if (!string.IsNullOrWhiteSpace(artworkUrl))
+                {
+                    var merged = _kernel.MergeCover(
+                        existing.ArtworkPathOrURL,
+                        existing.CoverProvenance,
+                        existing.CoverAspect,
+                        artworkUrl,
+                        "official_poster",
+                        "poster");
+                    existing.ArtworkPathOrURL = merged.ArtworkPathOrUrl;
+                    existing.CoverProvenance = merged.CoverProvenance;
+                    existing.CoverAspect = merged.CoverAspect ?? "poster";
+                }
+                existing.LastWatchedAt = DateTimeOffset.UtcNow.ToString("O");
+                if (shouldBumpPlayCount)
+                {
+                    existing.PlayCount++;
+                }
+            }
+            else
+            {
+                string ext = Path.GetExtension(fullPath);
+                bool isAudio = LocalLibraryService.SupportedAudioExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase);
+                Document.Entries.Insert(0, new WatchHistoryEntry
+                {
+                    Id = canonical.EntryId,
+                    SourcePluginID = "com.scenaplayer.plugin.library",
+                    SourceKind = "localFile",
+                    Title = string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(fullPath) : title,
+                    Subtitle = subtitle ?? (isAudio ? "Local Audio" : "Local Video"),
+                    ResumeTarget = resumeTarget,
+                    ArtworkPathOrURL = artworkUrl,
+                    CoverAspect = isAudio ? "square" : "poster",
+                    CoverProvenance = string.IsNullOrWhiteSpace(artworkUrl) ? null : "official_poster",
+                    PositionSeconds = positionSeconds is > 0 && double.IsFinite(positionSeconds.Value) ? positionSeconds.Value : 0,
+                    DurationSeconds = durationSeconds is > 0 && double.IsFinite(durationSeconds.Value) ? durationSeconds.Value : null,
+                    IsCompleted = isCompleted,
+                    LastWatchedAt = DateTimeOffset.UtcNow.ToString("O"),
+                    PlayCount = 1,
+                });
+            }
+
+            return SaveTrimmedLocked(shouldBumpPlayCount ? navDedupeKey : null);
+        });
+    }
+
+    public bool RecordStreamVisit(
+        string streamUrl,
+        string title,
+        string? subtitle,
+        string? artworkUrl = null,
+        double? positionSeconds = null,
+        double? durationSeconds = null,
+        string? navigationKey = null,
+        bool isCompletedOverride = false)
+    {
+        if (!_kernel.IsAvailable || string.IsNullOrWhiteSpace(streamUrl) || Document.IsHistoryPaused || IsCorruptRecovery)
+        {
+            return false;
+        }
+        if (!Uri.TryCreate(streamUrl.Trim(), UriKind.Absolute, out var uri)
+            || !(string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            if (Document.IsHistoryPaused || IsCorruptRecovery)
+            {
+                return false;
+            }
+            LoadLocked();
+            if (Document.IsHistoryPaused || IsCorruptRecovery)
+            {
+                return false;
+            }
+
+            var canonical = _kernel.CanonicalEntryId("url", url: uri.AbsoluteUri);
+            string navDedupeKey = string.IsNullOrWhiteSpace(navigationKey)
+                ? $"url|{uri.AbsoluteUri}"
+                : $"url|{uri.AbsoluteUri}|{navigationKey}";
+            bool shouldBumpPlayCount = navigationKey is null || !_countedNavKeys.Contains(navDedupeKey);
+            bool isCompleted = isCompletedOverride || (durationSeconds is > 0 && positionSeconds is > 0
+                && positionSeconds.Value >= durationSeconds.Value * 0.95);
+
+            var existing = Document.Entries.FirstOrDefault(e => e.Id == canonical.EntryId);
+            if (existing is not null)
+            {
+                existing.Title = string.IsNullOrWhiteSpace(title) ? existing.Title : title;
+                if (!string.IsNullOrWhiteSpace(subtitle))
+                {
+                    existing.Subtitle = subtitle;
+                }
+                existing.ResumeTarget = uri.AbsoluteUri;
+                if (positionSeconds.HasValue && double.IsFinite(positionSeconds.Value))
+                {
+                    existing.PositionSeconds = Math.Max(0, positionSeconds.Value);
+                }
+                if (durationSeconds is > 0 && double.IsFinite(durationSeconds.Value))
+                {
+                    existing.DurationSeconds = durationSeconds.Value;
+                }
+                existing.IsCompleted = isCompleted;
+                existing.LastWatchedAt = DateTimeOffset.UtcNow.ToString("O");
+                if (shouldBumpPlayCount)
+                {
+                    existing.PlayCount++;
+                }
+            }
+            else
+            {
+                Document.Entries.Insert(0, new WatchHistoryEntry
+                {
+                    Id = canonical.EntryId,
+                    SourcePluginID = "com.scenaplayer.plugin.tubewall",
+                    SourceKind = "stream",
+                    Title = string.IsNullOrWhiteSpace(title) ? uri.Host : title,
+                    Subtitle = subtitle ?? uri.Host,
+                    ResumeTarget = uri.AbsoluteUri,
+                    ArtworkPathOrURL = artworkUrl,
+                    CoverAspect = "landscape",
+                    PositionSeconds = positionSeconds is > 0 && double.IsFinite(positionSeconds.Value) ? positionSeconds.Value : 0,
+                    DurationSeconds = durationSeconds is > 0 && double.IsFinite(durationSeconds.Value) ? durationSeconds.Value : null,
+                    IsCompleted = isCompleted,
+                    LastWatchedAt = DateTimeOffset.UtcNow.ToString("O"),
+                    PlayCount = 1,
+                });
+            }
+
+            return SaveTrimmedLocked(shouldBumpPlayCount ? navDedupeKey : null);
+        });
+    }
+
+    public bool RecordPodcastVisit(
+        PodcastEpisode episode,
+        string showTitle,
+        double? positionSeconds = null,
+        double? durationSeconds = null,
+        string? navigationKey = null,
+        bool isCompletedOverride = false)
+    {
+        if (!_kernel.IsAvailable || Document.IsHistoryPaused || IsCorruptRecovery)
+        {
+            return false;
+        }
+
+        string rawContentId = !string.IsNullOrWhiteSpace(episode.Id)
+            ? episode.Id
+            : (!string.IsNullOrWhiteSpace(episode.Guid) ? episode.Guid : episode.AudioUrl);
+        if (string.IsNullOrWhiteSpace(rawContentId))
+        {
+            return false;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            if (Document.IsHistoryPaused || IsCorruptRecovery)
+            {
+                return false;
+            }
+
+            LoadLocked();
+            if (Document.IsHistoryPaused || IsCorruptRecovery)
+            {
+                return false;
+            }
+
+            const string podcastPluginId = "com.scenaplayer.plugin.podcasts";
+            var canonical = _kernel.CanonicalEntryId("channel", pluginId: podcastPluginId, contentId: rawContentId);
+            string navDedupeKey = string.IsNullOrWhiteSpace(navigationKey)
+                ? $"{podcastPluginId}|{rawContentId}"
+                : $"{podcastPluginId}|{rawContentId}|{navigationKey}";
+            bool shouldBumpPlayCount = navigationKey is null || !_countedNavKeys.Contains(navDedupeKey);
+            bool isCompleted = isCompletedOverride || (durationSeconds is > 0 && positionSeconds is > 0
+                && positionSeconds.Value >= durationSeconds.Value * 0.95);
+
+            string? httpsArtwork = !string.IsNullOrWhiteSpace(episode.ArtworkUrl)
+                && Uri.TryCreate(episode.ArtworkUrl, UriKind.Absolute, out var artUri)
+                && string.Equals(artUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                ? artUri.AbsoluteUri
+                : null;
+
+            var existing = Document.Entries.FirstOrDefault(e => e.Id == canonical.EntryId);
+            if (existing is not null)
+            {
+                existing.Title = string.IsNullOrWhiteSpace(episode.Title) ? existing.Title : episode.Title;
+                existing.Subtitle = string.IsNullOrWhiteSpace(showTitle) ? "Podcast" : showTitle;
+                existing.ResumeTarget = episode.AudioUrl;
+                if (positionSeconds.HasValue && double.IsFinite(positionSeconds.Value))
+                {
+                    existing.PositionSeconds = Math.Max(0, positionSeconds.Value);
+                }
+                if (durationSeconds is > 0 && double.IsFinite(durationSeconds.Value))
+                {
+                    existing.DurationSeconds = durationSeconds.Value;
+                }
+                existing.IsCompleted = isCompleted;
+                if (httpsArtwork is not null)
+                {
+                    var merged = _kernel.MergeCover(
+                        existing.ArtworkPathOrURL,
+                        existing.CoverProvenance,
+                        existing.CoverAspect,
+                        httpsArtwork,
+                        "rss_artwork",
+                        "square");
+                    existing.ArtworkPathOrURL = merged.ArtworkPathOrUrl;
+                    existing.CoverProvenance = merged.CoverProvenance;
+                    existing.CoverAspect = merged.CoverAspect ?? "square";
+                }
+                existing.LastWatchedAt = DateTimeOffset.UtcNow.ToString("O");
+                if (shouldBumpPlayCount)
+                {
+                    existing.PlayCount++;
+                }
+            }
+            else
+            {
+                Document.Entries.Insert(0, new WatchHistoryEntry
+                {
+                    Id = canonical.EntryId,
+                    SourcePluginID = podcastPluginId,
+                    SourceKind = "podcast",
+                    Title = episode.Title,
+                    Subtitle = string.IsNullOrWhiteSpace(showTitle) ? "Podcast" : showTitle,
+                    ResumeTarget = episode.AudioUrl,
+                    ArtworkPathOrURL = httpsArtwork,
+                    CoverAspect = "square",
+                    CoverProvenance = httpsArtwork is not null ? "rss_artwork" : null,
+                    PositionSeconds = positionSeconds is > 0 && double.IsFinite(positionSeconds.Value) ? positionSeconds.Value : 0,
+                    DurationSeconds = durationSeconds is > 0 && double.IsFinite(durationSeconds.Value) ? durationSeconds.Value : episode.Duration,
+                    IsCompleted = isCompleted,
+                    LastWatchedAt = DateTimeOffset.UtcNow.ToString("O"),
+                    PlayCount = 1,
+                });
+            }
+
+            return SaveTrimmedLocked(shouldBumpPlayCount ? navDedupeKey : null);
+        });
+    }
+
+    private bool IsPathHiddenCombined(string fullPath)
+    {
+        var combined = _prefs.Current.HiddenFolders
+            .Concat(Document.HiddenFolderPaths)
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return combined.Count > 0 && _kernel.IsPathHidden(fullPath, combined).Hidden;
+    }
+
+    private bool SaveTrimmedLocked(string? navDedupeKeyToMark)
+    {
+        Document.Entries = Document.Entries
+            .OrderByDescending(e => e.LastWatchedAt, StringComparer.Ordinal)
+            .Take(200)
+            .ToList();
+        bool saved;
+        try
+        {
+            saved = _kernel.SaveWatchHistory(_prefs.WatchHistoryPath, Document);
+        }
+        catch
+        {
+            saved = false;
+        }
+        if (saved && navDedupeKeyToMark is not null)
+        {
+            _countedNavKeys.Add(navDedupeKeyToMark);
+        }
+        return saved;
+    }
+
+    public bool RemoveEntry(string entryId)
+    {
+        if (!_kernel.IsAvailable)
+        {
+            Document.Entries.RemoveAll(e => e.Id == entryId);
+            return false;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            LoadLocked();
+            Document.Entries.RemoveAll(e => e.Id == entryId);
+            // Always persist explicit user removals even while history recording is paused.
+            try
+            {
+                return _kernel.SaveWatchHistory(_prefs.WatchHistoryPath, Document);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Failed to save watch history removal: {ex.Message}";
+                return false;
+            }
+        });
+    }
+
+    public bool ClearHistory()
+    {
+        if (!_kernel.IsAvailable)
+        {
+            return false;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            if (!IsCorruptRecovery)
+            {
+                LoadLocked();
+            }
+            Document.Entries.Clear();
+            _countedNavKeys.Clear();
+            if (IsCorruptRecovery)
+            {
+                Document.IsHistoryPaused = false;
+                IsCorruptRecovery = false;
+                _corruptFileStamp = null;
+            }
+            try
+            {
+                bool saved = _kernel.SaveWatchHistory(_prefs.WatchHistoryPath, Document);
+                if (saved)
+                {
+                    StatusMessage = null;
+                }
+                return saved;
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Failed to clear watch history: {ex.Message}";
+                return false;
+            }
+        });
+    }
+
+    public bool SetPaused(bool paused)
+    {
+        if (!_kernel.IsAvailable)
+        {
+            return false;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            LoadLocked();
+            if (IsCorruptRecovery)
+            {
+                return false;
+            }
+            bool previousPaused = Document.IsHistoryPaused;
+            Document.IsHistoryPaused = paused;
+            try
+            {
+                bool saved = _kernel.SaveWatchHistory(_prefs.WatchHistoryPath, Document);
+                if (!saved)
+                {
+                    Document.IsHistoryPaused = previousPaused;
+                }
+                return saved;
+            }
+            catch (Exception ex)
+            {
+                Document.IsHistoryPaused = previousPaused;
+                StatusMessage = $"Failed to update watch history pause state: {ex.Message}";
+                return false;
+            }
+        });
+    }
+
+    public bool AddHiddenFolder(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+        {
+            return false;
+        }
+        string normalized;
+        try
+        {
+            normalized = Path.GetFullPath(folderPath.Trim());
+        }
+        catch
+        {
+            return false;
+        }
+
+        bool prefOk = _prefs.Update(p =>
+        {
+            if (!p.HiddenFolders.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+            {
+                p.HiddenFolders.Add(normalized);
+            }
+        });
+        if (!prefOk)
+        {
+            StatusMessage = "Failed to save hidden folder in preferences.";
+            return false;
+        }
+
+        if (!_kernel.IsAvailable)
+        {
+            return true;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            LoadLocked();
+            if (!Document.HiddenFolderPaths.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+            {
+                Document.HiddenFolderPaths.Add(normalized);
+            }
+            try
+            {
+                return _kernel.SaveWatchHistory(_prefs.WatchHistoryPath, Document);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Failed to persist hidden folder in watch history: {ex.Message}";
+                return false;
+            }
+        });
+    }
+
+    public bool RemoveHiddenFolder(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+        {
+            return false;
+        }
+
+        bool prefOk = _prefs.Update(p =>
+            p.HiddenFolders.RemoveAll(f => string.Equals(f, folderPath, StringComparison.OrdinalIgnoreCase)));
+        if (!prefOk)
+        {
+            StatusMessage = "Failed to update hidden folders in preferences.";
+            return false;
+        }
+
+        if (!_kernel.IsAvailable)
+        {
+            return true;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            LoadLocked();
+            Document.HiddenFolderPaths.RemoveAll(f => string.Equals(f, folderPath, StringComparison.OrdinalIgnoreCase));
+            try
+            {
+                return _kernel.SaveWatchHistory(_prefs.WatchHistoryPath, Document);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Failed to update hidden folders in watch history: {ex.Message}";
+                return false;
+            }
+        });
+    }
+}
+
+public sealed class LocalLibraryService
+{
+    public const int MaxRecursionDepth = 64;
+
+    public static readonly string[] SupportedVideoExtensions =
+    [
+        ".mp4", ".mkv", ".mov", ".m4v", ".avi", ".webm", ".ts", ".m2ts",
+    ];
+
+    public static readonly string[] SupportedAudioExtensions =
+    [
+        ".mp3", ".m4a", ".flac", ".wav", ".aiff", ".m4b", ".aac", ".ogg", ".opus",
+    ];
+
+    public static readonly string[] AllSupportedMediaExtensions =
+    [
+        .. SupportedVideoExtensions,
+        .. SupportedAudioExtensions,
+    ];
+
+    private static readonly HashSet<string> SupportedExtensions = new(AllSupportedMediaExtensions, StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] PosterCandidates = ["poster.jpg", "poster.png", "folder.jpg", "cover.jpg", "cover.png"];
+
+    private readonly CoreKernelService _kernel;
+    private readonly AppPreferencesStore _prefs;
+
+    public LocalLibraryService(CoreKernelService kernel, AppPreferencesStore prefs)
+    {
+        _kernel = kernel;
+        _prefs = prefs;
+    }
+
+    public static IEnumerable<string> EnumerateMediaFilesCycleSafe(string rootFolder, int maxDepth = MaxRecursionDepth)
+    {
+        if (string.IsNullOrWhiteSpace(rootFolder) || !Directory.Exists(rootFolder))
+        {
+            yield break;
+        }
+
+        string normalizedRoot;
+        try
+        {
+            normalizedRoot = Path.GetFullPath(rootFolder);
+        }
+        catch
+        {
+            yield break;
+        }
+
+        var enumOptions = new EnumerationOptions
+        {
+            RecurseSubdirectories = false,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
+        };
+
+        var visitedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stack = new Stack<(string Dir, int Depth)>();
+        visitedDirs.Add(normalizedRoot);
+        stack.Push((normalizedRoot, 0));
+
+        while (stack.Count > 0)
+        {
+            var (currentDir, depth) = stack.Pop();
+            IEnumerator<string>? fileEnum = null;
+            try
+            {
+                try
+                {
+                    fileEnum = Directory.EnumerateFiles(currentDir, "*", enumOptions).GetEnumerator();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException or ArgumentException)
+                {
+                    fileEnum = null;
+                }
+
+                while (fileEnum is not null)
+                {
+                    string file;
+                    try
+                    {
+                        if (!fileEnum.MoveNext())
+                        {
+                            break;
+                        }
+                        file = fileEnum.Current;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException or ArgumentException)
+                    {
+                        break;
+                    }
+
+                    string ext;
+                    try
+                    {
+                        ext = Path.GetExtension(file);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+                    if (SupportedExtensions.Contains(ext))
+                    {
+                        yield return file;
+                    }
+                }
+            }
+            finally
+            {
+                fileEnum?.Dispose();
+            }
+
+            if (depth >= maxDepth)
+            {
+                continue;
+            }
+
+            IEnumerator<string>? dirEnum = null;
+            try
+            {
+                try
+                {
+                    dirEnum = Directory.EnumerateDirectories(currentDir, "*", enumOptions).GetEnumerator();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException or ArgumentException)
+                {
+                    dirEnum = null;
+                }
+
+                while (dirEnum is not null)
+                {
+                    string subDir;
+                    try
+                    {
+                        if (!dirEnum.MoveNext())
+                        {
+                            break;
+                        }
+                        subDir = dirEnum.Current;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException or ArgumentException)
+                    {
+                        break;
+                    }
+
+                    try
+                    {
+                        var dirInfo = new DirectoryInfo(subDir);
+                        if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+                        {
+                            continue;
+                        }
+                        string normalizedSub = Path.GetFullPath(subDir);
+                        if (visitedDirs.Add(normalizedSub))
+                        {
+                            stack.Push((normalizedSub, depth + 1));
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException or ArgumentException)
+                    {
+                        continue;
+                    }
+                }
+            }
+            finally
+            {
+                dirEnum?.Dispose();
+            }
+        }
+    }
+
+    public List<LocalMediaItem> ScanFolders()
+    {
+        var items = new List<LocalMediaItem>();
+        if (!_kernel.IsAvailable)
+        {
+            return items;
+        }
+
+        bool hasImdbDb = File.Exists(_prefs.ImdbDatabasePath);
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string folder in _prefs.Current.LibraryFolders.ToList())
+        {
+            if (!Directory.Exists(folder))
+            {
+                continue;
+            }
+
+            foreach (string file in EnumerateMediaFilesCycleSafe(folder, MaxRecursionDepth))
+            {
+                string normalizedFile;
+                try
+                {
+                    normalizedFile = Path.GetFullPath(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    continue;
+                }
+
+                if (!seenPaths.Add(normalizedFile))
+                {
+                    continue;
+                }
+
+                if (_prefs.Current.HiddenFolders.Count > 0
+                    && _kernel.IsPathHidden(normalizedFile, _prefs.Current.HiddenFolders).Hidden)
+                {
+                    continue;
+                }
+
+                var parsed = _kernel.ParseMediaFilename(normalizedFile);
+                string? dir = Path.GetDirectoryName(normalizedFile);
+                string stem = Path.GetFileNameWithoutExtension(normalizedFile);
+                string? nfoPath = FindSidecarNfo(dir, stem);
+                NFOMetadata? nfo = null;
+                if (nfoPath is not null)
+                {
+                    try
+                    {
+                        nfo = _kernel.ParseNFO(File.ReadAllText(nfoPath));
+                    }
+                    catch
+                    {
+                        nfo = null;
+                    }
+                }
+
+                double? imdbRating = null;
+                long? imdbVotes = null;
+                if (hasImdbDb && !string.IsNullOrWhiteSpace(nfo?.ImdbID))
+                {
+                    try
+                    {
+                        var lookup = _kernel.LookupIMDbRating(_prefs.ImdbDatabasePath, nfo.ImdbID);
+                        if (lookup.Found && lookup.Record is not null)
+                        {
+                            imdbRating = lookup.Record.Rating;
+                            imdbVotes = lookup.Record.Votes;
+                        }
+                    }
+                    catch
+                    {
+                        // Leave rating null if DB read fails.
+                    }
+                }
+
+                var info = new FileInfo(normalizedFile);
+                items.Add(new LocalMediaItem
+                {
+                    FilePath = normalizedFile,
+                    FileName = info.Name,
+                    DisplayTitle = !string.IsNullOrWhiteSpace(nfo?.Title) ? nfo.Title! : parsed.Title,
+                    Kind = parsed.Kind,
+                    Year = nfo?.Year ?? parsed.Year,
+                    Season = nfo?.Season ?? parsed.Season,
+                    Episode = nfo?.Episode ?? parsed.Episode,
+                    EpisodeTitle = parsed.EpisodeTitle,
+                    Plot = nfo?.Plot,
+                    ImdbId = nfo?.ImdbID,
+                    TmdbId = nfo?.TmdbID,
+                    ImdbRating = imdbRating,
+                    ImdbVotes = imdbVotes,
+                    PosterPath = FindSidecarPoster(dir, stem),
+                    NfoPath = nfoPath,
+                    Genres = nfo?.Genres ?? [],
+                    SourceTags = parsed.SourceTags,
+                    Cast = nfo?.Cast ?? [],
+                    FileSizeBytes = info.Exists ? info.Length : 0,
+                    ModifiedAt = info.Exists ? info.LastWriteTimeUtc : DateTimeOffset.UtcNow,
+                });
+            }
+        }
+
+        return items
+            .OrderByDescending(i => i.ModifiedAt)
+            .ThenBy(i => i.DisplayTitle, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string? FindSidecarNfo(string? dir, string stem)
+    {
+        if (string.IsNullOrEmpty(dir))
+        {
+            return null;
+        }
+        string[] candidates =
+        [
+            Path.Combine(dir, stem + ".nfo"),
+            Path.Combine(dir, "movie.nfo"),
+            Path.Combine(dir, "tvshow.nfo"),
+        ];
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    private static string? FindSidecarPoster(string? dir, string stem)
+    {
+        if (string.IsNullOrEmpty(dir))
+        {
+            return null;
+        }
+        string stemPoster = Path.Combine(dir, stem + "-poster.jpg");
+        if (File.Exists(stemPoster))
+        {
+            return stemPoster;
+        }
+        foreach (string name in PosterCandidates)
+        {
+            string candidate = Path.Combine(dir, name);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+        return null;
+    }
+}
+
+public sealed class RatingsService
+{
+    private readonly CoreKernelService _kernel;
+    private readonly AppPreferencesStore _prefs;
+
+    public RatingsService(CoreKernelService kernel, AppPreferencesStore prefs)
+    {
+        _kernel = kernel;
+        _prefs = prefs;
+    }
+
+    public IMDbStatusResult GetIMDbStatus()
+    {
+        if (!_kernel.IsAvailable)
+        {
+            return new IMDbStatusResult { Exists = false, DbPath = _prefs.ImdbDatabasePath };
+        }
+        try
+        {
+            return _kernel.GetIMDbStatus(_prefs.ImdbDatabasePath);
+        }
+        catch
+        {
+            return new IMDbStatusResult { Exists = false, DbPath = _prefs.ImdbDatabasePath };
+        }
+    }
+
+    public IMDbLookupResult LookupIMDb(string tconst)
+    {
+        if (!_kernel.IsAvailable || !File.Exists(_prefs.ImdbDatabasePath))
+        {
+            return new IMDbLookupResult { Found = false };
+        }
+        try
+        {
+            return _kernel.LookupIMDbRating(_prefs.ImdbDatabasePath, tconst);
+        }
+        catch
+        {
+            return new IMDbLookupResult { Found = false };
+        }
+    }
+}

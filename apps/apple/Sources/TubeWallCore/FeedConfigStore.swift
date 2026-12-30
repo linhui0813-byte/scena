@@ -1,0 +1,290 @@
+import Foundation
+
+/// Delivery strategy for a scheduled TubeWall feed bucket.
+public enum FeedDeliveryMode: String, Codable, Sendable, CaseIterable, Identifiable {
+    case offlineNightly
+    case streamLive
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .offlineNightly: return "Offline Nightly"
+        case .streamLive: return "Stream Live"
+        }
+    }
+}
+
+/// Generic feed or keyword bucket configuration (zero site-specific names).
+public struct FeedItemConfig: Identifiable, Codable, Sendable, Equatable {
+    public let id: UUID
+    public var name: String
+    public var queryOrURL: String
+    public var tags: [String]
+    public var dailyCount: Int
+    public var maxHeight: Int
+    public var deliveryMode: FeedDeliveryMode
+    public var keepDays: Int
+    public var enabled: Bool
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        queryOrURL: String,
+        tags: [String] = [],
+        dailyCount: Int = 9,
+        maxHeight: Int = 1080,
+        deliveryMode: FeedDeliveryMode = .offlineNightly,
+        keepDays: Int = 7,
+        enabled: Bool = true
+    ) {
+        self.id = id
+        self.name = name
+        self.queryOrURL = queryOrURL
+        self.tags = tags
+        self.dailyCount = (dailyCount >= 16) ? 16 : 9
+        self.maxHeight = (maxHeight <= 720) ? 720 : 1080
+        self.deliveryMode = deliveryMode
+        self.keepDays = max(1, keepDays)
+        self.enabled = enabled
+    }
+}
+
+/// Root document persisted at `~/Library/Application Support/Scena/tubewall-feeds.json`.
+public struct TubeWallFeedsDocument: Codable, Sendable, Equatable {
+    public var version: Int
+    public var feeds: [FeedItemConfig]
+    public var scheduleHour: Int
+    public var scheduleMinute: Int
+    public var scheduleEnabled: Bool
+    public var boostSimilarToFavorites: Bool
+    public var trimWindowSeconds: Int
+
+    public init(
+        version: Int = 1,
+        feeds: [FeedItemConfig] = [],
+        scheduleHour: Int = 3,
+        scheduleMinute: Int = 0,
+        scheduleEnabled: Bool = false,
+        boostSimilarToFavorites: Bool = true,
+        trimWindowSeconds: Int = 30
+    ) {
+        self.version = version
+        self.feeds = feeds
+        self.scheduleHour = max(0, min(23, scheduleHour))
+        self.scheduleMinute = max(0, min(59, scheduleMinute))
+        self.scheduleEnabled = scheduleEnabled
+        self.boostSimilarToFavorites = boostSimilarToFavorites
+        self.trimWindowSeconds = (trimWindowSeconds >= 60) ? 60 : 30
+    }
+}
+
+/// Optional external provider template discovered from `FeedProviders/*.json`.
+public struct ExternalFeedProviderSpec: Identifiable, Codable, Sendable, Equatable {
+    public let id: String
+    public let name: String
+    public let summary: String
+    public let queryTemplate: String
+    public let defaultCount: Int?
+    public let defaultMaxHeight: Int?
+
+    public init(
+        id: String,
+        name: String,
+        summary: String,
+        queryTemplate: String,
+        defaultCount: Int? = nil,
+        defaultMaxHeight: Int? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.summary = summary
+        self.queryTemplate = queryTemplate
+        self.defaultCount = defaultCount
+        self.defaultMaxHeight = defaultMaxHeight
+    }
+}
+
+/// Pure Foundation persistence store for TubeWall feeds and external provider templates.
+public final class FeedConfigStore {
+    public let fileURL: URL
+    public let providersDirectory: URL
+
+    public static func defaultSupportDirectory() -> URL {
+        if let override = ProcessInfo.processInfo.environment["SCENA_SUPPORT_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        return base.appendingPathComponent("Scena", isDirectory: true)
+    }
+
+    public init(supportDirectory: URL = FeedConfigStore.defaultSupportDirectory()) {
+        self.fileURL = supportDirectory.appendingPathComponent("tubewall-feeds.json")
+        self.providersDirectory = supportDirectory.appendingPathComponent("FeedProviders", isDirectory: true)
+    }
+
+    public func load() -> TubeWallFeedsDocument {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            return TubeWallFeedsDocument()
+        }
+        guard let data = try? Data(contentsOf: fileURL),
+              let doc = try? JSONDecoder().decode(TubeWallFeedsDocument.self, from: data) else {
+            TubeWallCorruptFileBackup.preserve(at: fileURL)
+            return TubeWallFeedsDocument()
+        }
+        return doc
+    }
+
+    public func save(_ document: TubeWallFeedsDocument) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(document)
+        try data.write(to: fileURL, options: .atomic)
+    }
+
+    public func discoverExternalProviders() -> [ExternalFeedProviderSpec] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: providersDirectory.path),
+              let urls = try? fm.contentsOfDirectory(
+                at: providersDirectory,
+                includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles]
+              ) else {
+            return []
+        }
+        return urls
+            .filter { $0.pathExtension.lowercased() == "json" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .compactMap { url in
+                guard let data = try? Data(contentsOf: url) else { return nil }
+                return try? JSONDecoder().decode(ExternalFeedProviderSpec.self, from: data)
+            }
+    }
+}
+
+/// Validation errors raised when a TubeWall feed query/URL is unsafe or empty.
+public enum FeedValidationError: Error, LocalizedError, Equatable, Sendable {
+    case emptyQuery
+    case flagLikeQuery(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .emptyQuery:
+            return "Feed query or URL cannot be empty."
+        case .flagLikeQuery(let raw):
+            return "Feed query or URL '\(raw)' cannot start with '-'."
+        }
+    }
+}
+
+/// Generates clean macOS `launchd` plist XML for scheduled offline `yt-dlp` feeds.
+public enum LaunchdPlistGenerator {
+    public static let defaultLabel = "com.scenaplayer.tubewall.feeds"
+
+    public static func defaultPlistURL() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("LaunchAgents", isDirectory: true)
+            .appendingPathComponent("\(defaultLabel).plist")
+    }
+
+    public static func validateQueryOrURL(_ raw: String) throws -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw FeedValidationError.emptyQuery
+        }
+        guard !trimmed.hasPrefix("-") else {
+            throw FeedValidationError.flagLikeQuery(trimmed)
+        }
+        return trimmed
+    }
+
+    public static func ytDlpArguments(for feed: FeedItemConfig, outputDirectoryPath: String) throws -> [String] {
+        let validated = try validateQueryOrURL(feed.queryOrURL)
+        return [
+            "--no-overwrites",
+            "--write-info-json",
+            "--max-downloads",
+            String(feed.dailyCount),
+            "-P",
+            outputDirectoryPath,
+            "-f",
+            "bv*[height<=\(feed.maxHeight)]+ba/b[height<=\(feed.maxHeight)]/b",
+            "--",
+            validated
+        ]
+    }
+
+    public static func generatePlistXML(
+        label: String = defaultLabel,
+        document: TubeWallFeedsDocument,
+        feedsConfigPath: String,
+        outputDirectoryPath: String,
+        ytDlpExecutablePath: String = "/opt/homebrew/bin/yt-dlp",
+        scriptPath: String? = nil
+    ) -> String {
+        let args: [String]
+        if let scriptPath, !scriptPath.isEmpty {
+            args = [scriptPath, "--config", feedsConfigPath, "--output", outputDirectoryPath, "--yt-dlp", ytDlpExecutablePath]
+        } else {
+            let shellLoop = """
+            yt="$1"; out="$2"; shift 2
+            mkdir -p "$out"
+            while [ "$#" -ge 3 ]; do
+              count="$1"; height="$2"; query="$3"; shift 3
+              "$yt" --no-overwrites --write-info-json --max-downloads "$count" -P "$out" -f "bv*[height<=${height}]+ba/b[height<=${height}]/b" -- "$query"
+            done
+            """
+            var built = ["/bin/sh", "-c", shellLoop, "tubewall-feeds", ytDlpExecutablePath, outputDirectoryPath]
+            for feed in document.feeds where feed.enabled && feed.deliveryMode == .offlineNightly {
+                guard let validated = try? validateQueryOrURL(feed.queryOrURL) else {
+                    continue
+                }
+                built.append(String(feed.dailyCount))
+                built.append(String(feed.maxHeight))
+                built.append(validated)
+            }
+            args = built
+        }
+
+        let argLines = args.map { "        <string>\(xmlEscape($0))</string>" }.joined(separator: "\n")
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>Label</key>
+            <string>\(xmlEscape(label))</string>
+            <key>ProgramArguments</key>
+            <array>
+        \(argLines)
+            </array>
+            <key>StartCalendarInterval</key>
+            <dict>
+                <key>Hour</key>
+                <integer>\(document.scheduleHour)</integer>
+                <key>Minute</key>
+                <integer>\(document.scheduleMinute)</integer>
+            </dict>
+            <key>RunAtLoad</key>
+            <false/>
+            <key>StandardOutPath</key>
+            <string>\(xmlEscape(outputDirectoryPath))/feeds.out.log</string>
+            <key>StandardErrorPath</key>
+            <string>\(xmlEscape(outputDirectoryPath))/feeds.err.log</string>
+        </dict>
+        </plist>
+        """
+    }
+
+    private static func xmlEscape(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&apos;")
+    }
+}

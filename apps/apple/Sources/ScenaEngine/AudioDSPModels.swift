@@ -1,0 +1,275 @@
+import Foundation
+
+public enum AudioEQPreset: String, CaseIterable, Codable, Sendable, Identifiable {
+    case flat
+    case dialogue
+    case cinema
+    case lateNight
+    case bassBoost
+    case trebleLift
+    case music
+    case custom
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .flat: return "Flat"
+        case .dialogue: return "Dialogue / Voice"
+        case .cinema: return "Cinema"
+        case .lateNight: return "Late Night"
+        case .bassBoost: return "Bass Boost"
+        case .trebleLift: return "Treble Lift"
+        case .music: return "Music"
+        case .custom: return "Custom"
+        }
+    }
+
+    /// 10-band gains in dB for `[31.25, 62.5, 125, 250, 500, 1k, 2k, 4k, 8k, 16k]` Hz.
+    public var gainsDB: [Double] {
+        switch self {
+        case .flat, .custom: return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        case .dialogue: return [-2, -2, -1, 1, 3, 4.5, 4, 2, 0, -1]
+        case .cinema: return [3.5, 3, 1.5, 0, -0.5, 1, 2, 2.5, 3, 2]
+        case .lateNight: return [-8, -6, -3, 0, 2, 3.5, 2.5, 0, -1, -2]
+        case .bassBoost: return [6, 5.5, 4, 2, 0, 0, 0, 0, 0, 0]
+        case .trebleLift: return [0, 0, 0, 0, 0, 1, 2.5, 4, 5.5, 6]
+        case .music: return [3, 2.5, 1, 0, -1, 0, 1.5, 2.5, 3, 2]
+        }
+    }
+}
+
+public struct AudioDSPSettings: Codable, Equatable, Sendable {
+    public static let bandFrequencies: [Double] = [31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+    public static let bandLabels: [String] = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
+    public static let bandCount = 10
+    public static let bandQ = 1.414
+    public static let minGainDB = -12.0
+    public static let maxGainDB = 12.0
+    public static let minVolume = 0.0
+    public static let maxVolume = 2.0
+    public static let minDelayMs = 0
+    public static let maxDelayMs = 5000
+    public static let delayStepMs = 50
+
+    public var volume: Double { didSet { volume = Self.clampVolume(volume) } }
+    public var delayMs: Int { didSet { delayMs = Self.clampDelayMs(delayMs) } }
+    public var eqEnabled: Bool
+    public var eqPreset: AudioEQPreset
+    public var eqBandsDB: [Double]
+
+    public init(
+        volume: Double = 0.85,
+        delayMs: Int = 0,
+        eqEnabled: Bool = false,
+        eqPreset: AudioEQPreset = .flat,
+        eqBandsDB: [Double]? = nil
+    ) {
+        self.volume = Self.clampVolume(volume)
+        self.delayMs = Self.clampDelayMs(delayMs)
+        self.eqEnabled = eqEnabled
+        self.eqPreset = eqPreset
+        self.eqBandsDB = Self.normalizedBands(eqBandsDB ?? eqPreset.gainsDB)
+    }
+
+    public static func clampVolume(_ value: Double) -> Double {
+        guard value.isFinite else { return 1.0 }
+        return max(minVolume, min(maxVolume, value))
+    }
+
+    public static func clampDelayMs(_ value: Int) -> Int {
+        max(minDelayMs, min(maxDelayMs, value))
+    }
+
+    public static func clampGainDB(_ value: Double) -> Double {
+        guard value.isFinite else { return 0.0 }
+        return max(minGainDB, min(maxGainDB, value))
+    }
+
+    public static func normalizedBands(_ values: [Double]) -> [Double] {
+        var result = Array(repeating: 0.0, count: bandCount)
+        for idx in 0..<min(bandCount, values.count) {
+            result[idx] = clampGainDB(values[idx])
+        }
+        return result
+    }
+
+    public var hasActiveEQ: Bool {
+        eqEnabled && eqBandsDB.contains { abs($0) >= 0.01 }
+    }
+
+    public var isBoosted: Bool {
+        volume > 1.001
+    }
+
+    public var isBypassed: Bool {
+        !isBoosted && delayMs == 0 && !hasActiveEQ
+    }
+
+    public var playerVolume: Float {
+        Float(min(1.0, max(0.0, volume)))
+    }
+
+    public var preampGain: Float {
+        isBoosted ? Float(min(Self.maxVolume, volume)) : 1.0
+    }
+}
+
+public struct BiquadCoeffs: Sendable, Equatable {
+    public let b0: Double
+    public let b1: Double
+    public let b2: Double
+    public let a1: Double
+    public let a2: Double
+
+    public static let identity = BiquadCoeffs(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0)
+
+    /// RBJ Audio EQ Cookbook peaking filter, normalized by `a0`.
+    public static func peakingEQ(
+        sampleRate: Double,
+        frequency: Double,
+        q: Double = AudioDSPSettings.bandQ,
+        gainDB: Double
+    ) -> BiquadCoeffs {
+        guard sampleRate.isFinite, sampleRate > 0,
+              frequency.isFinite, frequency > 1, frequency < sampleRate * 0.49,
+              q.isFinite, q > 0,
+              gainDB.isFinite, abs(gainDB) >= 0.01 else {
+            return .identity
+        }
+        let a = pow(10.0, gainDB / 40.0)
+        let omega = 2.0 * .pi * frequency / sampleRate
+        let sinW = sin(omega)
+        let cosW = cos(omega)
+        let alpha = sinW / (2.0 * q)
+        let a0 = 1.0 + alpha / a
+        guard abs(a0) > 1e-12 else { return .identity }
+        return BiquadCoeffs(
+            b0: (1.0 + alpha * a) / a0,
+            b1: (-2.0 * cosW) / a0,
+            b2: (1.0 - alpha * a) / a0,
+            a1: (-2.0 * cosW) / a0,
+            a2: (1.0 - alpha / a) / a0
+        )
+    }
+}
+
+public enum AudioDSPMath {
+    public static let limiterThreshold: Float = 0.95
+    public static let limiterKnee: Float = 0.05
+    public static let limiterHeadroom: Float = 0.0499
+
+    /// Soft-knee `tanhf` limiter above `0.95`: strictly bounded in `[-0.9999, 0.9999]` (true `< 1.0` headroom).
+    @inline(__always)
+    public static func softLimit(_ sample: Float) -> Float {
+        let mag = abs(sample)
+        guard mag > limiterThreshold else { return sample }
+        let sign: Float = sample < 0 ? -1.0 : 1.0
+        let over = mag - limiterThreshold
+        return sign * (limiterThreshold + limiterHeadroom * tanhf(over / limiterKnee))
+    }
+
+    /// Processes a single float buffer in place without allocating memory.
+    /// Used identically by both the RT `MTAudioProcessingTap` callback and unit tests.
+    public static func processChannel(
+        samples: UnsafeMutablePointer<Float>,
+        frameCount: Int,
+        stride: Int,
+        channelIndex: Int,
+        preampGain: Float,
+        applyEQ: Bool,
+        coeffs: UnsafePointer<BiquadCoeffs>,
+        z1: UnsafeMutablePointer<Double>,
+        z2: UnsafeMutablePointer<Double>,
+        delaySamples: Int,
+        ringBuffer: UnsafeMutablePointer<Float>?,
+        ringCapacity: Int,
+        writeCursor: Int
+    ) {
+        let bandCount = AudioDSPSettings.bandCount
+        let zBase = channelIndex * bandCount
+        let useDelay = delaySamples > 0 && ringBuffer != nil && ringCapacity > delaySamples
+        let useBoost = preampGain > 1.001
+
+        for frame in 0..<frameCount {
+            let idx = frame * stride
+            var x = samples[idx]
+
+            if useDelay, let ring = ringBuffer {
+                let chBase = channelIndex * ringCapacity
+                let w = (writeCursor + frame) % ringCapacity
+                var r = w - delaySamples
+                if r < 0 { r += ringCapacity }
+                ring[chBase + w] = x
+                x = ring[chBase + r]
+            }
+
+            if applyEQ {
+                var y = Double(x)
+                for b in 0..<bandCount {
+                    let c = coeffs[b]
+                    let s1 = z1[zBase + b]
+                    let s2 = z2[zBase + b]
+                    let out = c.b0 * y + s1
+                    z1[zBase + b] = c.b1 * y - c.a1 * out + s2
+                    z2[zBase + b] = c.b2 * y - c.a2 * out
+                    y = out
+                }
+                x = Float(y)
+            }
+
+            if useBoost {
+                x = softLimit(x * preampGain)
+            } else if applyEQ && abs(x) > limiterThreshold {
+                x = softLimit(x)
+            }
+
+            samples[idx] = x
+        }
+    }
+}
+
+/// Persists Audio DSP preferences with corrupt-file sidecar backup.
+public enum AudioDSPSettingsStore {
+    public static func fileURL(appSupportDir: URL) -> URL {
+        appSupportDir.appendingPathComponent("audio-dsp.json")
+    }
+
+    public static func load(appSupportDir: URL, defaultVolume: Double = 0.85) -> AudioDSPSettings {
+        let url = fileURL(appSupportDir: appSupportDir)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else {
+            return AudioDSPSettings(volume: defaultVolume)
+        }
+        do {
+            let data = try Data(contentsOf: url)
+            return try JSONDecoder().decode(AudioDSPSettings.self, from: data)
+        } catch {
+            preserveCorruptBackup(at: url)
+            return AudioDSPSettings(volume: defaultVolume)
+        }
+    }
+
+    public static func save(_ settings: AudioDSPSettings, appSupportDir: URL) {
+        let url = fileURL(appSupportDir: appSupportDir)
+        do {
+            try FileManager.default.createDirectory(at: appSupportDir, withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(settings)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            return
+        }
+    }
+
+    private static func preserveCorruptBackup(at fileURL: URL) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else { return }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        let stamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let backup = fileURL.deletingLastPathComponent().appendingPathComponent("audio-dsp.corrupt.\(stamp).json")
+        try? fm.copyItem(at: fileURL, to: backup)
+    }
+}

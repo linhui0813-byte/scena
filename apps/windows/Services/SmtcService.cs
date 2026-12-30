@@ -1,0 +1,155 @@
+using Microsoft.UI.Dispatching;
+using Scena.Windows.Models;
+using Windows.Media;
+
+namespace Scena.Windows.Services;
+
+/// <summary>
+/// Integrates Scena's active playback source with Windows 11 SystemMediaTransportControls (SMTC)
+/// for unpackaged WinUI 3 apps via <see cref="SystemMediaTransportControlsInterop.GetForWindow"/>.
+/// </summary>
+public sealed class SmtcService : IDisposable
+{
+    private readonly PlaybackCoordinator _coordinator;
+    private readonly DispatcherQueue? _dispatcherQueue;
+    private SystemMediaTransportControls? _controls;
+    private bool _disposed;
+
+    public bool IsActive => _controls is not null;
+
+    public SmtcService(IntPtr hwnd, PlaybackCoordinator coordinator, DispatcherQueue? dispatcherQueue = null)
+    {
+        _coordinator = coordinator;
+        _dispatcherQueue = dispatcherQueue;
+
+        try
+        {
+            _controls = SystemMediaTransportControlsInterop.GetForWindow(hwnd);
+            if (_controls is not null)
+            {
+                _controls.IsEnabled = true;
+                _controls.IsPlayEnabled = false;
+                _controls.IsPauseEnabled = false;
+                _controls.IsNextEnabled = false;
+                _controls.IsPreviousEnabled = false;
+                _controls.PlaybackStatus = MediaPlaybackStatus.Stopped;
+                _controls.ButtonPressed += OnButtonPressed;
+                _coordinator.StateChanged += OnPlaybackStateChanged;
+                ApplySnapshot(_coordinator.Snapshot);
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"SMTC init skipped: {ex.Message}");
+            _controls = null;
+        }
+    }
+
+    private void OnButtonPressed(SystemMediaTransportControls sender, SystemMediaTransportControlsButtonPressedEventArgs args)
+    {
+        void Dispatch()
+        {
+            switch (args.Button)
+            {
+                case SystemMediaTransportControlsButton.Play:
+                    _coordinator.Play();
+                    break;
+                case SystemMediaTransportControlsButton.Pause:
+                    _coordinator.Pause();
+                    break;
+                case SystemMediaTransportControlsButton.Next:
+                    _coordinator.Next();
+                    break;
+                case SystemMediaTransportControlsButton.Previous:
+                    _coordinator.Previous();
+                    break;
+            }
+        }
+
+        if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
+        {
+            _dispatcherQueue.TryEnqueue(Dispatch);
+        }
+        else
+        {
+            Dispatch();
+        }
+    }
+
+    private void OnPlaybackStateChanged(object? sender, PlaybackSnapshot snapshot)
+    {
+        if (_disposed || _controls is null)
+        {
+            return;
+        }
+
+        if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
+        {
+            _dispatcherQueue.TryEnqueue(() => ApplySnapshot(snapshot));
+        }
+        else
+        {
+            ApplySnapshot(snapshot);
+        }
+    }
+
+    private void ApplySnapshot(PlaybackSnapshot snapshot)
+    {
+        if (_controls is null || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            var caps = _coordinator.ActiveCapabilities;
+            _controls.IsPlayEnabled = caps.CanPlay;
+            _controls.IsPauseEnabled = caps.CanPause;
+            _controls.IsNextEnabled = caps.CanNext;
+            _controls.IsPreviousEnabled = caps.CanPrevious;
+
+            _controls.PlaybackStatus = snapshot.SourceKind == PlaybackSourceKind.None
+                ? MediaPlaybackStatus.Stopped
+                : (snapshot.IsPlaying ? MediaPlaybackStatus.Playing : MediaPlaybackStatus.Paused);
+
+            var updater = _controls.DisplayUpdater;
+            if (snapshot.SourceKind == PlaybackSourceKind.Podcast)
+            {
+                updater.Type = MediaPlaybackType.Music;
+                updater.MusicProperties.Title = snapshot.Title;
+                updater.MusicProperties.Artist = snapshot.Subtitle;
+            }
+            else if (snapshot.SourceKind != PlaybackSourceKind.None)
+            {
+                updater.Type = MediaPlaybackType.Video;
+                updater.VideoProperties.Title = snapshot.Title;
+                updater.VideoProperties.Subtitle = snapshot.Subtitle;
+            }
+            else
+            {
+                updater.ClearAll();
+            }
+            updater.Update();
+        }
+        catch
+        {
+            // Ignore transient WinRT media metadata update errors during shutdown.
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        _coordinator.StateChanged -= OnPlaybackStateChanged;
+        if (_controls is not null)
+        {
+            _controls.ButtonPressed -= OnButtonPressed;
+            _controls.IsEnabled = false;
+            _controls = null;
+        }
+    }
+}

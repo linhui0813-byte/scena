@@ -1,0 +1,49 @@
+{
+  "id": "com.scenaplayer.plugin.xigua",
+  "name": "Xigua Video",
+  "version": "1.0.0",
+  "summary": "Watch Xigua Video mid- and long-form videos in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "play.square",
+    "homeURL": "https://www.ixigua.com/",
+    "allowedHosts": [
+      "ixigua.com",
+      "toutiao.com",
+      "byteimg.com",
+      "bytedance.com",
+      "snssdk.com",
+      "pstatp.com"
+    ],
+    "authHosts": [
+      "sso.toutiao.com",
+      "sso.douyin.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "xui.ptlogin2.qq.com"
+    ],
+    "historyPatterns": [
+      "^/[0-9]+"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "video",
+      "coverAspect": "landscape",
+      "drmProtected": false,
+      "coverStrategies": [
+        "ogImage",
+        "mediaSession",
+        "snapshot"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "none"
+    }
+  }
+}

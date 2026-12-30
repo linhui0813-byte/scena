@@ -1,0 +1,154 @@
+package ui
+
+import (
+	"testing"
+
+	"codeberg.org/puregotk/puregotk/v4/gdk"
+	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
+)
+
+func TestNextSidebarStateWideAndNarrow(t *testing.T) {
+	// Wide desktop: repeated toggle clicks MUST flip (false,true) <-> (true,true), NEVER (true,false)!
+	c, s := NextSidebarState(false, false, true)
+	if !c || !s {
+		t.Fatalf("wide click 1: expected (true,true), got (%v,%v)", c, s)
+	}
+	c, s = NextSidebarState(false, c, s)
+	if c || !s {
+		t.Fatalf("wide click 2 (P0-6 regression!): expected (false,true), got (%v,%v)", c, s)
+	}
+	c, s = NextSidebarState(false, c, s)
+	if !c || !s {
+		t.Fatalf("wide click 3: expected (true,true), got (%v,%v)", c, s)
+	}
+	c, s = NextSidebarState(false, c, s)
+	if c || !s {
+		t.Fatalf("wide click 4: expected (false,true), got (%v,%v)", c, s)
+	}
+
+	// Narrow mode: toggles content vs sidebar cleanly.
+	c, s = NextSidebarState(true, true, true)
+	if !c || s {
+		t.Fatalf("narrow click 1: expected (true,false), got (%v,%v)", c, s)
+	}
+	c, s = NextSidebarState(true, c, s)
+	if !c || !s {
+		t.Fatalf("narrow click 2: expected (true,true), got (%v,%v)", c, s)
+	}
+}
+
+func TestPlanStageAudioExclusionAndUnmute(t *testing.T) {
+	cinema := PlanStageAudio("cinema")
+	if cinema.PauseCinema || !cinema.PauseVideoWall || !cinema.PauseWebChannel || !cinema.MuteWebChannel {
+		t.Fatalf("unexpected cinema plan: %+v", cinema)
+	}
+	// Returning to WebChannel MUST unmute & unpause (P0-2)!
+	ch := PlanStageAudio("channel")
+	if !ch.PauseCinema || !ch.PauseVideoWall || ch.PauseWebChannel || ch.MuteWebChannel || ch.ActiveStage != "webchannel" {
+		t.Fatalf("P0-2 regression in channel audio plan: %+v", ch)
+	}
+	wall := PlanStageAudio("videowall")
+	if !wall.PauseCinema || wall.PauseVideoWall || !wall.PauseWebChannel || !wall.MuteWebChannel || wall.ActiveStage != "videowall" {
+		t.Fatalf("unexpected videowall plan: %+v", wall)
+	}
+	lib := PlanStageAudio("local-media")
+	if !lib.PauseVideoWall || !lib.PauseWebChannel || !lib.MuteWebChannel {
+		t.Fatalf("P1-7 regression: navigating to library must pause WebChannel & VideoWall: %+v", lib)
+	}
+}
+
+func TestTranslateGDKKeyToCEF(t *testing.T) {
+	// Letters must map to uppercase Windows VK 0x41..0x5A (NOT ASCII lowercase 0x61..0x7A!).
+	vk, txt, mods := TranslateGDKKeyToCEF('a', 'a', 0)
+	if vk != 0x41 || txt != "a" || mods != 0 {
+		t.Fatalf("lowercase 'a': got vk=%#x txt=%q mods=%d", vk, txt, mods)
+	}
+	// Ctrl+C sends Control flag and NO printable text.
+	vk, txt, mods = TranslateGDKKeyToCEF('c', 'c', uint32(gdk.ControlMaskValue))
+	if vk != 0x43 || txt != "" || mods != cefEventFlagControlDown {
+		t.Fatalf("Ctrl+C: got vk=%#x txt=%q mods=%d", vk, txt, mods)
+	}
+	// Special keys.
+	if vk, txt, _ := TranslateGDKKeyToCEF(gdkKeyReturn, '\r', 0); vk != 0x0D || txt != "\r" {
+		t.Fatalf("Return: got vk=%#x txt=%q", vk, txt)
+	}
+	if vk, _, _ := TranslateGDKKeyToCEF(gdkKeyBackSpace, 0, 0); vk != 0x08 {
+		t.Fatalf("BackSpace: got vk=%#x", vk)
+	}
+	if vk, _, _ := TranslateGDKKeyToCEF(gdkKeyLeft, 0, 0); vk != 0x25 {
+		t.Fatalf("Left: got vk=%#x", vk)
+	}
+	if vk, _, _ := TranslateGDKKeyToCEF(gdkKeyF1, 0, 0); vk != 0x70 {
+		t.Fatalf("F1: got vk=%#x", vk)
+	}
+	// Non-ASCII / CJK rune must pass through as UTF-8 text.
+	_, txt, _ = TranslateGDKKeyToCEF(0x01004E2D, '中', 0)
+	if txt != "中" {
+		t.Fatalf("CJK rune: expected '中', got %q", txt)
+	}
+}
+
+func TestActiveSubtitleTextStacksOverlappingBilingualCues(t *testing.T) {
+	cues := []coreabi.SubtitleCue{
+		{ID: 0, StartTime: 1.0, EndTime: 4.0, Text: "Hello world"},
+		{ID: 1, StartTime: 1.5, EndTime: 3.5, Text: "你好，世界"},
+		{ID: 2, StartTime: 1.5, EndTime: 3.5, Text: "Hello world"}, // duplicate must dedupe
+		{ID: 3, StartTime: 4.0, EndTime: 6.0, Text: "Next"},
+	}
+	got := ActiveSubtitleText(cues, 2.0)
+	want := "Hello world\n你好，世界"
+	if got != want {
+		t.Fatalf("expected %q, got %q", want, got)
+	}
+	if got := ActiveSubtitleText(cues, 4.0); got != "Next" {
+		t.Fatalf("expected 'Next' at half-open boundary 4.0, got %q", got)
+	}
+}
+
+func TestShiftTabAndCanonicalFileURI(t *testing.T) {
+	vk, _, mods := TranslateGDKKeyToCEF(gdkKeyISOLeftTab, 0, uint32(gdk.ShiftMaskValue))
+	if vk != 0x09 || mods != cefEventFlagShiftDown {
+		t.Fatalf("expected ISO_Left_Tab -> VK_TAB (0x09) + Shift, got vk=%#x mods=%d", vk, mods)
+	}
+	path, isLocal := canonicalLocalPath("file:///home/demo/My%20Podcast.mp3")
+	if !isLocal || path != "/home/demo/My Podcast.mp3" {
+		t.Fatalf("expected decoded local path from file:// URI, got path=%q isLocal=%v", path, isLocal)
+	}
+	if _, isLocal := canonicalLocalPath("https://example.com/ep1.mp3"); isLocal {
+		t.Fatal("https:// URL must not be treated as local file path")
+	}
+}
+
+func TestFileURINoDoubleDecodeAndCoverFanOut(t *testing.T) {
+	// %2520 MUST decode once to literal %20 (never double-decoded to space).
+	path, isLocal := canonicalLocalPath("file:///tmp/movie%2520final.mp4")
+	if !isLocal || path != "/tmp/movie%20final.mp4" {
+		t.Fatalf("expected single-decoded path '/tmp/movie%%20final.mp4', got %q (isLocal=%v)", path, isLocal)
+	}
+
+	// coverCache must notify ALL cards sharing the same in-flight artwork URL.
+	gate := make(chan struct{})
+	done := make(chan int, 2)
+	cc := &coverCache{
+		dir:      t.TempDir(),
+		inFlight: map[string][]func(string){},
+		failed:   map[string]bool{},
+		fetchFn: func(_, _ string) bool {
+			<-gate
+			return true
+		},
+	}
+	const url = "https://example.com/shared-cover.png"
+	if got := cc.resolveLocal(url, func(_ string) { done <- 1 }); got != "" {
+		t.Fatalf("expected empty on first miss, got %q", got)
+	}
+	if got := cc.resolveLocal(url, func(_ string) { done <- 2 }); got != "" {
+		t.Fatalf("expected empty on in-flight hit, got %q", got)
+	}
+	close(gate)
+	got1 := <-done
+	got2 := <-done
+	if got1+got2 != 3 {
+		t.Fatalf("expected both waiters (1 and 2) notified, got %d and %d", got1, got2)
+	}
+}

@@ -1,0 +1,3074 @@
+{
+  "app.name": {
+    "value": "Scena",
+    "description": "Application display name"
+  },
+  "app.tagline": {
+    "value": "专为 Apple 芯片打造的影院级模块化视频播放器",
+    "description": "Short subtitle"
+  },
+  "nav.watch": {
+    "value": "观看",
+    "description": "Primary sidebar section for local and curated viewing"
+  },
+  "nav.channels": {
+    "value": "频道",
+    "description": "Sidebar section for streaming web channels"
+  },
+  "nav.library": {
+    "value": "媒体库",
+    "description": "Library sidebar header"
+  },
+  "nav.nowPlaying": {
+    "value": "正在播放",
+    "description": "Active playback item label"
+  },
+  "nav.sources": {
+    "value": "来源",
+    "description": "Library folder sources label"
+  },
+  "nav.continueWatching": {
+    "value": "最近观看",
+    "description": "Recently Watched unified history sidebar item and shelf title"
+  },
+  "nav.recentlyWatched": {
+    "value": "最近畅享",
+    "description": "Recently Enjoyed unified history sidebar item and shelf title"
+  },
+  "nav.librarySection": {
+    "value": "媒体库",
+    "description": "Top sidebar section containing Recently Enjoyed and Local Media"
+  },
+  "nav.localMedia": {
+    "value": "本地媒体",
+    "description": "Sidebar item for browsing local media library folders"
+  },
+  "nav.sectionVideo": {
+    "value": "观看",
+    "description": "Sidebar section for Video Wall and video channels"
+  },
+  "nav.sectionAudio": {
+    "value": "聆听",
+    "description": "Sidebar section for Podcasts and audio/music channels"
+  },
+  "nav.sectionReading": {
+    "value": "阅读",
+    "description": "Sidebar section for reading channels such as Kindle and WeRead"
+  },
+  "nav.sectionOther": {
+    "value": "其他",
+    "description": "Sidebar section for custom channels"
+  },
+  "history.filterAll": {
+    "value": "全部",
+    "description": "Filter chip showing all Recently Enjoyed items"
+  },
+  "history.filterVideo": {
+    "value": "观看",
+    "description": "Filter chip showing video items in Recently Enjoyed"
+  },
+  "history.filterAudio": {
+    "value": "聆听",
+    "description": "Filter chip showing audio and podcast items in Recently Enjoyed"
+  },
+  "history.filterReading": {
+    "value": "阅读",
+    "description": "Filter chip showing reading items in Recently Enjoyed"
+  },
+  "history.filterEmpty": {
+    "value": "暂无%@内容",
+    "description": "Empty state title when a Recently Enjoyed domain filter has no entries"
+  },
+  "history.emptyTitle": {
+    "value": "暂无观看记录",
+    "description": "Empty Recently Watched view title"
+  },
+  "history.emptySubtitle": {
+    "value": "播放本地视频、打开流媒体链接，或观看 Netflix 与 Prime Video 后，内容将显示在此处。",
+    "description": "Empty Recently Watched view description"
+  },
+  "history.resumeOn": {
+    "value": "继续在",
+    "description": "Prefix for web channel resume pill"
+  },
+  "history.resume": {
+    "value": "继续播放",
+    "description": "Context menu resume action"
+  },
+  "history.remove": {
+    "value": "从最近观看中移除",
+    "description": "Context menu remove entry action"
+  },
+  "history.hideFolder": {
+    "value": "在最近观看中隐藏文件夹",
+    "description": "Context menu hide local folder action"
+  },
+  "history.revealInFinder": {
+    "value": "在访达中显示",
+    "description": "Context menu reveal local file in Finder action"
+  },
+  "history.localSource": {
+    "value": "本地",
+    "description": "Source badge for local files"
+  },
+  "history.urlSource": {
+    "value": "流媒体",
+    "description": "Source badge for direct or yt-dlp URL streams"
+  },
+  "history.tubeWallSource": {
+    "value": "视频墙",
+    "description": "Source badge for promoted Video Wall tiles"
+  },
+  "history.searchPlaceholder": {
+    "value": "搜索观看记录",
+    "description": "Search field placeholder in Recently Watched toolbar"
+  },
+  "settings.watchHistory": {
+    "value": "观看历史",
+    "description": "Settings General Watch History section title"
+  },
+  "settings.pauseHistory": {
+    "value": "暂停记录观看历史",
+    "description": "Toggle pausing watch history recording"
+  },
+  "settings.hiddenFolders": {
+    "value": "隐藏的文件夹",
+    "description": "Hidden folders exclusion list heading"
+  },
+  "settings.hiddenFoldersEmpty": {
+    "value": "暂无隐藏的文件夹。隐藏文件夹内的文件绝不会被记录或生成缩略图。",
+    "description": "Empty hidden folders hint"
+  },
+  "settings.addHiddenFolder": {
+    "value": "添加文件夹…",
+    "description": "Add a folder to the watch history exclusion list"
+  },
+  "settings.removeHiddenFolder": {
+    "value": "移除",
+    "description": "Remove a folder from the watch history exclusion list"
+  },
+  "settings.clearHistory": {
+    "value": "清除最近观看…",
+    "description": "Destructive button to wipe all watch history"
+  },
+  "settings.clearHistoryConfirmTitle": {
+    "value": "清除最近观看？",
+    "description": "Confirmation alert title for wiping history"
+  },
+  "settings.clearHistoryConfirmMessage": {
+    "value": "此操作将删除所有观看历史记录和缓存的缩略图，但会保留你的隐藏文件夹列表。",
+    "description": "Confirmation alert detail for wiping history"
+  },
+  "settings.clearHistoryAction": {
+    "value": "清除历史",
+    "description": "Destructive confirmation button label"
+  },
+  "nav.allVideos": {
+    "value": "全部视频",
+    "description": "Full media list section"
+  },
+  "library.inProgress": {
+    "value": "未看完",
+    "description": "Filter chip for partially watched local library videos"
+  },
+  "library.sort": {
+    "value": "排序",
+    "description": "Library sort menu label"
+  },
+  "library.sortTitle": {
+    "value": "标题",
+    "description": "Sort library items alphabetically by title"
+  },
+  "library.sortModified": {
+    "value": "修改日期",
+    "description": "Sort library items by file modified date"
+  },
+  "library.sortDuration": {
+    "value": "时长",
+    "description": "Sort library items by duration"
+  },
+  "library.sortRecentlyWatched": {
+    "value": "最近观看",
+    "description": "Sort library items by most recently watched"
+  },
+  "library.emptyInProgress": {
+    "value": "没有正在观看的视频",
+    "description": "Empty state title for In Progress filter"
+  },
+  "library.emptyInProgressHint": {
+    "value": "开始播放的视频在看完前会保留在此处。",
+    "description": "Empty state hint for In Progress filter"
+  },
+  "library.emptyFolder": {
+    "value": "此文件夹中没有视频",
+    "description": "Empty state title for selected folder with no videos"
+  },
+  "library.emptyFolderHint": {
+    "value": "此文件夹不包含受支持的视频文件。",
+    "description": "Empty state hint for selected folder with no videos"
+  },
+  "library.showAllVideos": {
+    "value": "显示全部视频",
+    "description": "Button to clear active library filter"
+  },
+  "library.play": {
+    "value": "播放",
+    "description": "Context menu play action"
+  },
+  "library.playFromStart": {
+    "value": "从头播放",
+    "description": "Context menu play from beginning action"
+  },
+  "library.openInVideoWall": {
+    "value": "在视频墙中打开",
+    "description": "Context menu open item in Video Wall"
+  },
+  "library.markWatched": {
+    "value": "标记为已观看",
+    "description": "Context menu mark video as watched"
+  },
+  "library.markUnwatched": {
+    "value": "标记为未观看",
+    "description": "Context menu mark video as unwatched"
+  },
+  "library.hideFolder": {
+    "value": "隐藏文件夹",
+    "description": "Context menu hide folder from history, library, and wall"
+  },
+  "library.removeSource": {
+    "value": "移除来源",
+    "description": "Context menu remove source folder"
+  },
+  "nav.inspector": {
+    "value": "检查器",
+    "description": "Inspector toggle label"
+  },
+  "nav.miniPlayer": {
+    "value": "迷你播放器",
+    "description": "Mini-player window title and command"
+  },
+  "nav.toggleSidebar": {
+    "value": "显示或隐藏边栏",
+    "description": "Peek or toggle the navigation sidebar"
+  },
+  "action.openFile": {
+    "value": "打开文件…",
+    "description": "Open media file command"
+  },
+  "action.openURL": {
+    "value": "打开链接…",
+    "description": "Open remote media URL sheet command"
+  },
+  "action.addFolder": {
+    "value": "添加文件夹…",
+    "description": "Add library folder source command"
+  },
+  "action.play": {
+    "value": "播放",
+    "description": "Play button label"
+  },
+  "action.pause": {
+    "value": "暂停",
+    "description": "Pause button label"
+  },
+  "action.skipBack": {
+    "value": "快退 10 秒",
+    "description": "Backward seek button label"
+  },
+  "action.skipForward": {
+    "value": "快进 10 秒",
+    "description": "Forward seek button label"
+  },
+  "action.mute": {
+    "value": "静音",
+    "description": "Mute toggle label"
+  },
+  "action.unmute": {
+    "value": "取消静音",
+    "description": "Unmute toggle label"
+  },
+  "action.loop": {
+    "value": "循环",
+    "description": "Loop playback toggle"
+  },
+  "action.dismiss": {
+    "value": "关闭",
+    "description": "Dismiss banner or error pill"
+  },
+  "action.retry": {
+    "value": "重试",
+    "description": "Retry failed media playback"
+  },
+  "action.openInDefaultApp": {
+    "value": "用默认应用打开",
+    "description": "Open media in system default application"
+  },
+  "action.expandToCinema": {
+    "value": "在主窗口中打开",
+    "description": "Expand Mini-Player back into Cinema stage"
+  },
+  "action.airplay": {
+    "value": "隔空播放",
+    "description": "AirPlay route picker button label and tooltip"
+  },
+  "airplay.activeTitle": {
+    "value": "正在通过隔空播放",
+    "description": "Active AirPlay video stage card title"
+  },
+  "airplay.externalSubtitleNote": {
+    "value": "外挂字幕仅在本地显示；隔空播放视频请使用内嵌字幕。",
+    "description": "Hint shown on AirPlay video card when an external subtitle overlay is selected"
+  },
+  "nav.muteSource": {
+    "value": "静音来源",
+    "description": "Sidebar button to mute live playing source"
+  },
+  "nav.unmuteSource": {
+    "value": "取消静音来源",
+    "description": "Sidebar button to unmute live playing source"
+  },
+  "subtitle.menuTitle": {
+    "value": "字幕",
+    "description": "Subtitle menu heading and button label"
+  },
+  "subtitle.off": {
+    "value": "关闭",
+    "description": "Disable subtitles option"
+  },
+  "subtitle.loadFile": {
+    "value": "加载字幕…",
+    "description": "Open panel action to load an external subtitle file"
+  },
+  "subtitle.embeddedSection": {
+    "value": "内嵌字幕",
+    "description": "Menu section for container subtitle tracks"
+  },
+  "subtitle.externalSection": {
+    "value": "外挂字幕",
+    "description": "Menu section for sidecar or loaded subtitle files"
+  },
+  "subtitle.delayMinus": {
+    "value": "−0.5秒",
+    "description": "Shift subtitle timing earlier by 0.5 seconds"
+  },
+  "subtitle.delayPlus": {
+    "value": "+0.5秒",
+    "description": "Delay subtitle timing later by 0.5 seconds"
+  },
+  "subtitle.delayReset": {
+    "value": "重置偏移",
+    "description": "Reset subtitle timing offset to zero"
+  },
+  "subtitle.offsetLabel": {
+    "value": "字幕偏移",
+    "description": "Subtitle timing offset label"
+  },
+  "subtitle.loaded": {
+    "value": "字幕已加载",
+    "description": "OSD message when an external subtitle loads"
+  },
+  "subtitle.none": {
+    "value": "无字幕",
+    "description": "Label when no subtitle tracks are available"
+  },
+  "subtitle.embeddedLabel": {
+    "value": "内嵌",
+    "description": "Source label for embedded subtitle track"
+  },
+  "subtitle.externalLabel": {
+    "value": "外挂",
+    "description": "Source label for external subtitle track"
+  },
+  "subtitle.settingsSection": {
+    "value": "字幕",
+    "description": "Settings Playback Subtitle Studio section title"
+  },
+  "subtitle.preview": {
+    "value": "预览",
+    "description": "Subtitle live preview label"
+  },
+  "subtitle.previewSample": {
+    "value": "Welcome to Scena — crisp bilingual subtitles.\n欢迎使用 Scena —— 清晰易读的中英字幕预览。",
+    "description": "Bilingual sample text shown in Subtitle Studio preview card"
+  },
+  "subtitle.size": {
+    "value": "字号",
+    "description": "Subtitle font size control label"
+  },
+  "subtitle.sizePresets": {
+    "value": "预设",
+    "description": "Subtitle font size presets row label"
+  },
+  "subtitle.sizeSmall": {
+    "value": "小",
+    "description": "Subtitle small size preset"
+  },
+  "subtitle.sizeMedium": {
+    "value": "中",
+    "description": "Subtitle medium size preset"
+  },
+  "subtitle.sizeLarge": {
+    "value": "大",
+    "description": "Subtitle large size preset"
+  },
+  "subtitle.sizeExtraLarge": {
+    "value": "特大",
+    "description": "Subtitle extra large size preset"
+  },
+  "subtitle.fontFamily": {
+    "value": "字体",
+    "description": "Subtitle font family picker label"
+  },
+  "subtitle.fontWeight": {
+    "value": "字重",
+    "description": "Subtitle font weight picker label"
+  },
+  "subtitle.textColor": {
+    "value": "颜色",
+    "description": "Subtitle text color picker label"
+  },
+  "subtitle.backdrop": {
+    "value": "背景",
+    "description": "Subtitle backdrop style picker label"
+  },
+  "subtitle.verticalPosition": {
+    "value": "位置",
+    "description": "Subtitle vertical position picker label"
+  },
+  "subtitle.verticalMargin": {
+    "value": "边距",
+    "description": "Subtitle vertical margin slider label"
+  },
+  "subtitle.resetStyle": {
+    "value": "重置字幕样式",
+    "description": "Reset all subtitle appearance options to defaults"
+  },
+  "subtitle.smallerText": {
+    "value": "缩小文字（−2pt）",
+    "description": "Decrease subtitle font size by 2pt"
+  },
+  "subtitle.largerText": {
+    "value": "放大文字（+2pt）",
+    "description": "Increase subtitle font size by 2pt"
+  },
+  "subtitle.resetSize": {
+    "value": "重置字号",
+    "description": "Reset subtitle font size to default"
+  },
+  "subtitle.openSettings": {
+    "value": "字幕设置…",
+    "description": "Open Settings Playback tab for Subtitle Studio"
+  },
+  "subtitle.fontSystem": {
+    "value": "SF Pro",
+    "description": "System font option"
+  },
+  "subtitle.fontPingFangSC": {
+    "value": "苹方-简",
+    "description": "PingFang SC font option"
+  },
+  "subtitle.fontHiraginoSans": {
+    "value": "冬青黑体",
+    "description": "Hiragino Sans font option"
+  },
+  "subtitle.fontRounded": {
+    "value": "SF 圆体",
+    "description": "SF Rounded font option"
+  },
+  "subtitle.fontSerif": {
+    "value": "New York",
+    "description": "New York serif font option"
+  },
+  "subtitle.fontMonospaced": {
+    "value": "SF 等宽",
+    "description": "SF Mono font option"
+  },
+  "subtitle.weightRegular": {
+    "value": "常规",
+    "description": "Regular subtitle weight"
+  },
+  "subtitle.weightMedium": {
+    "value": "中等",
+    "description": "Medium subtitle weight"
+  },
+  "subtitle.weightSemibold": {
+    "value": "半粗",
+    "description": "Semibold subtitle weight"
+  },
+  "subtitle.weightBold": {
+    "value": "粗体",
+    "description": "Bold subtitle weight"
+  },
+  "subtitle.colorWhite": {
+    "value": "白色",
+    "description": "White subtitle text color"
+  },
+  "subtitle.colorCinemaYellow": {
+    "value": "影院黄",
+    "description": "Warm cinema yellow subtitle text color"
+  },
+  "subtitle.colorCyan": {
+    "value": "青色",
+    "description": "Cyan subtitle text color"
+  },
+  "subtitle.backdropCinemaShadow": {
+    "value": "影院阴影",
+    "description": "Boxless multi-stop text shadow backdrop"
+  },
+  "subtitle.backdropTranslucentPill": {
+    "value": "半透明胶囊",
+    "description": "Soft translucent pill backdrop without border"
+  },
+  "subtitle.backdropHighContrastBox": {
+    "value": "高对比度底框",
+    "description": "Solid high-contrast backdrop box"
+  },
+  "subtitle.positionBottom": {
+    "value": "底部",
+    "description": "Bottom subtitle position"
+  },
+  "subtitle.positionLower": {
+    "value": "贴近底边",
+    "description": "Lower subtitle position closer to edge"
+  },
+  "subtitle.positionTop": {
+    "value": "顶部",
+    "description": "Top subtitle position below toolbar safe inset"
+  },
+  "osd.subtitleSizePrefix": {
+    "value": "字幕字号",
+    "description": "OSD prefix when resizing subtitles"
+  },
+  "osd.subtitleStyleReset": {
+    "value": "已重置字幕样式",
+    "description": "OSD message when resetting subtitle appearance"
+  },
+  "audio.menuTitle": {
+    "value": "音轨",
+    "description": "Audio track menu heading and button label"
+  },
+  "audio.none": {
+    "value": "无音轨",
+    "description": "Label when no audio tracks are listed"
+  },
+  "playback.speed": {
+    "value": "倍速",
+    "description": "Playback speed submenu label"
+  },
+  "playback.frameBack": {
+    "value": "上一帧",
+    "description": "Step backward one video frame"
+  },
+  "playback.frameForward": {
+    "value": "下一帧",
+    "description": "Step forward one video frame"
+  },
+  "osd.play": {
+    "value": "播放",
+    "description": "OSD feedback for play"
+  },
+  "osd.pause": {
+    "value": "暂停",
+    "description": "OSD feedback for pause"
+  },
+  "osd.muted": {
+    "value": "已静音",
+    "description": "OSD feedback when muted"
+  },
+  "osd.unmuted": {
+    "value": "已取消静音",
+    "description": "OSD feedback when unmuted"
+  },
+  "osd.subtitlesOff": {
+    "value": "已关闭字幕",
+    "description": "OSD feedback when subtitles are toggled off"
+  },
+  "osd.subtitlesOn": {
+    "value": "已开启字幕",
+    "description": "OSD feedback when subtitles are toggled on"
+  },
+  "osd.noSubtitle": {
+    "value": "无可用字幕",
+    "description": "OSD feedback when no subtitle track is available"
+  },
+  "osd.frameStepBack": {
+    "value": "−1 帧",
+    "description": "OSD feedback for stepping back one frame"
+  },
+  "osd.frameStepForward": {
+    "value": "+1 帧",
+    "description": "OSD feedback for stepping forward one frame"
+  },
+  "inspector.audioTrack": {
+    "value": "音频",
+    "description": "Inspector audio track row label"
+  },
+  "inspector.subtitles": {
+    "value": "字幕",
+    "description": "Inspector subtitle selection row label"
+  },
+  "inspector.subtitleOffset": {
+    "value": "字幕偏移",
+    "description": "Inspector subtitle timing offset label"
+  },
+  "settings.autoPauseAudioFocus": {
+    "value": "切换播放时自动暂停其他来源",
+    "description": "Toggle automatic audio focus pausing"
+  },
+  "settings.singleClickPause": {
+    "value": "单击视频画面播放或暂停",
+    "description": "Toggle single-click pause on Cinema video stage"
+  },
+  "settings.showMenuBarIcon": {
+    "value": "显示菜单栏图标",
+    "description": "Toggle Scena NSStatusItem menu bar presence"
+  },
+  "settings.dockAnimationEnabled": {
+    "value": "播放时动态显示程序坞图标",
+    "description": "Toggle animated reel Dock icon during playback"
+  },
+  "action.enterFullScreen": {
+    "value": "进入全屏幕",
+    "description": "Enter fullscreen button label"
+  },
+  "action.exitFullScreen": {
+    "value": "退出全屏幕",
+    "description": "Exit fullscreen button label"
+  },
+  "action.revealPlugins": {
+    "value": "打开插件文件夹",
+    "description": "Open external plugins folder in Finder"
+  },
+  "empty.libraryTitle": {
+    "value": "暂无视频",
+    "description": "Empty library title"
+  },
+  "empty.librarySubtitle": {
+    "value": "添加本地文件夹以浏览视频并接续播放。",
+    "description": "Empty library hint"
+  },
+  "empty.playerTitle": {
+    "value": "准备播放",
+    "description": "Empty cinema stage title"
+  },
+  "empty.playerSubtitle": {
+    "value": "打开视频文件或从媒体库中选择。",
+    "description": "Empty cinema stage hint"
+  },
+  "inspector.tracksInfo": {
+    "value": "轨道与信息",
+    "description": "Core inspector tab"
+  },
+  "inspector.noPluginData": {
+    "value": "无插件数据",
+    "description": "Shown when an external inspector plugin returns no items"
+  },
+  "inspector.noPluginDataDetail": {
+    "value": "此插件暂无当前视频的相关内容。",
+    "description": "Detail text when an external inspector plugin returns no data"
+  },
+  "inspector.inspecting": {
+    "value": "正在解析媒体…",
+    "description": "Shown while an external plugin inspects media"
+  },
+  "settings.general": {
+    "value": "通用",
+    "description": "Settings General tab"
+  },
+  "settings.appearance": {
+    "value": "外观",
+    "description": "Appearance picker label"
+  },
+  "settings.appearanceDark": {
+    "value": "深色",
+    "description": "Dark obsidian theater appearance"
+  },
+  "settings.appearanceSystem": {
+    "value": "跟随系统",
+    "description": "Follow macOS system appearance"
+  },
+  "settings.appearanceLight": {
+    "value": "浅色",
+    "description": "Light appearance"
+  },
+  "settings.playback": {
+    "value": "播放",
+    "description": "Settings Playback tab"
+  },
+  "settings.plugins": {
+    "value": "插件",
+    "description": "Settings Plugins tab"
+  },
+  "settings.pluginsHint": {
+    "value": "无需重启播放即可实时切换插件能力。将外部 JSON-RPC 或 .webChannel 插件放入 Application Support/Scena/Plugins。",
+    "description": "Settings Plugins explanation"
+  },
+  "plugins.sectionChannels": {
+    "value": "流媒体频道",
+    "description": "Settings Plugins streaming channels section title"
+  },
+  "plugins.sectionCore": {
+    "value": "核心与扩展插件",
+    "description": "Settings Plugins core and extension plugins section title"
+  },
+  "plugins.addChannel": {
+    "value": "添加频道…",
+    "description": "Button to open the Add Web Channel sheet"
+  },
+  "plugins.import": {
+    "value": "导入…",
+    "description": "Button to import an external plugin manifest or folder"
+  },
+  "plugins.importPrompt": {
+    "value": "导入",
+    "description": "NSOpenPanel confirm button for importing a plugin"
+  },
+  "plugins.importMessage": {
+    "value": "请选择包含 plugin.json 的插件文件夹或独立的 plugin.json 文件。",
+    "description": "NSOpenPanel prompt message for importing a plugin"
+  },
+  "plugins.reload": {
+    "value": "重新加载插件",
+    "description": "Reload external plugins from disk"
+  },
+  "plugins.searchPlaceholder": {
+    "value": "按名称、域名或 ID 筛选…",
+    "description": "Search field placeholder in Plugins settings"
+  },
+  "plugins.clearSearch": {
+    "value": "清除筛选",
+    "description": "Clear search filter button label"
+  },
+  "plugins.badgeBuiltIn": {
+    "value": "内置",
+    "description": "Badge shown on in-process built-in plugins"
+  },
+  "plugins.badgeExternal": {
+    "value": "外部",
+    "description": "Badge shown on removable external plugins"
+  },
+  "plugins.configure": {
+    "value": "配置频道",
+    "description": "Configure channel button label and tooltip"
+  },
+  "plugins.remove": {
+    "value": "移除插件",
+    "description": "Remove external plugin button label and tooltip"
+  },
+  "plugins.removeConfirmTitle": {
+    "value": "移除外部插件？",
+    "description": "Confirmation dialog title before deleting an external plugin"
+  },
+  "plugins.removeConfirmAction": {
+    "value": "移除插件",
+    "description": "Destructive confirmation button to remove an external plugin"
+  },
+  "plugins.noMatches": {
+    "value": "没有匹配当前筛选条件的插件。",
+    "description": "Empty state when plugin search filter returns no rows"
+  },
+  "plugins.dismissBanner": {
+    "value": "关闭提示",
+    "description": "Dismiss inline status banner in Plugins settings"
+  },
+  "plugins.done": {
+    "value": "完成",
+    "description": "Close channel configuration sheet"
+  },
+  "plugins.discoveryErrors": {
+    "value": "无效的插件文件夹",
+    "description": "Heading for plugins that failed manifest discovery"
+  },
+  "plugins.addChannelTitle": {
+    "value": "添加流媒体频道",
+    "description": "Title of Add Web Channel sheet"
+  },
+  "plugins.addChannelName": {
+    "value": "服务名称",
+    "description": "Service Name field label in Add Web Channel sheet"
+  },
+  "plugins.addChannelNamePlaceholder": {
+    "value": "例如 Disney+",
+    "description": "Service Name field placeholder"
+  },
+  "plugins.addChannelURL": {
+    "value": "主页链接",
+    "description": "Home URL field label in Add Web Channel sheet"
+  },
+  "plugins.addChannelURLPlaceholder": {
+    "value": "https://www.example.com",
+    "description": "Home URL field placeholder"
+  },
+  "plugins.addChannelIcon": {
+    "value": "图标",
+    "description": "Icon picker section label"
+  },
+  "plugins.addChannelAdvanced": {
+    "value": "高级",
+    "description": "Disclosure group for optional web channel settings"
+  },
+  "plugins.addChannelAllowedHosts": {
+    "value": "额外允许的域名",
+    "description": "Comma-separated allowed hosts field label"
+  },
+  "plugins.addChannelAllowedHostsPlaceholder": {
+    "value": "cdn.example.net, video.example.com",
+    "description": "Placeholder for extra allowed hosts"
+  },
+  "plugins.addChannelAuthHosts": {
+    "value": "登录/SSO 域名",
+    "description": "Comma-separated auth hosts field label"
+  },
+  "plugins.addChannelAuthHostsPlaceholder": {
+    "value": "auth.example.com",
+    "description": "Placeholder for auth hosts"
+  },
+  "plugins.addChannelHistoryPatterns": {
+    "value": "观看历史路径前缀",
+    "description": "Comma-separated history patterns field label"
+  },
+  "plugins.addChannelHistoryPatternsPlaceholder": {
+    "value": "/watch/, /video/",
+    "description": "Placeholder for history URL prefixes"
+  },
+  "plugins.addChannelSummary": {
+    "value": "简介",
+    "description": "Optional summary field label"
+  },
+  "plugins.addChannelSummaryPlaceholder": {
+    "value": "显示在设置中的可选说明",
+    "description": "Placeholder for optional channel summary"
+  },
+  "plugins.addChannelSubmit": {
+    "value": "添加频道",
+    "description": "Primary submit button in Add Web Channel sheet"
+  },
+  "plugins.addChannelURLHint": {
+    "value": "仅允许 https:// 链接，频道主机名会自动加入允许列表。",
+    "description": "Helper text under Home URL"
+  },
+  "plugins.addChannelNameError": {
+    "value": "请输入服务名称。",
+    "description": "Inline validation error for empty service name"
+  },
+  "plugins.addChannelURLError": {
+    "value": "请输入有效的 https:// 链接。",
+    "description": "Inline validation error for invalid Home URL"
+  },
+  "openURL.title": {
+    "value": "打开链接",
+    "description": "Open URL sheet heading"
+  },
+  "openURL.placeholder": {
+    "value": "https://example.com/video",
+    "description": "URL input field placeholder"
+  },
+  "openURL.directStream": {
+    "value": "直连流媒体链接",
+    "description": "Shown when no URL resolver plugin is active"
+  },
+  "openURL.resolving": {
+    "value": "正在解析流媒体…",
+    "description": "Shown while a URL resolver plugin resolves a link"
+  },
+  "openURL.cancel": {
+    "value": "取消",
+    "description": "Cancel button in Open URL sheet"
+  },
+  "openURL.open": {
+    "value": "打开",
+    "description": "Confirm button in Open URL sheet"
+  },
+  "status.ready": {
+    "value": "就绪",
+    "description": "Idle status"
+  },
+  "status.playing": {
+    "value": "正在播放",
+    "description": "Active playback status"
+  },
+  "status.paused": {
+    "value": "已暂停",
+    "description": "Paused status"
+  },
+  "nav.tubeWall": {
+    "value": "视频墙",
+    "description": "Video Wall workspace stage sidebar label"
+  },
+  "nav.stages": {
+    "value": "观看",
+    "description": "Sidebar section for workspace stage plugins"
+  },
+  "tubeWall.director": {
+    "value": "导播",
+    "description": "Video Wall Director menu label"
+  },
+  "settings.tubeWall": {
+    "value": "视频墙",
+    "description": "Settings Video Wall tab label"
+  },
+  "settings.channelsAndPlugins": {
+    "value": "频道与插件",
+    "description": "Consolidated Channels and Plugins settings tab title"
+  },
+  "settings.channels": {
+    "value": "频道",
+    "description": "Settings Channels tab title"
+  },
+  "settings.webChannelsMasterToggle": {
+    "value": "启用网页频道",
+    "description": "Master toggle to show or hide all web channels"
+  },
+  "settings.webChannelsMasterDescription": {
+    "value": "关闭后将隐藏侧边栏中的网页频道并释放活跃会话，同时保留登录状态、排序和偏好设置。",
+    "description": "Helper description under the Enable Web Channels master toggle"
+  },
+  "settings.webChannelsDisabledBanner": {
+    "value": "网页频道已关闭。活跃会话已释放；登录状态、排序及单个频道设置已保留。",
+    "description": "Banner shown on Channels tab when master toggle is off"
+  },
+  "settings.channelsFooter": {
+    "value": "用户频道保存在 {path}/Channels/。Plugins/ 中的旧版网页频道仍会以只读方式识别。",
+    "description": "Footer text on Channels settings tab"
+  },
+  "settings.importedChannelRedirect": {
+    "value": "已将网页频道“{name}”导入到 Channels/。",
+    "description": "Feedback banner when a webChannel manifest imported from Plugins tab is routed to Channels/"
+  },
+  "settings.revealSupportFolder": {
+    "value": "显示",
+    "description": "Reveal Application Support folder in Finder"
+  },
+  "settings.application": {
+    "value": "应用程序",
+    "description": "General tab application section title"
+  },
+  "settings.presenceAndMiniPlayer": {
+    "value": "状态栏与迷你播放器",
+    "description": "General tab presence and mini-player section title"
+  },
+  "settings.name": {
+    "value": "名称",
+    "description": "Application name label"
+  },
+  "settings.version": {
+    "value": "版本",
+    "description": "Application version label"
+  },
+  "settings.supportFolder": {
+    "value": "支持文件夹",
+    "description": "Support folder row label"
+  },
+  "settings.keepMiniOnTop": {
+    "value": "迷你播放器始终置顶",
+    "description": "Mini-player floating level toggle"
+  },
+  "settings.defaults": {
+    "value": "默认设置",
+    "description": "Playback tab defaults section title"
+  },
+  "settings.backends": {
+    "value": "播放引擎",
+    "description": "Playback tab backends section title"
+  },
+  "settings.volume": {
+    "value": "音量",
+    "description": "Volume label"
+  },
+  "settings.enableVideoWall": {
+    "value": "启用视频墙",
+    "description": "Button to enable Video Wall plugin"
+  },
+  "settings.enableVideoWallHint": {
+    "value": "启用视频墙以配置布局、导播节奏、合集和订阅源。",
+    "description": "Empty state description when Video Wall is disabled"
+  },
+  "channels.categoryAll": {
+    "value": "全部",
+    "description": "Channel filter chip showing all categories"
+  },
+  "channels.categoryInternational": {
+    "value": "国际",
+    "description": "International streaming channels category"
+  },
+  "channels.categoryCN": {
+    "value": "华语",
+    "description": "Chinese streaming channels category"
+  },
+  "channels.categoryMusic": {
+    "value": "聆听",
+    "description": "Audio and podcasts streaming channels category"
+  },
+  "channels.categoryReading": {
+    "value": "阅读",
+    "description": "E-book and web reader channels category"
+  },
+  "channels.categoryCustom": {
+    "value": "自定义",
+    "description": "User-added custom streaming channels category"
+  },
+  "channels.pin": {
+    "value": "置顶频道",
+    "description": "Pin streaming channel to top of sidebar"
+  },
+  "channels.unpin": {
+    "value": "取消置顶",
+    "description": "Unpin streaming channel"
+  },
+  "channels.moveUp": {
+    "value": "上移",
+    "description": "Move channel earlier in sidebar order"
+  },
+  "channels.moveDown": {
+    "value": "下移",
+    "description": "Move channel later in sidebar order"
+  },
+  "channels.pinnedSection": {
+    "value": "已置顶",
+    "description": "Pinned channels section header"
+  },
+  "tray.openFile": {
+    "value": "打开文件…",
+    "description": "Menu bar tray open file item"
+  },
+  "tray.recentlyWatched": {
+    "value": "最近畅享",
+    "description": "Menu bar tray recent history submenu"
+  },
+  "tray.noHistory": {
+    "value": "无最近项目",
+    "description": "Empty recent history submenu item"
+  },
+  "tray.showWindow": {
+    "value": "显示 Scena",
+    "description": "Menu bar tray show main window item"
+  },
+  "tray.quit": {
+    "value": "退出 Scena",
+    "description": "Menu bar tray quit item"
+  },
+  "inspector.mediaInfo": {
+    "value": "媒体信息",
+    "description": "Cinema inspector media metadata section title"
+  },
+  "inspector.tracks": {
+    "value": "轨道",
+    "description": "Cinema inspector tracks section title"
+  },
+  "inspector.noMediaOpen": {
+    "value": "未打开媒体",
+    "description": "Empty inspector heading"
+  },
+  "inspector.noMediaOpenHint": {
+    "value": "打开视频以查看容器元数据、音轨和字幕。",
+    "description": "Empty inspector description"
+  },
+  "inspector.actions": {
+    "value": "操作",
+    "description": "Inspector actions section title"
+  },
+  "inspector.quality": {
+    "value": "画质",
+    "description": "Media quality row label"
+  },
+  "inspector.resolution": {
+    "value": "分辨率",
+    "description": "Media resolution row label"
+  },
+  "inspector.size": {
+    "value": "大小",
+    "description": "Media file size row label"
+  },
+  "wall.shortcuts": {
+    "value": "快捷键",
+    "description": "Video Wall keyboard shortcuts popover label"
+  },
+  "wall.collections": {
+    "value": "合集",
+    "description": "Video Wall collections section title"
+  },
+  "wall.newCollection": {
+    "value": "新建合集",
+    "description": "Create new Video Wall collection button"
+  },
+  "wall.collectionPrompt": {
+    "value": "例如：科幻、纪录片",
+    "description": "Placeholder prompt for new Video Wall collection text field"
+  },
+  "wall.addCollection": {
+    "value": "添加",
+    "description": "Button label to add a new Video Wall collection"
+  },
+  "plugins.configureShort": {
+    "value": "配置",
+    "description": "Compact button label to configure a streaming channel"
+  },
+  "plugins.addOrImport": {
+    "value": "添加",
+    "description": "Menu label for adding a channel, importing a plugin, or revealing plugins folder"
+  },
+  "plugins.category": {
+    "value": "分类",
+    "description": "Channel category filter picker label"
+  },
+  "inspector.defaultAudio": {
+    "value": "默认音轨",
+    "description": "Fallback label for audio track with undetermined language"
+  },
+  "wall.renameCollection": {
+    "value": "重命名",
+    "description": "Rename Video Wall collection action"
+  },
+  "wall.deleteCollection": {
+    "value": "删除",
+    "description": "Delete Video Wall collection action"
+  },
+  "wall.directorPresetCalm": {
+    "value": "舒缓",
+    "description": "Slow relaxed Director switching preset"
+  },
+  "wall.directorPresetBalanced": {
+    "value": "均衡",
+    "description": "Default balanced Director switching preset"
+  },
+  "wall.directorPresetEnergetic": {
+    "value": "紧凑",
+    "description": "Fast energetic Director switching preset"
+  },
+  "wall.advanced": {
+    "value": "高级",
+    "description": "Advanced disclosure group heading"
+  },
+  "wall.targetDisplay": {
+    "value": "主舞台显示器",
+    "description": "Display picker label for Dual Hero output"
+  },
+  "webChannel.sendToVideoWall": {
+    "value": "发送到视频墙",
+    "description": "Send current channel stream URL to Video Wall"
+  },
+  "webChannel.allowHostAndReload": {
+    "value": "允许域名并重新加载",
+    "description": "Add blocked host to channel allowlist and reload"
+  },
+  "webChannel.findPlaceholder": {
+    "value": "在页面中查找…",
+    "description": "Find bar text field placeholder for web channels"
+  },
+  "inspector.channelInfo": {
+    "value": "频道",
+    "description": "Inspector section title for web channels"
+  },
+  "inspector.wallInfo": {
+    "value": "视频墙",
+    "description": "Inspector section title for Video Wall"
+  },
+  "inspector.bookmarks": {
+    "value": "书签",
+    "description": "Inspector bookmarks list title"
+  },
+  "tubeWall.emptyTitle": {
+    "value": "视频墙为空",
+    "description": "Empty TubeWall title"
+  },
+  "tubeWall.emptySubtitle": {
+    "value": "添加文件夹到本地媒体库、在此打开文件夹或播放网络流链接。",
+    "description": "Empty TubeWall description"
+  },
+  "tubeWall.openFolder": {
+    "value": "打开文件夹…",
+    "description": "Open local folder into TubeWall"
+  },
+  "tubeWall.streamURL": {
+    "value": "流媒体链接…",
+    "description": "Open web stream URL into TubeWall"
+  },
+  "tubeWall.onStage": {
+    "value": "正在主映",
+    "description": "Active hero badge label"
+  },
+  "tubeWall.upNext": {
+    "value": "即将切换",
+    "description": "Incoming hero anticipation pill prefix"
+  },
+  "tubeWall.nextCut": {
+    "value": "立即切换",
+    "description": "Advance Director to next hero tile"
+  },
+  "tubeWall.preCue": {
+    "value": "预定位",
+    "description": "Toggle pre-cueing background tiles near peaks"
+  },
+  "tubeWall.favorite": {
+    "value": "收藏",
+    "description": "Toggle favorite status"
+  },
+  "tubeWall.superFavorite": {
+    "value": "超级收藏",
+    "description": "Toggle super-favorite status"
+  },
+  "tubeWall.bookmarkMoment": {
+    "value": "标记书签",
+    "description": "Drop moment bookmark marker on scrubber"
+  },
+  "tubeWall.trimClip": {
+    "value": "剪辑高光片段",
+    "description": "Losslessly trim clip around current moment"
+  },
+  "tubeWall.moveToTrash": {
+    "value": "移到废纸篓",
+    "description": "Move tile media to Trash with undo"
+  },
+  "tubeWall.undoTrash": {
+    "value": "撤销",
+    "description": "Restore most recently trashed media"
+  },
+  "tubeWall.movedToTrash": {
+    "value": "已移到废纸篓",
+    "description": "Undo toast prefix message"
+  },
+  "tubeWall.dualDisplayActive": {
+    "value": "双屏输出已启用",
+    "description": "Shown when hero window runs on secondary display"
+  },
+  "tubeWall.dualDisplaySingle": {
+    "value": "连接第二台显示器即可全屏幕输出主舞台。",
+    "description": "Fallback note when only one display is attached"
+  },
+  "tubeWall.boostSimilar": {
+    "value": "提升相似收藏权重",
+    "description": "Toggle local taste-profile scoring in Director"
+  },
+  "tubeWall.fetchNow": {
+    "value": "立即刷新",
+    "description": "Run feed fetcher manually"
+  },
+  "nav.streaming": {
+    "value": "频道",
+    "description": "Sidebar section for streaming web channel plugins"
+  },
+  "nav.netflix": {
+    "value": "Netflix",
+    "description": "Netflix streaming channel sidebar label"
+  },
+  "nav.primeVideo": {
+    "value": "Prime Video",
+    "description": "Amazon Prime Video streaming channel sidebar label"
+  },
+  "settings.netflix": {
+    "value": "Netflix",
+    "description": "Settings Netflix tab label"
+  },
+  "settings.primeVideo": {
+    "value": "Prime Video",
+    "description": "Settings Prime Video tab label"
+  },
+  "webChannel.back": {
+    "value": "返回",
+    "description": "Web channel back navigation button"
+  },
+  "webChannel.forward": {
+    "value": "前进",
+    "description": "Web channel forward navigation button"
+  },
+  "webChannel.reload": {
+    "value": "重新加载",
+    "description": "Web channel reload button"
+  },
+  "webChannel.stop": {
+    "value": "停止加载",
+    "description": "Web channel stop loading button"
+  },
+  "webChannel.home": {
+    "value": "主页",
+    "description": "Web channel home button"
+  },
+  "webChannel.copyLink": {
+    "value": "拷贝链接",
+    "description": "Copy current channel URL to pasteboard"
+  },
+  "webChannel.more": {
+    "value": "频道操作",
+    "description": "Overflow menu label for web channel actions"
+  },
+  "webChannel.region": {
+    "value": "地区",
+    "description": "Web channel region preset picker label"
+  },
+  "webChannel.openInSafari": {
+    "value": "在 Safari 浏览器中打开",
+    "description": "Open current channel page in Safari"
+  },
+  "webChannel.signOut": {
+    "value": "退出登录/清除会话",
+    "description": "Clear isolated website data store for this channel"
+  },
+  "webChannel.signOutConfirmTitle": {
+    "value": "清除会话数据？",
+    "description": "Confirmation dialog title before wiping channel cookies"
+  },
+  "webChannel.signOutConfirmAction": {
+    "value": "清除会话",
+    "description": "Destructive action button confirming session clear"
+  },
+  "webChannel.userAgent": {
+    "value": "用户代理",
+    "description": "Safari Desktop User-Agent override field label"
+  },
+  "webChannel.userAgentReset": {
+    "value": "重置为 Safari 默认值",
+    "description": "Reset channel User-Agent override to default Safari string"
+  },
+  "webChannel.userAgentHint": {
+    "value": "留空将使用内置 macOS Safari 桌面版用户代理以支持 FairPlay DRM 播放。",
+    "description": "Explanation for User-Agent override setting"
+  },
+  "queue.sectionTitle": {
+    "value": "接下来播放",
+    "description": "Inspector Up Next episode queue section title"
+  },
+  "queue.autoNext": {
+    "value": "自动播放下一集",
+    "description": "Toggle automatic advancement to next sibling media file"
+  },
+  "queue.next": {
+    "value": "下一集",
+    "description": "Advance to next episode in queue"
+  },
+  "queue.previous": {
+    "value": "上一集",
+    "description": "Return to previous episode in queue"
+  },
+  "queue.empty": {
+    "value": "此文件夹中没有其他视频。",
+    "description": "Empty queue hint"
+  },
+  "queue.privateBadge": {
+    "value": "私密会话",
+    "description": "Shown when queue comes from a hidden folder and is never persisted"
+  },
+  "chapters.sectionTitle": {
+    "value": "章节",
+    "description": "Inspector chapters section title"
+  },
+  "chapters.previous": {
+    "value": "上一章节",
+    "description": "Jump to previous chapter"
+  },
+  "chapters.next": {
+    "value": "下一章节",
+    "description": "Jump to next chapter"
+  },
+  "subtitle.primarySection": {
+    "value": "主字幕",
+    "description": "Primary subtitle track menu section"
+  },
+  "subtitle.secondarySection": {
+    "value": "副字幕",
+    "description": "Secondary subtitle track menu section"
+  },
+  "subtitle.secondaryTopAnchored": {
+    "value": "副字幕固定在顶部",
+    "description": "Toggle top-anchoring for secondary dual subtitles"
+  },
+  "subtitle.dualEmbeddedWarning": {
+    "value": "同时显示两条内嵌字幕需要 libmpv（M3）",
+    "description": "Honest AVFoundation single embedded subtitle limit notice"
+  },
+  "transform.sectionTitle": {
+    "value": "视频",
+    "description": "Inspector video transform section title"
+  },
+  "transform.aspect": {
+    "value": "画面比例",
+    "description": "Video aspect ratio mode label"
+  },
+  "transform.zoom": {
+    "value": "缩放",
+    "description": "Video zoom slider label"
+  },
+  "transform.rotate": {
+    "value": "旋转 90°",
+    "description": "Rotate video clockwise by 90 degrees"
+  },
+  "transform.flipH": {
+    "value": "水平翻转",
+    "description": "Mirror video horizontally"
+  },
+  "transform.flipV": {
+    "value": "垂直翻转",
+    "description": "Mirror video vertically"
+  },
+  "transform.reset": {
+    "value": "重置变换",
+    "description": "Reset aspect, zoom, rotation, and flip"
+  },
+  "abLoop.sectionTitle": {
+    "value": "A–B 循环",
+    "description": "A-B loop section label"
+  },
+  "abLoop.setA": {
+    "value": "设为 A 点",
+    "description": "Set A-B loop start point"
+  },
+  "abLoop.setB": {
+    "value": "设为 B 点",
+    "description": "Set A-B loop end point"
+  },
+  "abLoop.clear": {
+    "value": "清除循环",
+    "description": "Clear A-B loop points"
+  },
+  "abLoop.tooShort": {
+    "value": "B 点须晚于 A 点 0.2 秒以上",
+    "description": "Validation note when B is too close to A"
+  },
+  "screenshot.save": {
+    "value": "保存画面截图",
+    "description": "Save PNG screenshot of current video frame"
+  },
+  "screenshot.copy": {
+    "value": "拷贝画面截图",
+    "description": "Copy PNG screenshot of current video frame to clipboard"
+  },
+  "screenshot.includeSubtitles": {
+    "value": "截图包含字幕",
+    "description": "Toggle compositing active subtitles into exported PNGs"
+  },
+  "screenshot.saved": {
+    "value": "已保存截图",
+    "description": "OSD confirmation after saving screenshot"
+  },
+  "screenshot.copied": {
+    "value": "已拷贝截图",
+    "description": "OSD confirmation after copying screenshot"
+  },
+  "audio.dspSection": {
+    "value": "音频 DSP",
+    "description": "Audio Boost, Delay, and EQ section title"
+  },
+  "audio.boost": {
+    "value": "音量",
+    "description": "Volume boost slider label up to 200%"
+  },
+  "audio.delay": {
+    "value": "音频延迟",
+    "description": "Positive audio delay slider/stepper label"
+  },
+  "audio.delayReset": {
+    "value": "0 毫秒",
+    "description": "Reset audio delay label"
+  },
+  "audio.eqEnable": {
+    "value": "10 段均衡器",
+    "description": "Toggle 10-band graphic equalizer"
+  },
+  "audio.eqPreset": {
+    "value": "预设",
+    "description": "EQ preset picker label"
+  },
+  "audio.dspUnavailable": {
+    "value": "此流媒体不支持音频 DSP",
+    "description": "Fail-closed inline message for non-tappable DRM or live HLS streams"
+  },
+  "audio.resetDSP": {
+    "value": "重置音频",
+    "description": "Reset delay and EQ settings"
+  },
+  "audio.boostHint": {
+    "value": "超过 100% 时已启用软限幅保护。",
+    "description": "Subtle note when preamp boost is engaged"
+  },
+  "toolbar.more": {
+    "value": "更多",
+    "description": "Compact toolbar label for overflow actions menu"
+  },
+  "toolbar.stop": {
+    "value": "停止",
+    "description": "Compact toolbar label to stop page loading"
+  },
+  "toolbar.addFolder": {
+    "value": "添加文件夹",
+    "description": "Compact toolbar label to add a library folder"
+  },
+  "toolbar.openFile": {
+    "value": "打开文件",
+    "description": "Compact toolbar label to open a media file"
+  },
+  "toolbar.openURL": {
+    "value": "打开链接",
+    "description": "Compact toolbar label to open a remote media URL"
+  },
+  "toolbar.refresh": {
+    "value": "刷新",
+    "description": "Compact toolbar label to refresh current content"
+  },
+  "toolbar.openFolder": {
+    "value": "打开文件夹",
+    "description": "Compact toolbar label to open a folder on Video Wall"
+  },
+  "toolbar.streamURL": {
+    "value": "流媒体链接",
+    "description": "Compact toolbar label to stream a URL on Video Wall"
+  },
+  "toolbar.clearHistory": {
+    "value": "清除",
+    "description": "Compact toolbar label to clear watch history"
+  },
+  "toolbar.addFeed": {
+    "value": "添加订阅",
+    "description": "Compact toolbar label to subscribe to a podcast RSS feed"
+  },
+  "nav.podcasts": {
+    "value": "播客",
+    "description": "Open-RSS Podcasts sidebar label"
+  },
+  "tray.previousTrack": {
+    "value": "上一曲",
+    "description": "Skip to previous track on active web channel"
+  },
+  "tray.nextTrack": {
+    "value": "下一曲",
+    "description": "Skip to next track on active web channel"
+  },
+  "tray.popOutMiniPlayer": {
+    "value": "迷你播放器",
+    "description": "Pop out playback into floating Mini-Player"
+  },
+  "tray.openMainWindow": {
+    "value": "在 Scena 中打开",
+    "description": "Bring main window forward from tray popover"
+  },
+  "tray.nothingPlaying": {
+    "value": "未在播放",
+    "description": "Idle hero card title in tray popover"
+  },
+  "tray.nothingPlayingHint": {
+    "value": "在下方选择视频、播客或频道。",
+    "description": "Idle hero card hint in tray popover"
+  },
+  "tray.quickSwitch": {
+    "value": "快速切换",
+    "description": "Tray popover quick route switch section heading"
+  },
+  "tray.settings": {
+    "value": "设置…",
+    "description": "Open Settings from tray popover footer"
+  },
+  "tray.playFromChannel": {
+    "value": "频道播放",
+    "description": "Fallback subtitle for web channel tray hero card"
+  },
+  "podcasts.title": {
+    "value": "播客",
+    "description": "Podcasts stage title"
+  },
+  "podcasts.addFeed": {
+    "value": "添加订阅",
+    "description": "Open Add Podcast Feed sheet"
+  },
+  "podcasts.addFeedTitle": {
+    "value": "添加播客订阅源",
+    "description": "Add Podcast Feed sheet heading"
+  },
+  "podcasts.feedURLPlaceholder": {
+    "value": "https://example.com/feed.xml",
+    "description": "RSS feed URL field placeholder"
+  },
+  "podcasts.searchPlaceholder": {
+    "value": "搜索播客…",
+    "description": "Podcast directory search field placeholder"
+  },
+  "podcasts.importOPML": {
+    "value": "导入 OPML…",
+    "description": "Import OPML subscriptions file button"
+  },
+  "podcasts.exportOPML": {
+    "value": "导出 OPML…",
+    "description": "Export OPML subscriptions file button"
+  },
+  "podcasts.refreshAll": {
+    "value": "刷新",
+    "description": "Refresh all subscribed podcast feeds"
+  },
+  "podcasts.unsubscribe": {
+    "value": "取消订阅",
+    "description": "Unsubscribe from a podcast show"
+  },
+  "podcasts.curated": {
+    "value": "精选推荐",
+    "description": "Curated starter podcast feeds section"
+  },
+  "podcasts.filterAll": {
+    "value": "全部",
+    "description": "Show all podcast episodes"
+  },
+  "podcasts.filterUnplayed": {
+    "value": "未播放",
+    "description": "Show unplayed podcast episodes"
+  },
+  "podcasts.filterDownloaded": {
+    "value": "已下载",
+    "description": "Show downloaded podcast episodes"
+  },
+  "podcasts.download": {
+    "value": "下载",
+    "description": "Download podcast episode for offline listening"
+  },
+  "podcasts.cancelDownload": {
+    "value": "取消",
+    "description": "Cancel active podcast download"
+  },
+  "podcasts.deleteDownload": {
+    "value": "删除下载",
+    "description": "Remove downloaded episode audio file"
+  },
+  "podcasts.revealInFinder": {
+    "value": "在访达中显示",
+    "description": "Show downloaded podcast file in Finder"
+  },
+  "podcasts.markPlayed": {
+    "value": "标记为已播放",
+    "description": "Mark podcast episode as played"
+  },
+  "podcasts.markUnplayed": {
+    "value": "标记为未播放",
+    "description": "Mark podcast episode as unplayed"
+  },
+  "podcasts.voiceClarity": {
+    "value": "人声清晰",
+    "description": "Apply Vocal Clarity EQ preset for spoken-word audio"
+  },
+  "podcasts.emptyShowsTitle": {
+    "value": "暂无播客",
+    "description": "Empty subscribed podcasts heading"
+  },
+  "podcasts.emptyShowsSubtitle": {
+    "value": "订阅 RSS 源、搜索目录或导入 OPML 文件。",
+    "description": "Empty subscribed podcasts hint"
+  },
+  "podcasts.emptyEpisodesTitle": {
+    "value": "暂无单集",
+    "description": "Empty podcast episode list heading"
+  },
+  "podcasts.emptyEpisodesSubtitle": {
+    "value": "选择节目或刷新订阅源以浏览单集。",
+    "description": "Empty podcast episode list hint"
+  },
+  "podcasts.resume": {
+    "value": "继续",
+    "description": "Resume partially played podcast episode"
+  },
+  "podcasts.play": {
+    "value": "播放",
+    "description": "Play podcast episode"
+  },
+  "podcasts.subscribed": {
+    "value": "已订阅",
+    "description": "Badge shown when directory result is already subscribed"
+  },
+  "podcasts.subscribe": {
+    "value": "订阅",
+    "description": "Subscribe to RSS feed button"
+  },
+  "podcasts.search": {
+    "value": "搜索",
+    "description": "Trigger podcast directory search"
+  },
+  "podcasts.importShort": {
+    "value": "导入…",
+    "description": "Compact Import OPML button label"
+  },
+  "podcasts.exportShort": {
+    "value": "导出…",
+    "description": "Compact Export OPML button label"
+  },
+  "podcasts.playbackSpeed": {
+    "value": "节目倍速",
+    "description": "Per-show podcast playback rate picker label"
+  },
+  "podcasts.speedDefault": {
+    "value": "默认",
+    "description": "Use default playback rate for podcast show"
+  },
+  "tray.showShort": {
+    "value": "显示",
+    "description": "Compact tray footer button to show Scena window"
+  },
+  "tray.openShort": {
+    "value": "打开…",
+    "description": "Compact tray footer button to open a media file"
+  },
+  "tray.quitShort": {
+    "value": "退出",
+    "description": "Compact tray footer button to quit Scena"
+  },
+  "audio.outputDevice": {
+    "value": "音频输出",
+    "description": "Per-app audio output device picker label"
+  },
+  "audio.outputSystemDefault": {
+    "value": "系统默认",
+    "description": "Follow macOS default audio output device"
+  },
+  "audio.outputWebChannelNote": {
+    "value": "网页频道跟随 macOS 系统默认音频输出。",
+    "description": "Honest scope caption for AVPlayer-only audio routing"
+  },
+  "audio.outputDisconnectedFallback": {
+    "value": "输出设备已断开 — 已切回系统默认",
+    "description": "OSD notice when selected output device is unplugged"
+  },
+  "subtitle.secondaryOffsetLabel": {
+    "value": "副字幕延迟",
+    "description": "Secondary subtitle timing delay label"
+  },
+  "queue.repeat": {
+    "value": "循环模式",
+    "description": "Queue repeat mode label"
+  },
+  "queue.repeatOff": {
+    "value": "不循环",
+    "description": "Disable repeat mode"
+  },
+  "queue.repeatAll": {
+    "value": "列表循环",
+    "description": "Repeat entire queue"
+  },
+  "queue.repeatOne": {
+    "value": "单集循环",
+    "description": "Repeat current item"
+  },
+  "queue.shuffle": {
+    "value": "随机播放",
+    "description": "Toggle queue shuffle mode"
+  },
+  "queue.remove": {
+    "value": "从队列移除",
+    "description": "Remove an item from Up Next queue"
+  },
+  "sleepTimer.title": {
+    "value": "睡眠定时器",
+    "description": "Sleep timer feature title and menu heading"
+  },
+  "sleepTimer.off": {
+    "value": "关闭",
+    "description": "Turn off sleep timer"
+  },
+  "sleepTimer.15m": {
+    "value": "15 分钟",
+    "description": "Sleep timer 15 minute preset"
+  },
+  "sleepTimer.30m": {
+    "value": "30 分钟",
+    "description": "Sleep timer 30 minute preset"
+  },
+  "sleepTimer.45m": {
+    "value": "45 分钟",
+    "description": "Sleep timer 45 minute preset"
+  },
+  "sleepTimer.60m": {
+    "value": "60 分钟",
+    "description": "Sleep timer 60 minute preset"
+  },
+  "sleepTimer.endOfItem": {
+    "value": "当前项目结束时",
+    "description": "Stop playback when current item finishes"
+  },
+  "sleepTimer.fading": {
+    "value": "正在淡出…",
+    "description": "Sleep timer active fade-out status"
+  },
+  "sleepTimer.set": {
+    "value": "睡眠定时器已开启",
+    "description": "OSD confirmation when sleep timer starts"
+  },
+  "sleepTimer.cancelled": {
+    "value": "睡眠定时器已关闭",
+    "description": "OSD confirmation when sleep timer cancels"
+  },
+  "shortcuts.title": {
+    "value": "键盘快捷键",
+    "description": "Keyboard shortcuts reference sheet title"
+  },
+  "shortcuts.menuItem": {
+    "value": "键盘快捷键…",
+    "description": "Help menu item opening keyboard shortcuts sheet"
+  },
+  "shortcuts.groupPlayback": {
+    "value": "播放",
+    "description": "Shortcuts section for playback controls"
+  },
+  "shortcuts.groupSubtitles": {
+    "value": "字幕",
+    "description": "Shortcuts section for subtitle controls"
+  },
+  "shortcuts.groupNavigation": {
+    "value": "导航",
+    "description": "Shortcuts section for navigation and windows"
+  },
+  "shortcuts.groupVideoWall": {
+    "value": "视频墙",
+    "description": "Shortcuts section for Video Wall"
+  },
+  "shortcuts.groupAudioDSP": {
+    "value": "音频与 DSP",
+    "description": "Shortcuts section for audio output and DSP"
+  },
+  "menu.navigate": {
+    "value": "导航",
+    "description": "Top menu bar Navigate menu title"
+  },
+  "menu.playback": {
+    "value": "播放",
+    "description": "Top menu bar Playback menu title"
+  },
+  "menu.slotFormat": {
+    "value": "槽位 %d",
+    "description": "Disabled sidebar shortcut menu slot label"
+  },
+  "menu.findInPage": {
+    "value": "在页面中查找…",
+    "description": "Find command menu title"
+  },
+  "menu.zoomIn": {
+    "value": "放大",
+    "description": "Web channel zoom in menu item"
+  },
+  "menu.zoomOut": {
+    "value": "缩小",
+    "description": "Web channel zoom out menu item"
+  },
+  "menu.actualSize": {
+    "value": "实际大小",
+    "description": "Web channel reset zoom menu item"
+  },
+  "window.trayPreview": {
+    "value": "菜单栏预览",
+    "description": "Tray popover preview window title"
+  },
+  "library.searchVideos": {
+    "value": "搜索媒体",
+    "description": "Library toolbar search placeholder"
+  },
+  "library.removeFolderTitle": {
+    "value": "要从媒体库中移除文件夹“%@”吗？",
+    "description": "Remove library folder confirmation title"
+  },
+  "library.removeFolderButton": {
+    "value": "移除文件夹“%@”",
+    "description": "Remove library folder confirmation button"
+  },
+  "library.removeFolderMessage": {
+    "value": "磁盘上的文件不会被删除，仅从 Scena 中移除该文件夹来源。",
+    "description": "Remove library folder confirmation body"
+  },
+  "library.watched": {
+    "value": "已观看",
+    "description": "Completed badge on library video cards"
+  },
+  "library.addSourcePrompt": {
+    "value": "添加来源",
+    "description": "Open panel prompt for adding library folder"
+  },
+  "library.addSourceMessage": {
+    "value": "请选择包含视频或音频文件的文件夹。",
+    "description": "Open panel message for adding library folder"
+  },
+  "history.missing": {
+    "value": "文件缺失",
+    "description": "Badge shown when local history file is missing"
+  },
+  "history.justNow": {
+    "value": "刚刚",
+    "description": "Relative timestamp under 1 minute"
+  },
+  "history.minutesAgo": {
+    "value": "%d 分钟前",
+    "description": "Relative timestamp in minutes"
+  },
+  "history.hoursAgo": {
+    "value": "%d 小时前",
+    "description": "Relative timestamp in hours"
+  },
+  "history.daysAgo": {
+    "value": "%d 天前",
+    "description": "Relative timestamp in days"
+  },
+  "history.weeksAgo": {
+    "value": "%d 周前",
+    "description": "Relative timestamp in weeks"
+  },
+  "alert.fileNotFoundTitle": {
+    "value": "未找到文件：%@",
+    "description": "Missing file alert title"
+  },
+  "alert.fileNotFoundMessage": {
+    "value": "文件可能已被移动或删除，当前播放已保持不变。",
+    "description": "Missing file alert body"
+  },
+  "alert.removeFromHistory": {
+    "value": "从历史记录中移除",
+    "description": "Remove missing file from watch history button"
+  },
+  "alert.locate": {
+    "value": "定位…",
+    "description": "Locate missing file button"
+  },
+  "alert.moveHeroTitle": {
+    "value": "要将主舞台视频移到废纸篓吗？",
+    "description": "Move hero video to trash alert title"
+  },
+  "alert.moveHeroMessage": {
+    "value": "要将“%@”移到废纸篓吗？你可以从提示条中撤销。",
+    "description": "Move hero video to trash alert body"
+  },
+  "toolbar.refreshLibrary": {
+    "value": "刷新媒体库",
+    "description": "Toolbar refresh library tooltip and accessibility label"
+  },
+  "tubeWall.layout": {
+    "value": "布局",
+    "description": "Video wall layout menu section header"
+  },
+  "action.closeMedia": {
+    "value": "关闭媒体",
+    "description": "Context menu action to close active media"
+  },
+  "action.open": {
+    "value": "打开",
+    "description": "Generic open button or panel prompt"
+  },
+  "osd.audioOutputChangedPaused": {
+    "value": "音频输出已切换 — 已暂停",
+    "description": "OSD when playback auto-pauses on audio output change"
+  },
+  "osd.audioOutputDisconnectedPausedFallback": {
+    "value": "音频输出已断开 — 已暂停并切回系统默认",
+    "description": "Coalesced OSD when selected audio output unplugs"
+  },
+  "osd.volumeFormat": {
+    "value": "音量 %d%%",
+    "description": "Volume change OSD format"
+  },
+  "osd.screenshotFailed": {
+    "value": "截图失败",
+    "description": "Frame screenshot failure OSD"
+  },
+  "panel.hideFolder": {
+    "value": "隐藏文件夹",
+    "description": "Open panel prompt for hiding folder from history"
+  },
+  "panel.hideFolderMessage": {
+    "value": "此文件夹及其子文件夹中的视频绝不会出现在最近观看中。",
+    "description": "Open panel message for hiding folder"
+  },
+  "panel.locate": {
+    "value": "定位",
+    "description": "Open panel prompt for locating missing file"
+  },
+  "panel.load": {
+    "value": "载入",
+    "description": "Open panel prompt for loading subtitle file"
+  },
+  "panel.loadSubtitleMessage": {
+    "value": "请选择 .srt、.vtt、.ass 或 .ssa 字幕文件。",
+    "description": "Open panel message for loading subtitle"
+  },
+  "panel.ok": {
+    "value": "好",
+    "description": "Standard alert OK button"
+  },
+  "panel.cancel": {
+    "value": "取消",
+    "description": "Standard alert Cancel button"
+  },
+  "wall.sourceLibrary": {
+    "value": "媒体库",
+    "description": "Video wall source mode library"
+  },
+  "wall.sourceFavorites": {
+    "value": "收藏",
+    "description": "Video wall source mode favorites"
+  },
+  "wall.sourceBestMoments": {
+    "value": "高光时刻",
+    "description": "Video wall source mode best moments"
+  },
+  "wall.sourceStreamURL": {
+    "value": "流媒体链接",
+    "description": "Video wall source mode stream URL"
+  },
+  "wall.openFolderPrompt": {
+    "value": "打开视频墙文件夹",
+    "description": "Video wall folder picker prompt"
+  },
+  "wall.selectFavoritesPrompt": {
+    "value": "选择收藏文件夹",
+    "description": "Video wall favorites folder picker prompt"
+  },
+  "wall.collectionNamePlaceholder": {
+    "value": "合集名称",
+    "description": "Rename collection text field placeholder"
+  },
+  "wall.save": {
+    "value": "保存",
+    "description": "Save button in wall sheet"
+  },
+  "wall.directorAndLayoutSection": {
+    "value": "导播与布局",
+    "description": "Wall settings section"
+  },
+  "wall.defaultLayout": {
+    "value": "默认布局",
+    "description": "Wall default layout picker"
+  },
+  "wall.directorMode": {
+    "value": "导播模式",
+    "description": "Wall director mode picker"
+  },
+  "wall.directorPacing": {
+    "value": "导播节奏",
+    "description": "Wall director pacing picker"
+  },
+  "wall.minHold": {
+    "value": "最短停留",
+    "description": "Director minimum hold slider"
+  },
+  "wall.maxHold": {
+    "value": "最长停留",
+    "description": "Director maximum hold slider"
+  },
+  "wall.cooldown": {
+    "value": "冷却时间",
+    "description": "Director cooldown slider"
+  },
+  "wall.preCueHighlights": {
+    "value": "预定位高光片段",
+    "description": "Pre-cue highlights toggle"
+  },
+  "wall.audioCrossfade": {
+    "value": "音频交叉淡入淡出 (400ms)",
+    "description": "Audio crossfade toggle"
+  },
+  "wall.feedsEmpty": {
+    "value": "尚未配置订阅池。请在下方添加主题关键词或频道链接。",
+    "description": "Empty wall feeds hint"
+  },
+  "wall.enableFeed": {
+    "value": "启用订阅池",
+    "description": "Feed enable toggle accessibility label"
+  },
+  "wall.bucketName": {
+    "value": "订阅池名称",
+    "description": "Feed bucket name field placeholder"
+  },
+  "wall.removeFeed": {
+    "value": "移除订阅池",
+    "description": "Remove feed button help"
+  },
+  "wall.queryOrURL": {
+    "value": "关键词或链接",
+    "description": "Feed query field label"
+  },
+  "wall.queryOrURLPrompt": {
+    "value": "关键词搜索或订阅链接",
+    "description": "Feed query field prompt"
+  },
+  "wall.count": {
+    "value": "数量",
+    "description": "Feed daily count picker"
+  },
+  "wall.videosCountFormat": {
+    "value": "%d 个视频",
+    "description": "Feed daily count option format"
+  },
+  "wall.resolution": {
+    "value": "分辨率",
+    "description": "Feed max resolution picker"
+  },
+  "wall.mode": {
+    "value": "模式",
+    "description": "Feed delivery mode picker"
+  },
+  "wall.keep": {
+    "value": "保留",
+    "description": "Feed retention days picker"
+  },
+  "wall.daysCountFormat": {
+    "value": "%d 天",
+    "description": "Feed retention days option format"
+  },
+  "wall.externalProviders": {
+    "value": "外部提供方",
+    "description": "External feed providers label"
+  },
+  "wall.enableLaunchdSchedule": {
+    "value": "启用夜间定时抓取 (launchd)",
+    "description": "Nightly launchd toggle"
+  },
+  "wall.scheduleTime": {
+    "value": "计划时间",
+    "description": "Feed schedule time label"
+  },
+  "wall.hour": {
+    "value": "时",
+    "description": "Schedule hour picker"
+  },
+  "wall.minute": {
+    "value": "分",
+    "description": "Schedule minute picker"
+  },
+  "wall.addFeedBucket": {
+    "value": "添加订阅池",
+    "description": "Add feed bucket button"
+  },
+  "wall.updatedAtFormat": {
+    "value": "已于 %@ 更新",
+    "description": "Feed last updated label"
+  },
+  "wall.feedsAndScheduleSection": {
+    "value": "订阅源与计划任务",
+    "description": "Feeds and schedule section header"
+  },
+  "wall.feedsFooterFormat": {
+    "value": "保存在 %@。外部模板从 FeedProviders/*.json 加载。",
+    "description": "Feeds settings footer"
+  },
+  "wall.favoritesAndTrimSection": {
+    "value": "收藏与剪辑",
+    "description": "Favorites and trim section header"
+  },
+  "wall.favoritesFolder": {
+    "value": "收藏文件夹",
+    "description": "Favorites folder labeled content"
+  },
+  "wall.choose": {
+    "value": "选择…",
+    "description": "Choose folder button"
+  },
+  "wall.highlightTrimWindow": {
+    "value": "高光剪辑窗口",
+    "description": "Highlight trim window picker"
+  },
+  "wall.favoritesDirUpdated": {
+    "value": "收藏目录已更新（下次重启后对新任务生效）",
+    "description": "Status after changing favorites directory"
+  },
+  "wall.invalidStreamURL": {
+    "value": "请输入有效的 http:// 或 https:// 链接。",
+    "description": "Invalid stream URL error message"
+  },
+  "podcasts.importPrompt": {
+    "value": "导入",
+    "description": "OPML import panel prompt"
+  },
+  "podcasts.exportedFormat": {
+    "value": "已导出 %d 个节目",
+    "description": "OPML export status notice"
+  },
+  "podcasts.loadedFormat": {
+    "value": "已载入 %@",
+    "description": "Podcast fixture loaded status notice"
+  },
+  "podcasts.subscribedFormat": {
+    "value": "已订阅 %@",
+    "description": "Podcast subscribed status notice"
+  },
+  "podcasts.importedFormat": {
+    "value": "已导入 %d 个节目",
+    "description": "OPML imported status notice"
+  },
+  "podcasts.corruptRecovered": {
+    "value": "已从损坏的播客数据恢复（已保存备份）。",
+    "description": "Corrupt podcasts store recovered message"
+  },
+  "podcasts.corruptBackupFailed": {
+    "value": "无法备份损坏的播客数据，已拒绝覆盖。",
+    "description": "Corrupt podcasts store backup failure"
+  },
+  "podcasts.saveFailedFormat": {
+    "value": "保存播客数据失败：%@",
+    "description": "Podcast store save error"
+  },
+  "podcasts.downloadFailedRetry": {
+    "value": "下载失败：%@。点击重试。",
+    "description": "Tooltip for failed podcast episode download"
+  },
+  "shortcuts.audioHints": {
+    "value": "可在“设置 › 播放”中配置音频输出设备，在检查器中设置睡眠定时器。",
+    "description": "Plain hint under Audio & DSP shortcuts"
+  },
+  "shortcuts.toggleSubtitles": {
+    "value": "显示或隐藏字幕",
+    "description": "Keyboard shortcut label for S key"
+  },
+  "shortcuts.seekPercent": {
+    "value": "跳转至 0%–90%",
+    "description": "Keyboard shortcut label for 0-9 keys"
+  },
+  "shortcuts.toggleFullScreen": {
+    "value": "切换全屏幕",
+    "description": "Keyboard shortcut label for F key"
+  },
+  "shortcuts.adjustSpeed": {
+    "value": "减速 / 加速",
+    "description": "Keyboard shortcut label for [ / ] keys"
+  },
+  "shortcuts.wallUndoTrash": {
+    "value": "撤销移到废纸篓",
+    "description": "Video wall Cmd+Z shortcut label"
+  },
+  "shortcuts.wallTrashHero": {
+    "value": "将主舞台视频移到废纸篓",
+    "description": "Video wall Cmd+Opt+Delete shortcut label"
+  },
+  "inspector.selectChannelHint": {
+    "value": "选择一个流媒体频道以查看其会话和地区设置。",
+    "description": "Empty channel inspector description"
+  },
+  "inspector.tiles": {
+    "value": "分屏数",
+    "description": "Wall inspector tile count label"
+  },
+  "inspector.hero": {
+    "value": "主舞台",
+    "description": "Wall inspector hero title label"
+  },
+  "inspector.heroTime": {
+    "value": "主舞台进度",
+    "description": "Wall inspector hero time label"
+  },
+  "inspector.noBookmarks": {
+    "value": "当前主舞台视频暂无书签。",
+    "description": "Wall inspector empty bookmarks message"
+  },
+  "inspector.title": {
+    "value": "标题",
+    "description": "Inspector media title label"
+  },
+  "inspector.container": {
+    "value": "容器格式",
+    "description": "Inspector media container label"
+  },
+  "inspector.duration": {
+    "value": "时长",
+    "description": "Inspector media duration label"
+  },
+  "inspector.reset": {
+    "value": "重置",
+    "description": "Inspector reset button"
+  },
+  "inspector.noTracks": {
+    "value": "暂未加载轨道元数据。",
+    "description": "Inspector empty tracks message"
+  },
+  "webChannel.loadingFormat": {
+    "value": "正在加载 %@…",
+    "description": "Web channel loading text"
+  },
+  "webChannel.signOutMessageFormat": {
+    "value": "此操作仅清除 %@ 的 Cookie、登录状态和缓存数据，不影响其他频道和 Safari。",
+    "description": "Web channel sign-out confirmation message"
+  },
+  "webChannel.signOutSettingsMessageFormat": {
+    "value": "此操作仅清除 %@ 的 Cookie、登录状态和缓存数据。",
+    "description": "Web channel settings sign-out message"
+  },
+  "webChannel.allowBlockedHostFormat": {
+    "value": "允许 %@ 并重新加载",
+    "description": "Allow blocked host button"
+  },
+  "webChannel.channelSection": {
+    "value": "频道",
+    "description": "Web channel settings section"
+  },
+  "webChannel.service": {
+    "value": "服务",
+    "description": "Web channel service name label"
+  },
+  "webChannel.homeURL": {
+    "value": "主页链接",
+    "description": "Web channel home URL label"
+  },
+  "webChannel.isolatedStoreID": {
+    "value": "隔离存储 ID",
+    "description": "Web channel isolated data store ID label"
+  },
+  "webChannel.sessionAndPrivacy": {
+    "value": "会话与隐私",
+    "description": "Web channel session and privacy section"
+  },
+  "webChannel.sessionIsolationHintFormat": {
+    "value": "登录信息和 Cookie 保存在严格隔离于 %@ 的独立 WKWebsiteDataStore 中。",
+    "description": "Web channel data store isolation description"
+  },
+  "webChannel.saveUserAgent": {
+    "value": "保存用户代理",
+    "description": "Save custom user agent button"
+  },
+  "webChannel.safariUserAgentHeader": {
+    "value": "Safari 桌面版用户代理",
+    "description": "Custom user agent section header"
+  },
+  "webChannel.zoomFormat": {
+    "value": "缩放 %d%%",
+    "description": "Web channel zoom notice"
+  },
+  "webChannel.allowedHostFormat": {
+    "value": "已允许 %@",
+    "description": "Web channel allowed host notice"
+  },
+  "webChannel.updatedUAFormat": {
+    "value": "已更新 %@ 的用户代理。",
+    "description": "Web channel updated UA notice"
+  },
+  "webChannel.resetUA": {
+    "value": "已重置为 Safari 默认用户代理。",
+    "description": "Web channel reset UA notice"
+  },
+  "webChannel.copiedLink": {
+    "value": "已拷贝链接到剪贴板。",
+    "description": "Web channel copied link notice"
+  },
+  "webChannel.clearedSessionFormat": {
+    "value": "已清除 %@ 的会话数据。",
+    "description": "Web channel cleared session notice"
+  },
+  "settings.pluginsFooterFormat": {
+    "value": "无需重启播放即可实时开关功能。可将外部 JSON-RPC 插件放入 %@/Plugins。网页频道在“频道”标签页中管理。",
+    "description": "Plugins settings footer"
+  },
+  "settings.addedChannelFormat": {
+    "value": "已添加“%@”。",
+    "description": "Added web channel banner message"
+  },
+  "settings.removePluginMessageFormat": {
+    "value": "此操作将删除“%@”插件文件夹（位于 %@/Plugins）并关闭其活动会话。",
+    "description": "Remove plugin confirmation message"
+  },
+  "library.filterAllMedia": {
+    "value": "全部媒体",
+    "description": "Library filter chip showing videos and audio"
+  },
+  "library.filterVideos": {
+    "value": "视频",
+    "description": "Library filter chip showing video files only"
+  },
+  "library.filterAudio": {
+    "value": "音频",
+    "description": "Library filter chip showing audio files only"
+  },
+  "library.emptyAudio": {
+    "value": "没有音频文件",
+    "description": "Empty state title when Audio filter has no matches"
+  },
+  "library.emptyAudioHint": {
+    "value": "请添加包含 MP3、M4A、FLAC、WAV 或 AIFF 等音频文件的文件夹。",
+    "description": "Empty state hint when Audio filter has no matches"
+  },
+  "library.emptyVideos": {
+    "value": "没有视频文件",
+    "description": "Empty state title when Videos filter has no matches"
+  },
+  "library.emptyVideosHint": {
+    "value": "请添加包含 MP4、MOV 或 M4V 等视频文件的文件夹。",
+    "description": "Empty state hint when Videos filter has no matches"
+  },
+  "podcasts.showNotes": {
+    "value": "节目简介",
+    "description": "Toggle button to expand podcast episode show notes"
+  },
+  "podcasts.hideShowNotes": {
+    "value": "收起简介",
+    "description": "Toggle button to collapse podcast episode show notes"
+  },
+  "podcasts.copyEpisodeLink": {
+    "value": "拷贝单集链接",
+    "description": "Action to copy podcast episode URL"
+  },
+  "podcasts.copiedEpisodeLink": {
+    "value": "已拷贝单集链接。",
+    "description": "Status notice after copying podcast episode URL"
+  },
+  "podcasts.noShowNotes": {
+    "value": "暂无节目简介。",
+    "description": "Fallback text when podcast episode has empty show notes"
+  },
+  "podcasts.downloadedWithSizeFormat": {
+    "value": "已下载 · %@",
+    "description": "Downloaded badge with file size"
+  },
+  "a11y.on": {
+    "value": "开",
+    "description": "VoiceOver accessibility value for enabled toggle"
+  },
+  "a11y.off": {
+    "value": "关",
+    "description": "VoiceOver accessibility value for disabled toggle"
+  },
+  "a11y.playbackPosition": {
+    "value": "播放位置",
+    "description": "VoiceOver label for playback timeline scrubber"
+  },
+  "a11y.playbackProgressFormat": {
+    "value": "%@ / %@",
+    "description": "VoiceOver value for elapsed time out of total duration"
+  },
+  "a11y.live": {
+    "value": "直播",
+    "description": "VoiceOver value for live stream timeline"
+  },
+  "a11y.eqBandFormat": {
+    "value": "均衡器 %@ Hz",
+    "description": "VoiceOver label for equalizer frequency band slider"
+  },
+  "a11y.decibelsFormat": {
+    "value": "%@ 分贝",
+    "description": "VoiceOver value for equalizer band gain in decibels"
+  },
+  "a11y.zeroMatches": {
+    "value": "0 个匹配项",
+    "description": "VoiceOver label when find in page returns zero matches"
+  },
+  "a11y.findPrevious": {
+    "value": "查找上一个",
+    "description": "VoiceOver label for find previous match button"
+  },
+  "a11y.findNext": {
+    "value": "查找下一个",
+    "description": "VoiceOver label for find next match button"
+  },
+  "a11y.dismissError": {
+    "value": "关闭错误",
+    "description": "VoiceOver label for error banner dismiss button"
+  },
+  "library.filterMovies": {
+    "value": "电影",
+    "description": "Library filter chip for movies"
+  },
+  "library.filterTVShows": {
+    "value": "剧集",
+    "description": "Library filter chip for TV shows"
+  },
+  "library.emptyMovies": {
+    "value": "暂无电影",
+    "description": "Empty state title when no movies are found"
+  },
+  "library.emptyMoviesHint": {
+    "value": "添加包含电影文件的文件夹，或配合 movie.nfo 使用。",
+    "description": "Empty state hint for movies filter"
+  },
+  "library.emptyTVShows": {
+    "value": "暂无剧集",
+    "description": "Empty state title when no TV shows are found"
+  },
+  "library.emptyTVShowsHint": {
+    "value": "使用 S01E01、1x02、第01季第05集 或 Season 文件夹来整理剧集。",
+    "description": "Empty state hint for TV shows filter"
+  },
+  "library.seasons": {
+    "value": "季",
+    "description": "Label for TV show seasons"
+  },
+  "library.seasonNumberFormat": {
+    "value": "第 %d 季",
+    "description": "Season label with season number"
+  },
+  "library.episodes": {
+    "value": "集",
+    "description": "Label for TV show episodes"
+  },
+  "library.unwatchedCountFormat": {
+    "value": "未看 %d 集",
+    "description": "Badge showing unwatched episode count"
+  },
+  "library.seasonWatchedCountFormat": {
+    "value": "已看 %d / %d 集",
+    "description": "Progress summary for season watched count"
+  },
+  "library.allWatched": {
+    "value": "已全部观看",
+    "description": "Badge when every episode in a show is watched"
+  },
+  "library.continueEpisodeFormat": {
+    "value": "继续观看 %@",
+    "description": "Primary CTA to continue next episode"
+  },
+  "library.playNextUnwatched": {
+    "value": "播放下一集",
+    "description": "Primary CTA to play next unwatched episode"
+  },
+  "library.details": {
+    "value": "详情",
+    "description": "Action to open item details"
+  },
+  "library.fixMatch": {
+    "value": "修正匹配…",
+    "description": "Action to open Fix Match sheet"
+  },
+  "library.fixMatchTitle": {
+    "value": "修正匹配",
+    "description": "Title of Fix Match sheet"
+  },
+  "library.fixMatchSearchPlaceholder": {
+    "value": "搜索 TMDb 标题…",
+    "description": "Placeholder for TMDb search field"
+  },
+  "library.fixMatchSearchButton": {
+    "value": "搜索",
+    "description": "Button to execute TMDb search"
+  },
+  "library.fixMatchSearching": {
+    "value": "正在搜索 TMDb…",
+    "description": "Progress label during TMDb search"
+  },
+  "library.fixMatchNoKeyHint": {
+    "value": "可在“设置”中配置可选的 TMDb API 密钥以在线搜索，或在下方手动输入元数据。",
+    "description": "Hint when no TMDb key is configured"
+  },
+  "library.fixMatchManualSection": {
+    "value": "手动元数据",
+    "description": "Section header for manual Fix Match fields"
+  },
+  "library.fixMatchOriginalTitle": {
+    "value": "原始标题",
+    "description": "Label for original title input"
+  },
+  "library.fixMatchYear": {
+    "value": "年份",
+    "description": "Label for release year input"
+  },
+  "library.fixMatchIMDbID": {
+    "value": "IMDb ID（例如 tt1375666）",
+    "description": "Label for IMDb ID input"
+  },
+  "library.fixMatchDoubanID": {
+    "value": "豆瓣 ID 或链接",
+    "description": "Label for Douban ID/URL input"
+  },
+  "library.fixMatchDoubanScore": {
+    "value": "豆瓣评分（0–10）",
+    "description": "Label for manual Douban score input"
+  },
+  "library.fixMatchPin": {
+    "value": "固定匹配",
+    "description": "Button to save manual match pin"
+  },
+  "library.fixMatchClear": {
+    "value": "清除匹配",
+    "description": "Button to clear manual match pin"
+  },
+  "library.fixMatchPinnedBadge": {
+    "value": "已固定",
+    "description": "Badge indicating manual match override is active"
+  },
+  "library.fixMatchInvalidScore": {
+    "value": "请输入 0 到 10 之间的有效评分。",
+    "description": "Validation error for Douban score"
+  },
+  "library.fixMatchResults": {
+    "value": "TMDb 搜索结果",
+    "description": "Section header for TMDb search results"
+  },
+  "library.fixMatchNoResults": {
+    "value": "未找到匹配标题。",
+    "description": "Empty state for TMDb search"
+  },
+  "library.cast": {
+    "value": "演职员",
+    "description": "Section header for cast chips"
+  },
+  "library.synopsis": {
+    "value": "简介",
+    "description": "Section header for synopsis"
+  },
+  "library.quality": {
+    "value": "规格",
+    "description": "Section header for quality tags"
+  },
+  "library.unknownShow": {
+    "value": "剧集",
+    "description": "Fallback label for TV show"
+  },
+  "library.backToLibrary": {
+    "value": "返回",
+    "description": "Button to return from TV show drill-down"
+  },
+  "library.close": {
+    "value": "关闭",
+    "description": "Close sheet button"
+  },
+  "library.episodeNumberFormat": {
+    "value": "第 %d 集",
+    "description": "Compact episode number label"
+  },
+  "library.resume": {
+    "value": "继续播放",
+    "description": "Primary button to resume playback"
+  },
+  "library.titleField": {
+    "value": "标题",
+    "description": "Title input field in Fix Match sheet"
+  },
+  "settings.tmdbSection": {
+    "value": "元数据（TMDb）",
+    "description": "Settings section header for TMDb metadata"
+  },
+  "settings.tmdbKeyLabel": {
+    "value": "API 密钥 / 令牌",
+    "description": "Label for TMDb key field"
+  },
+  "settings.tmdbKeyPlaceholder": {
+    "value": "可选 v3 密钥或 v4 Bearer 令牌",
+    "description": "Placeholder for TMDb key field"
+  },
+  "settings.tmdbSaveKey": {
+    "value": "保存密钥",
+    "description": "Button to save TMDb key to Keychain"
+  },
+  "settings.tmdbRemoveKey": {
+    "value": "移除密钥",
+    "description": "Button to remove TMDb key from Keychain"
+  },
+  "settings.tmdbStatusDisabled": {
+    "value": "未配置（离线模式）",
+    "description": "Status when TMDb key is absent"
+  },
+  "settings.tmdbStatusConfigured": {
+    "value": "已保存至钥匙串",
+    "description": "Status when TMDb key is configured"
+  },
+  "settings.tmdbStatusInvalid": {
+    "value": "TMDb API 密钥无效",
+    "description": "Status when TMDb returns 401"
+  },
+  "settings.tmdbStatusRateLimited": {
+    "value": "已触发 TMDb 限流",
+    "description": "Status when TMDb returns 429"
+  },
+  "settings.tmdbLanguage": {
+    "value": "元数据语言",
+    "description": "Picker label for TMDb metadata language"
+  },
+  "settings.tmdbLanguageAuto": {
+    "value": "自动（系统语言）",
+    "description": "Auto metadata language option"
+  },
+  "settings.tmdbCacheSizeFormat": {
+    "value": "元数据缓存：%@",
+    "description": "Formatted metadata cache size readout"
+  },
+  "settings.tmdbPurgeCache": {
+    "value": "清理缓存",
+    "description": "Button to purge TMDb metadata cache"
+  },
+  "settings.tmdbFooter": {
+    "value": "仅保存在 macOS 钥匙串中。无密钥时仍支持离线文件名、.nfo 与本地海报元数据。",
+    "description": "Footer explaining Keychain storage and offline fallback"
+  },
+  "settings.tmdbKeySaved": {
+    "value": "已保存至钥匙串。",
+    "description": "Feedback after saving TMDb key"
+  },
+  "settings.tmdbKeyRemoved": {
+    "value": "已从钥匙串移除。",
+    "description": "Feedback after removing TMDb key"
+  },
+  "settings.tmdbCachePurged": {
+    "value": "元数据缓存已清理。",
+    "description": "Feedback after purging TMDb cache"
+  },
+  "settings.ratingsImdbSection": {
+    "value": "IMDb 评分索引",
+    "description": "Settings section header for local IMDb ratings SQLite dataset"
+  },
+  "settings.ratingsImdbStatusMissing": {
+    "value": "未下载（离线）",
+    "description": "Status when local IMDb ratings SQLite file is absent"
+  },
+  "settings.ratingsImdbStatusReadyFormat": {
+    "value": "已就绪（%d 条片目）",
+    "description": "Status readout showing indexed IMDb title count"
+  },
+  "settings.ratingsImdbRunDateFormat": {
+    "value": "快照日期：%@",
+    "description": "Formatted IMDb dataset snapshot run date"
+  },
+  "settings.ratingsImdbDownload": {
+    "value": "下载 IMDb 评分",
+    "description": "Button to opt in and download IMDb ratings dataset"
+  },
+  "settings.ratingsImdbRefresh": {
+    "value": "刷新",
+    "description": "Button to refresh local IMDb ratings dataset"
+  },
+  "settings.ratingsImdbRefreshing": {
+    "value": "更新中…",
+    "description": "Progress text while downloading and indexing IMDb dataset"
+  },
+  "settings.ratingsImdbUpToDate": {
+    "value": "已是最新。",
+    "description": "Feedback after HTTP 304 check on IMDb dataset"
+  },
+  "settings.ratingsImdbUpdatedFormat": {
+    "value": "已更新 %d 条片目。",
+    "description": "Feedback showing row count after IMDb index swap"
+  },
+  "settings.ratingsImdbAutoRefresh": {
+    "value": "每周自动更新",
+    "description": "Toggle enabling weekly background IMDb dataset refresh after opt-in"
+  },
+  "settings.ratingsImdbAttribution": {
+    "value": "数据来源：IMDb (https://www.imdb.com)，获授权使用。仅供个人非商业本地使用。",
+    "description": "Required IMDb non-commercial dataset attribution"
+  },
+  "settings.ratingsDoubanSection": {
+    "value": "豆瓣评分",
+    "description": "Settings section header for Douban ratings preferences"
+  },
+  "settings.ratingsDoubanEnable": {
+    "value": "启用礼貌查询（实验性）",
+    "description": "Opt-in toggle for polite rate-limited Douban lookups"
+  },
+  "settings.ratingsDoubanEndpointLabel": {
+    "value": "授权接口地址",
+    "description": "Field label for optional user-supplied authorized Douban HTTPS endpoint"
+  },
+  "settings.ratingsDoubanEndpointPlaceholder": {
+    "value": "可选 https:// 接口地址",
+    "description": "Placeholder for optional authorized Douban HTTPS endpoint"
+  },
+  "settings.ratingsDoubanTokenLabel": {
+    "value": "授权令牌",
+    "description": "Field label for optional Douban API token stored in Keychain"
+  },
+  "settings.ratingsDoubanTokenPlaceholder": {
+    "value": "可选授权令牌（钥匙串）",
+    "description": "Placeholder for optional Douban API token"
+  },
+  "settings.ratingsDoubanBreakerActive": {
+    "value": "冷却暂停中（防封禁熔断已触发）",
+    "description": "Status shown when Douban 6h circuit breaker is tripped"
+  },
+  "settings.ratingsDoubanFooter": {
+    "value": "绝不绕过验证或伪造 Cookie。默认关闭；未授权请求可能返回空结果，始终提供一键「在豆瓣搜索」链接。",
+    "description": "Honest explanation of Douban zero-bypass posture"
+  },
+  "settings.ratingsDoubanTokenSaved": {
+    "value": "豆瓣令牌已保存至钥匙串。",
+    "description": "Feedback after saving Douban token"
+  },
+  "settings.ratingsDoubanTokenRemoved": {
+    "value": "豆瓣令牌已从钥匙串移除。",
+    "description": "Feedback after removing Douban token"
+  },
+  "settings.ratingsDoubanEndpointInvalid": {
+    "value": "接口地址必须是有效的 https:// URL。",
+    "description": "Validation error for non-HTTPS Douban endpoint"
+  },
+  "inspector.ratingsSection": {
+    "value": "评分",
+    "description": "Inspector section title showing IMDb and Douban ratings"
+  },
+  "inspector.ratingsDownloadHint": {
+    "value": "下载本地 IMDb 评分索引即可在此即时显示评分。",
+    "description": "Hint in Inspector when local IMDb index is missing"
+  },
+  "ratings.searchOnDouban": {
+    "value": "在豆瓣搜索",
+    "description": "1-click browser link to search the title on Douban"
+  },
+  "ratings.openOnIMDb": {
+    "value": "在 IMDb 查看",
+    "description": "1-click browser link to open the title on IMDb"
+  },
+  "ratings.imdbIndexMissingShort": {
+    "value": "下载 IMDb 评分",
+    "description": "Compact button prompting download of IMDb ratings dataset"
+  },
+  "ratings.ambiguousMatch": {
+    "value": "找到多个匹配项，请使用「修正匹配」选择。",
+    "description": "Notice when IMDb suggestion matching is ambiguous"
+  },
+  "library.fixMatchIMDbResults": {
+    "value": "IMDb 结果",
+    "description": "Header for zero-key IMDb suggestion candidates in Fix Match sheet"
+  },
+  "library.fixMatchSearchIMDbButton": {
+    "value": "搜索 IMDb",
+    "description": "Button to search IMDb suggestions without an API key"
+  },
+  "library.fixMatchSearchIMDbPlaceholder": {
+    "value": "搜索 IMDb 或 TMDb 标题…",
+    "description": "Search field placeholder in Fix Match sheet"
+  },
+  "settings.ratings.douban.showInToolbar": {
+    "value": "在工具栏中显示",
+    "description": "Toggle controlling whether Douban appears in the WebChannel toolbar (default off)"
+  },
+  "ratings.imdbShort": {
+    "value": "IMDb",
+    "description": "Short native toolbar label for IMDb rating item"
+  },
+  "ratings.doubanShort": {
+    "value": "豆瓣",
+    "description": "Short native toolbar label for Douban rating item"
+  },
+  "availability.sectionTitle": {
+    "value": "可观看平台",
+    "description": "Section title for where-to-watch streaming and local availability"
+  },
+  "availability.localMedia": {
+    "value": "本地媒体",
+    "description": "Row title for matching local library media file"
+  },
+  "availability.offerLocal": {
+    "value": "播放",
+    "description": "Offer badge for local library file"
+  },
+  "availability.offerSubscription": {
+    "value": "会员",
+    "description": "Offer badge for subscription streaming"
+  },
+  "availability.offerFree": {
+    "value": "免费",
+    "description": "Offer badge for free or ad-supported streaming"
+  },
+  "availability.offerRent": {
+    "value": "租借",
+    "description": "Offer badge for rental offer"
+  },
+  "availability.offerBuy": {
+    "value": "购买",
+    "description": "Offer badge for purchase offer"
+  },
+  "availability.openInScena": {
+    "value": "在 Scena 中打开",
+    "description": "Hint when clicking a provider navigates inside Scena"
+  },
+  "availability.openInBrowser": {
+    "value": "在浏览器中打开",
+    "description": "Hint when clicking a provider opens externally"
+  },
+  "availability.attributionTMDB": {
+    "value": "片源信息由 TMDb / JustWatch 提供",
+    "description": "Attribution caption for TMDb watch providers"
+  },
+  "availability.emptyNoTMDbKey": {
+    "value": "在设置中添加免费的 TMDb API 密钥即可查询可观看平台。",
+    "description": "Subtle hint shown when no providers are known and no TMDb key is configured"
+  },
+  "availability.emptyNoneFound": {
+    "value": "当前地区暂无可观看平台信息。",
+    "description": "Caption shown when no watch providers were returned for the current region"
+  },
+  "availability.regionFormat": {
+    "value": "地区：%@",
+    "description": "Caption showing region code used for availability lookup"
+  },
+  "settings.preferDarkThemeOnWebChannels": {
+    "value": "网站优先使用深色主题",
+    "description": "Settings toggle preferring non-destructive dark color scheme on web channels"
+  },
+  "settings.secretPlugin": {
+    "value": "私密",
+    "description": "Per-channel toggle hiding a plugin behind the secret shortcut"
+  },
+  "plugins.addChannelSecret": {
+    "value": "私密插件（按 ⌘⌥⇧H 前隐藏）",
+    "description": "Checkbox when adding a new web channel to mark it as secret"
+  },
+  "nav.sectionSecret": {
+    "value": "私密",
+    "description": "Sidebar section header shown only while secret plugins are revealed"
+  },
+  "nav.revealSecretPlugins": {
+    "value": "显示私密插件",
+    "description": "Menu command revealing secret plugins"
+  },
+  "nav.hideSecretPlugins": {
+    "value": "隐藏私密插件",
+    "description": "Menu command hiding secret plugins"
+  },
+  "osd.secretPluginsRevealed": {
+    "value": "已显示私密插件",
+    "description": "OSD confirmation when revealing secret plugins"
+  },
+  "osd.secretPluginsHidden": {
+    "value": "已隐藏私密插件",
+    "description": "OSD confirmation when hiding secret plugins"
+  },
+  "shortcuts.toggleSecretPlugins": {
+    "value": "显示 / 隐藏私密插件",
+    "description": "Keyboard shortcuts sheet description for Cmd+Option+Shift+H"
+  },
+  "wall.pinControls": {
+    "value": "固定控制栏",
+    "description": "Video Wall HUD button tooltip locking controls visible"
+  },
+  "wall.unpinControls": {
+    "value": "取消固定控制栏",
+    "description": "Video Wall HUD button tooltip unlocking auto-hide controls"
+  },
+  "wall.streamURLPlaceholder": {
+    "value": "https://www.youtube.com/watch?v=... 或 https://.../stream.m3u8",
+    "description": "Example placeholder for Video Wall Stream URL input"
+  },
+  "wall.streamURLHelper": {
+    "value": "粘贴具体视频链接（通过 yt-dlp 解析）或直接 .mp4 / .m3u8 流地址。",
+    "description": "Helper text explaining accepted Video Wall Stream URL inputs"
+  },
+  "webChannel.openedInFormat": {
+    "value": "已在 %@ 中打开",
+    "description": "Transient toast when a sibling web channel opens an external link"
+  },
+  "webChannel.signInTitleFormat": {
+    "value": "登录 — %@",
+    "description": "Title of OAuth popup window opened by a web channel"
+  },
+  "wall.pin.statePinned": {
+    "value": "已固定",
+    "description": "Accessibility value when Video Wall controls are pinned visible"
+  },
+  "wall.pin.stateUnpinned": {
+    "value": "未固定",
+    "description": "Accessibility value when Video Wall controls auto-hide"
+  },
+  "wall.folder.hiddenFormat": {
+    "value": "“%@”已在“设置 → 隐藏的文件夹”中隐藏",
+    "description": "Status message when an opened folder is hidden by privacy settings"
+  },
+  "wall.folder.scanLimitSuffix": {
+    "value": "（已达扫描上限）",
+    "description": "Suffix appended when recursive folder scan hits depth or entry limit"
+  },
+  "wall.folder.loadedOneFormat": {
+    "value": "已从“%@”载入 1 个视频%@",
+    "description": "Status message when a single playable video is loaded from a folder"
+  },
+  "wall.folder.loadedManyFormat": {
+    "value": "已载入 %d 个视频（“%@”）%@",
+    "description": "Status message when multiple playable videos are loaded from a folder"
+  },
+  "wall.folder.noPlayableSkippedFormat": {
+    "value": "“%@”中没有 MP4/MOV/M4V 视频（已跳过 %d 个 MKV/WEBM 等其他视频文件 — 视频墙使用原生 AVPlayer 磁贴）%@",
+    "description": "Status message when only unsupported video formats are found in a folder"
+  },
+  "wall.folder.noPlayableSkippedOneFormat": {
+    "value": "“%@”中没有 MP4/MOV/M4V 视频（已跳过 1 个 MKV/WEBM 等其他视频文件 — 视频墙使用原生 AVPlayer 磁贴）%@",
+    "description": "Status message when 1 unsupported video file is found in a folder"
+  },
+  "wall.folder.noPlayableFormat": {
+    "value": "“%@”中未找到 MP4/MOV/M4V 视频%@",
+    "description": "Status message when no playable videos exist in a folder"
+  },
+  "wall.tile.loadFailed": {
+    "value": "无法播放视频",
+    "description": "Error overlay title when a Video Wall tile AVPlayerItem fails to load"
+  },
+  "wall.tile.retry": {
+    "value": "重试",
+    "description": "Button retrying playback of a failed Video Wall tile"
+  },
+  "osd.secretPluginAddedLocked": {
+    "value": "已添加私密插件 — 按 ⌘⌥⇧H 显示",
+    "description": "OSD toast shown when a secret web channel is added while secret mode is hidden"
+  },
+  "settings.secretSaveFailedFormat": {
+    "value": "无法保存“%@”的私密设置。",
+    "description": "Error banner when persisting a channel secret flag fails"
+  },
+  "settings.resetSharedProfile": {
+    "value": "重置共享配置文件…",
+    "description": "Button in Settings resetting the shared default WebKit profile"
+  },
+  "settings.resetSharedProfileConfirmTitle": {
+    "value": "确定重置共享配置文件吗？",
+    "description": "Confirmation dialog title before resetting shared default WebKit profile"
+  },
+  "settings.resetSharedProfileConfirmMessage": {
+    "value": "这将清除默认频道共享的 Cookie 和站点数据，你需要重新登录。",
+    "description": "Confirmation dialog explanation for resetting the shared default WebKit profile"
+  },
+  "settings.resetSharedProfileAction": {
+    "value": "重置配置文件",
+    "description": "Destructive confirmation button resetting the shared default WebKit profile"
+  },
+  "settings.resetSharedProfileDone": {
+    "value": "共享配置文件已重置，默认频道将需要重新登录。",
+    "description": "Feedback banner after resetting the shared default WebKit profile"
+  },
+  "settings.legacyProfilesNotice": {
+    "value": "检测到旧版分频道配置文件。默认频道现已共享同一个单点登录配置文件，可能需要重新登录一次。",
+    "description": "One-time non-blocking notice informing users of shared SSO profile consolidation"
+  },
+  "webChannel.profileSection": {
+    "value": "配置文件",
+    "description": "Section title for channel WebKit data store profile selection"
+  },
+  "webChannel.useIsolatedProfile": {
+    "value": "使用独立配置文件",
+    "description": "Toggle isolating a channel's cookies and logins from the shared default profile"
+  },
+  "webChannel.useIsolatedProfileHint": {
+    "value": "将 Cookie 和登录状态与共享默认配置文件分开（适合多账号或隐私隔离）。",
+    "description": "Hint explaining per-channel isolated profile toggle"
+  },
+  "webChannel.profileSharedDefault": {
+    "value": "共享默认配置文件",
+    "description": "Label when channel uses the shared default SSO WebKit profile"
+  },
+  "webChannel.profileSharedSecret": {
+    "value": "独立私密配置文件",
+    "description": "Label when channel uses the shared secret WebKit profile"
+  },
+  "webChannel.profilePerChannel": {
+    "value": "频道独立配置文件",
+    "description": "Label when channel uses its own isolated WebKit profile"
+  },
+  "webChannel.sharedProfileClearHintFormat": {
+    "value": "清除会话仅会移除 %@ 相关域名的 Cookie 和站点数据。",
+    "description": "Hint explaining scoped domain clearing on shared profiles"
+  },
+  "webChannel.popupBlockedFormat": {
+    "value": "已阻止来自 %@ 的弹窗。",
+    "description": "Notice when an auth popup blocks navigation to a disallowed host"
+  },
+  "library.scanningTitle": {
+    "value": "正在扫描媒体库…",
+    "description": "Empty-state title while library folder scan is still running"
+  },
+  "library.scanningSubtitle": {
+    "value": "正在读取文件夹中的视频和元数据。",
+    "description": "Empty-state subtitle while library folder scan is still running"
+  },
+  "library.unsupportedOnlyFolderFormat": {
+    "value": "此文件夹中没有受支持的视频（已跳过 %d 个 MKV/WEBM 或其他视频文件）。",
+    "description": "Message when a library folder contains only unsupported video formats"
+  },
+  "library.fixMatchInvalidYear": {
+    "value": "请输入 1888 到 2200 之间的有效年份。",
+    "description": "Validation error for invalid year in Fix Match"
+  },
+  "library.fixMatchInvalidIMDbID": {
+    "value": "IMDb ID 必须以 tt 开头并跟数字（例如 tt1375666）。",
+    "description": "Validation error for invalid IMDb ID in Fix Match"
+  },
+  "library.fixMatchInvalidDoubanID": {
+    "value": "豆瓣 ID 只能包含数字。",
+    "description": "Validation error for invalid Douban ID in Fix Match"
+  },
+  "library.fixMatchAppliedMatch": {
+    "value": "匹配已保存。",
+    "description": "Brief confirmation text after selecting a Fix Match candidate"
+  },
+  "settings.playbackDefaultsSaved": {
+    "value": "已保存为新会话的默认值。",
+    "description": "Optional helper description for persisted playback defaults"
+  },
+  "settings.playbackDefaultRate": {
+    "value": "默认倍速",
+    "description": "Label for persisted default playback speed"
+  }
+}

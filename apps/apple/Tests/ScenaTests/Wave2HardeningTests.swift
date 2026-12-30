@@ -1,0 +1,301 @@
+import AppKit
+import AVFoundation
+import Foundation
+import LibraryPlugin
+@testable import ScenaApp
+import ScenaDesignSystem
+@testable import ScenaEngine
+import ScenaPluginSDK
+import Testing
+import WebChannelCore
+
+private final class MockPowerAssertionBackend: PowerAssertionBackend {
+    final class Token {}
+    var begins: [(options: ProcessInfo.ActivityOptions, reason: String)] = []
+    var endCount = 0
+
+    func beginActivity(options: ProcessInfo.ActivityOptions, reason: String) -> AnyObject {
+        begins.append((options, reason))
+        return Token()
+    }
+
+    func endActivity(_ token: AnyObject) {
+        endCount += 1
+    }
+}
+
+private struct MockRouteReader: AudioOutputRouteReading {
+    let initial: AudioOutputTransportKind
+    func currentOutputTransport() -> AudioOutputTransportKind { initial }
+}
+
+@Suite("Wave 2 Product Hardening Tests")
+struct Wave2HardeningTests {
+    @Test("PlaybackPowerAssertionController acquires video/audio options accurately and releases exactly once")
+    @MainActor
+    func powerAssertionLifecycle() {
+        let backend = MockPowerAssertionBackend()
+        let controller = PlaybackPowerAssertionController(backend: backend)
+
+        #expect(PlaybackPowerAssertionController.resolveLevel(
+            cinemaPlaying: false, cinemaAudioOnly: false, tubeWallPlaying: false, playingWebChannelIsAudioOnly: nil
+        ) == .none)
+        #expect(PlaybackPowerAssertionController.resolveLevel(
+            cinemaPlaying: true, cinemaAudioOnly: false, tubeWallPlaying: false, playingWebChannelIsAudioOnly: nil
+        ) == .video)
+        #expect(PlaybackPowerAssertionController.resolveLevel(
+            cinemaPlaying: true, cinemaAudioOnly: true, tubeWallPlaying: false, playingWebChannelIsAudioOnly: nil
+        ) == .audioOnly)
+        #expect(PlaybackPowerAssertionController.resolveLevel(
+            cinemaPlaying: false, cinemaAudioOnly: false, tubeWallPlaying: true, playingWebChannelIsAudioOnly: nil
+        ) == .video)
+        #expect(PlaybackPowerAssertionController.resolveLevel(
+            cinemaPlaying: false, cinemaAudioOnly: false, tubeWallPlaying: false, playingWebChannelIsAudioOnly: true
+        ) == .audioOnly)
+
+        controller.update(level: .video)
+        #expect(backend.begins.count == 1)
+        #expect(backend.begins[0].options == [.idleDisplaySleepDisabled, .idleSystemSleepDisabled])
+        controller.update(level: .video)
+        #expect(backend.begins.count == 1)
+
+        controller.update(level: .audioOnly)
+        #expect(backend.endCount == 1)
+        #expect(backend.begins.count == 2)
+        #expect(backend.begins[1].options == [.idleSystemSleepDisabled])
+
+        controller.release()
+        controller.release()
+        #expect(backend.endCount == 2)
+        #expect(controller.currentLevel == .none)
+    }
+
+    @Test("WindowClosePolicy and PlaybackMenuState encode exact P0 close & menu hygiene rules")
+    func windowCloseAndMenuState() {
+        #expect(WindowClosePolicy.resolve(isAudioOnly: false, isPrivateSession: false, hasMiniPlayer: false)
+            == WindowCloseDecision(pauseCinema: true, pauseTubeWall: true, pauseVideoWebChannels: true))
+        #expect(WindowClosePolicy.resolve(isAudioOnly: true, isPrivateSession: false, hasMiniPlayer: false)
+            == WindowCloseDecision(pauseCinema: false, pauseTubeWall: true, pauseVideoWebChannels: true))
+        #expect(WindowClosePolicy.resolve(isAudioOnly: true, isPrivateSession: true, hasMiniPlayer: false)
+            == WindowCloseDecision(pauseCinema: true, pauseTubeWall: true, pauseVideoWebChannels: true))
+        #expect(WindowClosePolicy.resolve(isAudioOnly: false, isPrivateSession: false, hasMiniPlayer: true)
+            == WindowCloseDecision(pauseCinema: false, pauseTubeWall: true, pauseVideoWebChannels: true))
+
+        let menu = PlaybackMenuState(
+            isAnyPlaying: true,
+            canTogglePlayPause: true,
+            isActiveMuted: true,
+            hasCinemaMedia: false,
+            primarySubtitleActive: false,
+            secondarySubtitleActive: true
+        )
+        #expect(menu.playPauseTitle == "Pause")
+        #expect(menu.muteTitle == "Unmute")
+        #expect(!menu.hasCinemaMedia)
+        #expect(menu.canAdjustSubtitleDelay)
+    }
+
+    @Test("Missing local file preserves active playback and surfaces recovery entry")
+    @MainActor
+    func missingFilePreservesActiveSession() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scena-missing-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let existing = tmp.appendingPathComponent("live.mp4")
+        try Data("video".utf8).write(to: existing)
+        let missing = tmp.appendingPathComponent("deleted.mp4")
+
+        let suiteName = "scena-missing-defaults-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = AppModel(arguments: ["scena"], appSupportDir: tmp, userDefaults: defaults)
+        model.openURL(existing, autoPlay: false)
+        #expect(model.session.currentURL == existing)
+
+        let entry = WatchHistoryEntry(
+            id: WatchHistoryStore.localEntryID(for: missing.path),
+            sourcePluginID: LibraryPlugin.pluginID,
+            sourceKind: .local,
+            title: "Deleted",
+            resumeTarget: missing.path
+        )
+        model.resumeHistoryEntry(entry)
+        #expect(model.session.currentURL == existing)
+        #expect(model.missingFileEntry?.id == entry.id)
+        #expect(model.missingFileName == "deleted.mp4")
+
+        model.openURL(missing, autoPlay: false)
+        #expect(model.session.currentURL == existing)
+    }
+
+    @Test("LibMPVBackend fails closed honestly and AVFoundationBackend status helpers report failures")
+    @MainActor
+    func backendHonestyAndFailureHelpers() {
+        #expect(!LibMPVBackend.supportsVideoRendering)
+        #expect(!LibraryStore.supportedExtensions.contains("mkv"))
+        #expect(!LibraryStore.supportedExtensions.contains("webm"))
+        #expect(PlaybackFormatSupport.avFoundationExtensions.contains("flac"))
+        #expect(PlaybackFormatSupport.avFoundationExtensions.contains("m4b"))
+        #expect(PlaybackFormatSupport.avFoundationExtensions.contains("alac"))
+
+        let stub = LibMPVBackend()
+        final class CaptureDelegate: MediaEngineDelegate {
+            var errorText: String?
+            var playing: Bool?
+            func engineDidUpdateTime(_ seconds: Double) {}
+            func engineDidUpdateDuration(_ seconds: Double) {}
+            func engineDidUpdatePlaying(_ isPlaying: Bool) { playing = isPlaying }
+            func engineDidUpdateMetadata(info: MediaInfo, tracks: [MediaTrack]) {}
+            func engineDidUpdateTrackOptions(audio: [AudioTrackOption], embeddedSubtitles: [EmbeddedSubtitleOption], activeEmbeddedSubtitleID: String?) {}
+            func engineDidUpdateChapters(_ chapters: [MediaChapter]) {}
+            func engineDidUpdateAudioDSPAvailability(available: Bool, reason: String?) {}
+            func engineDidReachEnd() {}
+            func engineDidEncounterError(_ message: String) { errorText = message }
+        }
+        let delegate = CaptureDelegate()
+        stub.delegate = delegate
+        stub.load(url: URL(fileURLWithPath: "/tmp/sample.mkv"), autoPlay: true, rate: 1, volume: 1, isMuted: false)
+        #expect(delegate.playing == false)
+        #expect(delegate.errorText?.contains("Open in Default App") == true)
+
+        #expect(AVFoundationBackend.evaluateItemStatus(.unknown, error: nil) == .pending)
+        #expect(AVFoundationBackend.evaluateItemStatus(.readyToPlay, error: nil) == .ready)
+        let failed = AVFoundationBackend.evaluateItemStatus(.failed, error: nil, httpStatusCode: 404)
+        #expect(failed == .failed("HTTP 404: Stream error"))
+        #expect(!AVFoundationBackend.shouldEmitPlaying(timeControlStatus: .waitingToPlayAtSpecifiedRate))
+        #expect(!AVFoundationBackend.shouldEmitPlaying(timeControlStatus: .paused))
+        #expect(AVFoundationBackend.shouldEmitPlaying(timeControlStatus: .playing))
+    }
+
+    @Test("AudioRouteMonitor pauses only when external/Bluetooth drops to built-in speakers")
+    @MainActor
+    func audioRouteMonitorTransitions() {
+        #expect(AudioRouteTransitionPolicy.shouldAutoPause(previous: .externalOrBluetooth, current: .builtInSpeaker))
+        #expect(!AudioRouteTransitionPolicy.shouldAutoPause(previous: .builtInSpeaker, current: .externalOrBluetooth))
+        #expect(!AudioRouteTransitionPolicy.shouldAutoPause(previous: .builtInSpeaker, current: .builtInSpeaker))
+
+        var pausedCount = 0
+        let monitor = AudioRouteMonitor(reader: MockRouteReader(initial: .externalOrBluetooth)) {
+            pausedCount += 1
+        }
+        monitor.evaluateRouteChange(nextTransport: .externalOrBluetooth)
+        #expect(pausedCount == 0)
+        monitor.evaluateRouteChange(nextTransport: .builtInSpeaker)
+        #expect(pausedCount == 1)
+        monitor.evaluateRouteChange(nextTransport: .externalOrBluetooth)
+        #expect(pausedCount == 1)
+    }
+
+    @Test("TubeWall keyboard scope maps bare keys & Cmd+Opt+Delete while respecting text responder pass-through")
+    @MainActor
+    func tubeWallKeyboardScope() throws {
+        #expect(TheaterKeyboardMonitor.shouldPassThroughToResponder(NSTextField()))
+        let trashEvt = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.command, .option],
+                timestamp: 0, windowNumber: 0, context: nil,
+                characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: false, keyCode: 51
+            )
+        )
+        #expect(TheaterKeyboardMonitor.mapEvent(trashEvt, scope: .tubeWall) == .wallRequestTrashHero)
+        #expect(TheaterKeyboardMonitor.mapEvent(trashEvt, scope: .cinema) == nil)
+        #expect(TheaterKeyboardMonitor.mapEvent(trashEvt, scope: .none) == nil)
+
+        let nEvt = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil,
+                characters: "n", charactersIgnoringModifiers: "n", isARepeat: false, keyCode: 45
+            )
+        )
+        #expect(TheaterKeyboardMonitor.mapEvent(nEvt, scope: .tubeWall) == .wallNextCut)
+    }
+
+    @Test("Declarative pathMatchesAnyPattern covers all 31 bundled channel manifests and skips .music and .reading")
+    func allChannelWatchPatterns() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let channelsDir = repoRoot.appendingPathComponent("plugins/streaming/channels", isDirectory: true)
+        let dirs = try FileManager.default.contentsOfDirectory(
+            at: channelsDir,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+
+        var checked = 0
+        for dir in dirs {
+            let manifestURL = dir.appendingPathComponent("plugin.json")
+            guard FileManager.default.fileExists(atPath: manifestURL.path) else { continue }
+            let manifest = try PluginManager.decodeExternalManifest(
+                data: Data(contentsOf: manifestURL),
+                pluginDirectoryURL: dir
+            )
+            guard let rawDesc = manifest.webChannel else { continue }
+            let desc = rawDesc.resolved(fallbackID: manifest.id, fallbackName: manifest.name)
+            checked += 1
+
+            let home = try #require(URL(string: desc.homeURL))
+            #expect(!WebChannelWatchURLParser.pathMatchesAnyPattern(url: home, descriptor: desc), "\(desc.id) home must not match watch route")
+            if let firstPattern = desc.historyPatterns.first(where: { $0.hasPrefix("/") }) {
+                let needsSeparator = !firstPattern.hasSuffix("/")
+                    && !firstPattern.hasSuffix("_")
+                    && !firstPattern.hasSuffix("-")
+                    && firstPattern != "/title/tt"
+                let suffix = needsSeparator ? "/12345" : "12345"
+                let sample = try #require(URL(string: desc.homeURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + firstPattern + suffix))
+                let matched = WebChannelWatchURLParser.pathMatchesAnyPattern(url: sample, descriptor: desc)
+                if desc.resolvedCategory == .music || desc.resolvedCategory == .reading {
+                    #expect(!matched, "Non-video channel \(desc.id) must skip Lights-Down")
+                } else {
+                    #expect(matched, "Video channel \(desc.id) sample \(sample) must match watch route")
+                }
+            }
+        }
+        #expect(checked == 29)
+        // Plus built-in Netflix and Prime Video
+        #expect(WebChannelWatchURLParser.pathMatchesAnyPattern(
+            url: URL(string: "https://www.netflix.com/watch/812345")!,
+            descriptor: WebChannelCatalog.netflix
+        ))
+        #expect(WebChannelWatchURLParser.pathMatchesAnyPattern(
+            url: URL(string: "https://www.primevideo.com/detail/B01234")!,
+            descriptor: WebChannelCatalog.primeVideo
+        ))
+    }
+
+    @Test("PlaybackQueue.setExplicitItems keeps multi-file order cleanly")
+    @MainActor
+    func explicitMultiFileQueue() {
+        let queue = PlaybackQueue()
+        let a = URL(fileURLWithPath: "/tmp/ep1.mp4")
+        let b = URL(fileURLWithPath: "/tmp/ep2.mp4")
+        let c = URL(fileURLWithPath: "/tmp/ep3.mp4")
+        queue.setExplicitItems([a, b, c], startAt: 0)
+        #expect(queue.items.map(\.url) == [a, b, c])
+        #expect(queue.currentIndex == 0)
+        #expect(queue.nextItem?.url == b)
+        #expect(queue.stepNext()?.url == b)
+        #expect(queue.hasPrevious)
+        #expect(queue.hasNext)
+    }
+
+    @Test("TheaterChromeInput.isHUDInteractionLocked prevents idle fade mid-scrub")
+    func hudInteractionLockPreventsFade() {
+        let unlocked = TheaterChromePolicy.resolve(
+            TheaterChromeInput(route: .cinema, isPlaying: true, pointerIdleSeconds: 5.0, isHUDInteractionLocked: false)
+        )
+        #expect(unlocked.chromeOpacity == 0.0)
+        let locked = TheaterChromePolicy.resolve(
+            TheaterChromeInput(route: .cinema, isPlaying: true, pointerIdleSeconds: 5.0, isHUDInteractionLocked: true)
+        )
+        #expect(locked.chromeOpacity == 1.0)
+        #expect(locked.showsTopToolbarContent)
+    }
+}

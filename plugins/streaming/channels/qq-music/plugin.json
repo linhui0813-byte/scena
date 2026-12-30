@@ -1,0 +1,49 @@
+{
+  "id": "com.scenaplayer.plugin.qqmusic",
+  "name": "QQ Music",
+  "version": "1.0.0",
+  "summary": "Stream QQ Music songs, albums, and playlists in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "headphones",
+    "homeURL": "https://y.qq.com/",
+    "allowedHosts": [
+      "y.qq.com",
+      "gtimg.cn",
+      "qpic.cn"
+    ],
+    "authHosts": [
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "y.qq.com",
+      "xui.ptlogin2.qq.com",
+      "open.weixin.qq.com",
+      "wx.qq.com"
+    ],
+    "historyPatterns": [
+      "/songDetail/",
+      "/albumDetail/",
+      "/playlist/",
+      "/song/",
+      "/album/"
+    ],
+    "category": "music",
+    "recentlyEnjoyed": {
+      "mediaKind": "music",
+      "coverAspect": "square",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "none"
+    }
+  }
+}

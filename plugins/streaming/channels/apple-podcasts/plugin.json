@@ -1,0 +1,40 @@
+{
+  "id": "com.scenaplayer.plugin.applepodcasts",
+  "name": "Apple Podcasts",
+  "version": "1.0.0",
+  "summary": "Browse and play Apple Podcasts shows and episodes in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "dot.radiowaves.left.and.right",
+    "homeURL": "https://podcasts.apple.com/",
+    "allowedHosts": [
+      "podcasts.apple.com",
+      "mzstatic.com"
+    ],
+    "authHosts": [
+      "appleid.apple.com",
+      "idmsa.apple.com"
+    ],
+    "historyPatterns": [
+      "/podcast/"
+    ],
+    "category": "music",
+    "recentlyEnjoyed": {
+      "mediaKind": "podcast",
+      "coverAspect": "square",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage"
+      ],
+      "refererPolicy": "none",
+      "enrichment": "none"
+    }
+  }
+}

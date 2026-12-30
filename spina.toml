@@ -1,0 +1,25 @@
+schema_version = 1
+app_name = "scena"
+archetype = "inproc"
+platforms = ["macos", "windows", "linux"]
+
+[core]
+bridge = "cabi-bytes"
+audio_rt = false
+timeline_diff = "none"
+
+[contracts]
+tokens = "dtcg"
+i18n = "json"
+schema = "json-lossless"
+
+[paths]
+apple = "apps/apple"
+windows = "apps/windows"
+linux = "apps/linux"
+core = "core"
+
+[viewports]
+macos = ["desktop_compact", "desktop_regular", "desktop_wide"]
+windows = ["narrow_960", "regular_1280", "wide_1920"]
+linux = ["narrow_960", "regular_1280", "wide_1920"]

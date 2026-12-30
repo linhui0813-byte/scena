@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Scena.Windows.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Scena">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="RootGrid"
+          RowDefinitions="Auto,Auto,*"
+          Background="Transparent"
+          PreviewKeyDown="RootGrid_PreviewKeyDown">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchAccelerator_Invoked" />
+            <KeyboardAccelerator Key="F5" Invoked="RefreshAccelerator_Invoked" />
+            <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="BackAccelerator_Invoked" />
+            <KeyboardAccelerator Key="Right" Modifiers="Menu" Invoked="ForwardAccelerator_Invoked" />
+            <KeyboardAccelerator Key="Escape" Invoked="EscapeAccelerator_Invoked" />
+        </Grid.KeyboardAccelerators>
+
+        <TitleBar x:Name="AppTitleBar"
+                  Grid.Row="0"
+                  Title="Scena"
+                  Subtitle="{x:Bind ViewModel.ActiveSubtitle, Mode=OneWay}"
+                  IsBackButtonVisible="{x:Bind ViewModel.CanGoBack, Mode=OneWay}"
+                  IsPaneToggleButtonVisible="True"
+                  BackRequested="AppTitleBar_BackRequested"
+                  PaneToggleRequested="AppTitleBar_PaneToggleRequested"
+                  AutomationProperties.AutomationId="AppTitleBar"
+                  AutomationProperties.Name="Scena Title Bar">
+            <TitleBar.IconSource>
+                <FontIconSource Glyph="&#xE714;" />
+            </TitleBar.IconSource>
+            <TitleBar.Content>
+                <StackPanel Orientation="Horizontal"
+                            Spacing="{StaticResource ScenaSpaceSm}"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="{StaticResource ScenaMarginTopBarTrailing}">
+                    <Button x:Name="ImdbPillButton" Click="ImdbPillButton_Click" Padding="{StaticResource ScenaPadPill}" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.AutomationId="TopBarImdbPill" AutomationProperties.Name="IMDb Ratings Status" ToolTipService.ToolTip="{x:Bind ViewModel.ImdbPillTooltip, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
+                            <FontIcon Glyph="&#xE734;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaBrushBookmarkGold}" />
+                            <TextBlock Text="{x:Bind ViewModel.ImdbPillText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="DoubanPillButton" Click="DoubanPillButton_Click" Visibility="{x:Bind BoolToVisibility(ViewModel.IsDoubanEnabled), Mode=OneWay}" Padding="{StaticResource ScenaPadPill}" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.AutomationId="TopBarDoubanPill" AutomationProperties.Name="Douban Ratings Enabled" ToolTipService.ToolTip="Optional Douban ratings enabled in Settings">
+                        <TextBlock Text="Douban" Style="{StaticResource CaptionTextBlockStyle}" />
+                    </Button>
+                </StackPanel>
+            </TitleBar.Content>
+        </TitleBar>
+
+        <InfoBar x:Name="StartupInfoBar"
+                 Grid.Row="1"
+                 Margin="{StaticResource ScenaMarginBanner}"
+                 Severity="Warning"
+                 IsClosable="True"
+                 IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
+                 Title="Runtime Status"
+                 Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
+                 AutomationProperties.AutomationId="StartupInfoBar" />
+
+        <NavigationView x:Name="NavView"
+                        Grid.Row="2"
+                        PaneDisplayMode="Auto"
+                        OpenPaneLength="{StaticResource ScenaSpaceSidebarIdealWidth}"
+                        IsBackButtonVisible="Collapsed"
+                        IsPaneToggleButtonVisible="False"
+                        IsSettingsVisible="True"
+                        SelectionChanged="NavView_SelectionChanged"
+                        Loaded="NavView_Loaded"
+                        Background="Transparent"
+                        AutomationProperties.AutomationId="MainNavigationView"
+                        AutomationProperties.Name="Main Navigation">
+            <Frame x:Name="ContentFrame"
+                   IsNavigationStackEnabled="True"
+                   Navigated="ContentFrame_Navigated"
+                   Background="{ThemeResource LayerFillColorDefaultBrush}" />
+        </NavigationView>
+    </Grid>
+</Window>

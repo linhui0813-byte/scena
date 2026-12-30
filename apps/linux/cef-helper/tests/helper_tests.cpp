@@ -1,0 +1,150 @@
+#include "../src/ipc_protocol.hpp"
+#include "../src/policy.hpp"
+#include "../src/widevine_discovery.hpp"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+namespace fs = std::filesystem;
+
+#define CHECK(cond)                                                                                \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            std::cerr << "FAIL line " << __LINE__ << ": " #cond << std::endl;                      \
+            return 1;                                                                              \
+        }                                                                                          \
+    } while (0)
+
+int main() {
+    // 1. IPC frame encode/decode round-trip (always active even with -DNDEBUG).
+    std::string payload = R"({"type":"open","url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ\u0026t=42s","width":1280,"height":720})";
+    std::vector<uint8_t> frame;
+    CHECK(scena::ipc::encode_frame(payload, frame));
+    CHECK(frame.size() == 4 + payload.size());
+    uint32_t decoded_len = 0;
+    CHECK(scena::ipc::decode_frame_header(frame.data(), decoded_len));
+    CHECK(decoded_len == payload.size());
+    CHECK(scena::ipc::extract_json_string(payload, "type") == "open");
+    // \u0026 must decode cleanly to '&'.
+    CHECK(scena::ipc::extract_json_string(payload, "url") == "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s");
+    CHECK(scena::ipc::extract_json_int(payload, "width") == 1280);
+
+    // 2. Plain '&' without HTML escaping also round-trips cleanly.
+    std::string raw_amp = R"({"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s"})";
+    CHECK(scena::ipc::extract_json_string(raw_amp, "url") == "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s");
+
+    // 3. Reject zero / oversized IPC frames.
+    uint8_t zero_hdr[4] = {0, 0, 0, 0};
+    CHECK(!scena::ipc::decode_frame_header(zero_hdr, decoded_len));
+    uint8_t huge_hdr[4] = {0x7F, 0x00, 0x00, 0x00};
+    CHECK(!scena::ipc::decode_frame_header(huge_hdr, decoded_len));
+
+    // 4. Array & bool extraction including escaped unicode.
+    std::string arr_json = R"({"allowedHosts":["youtube.com","ytimg.com"],"mouseUp":true})";
+    auto hosts = scena::ipc::extract_json_string_array(arr_json, "allowedHosts");
+    CHECK(hosts.size() == 2 && hosts[0] == "youtube.com" && hosts[1] == "ytimg.com");
+    CHECK(scena::ipc::extract_json_bool(arr_json, "mouseUp", false) == true);
+
+    // 5. Widevine discovery: empty temp dir fails cleanly (zero bundled CDM).
+    fs::path tmp = fs::temp_directory_path() / "scena-wv-test-dir";
+    fs::remove_all(tmp);
+    fs::create_directories(tmp);
+    auto miss = scena::widevine::validate_cdm_dir(tmp.string(), "test");
+    CHECK(!miss.found);
+
+    // 6. Synthetic placeholder test dir verifies manifest/version parsing only (removed after test).
+    {
+        std::ofstream so(tmp / "libwidevinecdm.so");
+        so << "stub";
+    }
+    {
+        std::ofstream mf(tmp / "manifest.json");
+        mf << R"({"version":"4.10.2891.0"})";
+    }
+    auto hit = scena::widevine::validate_cdm_dir(tmp.string(), "User configured");
+    CHECK(hit.found);
+    CHECK(hit.version == "4.10.2891.0");
+    CHECK(hit.source == "User configured");
+    fs::remove_all(tmp);
+
+    // 7. Host allowlist userinfo bypass regression checks.
+    std::string evil1 = scena::ipc::extract_host("https://allowed.com:x@evil.com/");
+    CHECK(evil1 == "evil.com");
+    CHECK(!scena::ipc::host_matches(evil1, "allowed.com"));
+    std::string evil2 = scena::ipc::extract_host("https://allowed.com@sub@evil.org/watch?v=1");
+    CHECK(evil2 == "evil.org");
+    CHECK(!scena::ipc::host_matches(evil2, "allowed.com"));
+    CHECK(scena::ipc::extract_host("https://sub.allowed.com:8443/path") == "sub.allowed.com");
+    CHECK(scena::ipc::host_matches("sub.allowed.com", "allowed.com"));
+    CHECK(scena::ipc::extract_host("https://[::1]:8080/x") == "::1");
+    // Backslash authority delimiter prevents non-GURL userinfo/host confusion.
+    std::string evil_bs = scena::ipc::extract_host(R"(https://evil.com\@allowed.com/)");
+    CHECK(evil_bs == "evil.com");
+    CHECK(!scena::ipc::host_matches(evil_bs, "allowed.com"));
+    CHECK(scena::ipc::extract_host(R"(https://allowed.com\@evil.com/)") == "allowed.com");
+    CHECK(scena::ipc::extract_host(R"(https://allowed.com\path)") == "allowed.com");
+
+    // 8. P0-4 navigation policy: empty allowlist fails closed, chrome: blocked, COMMON_AUTH_HOSTS allowed.
+    CHECK(!scena::policy::is_host_allowed("https://example.com/", true, {}, {}, {}));
+    CHECK(!scena::policy::is_host_allowed("chrome://settings/", true, {"youtube.com"}, {}, {}));
+    CHECK(!scena::policy::is_host_allowed("file:///etc/passwd", true, {"youtube.com"}, {}, {}));
+    CHECK(scena::policy::is_host_allowed("about:blank", true, {"youtube.com"}, {}, {}));
+    CHECK(scena::policy::is_host_allowed("data:text/html,hi", false, {"youtube.com"}, {}, {}));
+    CHECK(!scena::policy::is_host_allowed("data:text/html,hi", true, {"youtube.com"}, {}, {}));
+    CHECK(scena::policy::is_host_allowed("https://accounts.google.com/o/oauth2/auth", true, {"youtube.com"}, {}, {}));
+    CHECK(scena::policy::is_host_allowed("https://oauth2.googleapis.com/token", true, {"youtube.com"}, {}, {}));
+    CHECK(scena::policy::is_host_allowed("https://custom.example.org/", true, {"youtube.com"}, {}, {"custom.example.org"}));
+    CHECK(!scena::policy::is_host_allowed("https://evil.example/", true, {"youtube.com"}, {}, {}));
+
+    // 9. P0-4 OAuth popup detection preserving window.opener / postMessage (tightened).
+    CHECK(scena::policy::is_auth_popup_url("https://accounts.google.com/signin/oauth", true, {}));
+    CHECK(scena::policy::is_auth_popup_url("https://open.weixin.qq.com/connect/qrconnect", true, {}));
+    CHECK(scena::policy::is_auth_popup_url("https://open.douyin.com/platform/oauth/connect", true, {}));
+    CHECK(scena::policy::is_auth_popup_url("https://open.weibo.com/oauth2/authorize", true, {}));
+    CHECK(!scena::policy::is_auth_popup_url("https://open.evil.example/popup", true, {}));
+    CHECK(!scena::policy::is_auth_popup_url("https://evil.example/login", true, {}));
+    CHECK(scena::policy::is_auth_popup_url("https://ptlogin2.qq.com/xlogin", true, {}));
+    CHECK(scena::policy::is_auth_popup_url("about:blank", true, {}));
+    CHECK(!scena::policy::is_auth_popup_url("about:blank", false, {}));
+    CHECK(!scena::policy::is_auth_popup_url("https://ads.evil.example/popup", true, {}));
+
+    // 10. P0-5 UTF-8 -> UTF-16 decoding (ASCII, CJK BMP, emoji surrogate pair).
+    auto u_ascii = scena::policy::utf8_to_utf16("A");
+    CHECK(u_ascii.size() == 1 && u_ascii[0] == u'A');
+    auto u_cjk = scena::policy::utf8_to_utf16("中");
+    CHECK(u_cjk.size() == 1 && u_cjk[0] == 0x4E2D);
+    auto u_emoji = scena::policy::utf8_to_utf16("\xF0\x9F\x8E\xAC"); // U+1F3AC clapper board
+    CHECK(u_emoji.size() == 2 && u_emoji[0] == 0xD83C && u_emoji[1] == 0xDFAC);
+
+    // 11. Explicit JSON bool presence check (missing fails closed, false succeeds).
+    bool parsed_b = true;
+    CHECK(!scena::ipc::has_json_bool(R"({"type":"mute"})", "muted", parsed_b));
+    CHECK(scena::ipc::has_json_bool(R"({"type":"mute","muted":false})", "muted", parsed_b) && parsed_b == false);
+    CHECK(scena::ipc::has_json_bool(R"({"type":"set_theme","darkMode":false})", "darkMode", parsed_b) && parsed_b == false);
+
+    // 12. ClearHostData storage origin guard (never wipe SSO/unrelated origins, even under owned parent apex).
+    CHECK(scena::policy::should_clear_origin_storage("https://www.youtube.com/watch?v=1", {"youtube.com"}));
+    CHECK(!scena::policy::should_clear_origin_storage("https://accounts.google.com/signin", {"youtube.com"}));
+    CHECK(!scena::policy::should_clear_origin_storage("https://accounts.youtube.com/accounts/CheckConnection", {"youtube.com"}));
+    CHECK(!scena::policy::should_clear_origin_storage("https://www.primevideo.com/", {"youtube.com"}));
+    CHECK(!scena::policy::should_clear_origin_storage("https://www.youtube.com/", {}));
+
+    // 13. Nested popup stack & main-browser nav filtering.
+    // Note: full Chromium runtime window.opener/postMessage OAuth popup verification awaits an unlocked X11/Wayland display;
+    // these assertions cover the production policy.hpp helpers and PopupStack used directly by ScenaClient.
+    scena::policy::PopupStack<int, std::equal_to<int>> pstack;
+    CHECK(pstack.top(1) == 1);
+    pstack.push(10);
+    pstack.push(20);
+    CHECK(pstack.size() == 2 && pstack.top(1) == 20);
+    CHECK(pstack.remove_matching(10, std::equal_to<int>{}) && pstack.top(1) == 20);
+    CHECK(pstack.remove_matching(20, std::equal_to<int>{}) && pstack.empty() && pstack.top(1) == 1);
+    CHECK(scena::policy::should_emit_main_nav(true, true));
+    CHECK(!scena::policy::should_emit_main_nav(false, true));
+    CHECK(!scena::policy::should_emit_main_nav(true, false));
+
+    std::cout << "OK: scena_cef_helper_tests passed (13/13 CHECK groups, NDEBUG-safe)." << std::endl;
+    return 0;
+}

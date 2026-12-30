@@ -1,0 +1,47 @@
+{
+  "id": "com.scenaplayer.plugin.mgtv",
+  "name": "Mango TV",
+  "version": "1.0.0",
+  "summary": "Stream Mango TV variety shows and dramas in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "flame.fill",
+    "homeURL": "https://www.mgtv.com/",
+    "allowedHosts": [
+      "mgtv.com",
+      "hunantv.com",
+      "hitv.com"
+    ],
+    "authHosts": [
+      "passport.mgtv.com",
+      "i.mgtv.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "xui.ptlogin2.qq.com"
+    ],
+    "historyPatterns": [
+      "/b/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich",
+        "snapshot"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "imdb"
+    }
+  }
+}

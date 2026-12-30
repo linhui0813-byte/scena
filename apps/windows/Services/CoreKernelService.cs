@@ -1,0 +1,605 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Scena.Windows.Models;
+using Spina.Generated;
+
+namespace Scena.Windows.Services;
+
+public sealed class CoreKernelException : Exception
+{
+    public string Code { get; }
+    public int StatusCode { get; }
+
+    public CoreKernelException(string code, string message, int statusCode = -1)
+        : base(message)
+    {
+        Code = code;
+        StatusCode = statusCode;
+    }
+}
+
+/// <summary>
+/// Thread-safe IDisposable wrapper over Spina's generated <see cref="SpinaKernelBridge"/>.
+/// Loads <c>spina_kernel.dll</c> / <c>scena_core.dll</c> via <see cref="NativeLibrary.SetDllImportResolver"/>.
+/// </summary>
+public sealed class CoreKernelService : IDisposable
+{
+    private static readonly object ResolverLock = new();
+    private static bool s_resolverInstalled;
+    private static string? s_resolvedDllPath;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly object _gate = new();
+    private IntPtr _handle;
+    private bool _disposed;
+
+    public bool IsAvailable { get; }
+    public uint AbiVersion { get; }
+    public string? ResolvedLibraryPath => s_resolvedDllPath;
+    public string? UnavailableReason { get; }
+
+    public CoreKernelService(string? configJson = null)
+    {
+        EnsureResolverInstalled();
+        try
+        {
+            uint abi = SpinaKernelBridge.spina_kernel_abi_version();
+            AbiVersion = abi;
+            if (abi != SpinaKernelBridge.ExpectedAbiVersion)
+            {
+                UnavailableReason =
+                    $"Native core ABI mismatch: expected {SpinaKernelBridge.ExpectedAbiVersion}, got {abi}.";
+                return;
+            }
+
+            byte[] cfgBytes = string.IsNullOrEmpty(configJson)
+                ? []
+                : Encoding.UTF8.GetBytes(configJson);
+            IntPtr handle;
+            SpinaKernelBridge.SpinaBuf outBuf;
+            int rc;
+            unsafe
+            {
+                fixed (byte* cfgPtr = cfgBytes)
+                {
+                    rc = SpinaKernelBridge.spina_kernel_open(
+                        cfgBytes.Length == 0 ? IntPtr.Zero : (IntPtr)cfgPtr,
+                        (nuint)cfgBytes.Length,
+                        out handle,
+                        out outBuf);
+                }
+            }
+
+            try
+            {
+                string envelope = CopyUtf8AndValidate(outBuf, rc);
+                if (rc != 0 || handle == IntPtr.Zero)
+                {
+                    UnavailableReason = $"spina_kernel_open failed (rc={rc}): {envelope}";
+                    if (handle != IntPtr.Zero)
+                    {
+                        SpinaKernelBridge.spina_kernel_close(handle);
+                    }
+                    return;
+                }
+            }
+            finally
+            {
+                SpinaKernelBridge.spina_buf_free(outBuf);
+            }
+
+            _handle = handle;
+            IsAvailable = true;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            UnavailableReason =
+                $"Native Rust core DLL (spina_kernel.dll / scena_core.dll) not found or incompatible: {ex.Message}";
+        }
+    }
+
+    public static void EnsureResolverInstalled()
+    {
+        lock (ResolverLock)
+        {
+            if (s_resolverInstalled)
+            {
+                return;
+            }
+
+            NativeLibrary.SetDllImportResolver(typeof(SpinaKernelBridge).Assembly, ResolveKernelLibrary);
+            s_resolverInstalled = true;
+        }
+    }
+
+    private static IntPtr ResolveKernelLibrary(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
+    {
+        if (string.Equals(libraryName, MpvNative.LibraryName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(libraryName, "mpv", StringComparison.OrdinalIgnoreCase))
+        {
+            return MpvNative.TryResolveLibrary(libraryName);
+        }
+
+        if (!string.Equals(libraryName, "spina_kernel", StringComparison.OrdinalIgnoreCase))
+        {
+            return IntPtr.Zero;
+        }
+
+        string? envPath = Environment.GetEnvironmentVariable("SCENA_CORE_DLL");
+        if (!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath))
+        {
+            if (NativeLibrary.TryLoad(envPath, out IntPtr envHandle))
+            {
+                s_resolvedDllPath = envPath;
+                return envHandle;
+            }
+        }
+
+        string baseDir = AppContext.BaseDirectory;
+        string arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64";
+        string[] candidates =
+        [
+            Path.Combine(baseDir, "spina_kernel.dll"),
+            Path.Combine(baseDir, "scena_core.dll"),
+            Path.Combine(baseDir, "Native", arch, "spina_kernel.dll"),
+            Path.Combine(baseDir, "Native", arch, "scena_core.dll"),
+        ];
+
+        foreach (string candidate in candidates)
+        {
+            if (File.Exists(candidate) && NativeLibrary.TryLoad(candidate, out IntPtr handle))
+            {
+                s_resolvedDllPath = candidate;
+                return handle;
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
+    public JsonElement DispatchData(string op, object payload)
+    {
+        string raw = DispatchEnvelopeJson(op, payload);
+        using var doc = JsonDocument.Parse(raw);
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("ok", out var okProp) || !okProp.GetBoolean())
+        {
+            string code = root.TryGetProperty("code", out var c) ? c.GetString() ?? "kernelError" : "kernelError";
+            string msg = root.TryGetProperty("message", out var m) ? m.GetString() ?? raw : raw;
+            throw new CoreKernelException(code, msg);
+        }
+
+        return root.TryGetProperty("data", out var dataProp)
+            ? dataProp.Clone()
+            : default;
+    }
+
+    public T Dispatch<T>(string op, object payload)
+    {
+        var data = DispatchData(op, payload);
+        return data.Deserialize<T>(JsonOptions)
+            ?? throw new CoreKernelException("deserializeError", $"Null payload returned for '{op}'.");
+    }
+
+    public string DispatchEnvelopeJson(string op, object payload)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!IsAvailable)
+        {
+            throw new CoreKernelException(
+                "kernelUnavailable",
+                UnavailableReason ?? "Native Rust core library is unavailable.");
+        }
+
+        var envelope = new Dictionary<string, object?>
+        {
+            ["op"] = op,
+            ["payload"] = payload,
+        };
+        byte[] cmdBytes = JsonSerializer.SerializeToUtf8Bytes(envelope, JsonOptions);
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            SpinaKernelBridge.SpinaBuf outBuf;
+            int rc;
+            unsafe
+            {
+                fixed (byte* cmdPtr = cmdBytes)
+                {
+                    rc = SpinaKernelBridge.spina_kernel_dispatch(
+                        _handle,
+                        (IntPtr)cmdPtr,
+                        (nuint)cmdBytes.Length,
+                        out outBuf);
+                }
+            }
+
+            try
+            {
+                string response = CopyUtf8AndValidate(outBuf, rc);
+                if (rc != 0)
+                {
+                    ThrowEnvelopeError(response, rc, op);
+                }
+                return response;
+            }
+            finally
+            {
+                SpinaKernelBridge.spina_buf_free(outBuf);
+            }
+        }
+    }
+
+    public WebChannelDescriptor ValidateManifest(string manifestJson)
+    {
+        var node = JsonNode.Parse(manifestJson)
+            ?? throw new CoreKernelException("invalidManifest", "Manifest JSON parsed to null.");
+        var data = DispatchData("webchannel.validate_manifest", node);
+        if (!data.TryGetProperty("descriptor", out var desc))
+        {
+            throw new CoreKernelException("invalidManifest", "Missing descriptor field.");
+        }
+        return desc.Deserialize<WebChannelDescriptor>(JsonOptions)
+            ?? throw new CoreKernelException("deserializeError", "Descriptor deserialized to null.");
+    }
+
+    public WebChannelDescriptor ValidateDescriptor(WebChannelDescriptor descriptor)
+    {
+        var data = DispatchData("webchannel.validate_manifest", descriptor);
+        return data.GetProperty("descriptor").Deserialize<WebChannelDescriptor>(JsonOptions)
+            ?? throw new CoreKernelException("deserializeError", "Descriptor deserialized to null.");
+    }
+
+    public string DeterministicUUID(string channelId)
+    {
+        var data = DispatchData("webchannel.deterministic_uuid", new { channelID = channelId });
+        return data.GetProperty("uuid").GetString() ?? string.Empty;
+    }
+
+    public NavigationDecisionResult DecideNavigation(
+        string url,
+        WebChannelDescriptor descriptor,
+        string? activeRegionId = null,
+        bool isMainFrame = true,
+        bool allowCommonAuthHosts = true,
+        IReadOnlyList<string>? extraAllowedHosts = null)
+    {
+        return Dispatch<NavigationDecisionResult>("webchannel.decide_navigation", new
+        {
+            url,
+            descriptor,
+            activeRegionID = activeRegionId,
+            isMainFrame,
+            allowCommonAuthHosts,
+            extraAllowedHosts = extraAllowedHosts ?? [],
+        });
+    }
+
+    public ParsedWatchItem? ParseWatchURL(
+        string url,
+        string pageTitle,
+        string? ogImageUrl,
+        WebChannelDescriptor descriptor,
+        string? subtitle = null,
+        string? artworkStrategy = null)
+    {
+        var data = DispatchData("webchannel.parse_watch_url", new
+        {
+            url,
+            pageTitle,
+            ogImageURL = ogImageUrl,
+            descriptor,
+            subtitle,
+            artworkStrategy,
+        });
+        if (!data.TryGetProperty("item", out var item) || item.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+        return item.Deserialize<ParsedWatchItem>(JsonOptions);
+    }
+
+    public ResolvedCoverResult ResolveCover(
+        WebChannelDescriptor? descriptor,
+        string url,
+        string policy = "none",
+        string? selectedRegionId = null,
+        IReadOnlyList<WebChannelCoverURLTemplate>? templates = null)
+    {
+        return Dispatch<ResolvedCoverResult>("webchannel.resolve_cover", new
+        {
+            descriptor,
+            url,
+            policy,
+            selectedRegionID = selectedRegionId,
+            templates = templates ?? [],
+        });
+    }
+
+    public CanonicalEntryIdResult CanonicalEntryId(
+        string kind,
+        string? path = null,
+        string? url = null,
+        string? pluginId = null,
+        string? contentId = null)
+    {
+        return Dispatch<CanonicalEntryIdResult>("watch_history.canonical_entry_id", new
+        {
+            kind,
+            path,
+            url,
+            pluginId,
+            contentId,
+        });
+    }
+
+    public HiddenPathResult IsPathHidden(string path, IReadOnlyList<string> hiddenFolders)
+    {
+        return Dispatch<HiddenPathResult>("watch_history.is_path_hidden", new
+        {
+            path,
+            hiddenFolders,
+        });
+    }
+
+    public int ProvenanceRank(string? provenance, string? artworkPathOrUrl = null, bool isIncoming = false)
+    {
+        var data = DispatchData("watch_history.provenance_rank", new
+        {
+            provenance,
+            artworkPathOrURL = artworkPathOrUrl,
+            isIncoming,
+        });
+        return data.GetProperty("rank").GetInt32();
+    }
+
+    public CoverMergeResult MergeCover(
+        string? existingArtwork,
+        string? existingProvenance,
+        string? existingAspect,
+        string? incomingArtwork,
+        string? incomingProvenance,
+        string? incomingAspect)
+    {
+        return Dispatch<CoverMergeResult>("watch_history.merge_cover", new
+        {
+            existingArtwork,
+            existingProvenance,
+            existingAspect,
+            incomingArtwork,
+            incomingProvenance,
+            incomingAspect,
+        });
+    }
+
+    public WatchHistoryLoadResult LoadWatchHistory(string filePath, int maxEntries = 200)
+    {
+        return Dispatch<WatchHistoryLoadResult>("watch_history.load", new
+        {
+            filePath,
+            maxEntries,
+        });
+    }
+
+    public bool SaveWatchHistory(string filePath, WatchHistoryDocument document)
+    {
+        var data = DispatchData("watch_history.save_atomic", new
+        {
+            filePath,
+            document,
+        });
+        return data.TryGetProperty("saved", out var saved) && saved.GetBoolean();
+    }
+
+    public ParsedMediaFilename ParseMediaFilename(string path, int? currentYear = null)
+    {
+        return Dispatch<ParsedMediaFilename>("media.parse_filename", new
+        {
+            path,
+            currentYear,
+        });
+    }
+
+    public NFOMetadata ParseNFO(string xml)
+    {
+        return Dispatch<NFOMetadata>("media.parse_nfo", new { xml });
+    }
+
+    public IReadOnlyList<SubtitleCue> ParseSubtitlesText(string text, string format)
+    {
+        var data = DispatchData("subtitle.parse", new
+        {
+            text,
+            format,
+        });
+        if (!data.TryGetProperty("cues", out var cues) || cues.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        return cues.Deserialize<List<SubtitleCue>>(JsonOptions) ?? [];
+    }
+
+    public IReadOnlyList<SubtitleCue> ParseSubtitles(byte[] bytes, string format)
+    {
+        var data = DispatchData("subtitle.parse", new
+        {
+            dataBase64 = Convert.ToBase64String(bytes),
+            format,
+        });
+        if (!data.TryGetProperty("cues", out var cues) || cues.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        return cues.Deserialize<List<SubtitleCue>>(JsonOptions) ?? [];
+    }
+
+    public PodcastShow ParsePodcastFeed(byte[] bytes, string feedUrl, bool allowLocalFileUrls = false)
+    {
+        return Dispatch<PodcastShow>("podcast.parse_feed", new
+        {
+            dataBase64 = Convert.ToBase64String(bytes),
+            feedURL = feedUrl,
+            allowLocalFileURLs = allowLocalFileUrls,
+        });
+    }
+
+    public IReadOnlyList<OpmlSubscription> ParsePodcastOpml(byte[] bytes)
+    {
+        var data = DispatchData("podcast.parse_opml", new
+        {
+            dataBase64 = Convert.ToBase64String(bytes),
+        });
+        if (!data.TryGetProperty("subscriptions", out var subs) || subs.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        return subs.Deserialize<List<OpmlSubscription>>(JsonOptions) ?? [];
+    }
+
+    public IMDbLookupResult LookupIMDbRating(string dbPath, string tconst)
+    {
+        return Dispatch<IMDbLookupResult>("ratings_imdb.lookup", new
+        {
+            dbPath,
+            tconst,
+        });
+    }
+
+    public IMDbStatusResult GetIMDbStatus(string dbPath)
+    {
+        return Dispatch<IMDbStatusResult>("ratings_imdb.status", new { dbPath });
+    }
+
+    public long ImportIMDbGzip(
+        string gzPath,
+        string outputPath,
+        string? runDate = null,
+        string? etag = null,
+        int? minRows = null)
+    {
+        var data = DispatchData("ratings_imdb.import_gzip", new
+        {
+            gzPath,
+            outputPath,
+            runDate,
+            etag,
+            minRows,
+        });
+        return data.GetProperty("rowCount").GetInt64();
+    }
+
+    public RatingsCacheOpenResult OpenRatingsCache(string dbPath)
+    {
+        return Dispatch<RatingsCacheOpenResult>("ratings_cache.open", new { dbPath });
+    }
+
+    public void CloseRatingsCache(string handleId)
+    {
+        _ = DispatchData("ratings_cache.close", new { handleId });
+    }
+
+    public UserPinRecord? GetPin(string handleId, string subjectKey)
+    {
+        var data = DispatchData("ratings_cache.get_pin", new
+        {
+            handleId,
+            subjectKey,
+        });
+        if (!data.TryGetProperty("pin", out var pin) || pin.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+        return pin.Deserialize<UserPinRecord>(JsonOptions);
+    }
+
+    public bool PutPin(string handleId, UserPinRecord pin)
+    {
+        var data = DispatchData("ratings_cache.put_pin", new
+        {
+            handleId,
+            subjectKey = pin.SubjectKey,
+            imdbId = pin.ImdbId,
+            tmdbId = pin.TmdbId,
+            tmdbType = pin.TmdbType,
+            doubanId = pin.DoubanId,
+            doubanScore = pin.DoubanScore,
+            doubanVotes = pin.DoubanVotes,
+            lockedAtEpoch = pin.LockedAtEpoch,
+        });
+        return data.TryGetProperty("saved", out var saved) && saved.GetBoolean();
+    }
+
+    public int DeletePin(string handleId, string subjectKey)
+    {
+        var data = DispatchData("ratings_cache.delete_pin", new
+        {
+            handleId,
+            subjectKey,
+        });
+        return data.GetProperty("deleted").GetInt32();
+    }
+
+    public IReadOnlyList<UserPinRecord> ListPins(string handleId)
+    {
+        var data = DispatchData("ratings_cache.list_pins", new { handleId });
+        if (!data.TryGetProperty("pins", out var pins) || pins.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        return pins.Deserialize<List<UserPinRecord>>(JsonOptions) ?? [];
+    }
+
+    private static string CopyUtf8AndValidate(SpinaKernelBridge.SpinaBuf buf, int rc)
+    {
+        if (buf.Ptr == IntPtr.Zero || buf.Len == 0)
+        {
+            return rc == 0 ? "{}" : "{\"ok\":false,\"code\":\"emptyBuffer\",\"message\":\"Empty response buffer.\"}";
+        }
+
+        int len = checked((int)buf.Len);
+        byte[] managed = new byte[len];
+        Marshal.Copy(buf.Ptr, managed, 0, len);
+        return Encoding.UTF8.GetString(managed);
+    }
+
+    private static void ThrowEnvelopeError(string response, int rc, string op)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(response);
+            var root = doc.RootElement;
+            string code = root.TryGetProperty("code", out var c) ? c.GetString() ?? "kernelError" : "kernelError";
+            string msg = root.TryGetProperty("message", out var m) ? m.GetString() ?? response : response;
+            throw new CoreKernelException(code, $"{op}: {msg}", rc);
+        }
+        catch (JsonException)
+        {
+            throw new CoreKernelException("invalidResponse", $"{op}: rc={rc} {response}", rc);
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+            if (_handle != IntPtr.Zero && IsAvailable)
+            {
+                SpinaKernelBridge.spina_kernel_close(_handle);
+                _handle = IntPtr.Zero;
+            }
+        }
+    }
+}

@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Scena.Windows.Views.RecentlyEnjoyedPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Scena.Windows.ViewModels"
+    xmlns:local="using:Scena.Windows.Views"
+    Background="Transparent">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Padding="{StaticResource ScenaPadPage}" RowSpacing="{StaticResource ScenaSpaceBase}">
+        <!-- Header & filter bar -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+            <StackPanel Spacing="{StaticResource ScenaDimTwo}">
+                <TextBlock x:Name="PageTitleText"
+                           Text="Recently Enjoyed"
+                           Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock x:Name="PageSubtitleText"
+                           Text="Continue watching, listening, and reading across shared channels, podcasts, and local media."
+                           Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           MaxLines="2"
+                           TextWrapping="WrapWholeWords"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <AutoSuggestBox x:Name="SearchBox"
+                            Grid.Column="1"
+                            Width="{StaticResource ScenaDimSearchWidthLg}"
+                            VerticalAlignment="Center"
+                            PlaceholderText="Search history"
+                            QueryIcon="Find"
+                            Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.AutomationId="RecentlyEnjoyedSearchBox"
+                            AutomationProperties.Name="Search watch history" />
+            <Button x:Name="PauseHistoryButton"
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Click="PauseHistoryButton_Click"
+                    ToolTipService.ToolTip="Pause or resume watch history recording"
+                    AutomationProperties.AutomationId="HistoryPauseToggleButton"
+                    AutomationProperties.Name="Pause or resume watch history">
+                <TextBlock x:Name="PauseHistoryLabel" Text="Pause History" />
+            </Button>
+            <Button x:Name="ClearHistoryButton"
+                    Grid.Column="3"
+                    VerticalAlignment="Center"
+                    Click="ClearHistoryButton_Click"
+                    IsEnabled="{x:Bind ViewModel.HasEntries, Mode=OneWay}"
+                    ToolTipService.ToolTip="Clear all watch history entries"
+                    AutomationProperties.AutomationId="HistoryClearButton"
+                    AutomationProperties.Name="Clear watch history">
+                <FontIcon Glyph="&#xE74D;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+        </Grid>
+
+        <SelectorBar x:Name="FilterBar"
+                     Grid.Row="1"
+                     SelectionChanged="FilterBar_SelectionChanged"
+                     AutomationProperties.AutomationId="RecentlyEnjoyedFilterBar">
+            <SelectorBarItem x:Name="FilterAll" Text="All" Tag="all" IsSelected="True" />
+            <SelectorBarItem x:Name="FilterWatching" Text="Watching" Tag="watching" />
+            <SelectorBarItem x:Name="FilterListening" Text="Listening" Tag="listening" />
+            <SelectorBarItem x:Name="FilterReading" Text="Reading" Tag="reading" />
+        </SelectorBar>
+
+        <InfoBar Grid.Row="2"
+                 Severity="Warning"
+                 IsClosable="True"
+                 IsOpen="{x:Bind ViewModel.IsStatusOpen, Mode=TwoWay}"
+                 Title="History Notice"
+                 Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                 AutomationProperties.AutomationId="HistoryStatusInfoBar" />
+
+        <!-- Virtualized GridView directly in Grid row (NEVER wrapped in ScrollViewer) -->
+        <Grid Grid.Row="3">
+            <GridView x:Name="HistoryGrid"
+                      ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                      IsItemClickEnabled="True"
+                      SelectionMode="None"
+                      ItemClick="HistoryGrid_ItemClick"
+                      Visibility="{x:Bind InvertBoolToVisibility(ViewModel.IsEmpty), Mode=OneWay}"
+                      AutomationProperties.AutomationId="RecentlyEnjoyedGridView"
+                      AutomationProperties.Name="Recently enjoyed items">
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HistoryCardItem">
+                        <Border Width="{StaticResource ScenaDimHistoryUniformWidth}"
+                                Margin="{StaticResource ScenaMarginGridCard}"
+                                Padding="{StaticResource ScenaPadCard}"
+                                VerticalAlignment="Top"
+                                CornerRadius="{StaticResource OverlayCornerRadius}"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1">
+                            <Border.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="{x:Bind local:RecentlyEnjoyedPage.RemoveHistoryLabel}"
+                                                    Tag="{x:Bind}"
+                                                    Click="RemoveEntryMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE74D;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Border.ContextFlyout>
+                            <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="{StaticResource ScenaSpaceSm}">
+                                <!-- Uniform artwork slot (228x140) holding centered 2:3 poster, 1:1 square, or full-bleed 16:9 landscape -->
+                                <Grid Height="{StaticResource ScenaDimHistoryUniformArtHeight}"
+                                      CornerRadius="{StaticResource ControlCornerRadius}"
+                                      Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                    <FontIcon Glyph="{x:Bind ChannelGlyph}"
+                                              FontSize="{StaticResource ScenaDimGlyphLg}"
+                                              Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                    <Image Width="{x:Bind ArtWidth}"
+                                           Height="{x:Bind ArtHeight}"
+                                           Stretch="UniformToFill"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl)}" />
+                                    <Button Tag="{x:Bind}"
+                                            Click="RemoveEntryButton_Click"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Margin="{StaticResource ScenaMarginBadgeSm}"
+                                            Padding="{StaticResource ScenaPadTiny}"
+                                            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            ToolTipService.ToolTip="{x:Bind local:RecentlyEnjoyedPage.RemoveHistoryLabel}"
+                                            AutomationProperties.AutomationId="HistoryRemoveEntryButton"
+                                            AutomationProperties.Name="{x:Bind local:RecentlyEnjoyedPage.RemoveHistoryLabel}">
+                                        <FontIcon Glyph="&#xE711;" FontSize="{StaticResource ScenaDimGlyphMicro}" />
+                                    </Button>
+                                    <Border HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            Margin="{StaticResource ScenaMarginBadgeMd}"
+                                            Padding="{StaticResource ScenaPadBadge}"
+                                            CornerRadius="{StaticResource ControlCornerRadius}"
+                                            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            Visibility="{x:Bind HasImdbBadge}">
+                                        <TextBlock Text="{x:Bind ImdbBadge}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource ScenaBrushBookmarkGold}" />
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock Grid.Row="1"
+                                           Text="{x:Bind Title}"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxLines="1" />
+
+                                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+                                    <TextBlock Text="{x:Bind Subtitle}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{x:Bind RelativeTime}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+
+            <Border Visibility="{x:Bind BoolToVisibility(ViewModel.IsEmpty), Mode=OneWay}"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"
+                    MaxWidth="{StaticResource ScenaDimEmptyMaxWidthMd}"
+                    Padding="{StaticResource ScenaPadEmpty}"
+                    CornerRadius="{StaticResource OverlayCornerRadius}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+                <StackPanel Spacing="{StaticResource ScenaDimTen}" HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE81C;"
+                              FontSize="{StaticResource ScenaDimGlyphXl}"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                              HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmptyTitleText"
+                               Text="Nothing Watched Yet"
+                               Style="{StaticResource SubtitleTextBlockStyle}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmptySubtitleText"
+                               Text="Play a local video, listen to a podcast, or open any enabled streaming channel to see items here."
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

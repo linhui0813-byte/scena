@@ -1,0 +1,58 @@
+{
+  "id": "com.scenaplayer.plugin.weread",
+  "name": "WeRead",
+  "version": "1.0.0",
+  "summary": "Read WeRead (微信读书) books and synced shelves in an isolated WKWebView session with WeChat QR sign-in.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "book.closed",
+    "homeURL": "https://weread.qq.com/",
+    "allowedHosts": [
+      "weread.qq.com",
+      "i.weread.qq.com",
+      "cdn.weread.qq.com",
+      "res.weread.qq.com",
+      "gtimg.cn",
+      "qpic.cn"
+    ],
+    "authHosts": [
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "res.wx.qq.com",
+      "login.weixin.qq.com",
+      "weread.qq.com"
+    ],
+    "historyPatterns": [
+      "/web/reader/",
+      "/web/bookDetail/"
+    ],
+    "category": "reading",
+    "recentlyEnjoyed": {
+      "mediaKind": "book",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": [
+        "ogImage",
+        "domSelector"
+      ],
+      "domSelectors": {
+        "title": [],
+        "subtitle": [],
+        "coverImage": [
+          "img.wr_bookCover_img",
+          ".readerTopBar_title_link img",
+          ".bookInfo_cover img"
+        ]
+      },
+      "carryCoverAcrossRoutes": true,
+      "refererPolicy": "channelOrigin",
+      "enrichment": "book"
+    }
+  }
+}

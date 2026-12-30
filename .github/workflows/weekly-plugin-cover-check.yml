@@ -1,0 +1,40 @@
+name: Weekly Plugin Cover Check
+
+on:
+  schedule:
+    - cron: '0 23 * * 0'
+  workflow_dispatch:
+  push:
+    paths:
+      - 'plugins/**'
+      - 'scripts/weekly-plugin-cover-check.py'
+      - '.github/workflows/weekly-plugin-cover-check.yml'
+  pull_request:
+    paths:
+      - 'plugins/**'
+      - 'scripts/weekly-plugin-cover-check.py'
+      - '.github/workflows/weekly-plugin-cover-check.yml'
+
+jobs:
+  check-plugin-covers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run weekly plugin cover check
+        run: python3 scripts/weekly-plugin-cover-check.py --ci --report-dir reports
+
+      - name: Upload check reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-cover-check-reports
+          path: reports/
+          if-no-files-found: warn

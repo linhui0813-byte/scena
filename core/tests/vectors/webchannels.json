@@ -1,0 +1,385 @@
+{
+  "deterministicUUIDs": [
+    {
+      "channelID": "com.scenaplayer.plugin.netflix",
+      "expectedUUID": "115ACDEE-15C2-5A9C-BD8B-253C12FFABE3"
+    },
+    {
+      "channelID": "  COM.SCENAPLAYER.PLUGIN.NETFLIX  ",
+      "expectedUUID": "115ACDEE-15C2-5A9C-BD8B-253C12FFABE3"
+    },
+    {
+      "channelID": "com.scenaplayer.plugin.primevideo",
+      "expectedUUID": "2CBA7862-F1DA-5D48-9F22-917FF41EEA31"
+    },
+    {
+      "channelID": "com.scenaplayer.plugin.youtube",
+      "expectedUUID": "E1446AFB-E434-5B39-A50D-EB1BDA8EF219"
+    },
+    {
+      "channelID": "com.scenaplayer.plugin.kindle",
+      "expectedUUID": "9BE9573C-EA83-59C5-B52C-5B375736DAE2"
+    }
+  ],
+  "netflixDescriptor": {
+    "id": "com.scenaplayer.plugin.netflix",
+    "name": "Netflix",
+    "systemImage": "film.stack",
+    "homeURL": "https://www.netflix.com/browse",
+    "allowedHosts": ["netflix.com", "nflxvideo.net", "nflxext.com", "nflximg.net", "nflxso.net"],
+    "authHosts": ["netflix.com", "help.netflix.com", "account.netflix.com"],
+    "historyPatterns": ["/watch/"],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": true,
+      "coverStrategies": ["jsonLD", "ogImage", "catalogEnrich"],
+      "enrichment": "imdb"
+    }
+  },
+  "youtubeDescriptor": {
+    "id": "com.scenaplayer.plugin.youtube",
+    "name": "YouTube",
+    "systemImage": "play.rectangle.fill",
+    "homeURL": "https://www.youtube.com/",
+    "allowedHosts": ["youtube.com", "youtu.be", "googlevideo.com", "ytimg.com"],
+    "authHosts": ["accounts.google.com"],
+    "historyPatterns": ["/watch", "/shorts/", "/live/"],
+    "recentlyEnjoyed": {
+      "mediaKind": "video",
+      "coverAspect": "landscape",
+      "drmProtected": false,
+      "coverStrategies": ["urlTemplate", "mediaSession", "ogImage", "snapshot"],
+      "coverURLTemplates": [
+        {
+          "urlRegex": "(?:[?&]v=|/shorts/|/live/)([A-Za-z0-9_-]{11})",
+          "template": "https://i.ytimg.com/vi/$1/hqdefault.jpg"
+        }
+      ],
+      "enrichment": "none"
+    }
+  },
+  "kindleDescriptor": {
+    "id": "com.scenaplayer.plugin.kindle",
+    "name": "Kindle",
+    "systemImage": "book",
+    "homeURL": "https://read.amazon.com/",
+    "allowedHosts": ["read.amazon.com", "read.amazon.co.jp", "media-amazon.com"],
+    "authHosts": ["amazon.com"],
+    "historyPatterns": ["/kp/kshare", "/reader", "[?&]asin=[A-Z0-9]{10}"],
+    "category": "reading",
+    "recentlyEnjoyed": {
+      "mediaKind": "book",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": ["urlTemplate", "ogImage"],
+      "coverURLTemplates": [
+        {
+          "urlRegex": "[?&]asin=([A-Z0-9]{10})",
+          "template": "https://m.media-amazon.com/images/P/$1.01.LZZZZZZZ.jpg"
+        }
+      ],
+      "carryCoverAcrossRoutes": true,
+      "enrichment": "book"
+    }
+  },
+  "customPortDescriptor": {
+    "id": "com.example.plugin.customport",
+    "name": "CustomPort",
+    "systemImage": "play.tv",
+    "homeURL": "https://example.com:8443/",
+    "allowedHosts": ["example.com"],
+    "historyPatterns": ["/pd/"]
+  },
+  "imdbDescriptor": {
+    "id": "com.scenaplayer.plugin.imdb",
+    "name": "IMDb",
+    "systemImage": "star",
+    "homeURL": "https://www.imdb.com/",
+    "allowedHosts": ["imdb.com"],
+    "historyPatterns": ["/title/"]
+  },
+  "navigationCases": [
+    {
+      "descriptor": "netflix",
+      "url": "https://www.netflix.com/browse",
+      "isMainFrame": true,
+      "expected": "allow"
+    },
+    {
+      "descriptor": "netflix",
+      "url": "https://evilnetflix.com/phish",
+      "isMainFrame": true,
+      "expected": "openExternally"
+    },
+    {
+      "descriptor": "netflix",
+      "url": "https://accounts.google.com/o/oauth2/auth",
+      "isMainFrame": true,
+      "expected": "allow"
+    },
+    {
+      "descriptor": "netflix",
+      "url": "about:blank",
+      "isMainFrame": true,
+      "expected": "allow"
+    },
+    {
+      "descriptor": "netflix",
+      "url": "about:settings",
+      "isMainFrame": true,
+      "expected": "block"
+    },
+    {
+      "descriptor": "netflix",
+      "url": "javascript:alert(1)",
+      "isMainFrame": true,
+      "expected": "block"
+    },
+    {
+      "descriptor": "netflix",
+      "url": "http://www.netflix.com/browse",
+      "isMainFrame": true,
+      "expected": "block"
+    },
+    {
+      "descriptor": "netflix",
+      "url": "blob:https://www.netflix.com/1234",
+      "isMainFrame": false,
+      "expected": "allow"
+    },
+    {
+      "descriptor": "netflix",
+      "url": "file:///etc/passwd",
+      "isMainFrame": false,
+      "expected": "block"
+    }
+  ],
+  "watchURLCases": [
+    {
+      "descriptor": "netflix",
+      "url": "https://www.netflix.com/watch/80100172?trackId=123",
+      "pageTitle": "(2) Dark - Netflix",
+      "ogImageURL": "https://occ-0.nflxso.net/art/dark.jpg",
+      "expected": {
+        "contentID": "80100172",
+        "canonicalURL": "https://www.netflix.com/watch/80100172",
+        "title": "Dark",
+        "artworkURL": "https://occ-0.nflxso.net/art/dark.jpg"
+      }
+    },
+    {
+      "descriptor": "youtube",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s",
+      "pageTitle": "(1) Rick Astley - YouTube",
+      "ogImageURL": null,
+      "expected": {
+        "contentID": "watch_dQw4w9WgXcQ",
+        "canonicalURL": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "title": "Rick Astley",
+        "artworkURL": null
+      }
+    },
+    {
+      "descriptor": "kindle",
+      "url": "https://read.amazon.com/reader?asin=b08n5wrwnw&location=12",
+      "pageTitle": "Project Hail Mary",
+      "ogImageURL": "http://insecure.example.com/bad.jpg",
+      "expected": {
+        "contentID": "reader_B08N5WRWNW",
+        "canonicalURL": "https://read.amazon.com/reader?asin=B08N5WRWNW",
+        "title": "Project Hail Mary",
+        "artworkURL": null
+      }
+    },
+    {
+      "descriptor": "customPort",
+      "url": "https://example.com/pd/%E4%B8%89%E4%BD%93/B08N5WRWNW",
+      "pageTitle": "三体 - CustomPort",
+      "ogImageURL": null,
+      "expected": {
+        "contentID": "pd_三体_B08N5WRWNW",
+        "canonicalURL": "https://example.com/pd/%E4%B8%89%E4%BD%93/B08N5WRWNW",
+        "title": "三体",
+        "artworkURL": null
+      }
+    },
+    {
+      "descriptor": "imdb",
+      "url": "https://www.imdb.com/title/tt0133093/",
+      "pageTitle": "The Matrix - IMDb",
+      "ogImageURL": null,
+      "expected": {
+        "contentID": "title_tt0133093",
+        "canonicalURL": "https://www.imdb.com/title/tt0133093",
+        "title": "The Matrix",
+        "artworkURL": null
+      }
+    }
+  ],
+  "coverCases": [
+    {
+      "name": "youtube_template_and_snapshot_allowed",
+      "descriptor": "youtube",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "policy": "channelOrigin",
+      "expectedIsKnownDRM": false,
+      "expectedAllowsSnapshot": true,
+      "expectedReferer": "https://www.youtube.com/",
+      "expectedTemplateCover": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+    },
+    {
+      "name": "netflix_drm_forbids_snapshot",
+      "descriptor": "netflix",
+      "url": "https://www.netflix.com/watch/80100172",
+      "policy": "none",
+      "expectedIsKnownDRM": true,
+      "expectedAllowsSnapshot": false,
+      "expectedReferer": null,
+      "expectedTemplateCover": null
+    },
+    {
+      "name": "kindle_template_no_snapshot",
+      "descriptor": "kindle",
+      "url": "https://read.amazon.com/reader?asin=B08N5WRWNW",
+      "policy": "channelOrigin",
+      "expectedIsKnownDRM": false,
+      "expectedAllowsSnapshot": false,
+      "expectedReferer": "https://read.amazon.com/",
+      "expectedTemplateCover": "https://m.media-amazon.com/images/P/B08N5WRWNW.01.LZZZZZZZ.jpg"
+    },
+    {
+      "name": "custom_port_referer_preserved",
+      "descriptor": "customPort",
+      "url": "https://example.com:8443/pd/item",
+      "policy": "channelOrigin",
+      "expectedIsKnownDRM": false,
+      "expectedAllowsSnapshot": true,
+      "expectedReferer": "https://example.com:8443/",
+      "expectedTemplateCover": null
+    }
+  ],
+  "invalidManifests": [
+    {
+      "name": "drm_with_snapshot_forbidden",
+      "manifest": {
+        "id": "com.example.drmbad",
+        "name": "Bad DRM",
+        "homeURL": "https://example.com/",
+        "allowedHosts": ["example.com"],
+        "recentlyEnjoyed": {
+          "mediaKind": "movie_or_tv",
+          "coverAspect": "poster",
+          "drmProtected": true,
+          "coverStrategies": ["ogImage", "snapshot"]
+        }
+      },
+      "expectedCode": "invalidRecentlyEnjoyed"
+    },
+    {
+      "name": "dom_selector_without_cover_image_forbidden",
+      "manifest": {
+        "id": "com.example.dombad",
+        "name": "Bad DOM",
+        "homeURL": "https://example.com/",
+        "allowedHosts": ["example.com"],
+        "recentlyEnjoyed": {
+          "mediaKind": "video",
+          "coverAspect": "landscape",
+          "drmProtected": false,
+          "coverStrategies": ["domSelector"],
+          "domSelectors": { "title": ["h1"], "subtitle": [], "coverImage": [] }
+        }
+      },
+      "expectedCode": "invalidRecentlyEnjoyed"
+    },
+    {
+      "name": "template_dynamic_host_forbidden",
+      "manifest": {
+        "id": "com.example.tplhost",
+        "name": "Bad Template Host",
+        "homeURL": "https://example.com/",
+        "allowedHosts": ["example.com"],
+        "recentlyEnjoyed": {
+          "mediaKind": "video",
+          "coverAspect": "landscape",
+          "drmProtected": false,
+          "coverStrategies": ["urlTemplate"],
+          "coverURLTemplates": [
+            {
+              "urlRegex": "/v/([A-Za-z0-9]+)",
+              "template": "https://$1.evil.com/cover.jpg"
+            }
+          ]
+        }
+      },
+      "expectedCode": "invalidRecentlyEnjoyed"
+    },
+    {
+      "name": "template_http_forbidden",
+      "manifest": {
+        "id": "com.example.tplhttp",
+        "name": "Bad Template Scheme",
+        "homeURL": "https://example.com/",
+        "allowedHosts": ["example.com"],
+        "recentlyEnjoyed": {
+          "mediaKind": "video",
+          "coverAspect": "landscape",
+          "drmProtected": false,
+          "coverStrategies": ["urlTemplate"],
+          "coverURLTemplates": [
+            {
+              "urlRegex": "/v/([A-Za-z0-9]+)",
+              "template": "http://cdn.example.com/$1.jpg"
+            }
+          ]
+        }
+      },
+      "expectedCode": "invalidRecentlyEnjoyed"
+    },
+    {
+      "name": "template_placeholder_10_forbidden",
+      "manifest": {
+        "id": "com.example.tpl10",
+        "name": "Bad Placeholder",
+        "homeURL": "https://example.com/",
+        "allowedHosts": ["example.com"],
+        "recentlyEnjoyed": {
+          "mediaKind": "video",
+          "coverAspect": "landscape",
+          "drmProtected": false,
+          "coverStrategies": ["urlTemplate"],
+          "coverURLTemplates": [
+            {
+              "urlRegex": "/v/([A-Za-z0-9]+)",
+              "template": "https://cdn.example.com/$10.jpg"
+            }
+          ]
+        }
+      },
+      "expectedCode": "invalidRecentlyEnjoyed"
+    },
+    {
+      "name": "catastrophic_regex_forbidden",
+      "manifest": {
+        "id": "com.example.redos",
+        "name": "Bad Regex",
+        "homeURL": "https://example.com/",
+        "allowedHosts": ["example.com"],
+        "historyPatterns": ["(a+)+$"]
+      },
+      "expectedCode": "invalidHistoryPattern"
+    },
+    {
+      "name": "invalid_isolated_data_store_id_rejected",
+      "manifest": {
+        "id": "com.example.baduuid",
+        "name": "Bad UUID",
+        "homeURL": "https://example.com/",
+        "allowedHosts": ["example.com"],
+        "isolatedDataStoreID": "not-a-uuid"
+      },
+      "expectedCode": "invalidManifest"
+    }
+  ]
+}

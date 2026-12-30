@@ -1,0 +1,302 @@
+version: 1
+project:
+  id: "scena"
+  name: "Scena"
+platforms:
+  macos:
+    minOS: "26.0"
+    targetOS: "26.0"
+  windows:
+    minOS: "10.0.19041"
+    targetOS: "10.0.26100"
+    winAppSDK: "1.8"
+  linux:
+    gtk: "4.16"
+    libadwaita: "1.6"
+token_prefixes:
+  - "ScenaTokens"
+  - "ScenaGeneratedTokens"
+audit:
+  max_suppressions: 8
+targets:
+  macos:
+    platform: macos
+    app: "/Applications/Scena.app"
+    sourcePaths: ["apps/apple/Sources"]
+    posture: desktop
+    viewport: [1280, 820]
+  windows:
+    platform: windows
+    posture: desktop
+    app: "Scena"
+    sourcePaths: ["apps/windows"]
+    viewport: [1280, 820]
+  linux:
+    platform: linux
+    posture: desktop
+    app: "scena-linux"
+    sourcePaths: ["apps/linux"]
+    viewport: [1280, 820]
+
+fixtures:
+  empty:
+    macos:
+      ready: "main"
+    windows:
+      ready: "main"
+    linux:
+      ready: "main"
+  populated:
+    macos:
+      ready: "main"
+    windows:
+      ready: "main"
+    linux:
+      ready: "main"
+
+routes:
+  main-shell:
+    title: "Main Shell Workspace"
+    macos:
+      open: "scena://route/main-shell"
+      fixtures:
+        empty: {}
+        populated: {}
+    windows:
+      open: "scena://route/main-shell"
+      fixtures:
+        empty: {}
+        populated: {}
+    linux:
+      open: "scena://route/recently-enjoyed"
+      fixtures:
+        empty: {}
+        populated: {}
+  recently-enjoyed:
+    title: "Recently Enjoyed"
+    windows:
+      open: "scena://route/recently-enjoyed"
+      fixtures:
+        empty: {}
+        populated: {}
+    linux:
+      open: "scena://route/recently-enjoyed"
+      fixtures:
+        empty: {}
+        populated: {}
+  library:
+    title: "Local Media Library"
+    windows:
+      open: "scena://route/library"
+      fixtures:
+        empty: {}
+        populated: {}
+    linux:
+      open: "scena://route/local-media"
+      fixtures:
+        empty: {}
+        populated: {}
+  video-wall:
+    title: "Video Wall Stage"
+    windows:
+      open: "scena://route/video-wall"
+      fixtures:
+        empty: {}
+    linux:
+      open: "scena://route/videowall"
+      fixtures:
+        empty: {}
+  podcasts:
+    title: "Podcasts Stage"
+    macos:
+      open: "scena://route/podcasts"
+      fixtures:
+        empty: {}
+        populated: {}
+    windows:
+      open: "scena://route/podcasts"
+      fixtures:
+        empty: {}
+    linux:
+      open: "scena://route/podcasts"
+      fixtures:
+        empty: {}
+        populated: {}
+  wall-shortcuts:
+    title: "TubeWall Shortcuts Popover"
+    macos:
+      open: "scena://route/wall-shortcuts"
+      fixtures:
+        empty: {}
+        populated: {}
+  cinema:
+    title: "Cinema Player Stage"
+    linux:
+      open: "scena://route/cinema"
+      fixtures:
+        empty: {}
+        populated: {}
+  settings-tab-1:
+    title: "Settings Tab 1 — General"
+    macos:
+      open: "scena://route/settings-tab-1"
+      fixtures:
+        populated: {}
+    windows:
+      open: "scena://route/settings-tab-1"
+      fixtures:
+        populated: {}
+    linux:
+      open: "scena://route/settings"
+      fixtures:
+        populated: {}
+  settings-tab-2:
+    title: "Settings Tab 2 — Playback"
+    macos:
+      open: "scena://route/settings-tab-2"
+      fixtures:
+        populated: {}
+    windows:
+      open: "scena://route/settings-tab-2"
+      fixtures:
+        populated: {}
+  settings-tab-3:
+    title: "Settings Tab 3 — Channels & Plugins"
+    macos:
+      open: "scena://route/settings-tab-3"
+      fixtures:
+        populated: {}
+    windows:
+      open: "scena://route/settings-tab-3"
+      fixtures:
+        populated: {}
+  settings-tab-4:
+    title: "Settings Tab 4 — TubeWall"
+    macos:
+      open: "scena://route/settings-tab-4"
+      fixtures:
+        populated: {}
+    windows:
+      open: "scena://route/settings-tab-4"
+      fixtures:
+        populated: {}
+  add-podcast-feed-sheet:
+    title: "Add Podcast Feed Sheet"
+    macos:
+      open: "scena://route/add-podcast-feed-sheet"
+      fixtures:
+        empty: {}
+        populated: {}
+  add-web-channel-sheet:
+    title: "Add Web Channel Sheet"
+    macos:
+      open: "scena://route/add-web-channel-sheet"
+      fixtures:
+        empty: {}
+        populated: {}
+  open-url-sheet:
+    title: "Open URL Sheet"
+    macos:
+      open: "scena://route/open-url-sheet"
+      fixtures:
+        empty: {}
+        populated: {}
+  channel-configuration-sheet:
+    title: "Channel Configuration Sheet"
+    macos:
+      open: "scena://route/channel-configuration-sheet"
+      fixtures:
+        empty: {}
+        populated: {}
+  wall-stream-url-sheet:
+    title: "TubeWall Stream URL Sheet"
+    macos:
+      open: "scena://route/wall-stream-url-sheet"
+      fixtures:
+        empty: {}
+        populated: {}
+  fix-match-sheet:
+    title: "Fix Match Sheet"
+    macos:
+      open: "scena://route/fix-match-sheet"
+      fixtures:
+        populated: {}
+  library-detail-sheet:
+    title: "Library Detail Sheet"
+    macos:
+      open: "scena://route/library-detail-sheet"
+      fixtures:
+        populated: {}
+  rename-collection-sheet:
+    title: "Rename Collection Sheet"
+    macos:
+      open: "scena://route/rename-collection-sheet"
+      fixtures:
+        empty: {}
+        populated: {}
+
+matrix:
+  macos-main-shell-dark:
+    target: macos
+    route: main-shell
+    theme: dark
+  macos-main-shell-light:
+    target: macos
+    route: main-shell
+    theme: light
+  macos-podcasts-dark:
+    target: macos
+    route: podcasts
+    theme: dark
+  macos-wall-shortcuts-dark:
+    target: macos
+    route: wall-shortcuts
+    theme: dark
+  macos-settings-general-dark:
+    target: macos
+    route: settings-tab-1
+    theme: dark
+  macos-settings-playback-dark:
+    target: macos
+    route: settings-tab-2
+    theme: dark
+  macos-settings-plugins-light:
+    target: macos
+    route: settings-tab-3
+    theme: light
+  macos-settings-tubewall-dark:
+    target: macos
+    route: settings-tab-4
+    theme: dark
+  macos-open-url-sheet-dark:
+    target: macos
+    route: open-url-sheet
+    theme: dark
+  linux-main-shell-dark:
+    target: linux
+    route: recently-enjoyed
+    theme: dark
+  linux-main-shell-light:
+    target: linux
+    route: recently-enjoyed
+    theme: light
+  linux-cinema-dark:
+    target: linux
+    route: cinema
+    theme: dark
+  linux-local-media-dark:
+    target: linux
+    route: library
+    theme: dark
+  linux-podcasts-dark:
+    target: linux
+    route: podcasts
+    theme: dark
+  linux-videowall-dark:
+    target: linux
+    route: video-wall
+    theme: dark
+  linux-settings-dark:
+    target: linux
+    route: settings-tab-1
+    theme: dark

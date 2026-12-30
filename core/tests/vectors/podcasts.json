@@ -1,0 +1,56 @@
+{
+  "rssFeed": {
+    "feedURL": "https://feeds.example.com/tech.xml",
+    "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\" xmlns:itunes=\"http://www.itunes.com/dtds/podcast-1.0.dtd\" xmlns:content=\"http://purl.org/rss/1.0/modules/content/\"><channel><title>Tech &amp; Craft</title><itunes:author>Host</itunes:author><description><![CDATA[<p>Weekly &amp;lt;deep&amp;gt; dives</p><script>alert(1)</script>]]></description><link>https://example.com/show</link><itunes:image href=\"https://cdn.example.com/art.jpg\"/><item><guid>ep-1</guid><title>Episode One</title><description><![CDATA[<p>Intro &amp; notes</p>]]></description><pubDate>Mon, 01 Dec 2025 12:00:00 +0000</pubDate><itunes:duration>15:30</itunes:duration><enclosure url=\"http://insecure.example.com/bad.mp3\" type=\"audio/mpeg\"/></item><item><guid>ep-2</guid><title>Episode Two</title><description><![CDATA[<p>Hello &amp; world</p>]]></description><content:encoded><![CDATA[<p>First para</p><p>Second &amp; para</p><ul><li>Item one</li></ul>]]></content:encoded><pubDate>Tue, 02 Dec 2025 12:00:00 +0000</pubDate><itunes:duration>01:02:03</itunes:duration><enclosure url=\"https://cdn.example.com/ep2.mp3\" type=\"audio/mpeg\"/><link>https://example.com/ep2</link></item></channel></rss>",
+    "expectedShowID": "pod-aa769ecdcadb275a",
+    "expectedTitle": "Tech & Craft",
+    "expectedAuthor": "Host",
+    "expectedEpisodeCount": 1,
+    "expectedFirstEpisode": {
+      "guid": "ep-2",
+      "title": "Episode Two",
+      "duration": 3723.0,
+      "audioURL": "https://cdn.example.com/ep2.mp3",
+      "artworkURL": "https://cdn.example.com/art.jpg",
+      "pubDateISO": "2025-12-02T12:00:00Z"
+    }
+  },
+  "namedTimezoneAndShowNotes": {
+    "feedURL": "https://feeds.example.com/tech.xml",
+    "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\" xmlns:content=\"http://purl.org/rss/1.0/modules/content/\"><channel><title>TZ Show</title><item><guid>tz-1</guid><title>Bilingual Ep</title><description>Episode overview</description><content:encoded><![CDATA[本期节目简介]]></content:encoded><pubDate>Tue, 20 May 2025 10:00:00 PDT</pubDate><enclosure url=\"https://cdn.example.com/tz1.mp3\" type=\"audio/mpeg\"/></item></channel></rss>",
+    "expectedPubDateISO": "2025-05-20T17:00:00Z",
+    "expectedShowNotes": "Episode overview"
+  },
+  "atomFeed": {
+    "swiftExpected": "error:missingChannel",
+    "feedURL": "https://podcasts.example.org/atom.xml",
+    "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:itunes=\"http://www.itunes.com/dtds/podcast-1.0.dtd\"><title>Atom Cast</title><author><name>Alice</name></author><subtitle>Pure Atom feed</subtitle><link rel=\"alternate\" href=\"https://podcasts.example.org/\"/><entry><id>atom-1</id><title>Atom Ep 1</title><summary>Short &amp; sweet</summary><published>2026-01-15T08:30:00Z</published><itunes:duration>600</itunes:duration><link rel=\"enclosure\" href=\"https://cdn.example.org/a1.mp3\" type=\"audio/mpeg\"/></entry></feed>",
+    "expectedShowID": "pod-2dd917725f6a9546",
+    "expectedTitle": "Atom Cast",
+    "expectedAuthor": "Alice",
+    "expectedEpisodeCount": 1,
+    "expectedFirstAudioURL": "https://cdn.example.org/a1.mp3"
+  },
+  "opml": {
+    "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><opml version=\"2.0\"><head><title>Subs</title></head><body><outline type=\"rss\" text=\"Show A\" title=\"Show A\" xmlUrl=\"https://feeds.example.com/a.xml\" htmlUrl=\"https://example.com/a\"/><outline type=\"rss\" text=\"Dup A\" xmlUrl=\"HTTPS://FEEDS.EXAMPLE.COM/a.xml\"/><outline type=\"rss\" text=\"HTTP Blocked\" xmlUrl=\"http://insecure.example.com/bad.xml\"/><outline type=\"rss\" text=\"\" xmlUrl=\"https://feeds.example.com/b.xml\" htmlUrl=\"http://bad.example.com/b\"/></body></opml>",
+    "expected": [
+      {
+        "title": "Show A",
+        "feedURL": "https://feeds.example.com/a.xml",
+        "websiteURL": "https://example.com/a"
+      },
+      {
+        "title": "feeds.example.com",
+        "feedURL": "https://feeds.example.com/b.xml",
+        "websiteURL": null
+      }
+    ]
+  },
+  "xxePayload": "<?xml version=\"1.0\"?><!DOCTYPE rss [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><rss version=\"2.0\"><channel><title>&xxe;</title></channel></rss>",
+  "htmlEntities": [
+    {
+      "input": "<b>Hello</b> &amp;lt;world&amp;gt; &quot;ok&quot; &#39;x&#39; &#x41;",
+      "expected": "Hello &lt;world&gt; \"ok\" 'x' A"
+    }
+  ]
+}

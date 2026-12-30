@@ -1,0 +1,211 @@
+package state
+
+import (
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
+	"github.com/xiaolai/scena/apps/linux/internal/models"
+)
+
+// Unified local media extensions matching core/src/media.rs + supported libmpv containers.
+var mediaExtensions = map[string]bool{
+	".mp4": true, ".mkv": true, ".webm": true, ".mov": true, ".avi": true, ".m4v": true,
+	".ts": true, ".m2ts": true, ".mts": true, ".mpg": true, ".mpeg": true, ".wmv": true,
+	".flv": true, ".ogv": true,
+	".mp3": true, ".m4a": true, ".flac": true, ".wav": true, ".aiff": true, ".m4b": true,
+	".caf": true, ".alac": true, ".aac": true, ".ogg": true, ".opus": true, ".wma": true,
+}
+
+var subtitleExtensions = map[string]bool{
+	".srt": true, ".vtt": true, ".ass": true, ".ssa": true,
+}
+
+// SupportedMediaExtensions returns a sorted list of all recognized media file extensions.
+func SupportedMediaExtensions() []string {
+	out := make([]string, 0, len(mediaExtensions))
+	for ext := range mediaExtensions {
+		out = append(out, ext)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func canonicalEvalPath(p string) string {
+	clean := filepath.Clean(strings.TrimSpace(p))
+	if clean == "" {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+		return filepath.Clean(resolved)
+	}
+	return clean
+}
+
+func isHiddenPath(path string, hiddenFolders []string) bool {
+	if len(hiddenFolders) == 0 {
+		return false
+	}
+	candidates := []string{filepath.Clean(path)}
+	if eval := canonicalEvalPath(path); eval != "" && eval != candidates[0] {
+		candidates = append(candidates, eval)
+	}
+	for _, h := range hiddenFolders {
+		h = strings.TrimSpace(h)
+		if h == "" {
+			continue
+		}
+		cleanH := filepath.Clean(h)
+		evalH := canonicalEvalPath(h)
+		for _, cand := range candidates {
+			if cand == cleanH || strings.HasPrefix(cand, cleanH+string(filepath.Separator)) {
+				return true
+			}
+			if evalH != "" && (cand == evalH || strings.HasPrefix(cand, evalH+string(filepath.Separator))) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ScanLibraryFolders inspects configured folders skipping dot-dirs, hidden files, and HiddenFolderPaths,
+// enriching entries via Rust media.parse_filename & media.parse_nfo.
+func ScanLibraryFolders(kernel *coreabi.Kernel, folders []string, hiddenFolders []string, imdbDBPath string) []models.LocalMediaItem {
+	items := make([]models.LocalMediaItem, 0)
+	seen := map[string]bool{}
+	for _, root := range folders {
+		if root == "" {
+			continue
+		}
+		cleanRoot := filepath.Clean(root)
+		if isHiddenPath(cleanRoot, hiddenFolders) {
+			continue
+		}
+		_ = filepath.WalkDir(cleanRoot, func(p string, d os.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			name := d.Name()
+			if d.IsDir() {
+				// Never descend into dot-directories (except the explicit root itself) or hidden folders.
+				if p != cleanRoot && strings.HasPrefix(name, ".") {
+					return filepath.SkipDir
+				}
+				if isHiddenPath(p, hiddenFolders) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if strings.HasPrefix(name, ".") || isHiddenPath(p, hiddenFolders) {
+				return nil
+			}
+			ext := strings.ToLower(filepath.Ext(p))
+			if !mediaExtensions[ext] || seen[p] {
+				return nil
+			}
+			seen[p] = true
+			items = append(items, buildLocalMediaItem(kernel, p, imdbDBPath))
+			return nil
+		})
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return strings.ToLower(items[i].Title) < strings.ToLower(items[j].Title)
+	})
+	return items
+}
+
+func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath string) models.LocalMediaItem {
+	dir := filepath.Dir(path)
+	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	item := models.LocalMediaItem{
+		Path:  path,
+		Title: stem,
+		Kind:  "movie",
+	}
+
+	if kernel != nil {
+		if parsed, err := kernel.ParseMediaFilename(path); err == nil {
+			item.Title = parsed.Title
+			item.Kind = parsed.Kind
+			item.Year = parsed.Year
+			item.Season = parsed.Season
+			item.Episode = parsed.Episode
+			item.SourceTags = parsed.SourceTags
+		}
+	}
+
+	// Sidecar .nfo metadata (raw bytes passed as dataBase64 to preserve UTF-16/legacy encodings).
+	nfoCandidates := []string{
+		filepath.Join(dir, stem+".nfo"),
+		filepath.Join(dir, "movie.nfo"),
+		filepath.Join(dir, "tvshow.nfo"),
+	}
+	for _, cand := range nfoCandidates {
+		if raw, err := os.ReadFile(cand); err == nil && kernel != nil {
+			if nfo, err := kernel.ParseNFOBytes(raw); err == nil {
+				if nfo.Title != nil && *nfo.Title != "" {
+					item.Title = *nfo.Title
+				}
+				if nfo.Year != nil {
+					item.Year = nfo.Year
+				}
+				if nfo.Plot != nil {
+					item.Plot = *nfo.Plot
+				}
+				if nfo.IMDBID != nil && *nfo.IMDBID != "" {
+					item.IMDbID = *nfo.IMDBID
+					if imdbDBPath != "" {
+						if rating, err := kernel.LookupIMDbRating(imdbDBPath, item.IMDbID); err == nil && rating.Found && rating.Record != nil {
+							r := rating.Record.Rating
+							item.IMDbRating = &r
+						}
+					}
+				}
+			}
+			break
+		}
+	}
+
+	// Sidecar poster discovery.
+	for _, name := range []string{stem + "-poster.jpg", stem + "-poster.png", stem + ".jpg", stem + ".png", "poster.jpg", "poster.png", "cover.jpg", "folder.jpg"} {
+		cand := filepath.Join(dir, name)
+		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+			item.PosterPath = cand
+			break
+		}
+	}
+
+	// Sibling subtitle discovery (exact stem or explicit delimiter so Episode1.mp4 never grabs Episode10.srt).
+	if entries, err := os.ReadDir(dir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			if MatchesSubtitleStem(stem, e.Name()) {
+				item.SubtitlePaths = append(item.SubtitlePaths, filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	return item
+}
+
+// MatchesSubtitleStem returns true only when subFilename matches videoStem exactly or followed by '.', '_', '-', or ' '.
+func MatchesSubtitleStem(videoStem, subFilename string) bool {
+	ext := strings.ToLower(filepath.Ext(subFilename))
+	if !subtitleExtensions[ext] {
+		return false
+	}
+	subStem := strings.ToLower(strings.TrimSuffix(subFilename, filepath.Ext(subFilename)))
+	target := strings.ToLower(videoStem)
+	if subStem == target {
+		return true
+	}
+	if !strings.HasPrefix(subStem, target) || len(subStem) <= len(target) {
+		return false
+	}
+	sep := subStem[len(target)]
+	return sep == '.' || sep == '_' || sep == '-' || sep == ' '
+}

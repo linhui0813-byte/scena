@@ -1,0 +1,102 @@
+{
+  "id": "com.scenaplayer.plugin.audible",
+  "name": "Audible",
+  "version": "1.0.0",
+  "summary": "Listen to Audible audiobooks and podcasts via the Audible Cloud Player across US, Japan, UK, and Germany regions.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "headphones",
+    "homeURL": "https://www.audible.com/library/titles",
+    "allowedHosts": [
+      "audible.com",
+      "audible.co.jp",
+      "audible.co.uk",
+      "audible.de",
+      "audible.ca",
+      "audible.com.au",
+      "media-amazon.com",
+      "ssl-images-amazon.com"
+    ],
+    "authHosts": [
+      "signin.amazon.com",
+      "ap.amazon.com",
+      "na.account.amazon.com",
+      "eu.account.amazon.com",
+      "fe.account.amazon.com",
+      "signin.amazon.co.jp",
+      "ap.amazon.co.jp",
+      "signin.amazon.co.uk",
+      "ap.amazon.co.uk",
+      "signin.amazon.de",
+      "ap.amazon.de",
+      "signin.amazon.ca",
+      "ap.amazon.ca",
+      "signin.amazon.com.au",
+      "ap.amazon.com.au",
+      "audible.com",
+      "audible.co.jp",
+      "audible.co.uk",
+      "audible.de",
+      "audible.ca",
+      "audible.com.au"
+    ],
+    "regionPresets": [
+      {
+        "id": "us",
+        "label": "United States",
+        "homeURL": "https://www.audible.com/library/titles",
+        "allowedHosts": [
+          "audible.com"
+        ]
+      },
+      {
+        "id": "jp",
+        "label": "Japan",
+        "homeURL": "https://www.audible.co.jp/library/titles",
+        "allowedHosts": [
+          "audible.co.jp"
+        ]
+      },
+      {
+        "id": "uk",
+        "label": "United Kingdom",
+        "homeURL": "https://www.audible.co.uk/library/titles",
+        "allowedHosts": [
+          "audible.co.uk"
+        ]
+      },
+      {
+        "id": "de",
+        "label": "Germany",
+        "homeURL": "https://www.audible.de/library/titles",
+        "allowedHosts": [
+          "audible.de"
+        ]
+      }
+    ],
+    "defaultRegionID": "us",
+    "historyPatterns": [
+      "/webplayer",
+      "/pd/",
+      "/ac/"
+    ],
+    "category": "music",
+    "recentlyEnjoyed": {
+      "mediaKind": "audiobook",
+      "coverAspect": "square",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage"
+      ],
+      "refererPolicy": "none",
+      "enrichment": "none"
+    }
+  }
+}

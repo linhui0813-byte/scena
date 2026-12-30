@@ -1,0 +1,223 @@
+package coreabi
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestKernelAllSevenSymbolsAndParsers(t *testing.T) {
+	libPath := ResolveLibraryPath()
+	if libPath == "" {
+		t.Skip("libscena_core.so not built yet")
+	}
+
+	k, err := Open(libPath, `{"platform":"linux"}`)
+	if err != nil {
+		t.Fatalf("Open(%s): %v", libPath, err)
+	}
+	defer k.Close()
+
+	if k.ABIVersion() != ExpectedABIVersion {
+		t.Fatalf("expected ABI %d, got %d", ExpectedABIVersion, k.ABIVersion())
+	}
+
+	// Test spina_kernel_poll_effects.
+	effects, err := k.PollEffects(8)
+	if err != nil {
+		t.Fatalf("PollEffects: %v", err)
+	}
+	if len(effects) != 0 {
+		t.Fatalf("expected 0 initial effects, got %d", len(effects))
+	}
+
+	// Test subtitle.parse.
+	srt := "1\n00:00:01,000 --> 00:00:03,500\nHello Linux Theater\n\n2\n00:00:04,000 --> 00:00:06,000\nSecond cue\n"
+	cues, err := k.ParseSubtitle(srt, "srt")
+	if err != nil {
+		t.Fatalf("ParseSubtitle: %v", err)
+	}
+	if len(cues) != 2 || cues[0].Text != "Hello Linux Theater" {
+		t.Fatalf("unexpected cues: %+v", cues)
+	}
+
+	// Test media.parse_filename.
+	mf, err := k.ParseMediaFilename("/movies/Blade.Runner.2049.2017.2160p.BluRay.x265.mkv")
+	if err != nil {
+		t.Fatalf("ParseMediaFilename: %v", err)
+	}
+	if mf.Title != "Blade Runner 2049" || mf.Year == nil || *mf.Year != 2017 {
+		t.Fatalf("unexpected media parse: %+v", mf)
+	}
+
+	// Test media.parse_nfo including numeric tmdbID via Kodi <uniqueid> and ratings source/isDefault.
+	nfo, err := k.ParseNFO(`<movie><title>Arrival</title><year>2016</year><uniqueid type="imdb">tt2543164</uniqueid><uniqueid type="tmdb">329865</uniqueid><ratings><rating name="imdb" max="10" default="true"><value>7.9</value><votes>750000</votes></rating></ratings></movie>`)
+	if err != nil {
+		t.Fatalf("ParseNFO: %v", err)
+	}
+	if nfo.Title == nil || *nfo.Title != "Arrival" || nfo.IMDBID == nil || *nfo.IMDBID != "tt2543164" || nfo.TMDBID == nil || *nfo.TMDBID != 329865 {
+		t.Fatalf("unexpected nfo: %+v", nfo)
+	}
+	if len(nfo.Ratings) != 1 || nfo.Ratings[0].Source != "imdb" || !nfo.Ratings[0].IsDefault || nfo.Ratings[0].Value != 7.9 {
+		t.Fatalf("unexpected nfo ratings: %+v", nfo.Ratings)
+	}
+
+	// Test podcast.parse_feed (including allowLocal=true) & parse_opml websiteURL tag.
+	rss := `<?xml version="1.0"?><rss version="2.0"><channel><title>Cine Cast</title><item><guid>ep1</guid><title>Pilot</title><enclosure url="https://example.com/ep1.mp3" type="audio/mpeg"/></item></channel></rss>`
+	show, err := k.ParsePodcastFeed(rss, "https://example.com/feed.xml", false)
+	if err != nil {
+		t.Fatalf("ParsePodcastFeed: %v", err)
+	}
+	if show.Title != "Cine Cast" || len(show.Episodes) != 1 {
+		t.Fatalf("unexpected podcast show: %+v", show)
+	}
+	localRSS := `<?xml version="1.0"?><rss version="2.0"><channel><title>Local Cast</title><item><guid>loc1</guid><title>Local Ep</title><enclosure url="file:///tmp/ep1.mp3" type="audio/mpeg"/></item></channel></rss>`
+	localShow, err := k.ParsePodcastFeed(localRSS, "file:///tmp/local.xml", true)
+	if err != nil || len(localShow.Episodes) != 1 || localShow.Episodes[0].AudioURL != "file:///tmp/ep1.mp3" {
+		t.Fatalf("ParsePodcastFeed(allowLocal=true): show=%+v err=%v", localShow, err)
+	}
+
+	opml := `<opml version="2.0"><body><outline text="Cine Cast" xmlUrl="https://example.com/feed.xml" htmlUrl="https://example.com/"/></body></opml>`
+	subs, err := k.ParseOPML(opml)
+	if err != nil {
+		t.Fatalf("ParseOPML: %v", err)
+	}
+	if len(subs) != 1 || subs[0].WebsiteURL == nil || *subs[0].WebsiteURL != "https://example.com/" {
+		t.Fatalf("expected OPML websiteURL decoded, got %+v", subs)
+	}
+
+	// Test real Rust ABI roundtrip for webchannel.parse_watch_url, webchannel.resolve_cover, watch_history.canonical_entry_id (P0-1).
+	ytDesc, err := k.ValidateDescriptor(WebChannelDescriptor{
+		ID:              "com.scenaplayer.plugin.youtube",
+		Name:            "YouTube",
+		HomeURL:         "https://www.youtube.com/",
+		AllowedHosts:    []string{"youtube.com"},
+		HistoryPatterns: []string{"/watch"},
+	})
+	if err != nil {
+		t.Fatalf("ValidateDescriptor(youtube): %v", err)
+	}
+	watchItem, err := k.ParseWatchURL(
+		"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=12s",
+		"Never Gonna Give You Up - YouTube",
+		"https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+		ytDesc,
+		"Rick Astley",
+		"og_image",
+	)
+	if err != nil || watchItem == nil {
+		t.Fatalf("ParseWatchURL: item=%+v err=%v", watchItem, err)
+	}
+	if watchItem.PluginID != "com.scenaplayer.plugin.youtube" || watchItem.ContentID != "watch_dQw4w9WgXcQ" || !strings.Contains(watchItem.CanonicalURL, "v=dQw4w9WgXcQ") {
+		t.Fatalf("P0-1 mismatch in ParsedWatchItem: %+v", watchItem)
+	}
+	if watchItem.ArtworkURL == nil || *watchItem.ArtworkURL != "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg" {
+		t.Fatalf("expected ArtworkURL decoded, got %+v", watchItem)
+	}
+	cid, err := k.CanonicalEntryID("channel", "", "", watchItem.PluginID, watchItem.ContentID)
+	if err != nil || cid != "channel:com.scenaplayer.plugin.youtube:watch_dQw4w9WgXcQ" {
+		t.Fatalf("P0-1 mismatch in CanonicalEntryID: got=%q err=%v", cid, err)
+	}
+	localCID, err := k.CanonicalEntryID("local", "/tmp/video.mp4", "", "", "")
+	if err != nil || !strings.HasPrefix(localCID, "file:") {
+		t.Fatalf("unexpected local CanonicalEntryID: got=%q err=%v", localCID, err)
+	}
+	cov, err := k.ResolveCover(&ytDesc, "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "channelOrigin", "")
+	if err != nil {
+		t.Fatalf("ResolveCover: %v", err)
+	}
+	if cov.RefererURL == nil || *cov.RefererURL != "https://www.youtube.com/" {
+		t.Fatalf("P0-1 mismatch in ResolvedCoverResult.RefererURL: %+v", cov)
+	}
+	hiddenRes, err := k.IsPathHidden("/tmp/secret/movie.mp4", []string{"/tmp/secret"})
+	if err != nil || !hiddenRes.Hidden {
+		t.Fatalf("IsPathHidden failed: res=%+v err=%v", hiddenRes, err)
+	}
+
+	// Test watch_history save_atomic & load.
+	tmp := filepath.Join(t.TempDir(), "watch-history.json")
+	doc := WatchHistoryDocument{
+		SchemaVersion:     1,
+		HiddenFolderPaths: []string{},
+		Entries: []WatchHistoryEntry{{
+			ID:             "url:https://example.com/v1",
+			SourcePluginID: "com.scenaplayer.plugin.youtube",
+			SourceKind:     "webChannel",
+			Title:          "Test Video",
+			ResumeTarget:   "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+			LastWatchedAt:  "2026-12-29T12:00:00Z",
+			PlayCount:      1,
+		}},
+	}
+	if err := k.SaveWatchHistoryAtomic(tmp, doc); err != nil {
+		t.Fatalf("SaveWatchHistoryAtomic: %v", err)
+	}
+	loaded, err := k.LoadWatchHistory(tmp, 200)
+	if err != nil {
+		t.Fatalf("LoadWatchHistory: %v", err)
+	}
+	if !loaded.Exists || loaded.Corrupt || len(loaded.Document.Entries) != 1 {
+		t.Fatalf("unexpected loaded history: %+v", loaded)
+	}
+
+	// Test spina_kernel_snapshot.
+	snap, err := k.Snapshot()
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	if snap.DispatchedCount < 7 {
+		t.Fatalf("expected >=7 dispatched ops, got %d", snap.DispatchedCount)
+	}
+
+	// Validate all 29 bundled streaming channel manifests via Rust core.
+	chanDir := filepath.Join("..", "..", "..", "..", "plugins", "streaming", "channels")
+	entries, err := os.ReadDir(chanDir)
+	if err != nil {
+		t.Fatalf("ReadDir(%s): %v", chanDir, err)
+	}
+	validated := 0
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		p := filepath.Join(chanDir, e.Name(), "plugin.json")
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		desc, err := k.ValidateManifestJSON(raw)
+		if err != nil {
+			t.Fatalf("ValidateManifestJSON(%s): %v", e.Name(), err)
+		}
+		uuid, err := k.DeterministicUUID(desc.ID)
+		if err != nil || len(uuid) < 32 {
+			t.Fatalf("DeterministicUUID(%s): uuid=%q err=%v", desc.ID, uuid, err)
+		}
+		validated++
+	}
+	if validated != 29 {
+		t.Fatalf("expected 29 validated streaming channels, got %d", validated)
+	}
+}
+
+func TestContractShapesAndBoolPreservation(t *testing.T) {
+	cfg := WebChannelRecentlyEnjoyedConfig{DrmProtected: false}
+	b, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"drmProtected":false`) {
+		t.Fatalf("expected drmProtected:false preserved, got %s", string(b))
+	}
+
+	raw := `{"found":true,"record":{"tconst":"tt2543164","rating":7.9,"votes":750000}}`
+	var res IMDbLookupResult
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		t.Fatalf("unmarshal IMDbLookupResult: %v", err)
+	}
+	if !res.Found || res.Record == nil || res.Record.Rating != 7.9 || res.Record.Votes != 750000 {
+		t.Fatalf("unexpected IMDbLookupResult: %+v", res)
+	}
+}

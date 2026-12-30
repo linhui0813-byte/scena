@@ -1,0 +1,482 @@
+import AppKit
+import Foundation
+import Observation
+import ScenaDesignSystem
+
+@MainActor
+@Observable
+public final class PodcastStore: NSObject {
+    public let storageDirectory: URL
+    public let stateFileURL: URL
+    public let downloadsDirectory: URL
+
+    public private(set) var shows: [PodcastShow] = []
+    public var selectedShowID: String?
+    public var filter: PodcastEpisodeFilter = .all
+    public var searchQuery: String = ""
+    public private(set) var isRefreshing: Bool = false
+    public private(set) var isSearching: Bool = false
+    public private(set) var searchResults: [PodcastSearchResult] = []
+    public var lastError: String?
+    public var statusNotice: String?
+
+    @ObservationIgnored
+    public var onSyncEpisodeHistory: (@MainActor (PodcastEpisode, PodcastShow, Double, Double?, Bool) -> Void)?
+
+    @ObservationIgnored
+    private let httpConfiguration: URLSessionConfiguration?
+    @ObservationIgnored
+    var downloadSession: URLSession?
+    @ObservationIgnored
+    var downloadDelegateProxy: PodcastDownloadDelegateProxy?
+    @ObservationIgnored
+    var activeDownloads: [String: URLSessionDownloadTask] = [:]
+    @ObservationIgnored
+    var downloadEpisodeIDByTaskID: [Int: String] = [:]
+    @ObservationIgnored
+    private var didFailCorruptStateWithoutBackup = false
+    @ObservationIgnored
+    private var previewShowIDs: Set<String> = []
+    @ObservationIgnored
+    private var searchGeneration: Int = 0
+
+    public static func defaultDirectory(appSupportDir: URL) -> URL {
+        appSupportDir.appendingPathComponent("podcasts", isDirectory: true)
+    }
+
+    public init(
+        storageDirectory: URL,
+        urlSession: URLSession = .shared
+    ) {
+        self.storageDirectory = storageDirectory
+        self.stateFileURL = storageDirectory.appendingPathComponent("subscriptions.json")
+        self.downloadsDirectory = storageDirectory.appendingPathComponent("downloads", isDirectory: true)
+        self.httpConfiguration = (urlSession === URLSession.shared) ? nil : urlSession.configuration
+        super.init()
+        loadFromDisk()
+    }
+
+    public var selectedShow: PodcastShow? {
+        if let selectedShowID, let match = shows.first(where: { $0.id == selectedShowID }) {
+            return match
+        }
+        return shows.first
+    }
+
+    public var totalUnplayedCount: Int {
+        shows.reduce(0) { $0 + $1.unplayedCount }
+    }
+
+    public var filteredEpisodesForSelectedShow: [PodcastEpisode] {
+        guard let show = selectedShow else { return [] }
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return show.episodes.filter { ep in
+            switch filter {
+            case .all:
+                break
+            case .unplayed:
+                if ep.isPlayed { return false }
+            case .downloaded:
+                if !ep.isDownloadedLocally { return false }
+            }
+            guard !query.isEmpty else { return true }
+            return ep.title.localizedCaseInsensitiveContains(query)
+                || ep.summary.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    public func summaryRecords() -> [PodcastSummaryRecord] {
+        shows.map {
+            PodcastSummaryRecord(
+                id: $0.id,
+                title: $0.title,
+                author: $0.author,
+                feedURL: $0.feedURL,
+                episodeCount: $0.episodes.count,
+                unplayedCount: $0.unplayedCount
+            )
+        }
+    }
+
+    public func isSubscribed(feedURL: String) -> Bool {
+        let key = feedURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return shows.contains { $0.feedURL.lowercased() == key }
+    }
+
+    @discardableResult
+    public func subscribe(feedURL rawURL: String) async throws -> PodcastShow {
+        guard let url = PodcastFeedParser.validatedHTTPSURL(rawURL) else {
+            throw PodcastFeedError.insecureScheme(rawURL)
+        }
+        lastError = nil
+        let data = try await PodcastHTTPClient.fetchData(from: url, configuration: httpConfiguration)
+        let parsed = try PodcastFeedParser.parse(data: data, feedURL: url.absoluteString)
+        previewShowIDs.remove(parsed.id)
+        upsertShow(parsed)
+        selectedShowID = parsed.id
+        statusNotice = ScenaLocalized.podcastsSubscribed(parsed.title)
+        saveToDisk()
+        return parsed
+    }
+
+    @discardableResult
+    public func loadFixtureFeed(from fileURL: URL) throws -> PodcastShow {
+        let parsed = try previewFixtureFeed(from: fileURL)
+        previewShowIDs.remove(parsed.id)
+        saveToDisk()
+        return parsed
+    }
+
+    /// Parses and stages a local RSS fixture in memory without persisting it to `subscriptions.json`.
+    @discardableResult
+    public func previewFixtureFeed(from fileURL: URL) throws -> PodcastShow {
+        var parsed = try PodcastFeedParser.parseLocalFixture(fileURL: fileURL)
+        if let existing = shows.first(where: { $0.id == parsed.id }),
+           !previewShowIDs.contains(existing.id) {
+            selectedShowID = existing.id
+            lastError = nil
+            return existing
+        }
+        parsed.isLocalFixture = true
+        previewShowIDs.insert(parsed.id)
+        upsertShow(parsed)
+        selectedShowID = parsed.id
+        lastError = nil
+        statusNotice = ScenaLocalized.podcastsLoaded(parsed.title)
+        return parsed
+    }
+
+    public func setPreferredPlaybackRate(_ rate: Double?, forShowID showID: String) {
+        guard let idx = shows.firstIndex(where: { $0.id == showID }) else { return }
+        shows[idx].preferredPlaybackRate = rate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        saveToDisk()
+    }
+
+    @discardableResult
+    public func addAndRefreshParsedShow(_ show: PodcastShow) throws -> PodcastShow {
+        previewShowIDs.remove(show.id)
+        upsertShow(show)
+        selectedShowID = show.id
+        lastError = nil
+        statusNotice = ScenaLocalized.podcastsSubscribed(show.title)
+        saveToDisk()
+        return show
+    }
+
+    public func addPlaceholderSubscription(title: String, feedURL: String, websiteURL: String? = nil) throws {
+        guard let validURL = PodcastFeedParser.validatedHTTPSURL(feedURL)?.absoluteString else {
+            throw PodcastFeedError.insecureScheme(feedURL)
+        }
+        guard !isSubscribed(feedURL: validURL) else { return }
+        let show = PodcastShow(
+            feedURL: validURL,
+            title: title,
+            websiteURL: websiteURL
+        )
+        shows.append(show)
+        if selectedShowID == nil {
+            selectedShowID = show.id
+        }
+        saveToDisk()
+    }
+
+    public func unsubscribe(showID: String) {
+        if let show = shows.first(where: { $0.id == showID }) {
+            for ep in show.episodes {
+                cancelDownload(episodeID: ep.id)
+                if let path = ep.localFilePath, isPathInsideDownloadsDirectory(path) {
+                    try? FileManager.default.removeItem(atPath: path)
+                }
+            }
+        }
+        previewShowIDs.remove(showID)
+        shows.removeAll { $0.id == showID }
+        if selectedShowID == showID {
+            selectedShowID = shows.first?.id
+        }
+        saveToDisk()
+    }
+
+    public func refreshAll() async {
+        guard !shows.isEmpty, !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        lastError = nil
+        var failures: [String] = []
+        for show in shows {
+            guard let url = PodcastFeedParser.validatedHTTPSURL(show.feedURL) else { continue }
+            do {
+                let data = try await PodcastHTTPClient.fetchData(from: url, configuration: httpConfiguration)
+                let updated = try PodcastFeedParser.parse(data: data, feedURL: url.absoluteString)
+                upsertShow(updated)
+            } catch {
+                failures.append("\(show.title): \(error.localizedDescription)")
+            }
+        }
+        if !failures.isEmpty {
+            lastError = failures.count == 1 ? failures[0] : failures.joined(separator: "; ")
+        }
+        saveToDisk()
+    }
+
+    public func refresh(showID: String) async {
+        guard let show = shows.first(where: { $0.id == showID }),
+              let url = PodcastFeedParser.validatedHTTPSURL(show.feedURL) else {
+            return
+        }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        do {
+            let data = try await PodcastHTTPClient.fetchData(from: url, configuration: httpConfiguration)
+            let updated = try PodcastFeedParser.parse(data: data, feedURL: url.absoluteString)
+            upsertShow(updated)
+            lastError = nil
+            saveToDisk()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    public func searchITunes(query: String) async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchGeneration += 1
+        let gen = searchGeneration
+        guard !trimmed.isEmpty else {
+            searchResults = []
+            isSearching = false
+            return
+        }
+        isSearching = true
+        defer {
+            if searchGeneration == gen {
+                isSearching = false
+            }
+        }
+        var components = URLComponents(string: "https://itunes.apple.com/search")
+        components?.queryItems = [
+            URLQueryItem(name: "media", value: "podcast"),
+            URLQueryItem(name: "limit", value: "15"),
+            URLQueryItem(name: "term", value: trimmed)
+        ]
+        guard let url = components?.url else { return }
+
+        struct ITunesResponse: Decodable {
+            struct Item: Decodable {
+                let collectionId: Int?
+                let collectionName: String?
+                let artistName: String?
+                let feedUrl: String?
+                let artworkUrl600: String?
+                let artworkUrl100: String?
+                let primaryGenreName: String?
+            }
+            let results: [Item]
+        }
+
+        do {
+            let data = try await PodcastHTTPClient.fetchData(from: url, configuration: httpConfiguration)
+            guard searchGeneration == gen else { return }
+            let decoded = try JSONDecoder().decode(ITunesResponse.self, from: data)
+            searchResults = decoded.results.compactMap { item in
+                guard let feed = item.feedUrl,
+                      let validFeed = PodcastFeedParser.validatedHTTPSURL(feed)?.absoluteString else {
+                    return nil
+                }
+                let artwork = (item.artworkUrl600 ?? item.artworkUrl100)
+                    .flatMap { PodcastFeedParser.validatedHTTPSURL($0)?.absoluteString }
+                return PodcastSearchResult(
+                    id: item.collectionId.map(String.init) ?? validFeed,
+                    title: item.collectionName ?? validFeed,
+                    author: item.artistName ?? "",
+                    feedURL: validFeed,
+                    artworkURL: artwork,
+                    genre: item.primaryGenreName
+                )
+            }
+            lastError = nil
+        } catch {
+            guard searchGeneration == gen else { return }
+            lastError = error.localizedDescription
+        }
+    }
+
+    @discardableResult
+    public func importOPML(from fileURL: URL) throws -> Int {
+        let subs = try PodcastOPMLCodec.importSubscriptions(from: fileURL)
+        var added = 0
+        for sub in subs {
+            if !isSubscribed(feedURL: sub.feedURL) {
+                try addPlaceholderSubscription(title: sub.title, feedURL: sub.feedURL, websiteURL: sub.websiteURL)
+                added += 1
+            }
+        }
+        statusNotice = ScenaLocalized.podcastsImported(added)
+        return added
+    }
+
+    public func exportOPMLString() -> String {
+        PodcastOPMLCodec.exportOPML(shows: shows)
+    }
+
+    public func markEpisodePlayed(_ played: Bool, episodeID: String) {
+        mutateEpisode(id: episodeID) { ep, _ in
+            ep.isPlayed = played
+            if played {
+                ep.resumeSeconds = 0
+            }
+        }
+        saveToDisk()
+    }
+
+    public func updateEpisodeProgress(episodeID: String, seconds: Double, duration: Double?, forceSyncHistory: Bool = false) {
+        guard seconds.isFinite else { return }
+        var matchedEpisode: PodcastEpisode?
+        var matchedShow: PodcastShow?
+        mutateEpisode(id: episodeID) { ep, show in
+            let safeDur = duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? ep.duration
+            ep.duration = safeDur
+            if let safeDur, seconds >= safeDur * 0.95 {
+                ep.isPlayed = true
+                ep.resumeSeconds = 0
+            } else if seconds >= 0 {
+                ep.resumeSeconds = seconds
+            }
+            matchedEpisode = ep
+            matchedShow = show
+        }
+        if let ep = matchedEpisode, let show = matchedShow {
+            onSyncEpisodeHistory?(ep, show, seconds, duration, forceSyncHistory)
+        }
+        if forceSyncHistory {
+            saveToDisk()
+        }
+    }
+
+    public func findEpisode(byPlaybackURL url: URL) -> (PodcastEpisode, PodcastShow)? {
+        let target = url.isFileURL ? url.standardizedFileURL.path : url.absoluteString
+        for show in shows {
+            for ep in show.episodes {
+                if url.isFileURL, let local = ep.localFilePath,
+                   URL(fileURLWithPath: local).standardizedFileURL.path == target {
+                    return (ep, show)
+                }
+                if ep.audioURL == target {
+                    return (ep, show)
+                }
+            }
+        }
+        return nil
+    }
+
+    func lookupEpisode(id: String) -> (PodcastEpisode, PodcastShow)? {
+        for show in shows {
+            if let ep = show.episodes.first(where: { $0.id == id }) {
+                return (ep, show)
+            }
+        }
+        return nil
+    }
+
+    func mutateEpisode(id: String, _ mutate: (inout PodcastEpisode, PodcastShow) -> Void) {
+        for sIdx in shows.indices {
+            if let eIdx = shows[sIdx].episodes.firstIndex(where: { $0.id == id }) {
+                let showSnapshot = shows[sIdx]
+                mutate(&shows[sIdx].episodes[eIdx], showSnapshot)
+                return
+            }
+        }
+    }
+
+    public func loadFromDisk() {
+        guard FileManager.default.fileExists(atPath: stateFileURL.path) else {
+            shows = []
+            didFailCorruptStateWithoutBackup = false
+            return
+        }
+        do {
+            let data = try Data(contentsOf: stateFileURL)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            var decoded = try decoder.decode([PodcastShow].self, from: data)
+            for sIdx in decoded.indices {
+                for eIdx in decoded[sIdx].episodes.indices {
+                    if case .downloading = decoded[sIdx].episodes[eIdx].downloadState {
+                        decoded[sIdx].episodes[eIdx].downloadState = .notDownloaded
+                    }
+                }
+            }
+            shows = decoded
+            selectedShowID = shows.first?.id
+            didFailCorruptStateWithoutBackup = false
+        } catch {
+            let backup = preserveCorruptFile(at: stateFileURL)
+            didFailCorruptStateWithoutBackup = (backup == nil)
+            lastError = backup != nil
+                ? ScenaLocalized.podcastsCorruptRecovered
+                : ScenaLocalized.podcastsCorruptBackupFailed
+            shows = []
+        }
+    }
+
+    public func saveToDisk() {
+        guard !didFailCorruptStateWithoutBackup else { return }
+        do {
+            try FileManager.default.createDirectory(at: storageDirectory, withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(shows.filter { !previewShowIDs.contains($0.id) })
+            try data.write(to: stateFileURL, options: .atomic)
+        } catch {
+            lastError = ScenaLocalized.podcastsSaveFailed(error.localizedDescription)
+        }
+    }
+
+    private func preserveCorruptFile(at url: URL) -> URL? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else { return nil }
+        let stamp = Int(Date().timeIntervalSince1970)
+        let ext = url.pathExtension
+        let stem = url.deletingPathExtension().lastPathComponent
+        let backupName = ext.isEmpty
+            ? "\(stem).corrupt.\(stamp)"
+            : "\(stem).corrupt.\(stamp).\(ext)"
+        let backupURL = url.deletingLastPathComponent().appendingPathComponent(backupName)
+        do {
+            try fm.copyItem(at: url, to: backupURL)
+            return backupURL
+        } catch {
+            return nil
+        }
+    }
+
+    private func upsertShow(_ incoming: PodcastShow) {
+        var seenIncoming = Set<String>()
+        let uniqueIncomingEpisodes = incoming.episodes.filter { seenIncoming.insert($0.guid).inserted }
+        if let idx = shows.firstIndex(where: { $0.id == incoming.id || $0.feedURL.lowercased() == incoming.feedURL.lowercased() }) {
+            let existing = shows[idx]
+            let existingByGUID = Dictionary(
+                existing.episodes.map { ($0.guid, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let mergedEpisodes = uniqueIncomingEpisodes.map { ep -> PodcastEpisode in
+                guard let prev = existingByGUID[ep.guid] else { return ep }
+                var copy = ep
+                copy.localFilePath = prev.localFilePath
+                copy.downloadState = prev.downloadState
+                copy.resumeSeconds = prev.resumeSeconds
+                copy.isPlayed = prev.isPlayed
+                return copy
+            }
+            var updated = incoming
+            updated.episodes = mergedEpisodes
+            updated.preferredPlaybackRate = incoming.preferredPlaybackRate ?? existing.preferredPlaybackRate
+            updated.isLocalFixture = incoming.isLocalFixture || existing.isLocalFixture
+            shows[idx] = updated
+        } else {
+            var updated = incoming
+            updated.episodes = uniqueIncomingEpisodes
+            shows.append(updated)
+        }
+    }
+}

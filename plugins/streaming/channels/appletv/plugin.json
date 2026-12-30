@@ -1,0 +1,44 @@
+{
+  "id": "com.scenaplayer.plugin.appletv",
+  "name": "Apple TV+",
+  "version": "1.0.0",
+  "summary": "Watch Apple TV+ originals, movies, and live sports in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "appletv",
+    "homeURL": "https://tv.apple.com/",
+    "allowedHosts": [
+      "tv.apple.com",
+      "mzstatic.com",
+      "itunes.apple.com"
+    ],
+    "authHosts": [
+      "idmsa.apple.com",
+      "appleid.apple.com",
+      "auth.apple.com"
+    ],
+    "historyPatterns": [
+      "/episode/",
+      "/movie/",
+      "/show/",
+      "/sporting-event/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": true,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich"
+      ],
+      "enrichment": "imdb"
+    }
+  }
+}

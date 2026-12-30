@@ -1,0 +1,514 @@
+using System.Text;
+using System.Text.Json;
+using System.Xml.Linq;
+using Scena.Windows.Models;
+
+namespace Scena.Windows.Services;
+
+/// <summary>
+/// Manages Podcast RSS/Atom subscriptions and OPML import/export backed by Rust core parsing.
+/// Persists atomically under a scoped named mutex and fails closed on corrupt JSON (never overwrites).
+/// </summary>
+public sealed class PodcastService
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private static readonly HttpClient SharedHttp = new()
+    {
+        Timeout = TimeSpan.FromSeconds(20),
+    };
+
+    private readonly CoreKernelService _kernel;
+    private readonly AppPreferencesStore _prefs;
+    private readonly string _mutexName;
+    private readonly TimeSpan _mutexTimeout;
+    private readonly HashSet<string> _consumedLaunchFeedPaths = new(StringComparer.OrdinalIgnoreCase);
+
+    public string StorePath => _prefs.PodcastSubscriptionsPath;
+    public string MutexName => _mutexName;
+    public PodcastSubscriptionDocument Document { get; private set; } = new();
+    public string? StatusMessage { get; private set; }
+    public bool IsCorruptStore { get; private set; }
+    public PodcastEpisode? ActiveEpisode { get; private set; }
+    public string ActiveShowTitle { get; private set; } = string.Empty;
+    public string? ActiveNavKey { get; set; }
+    public bool ActiveRecorded { get; set; }
+    public bool AwaitingFileLoaded { get; set; }
+    public double? PendingResumePositionSeconds { get; set; }
+    public double ActiveLastRecordedPos { get; set; } = -1;
+    public double ActiveLastKnownDuration { get; set; }
+
+    public bool TryConsumeLaunchFeedPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+        string normalized = Path.GetFullPath(path);
+        return _consumedLaunchFeedPaths.Add(normalized);
+    }
+
+    public void SetActivePlayback(PodcastEpisode episode, string showTitle)
+    {
+        ActiveEpisode = episode;
+        ActiveShowTitle = showTitle;
+    }
+
+    public void ClearActivePlayback()
+    {
+        ActiveEpisode = null;
+        ActiveShowTitle = string.Empty;
+        ActiveNavKey = null;
+        ActiveRecorded = false;
+        AwaitingFileLoaded = false;
+        PendingResumePositionSeconds = null;
+        ActiveLastRecordedPos = -1;
+        ActiveLastKnownDuration = 0;
+    }
+
+    public PodcastService(
+        CoreKernelService kernel,
+        AppPreferencesStore prefs,
+        TimeSpan? mutexTimeout = null)
+    {
+        _kernel = kernel;
+        _prefs = prefs;
+        _mutexTimeout = mutexTimeout ?? TimeSpan.FromSeconds(5);
+        _mutexName = AppPreferencesStore.BuildScopedMutexName("Scena.Podcasts", StorePath);
+    }
+
+    private bool WithStoreMutex(Func<bool> action)
+    {
+        using var mutex = new Mutex(false, _mutexName);
+        bool acquired = false;
+        try
+        {
+            try
+            {
+                acquired = mutex.WaitOne(_mutexTimeout);
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+            if (!acquired)
+            {
+                StatusMessage = "Podcast library is locked by another Scena window; skipped write.";
+                return false;
+            }
+            return action();
+        }
+        finally
+        {
+            if (acquired)
+            {
+                mutex.ReleaseMutex();
+            }
+        }
+    }
+
+    private bool TryReadFromDiskUnlocked(out PodcastSubscriptionDocument doc)
+    {
+        doc = new PodcastSubscriptionDocument();
+        try
+        {
+            string raw = File.ReadAllText(StorePath);
+            var parsed = JsonSerializer.Deserialize<PodcastSubscriptionDocument>(raw, JsonOptions);
+            if (parsed is null || parsed.Shows is null)
+            {
+                StatusMessage = $"Podcast store '{StorePath}' is corrupt (null payload). Preserving existing file.";
+                IsCorruptStore = true;
+                return false;
+            }
+            doc = parsed;
+            IsCorruptStore = false;
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            doc = new PodcastSubscriptionDocument();
+            IsCorruptStore = false;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Podcast store could not be read ({ex.Message}). Preserving existing file.";
+            IsCorruptStore = true;
+            return false;
+        }
+    }
+
+    private bool WriteToDiskUnlocked(PodcastSubscriptionDocument value)
+    {
+        string? dir = Path.GetDirectoryName(StorePath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+        string temp = $"{StorePath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            string json = JsonSerializer.Serialize(value, JsonOptions);
+            File.WriteAllText(temp, json, Encoding.UTF8);
+            File.Move(temp, StorePath, overwrite: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to save podcasts.json: {ex.Message}";
+            try
+            {
+                if (File.Exists(temp))
+                {
+                    File.Delete(temp);
+                }
+            }
+            catch
+            {
+                // Ignore temp cleanup failure.
+            }
+            return false;
+        }
+    }
+
+    public bool Load()
+    {
+        PodcastSubscriptionDocument loaded = new();
+        bool ok = WithStoreMutex(() => TryReadFromDiskUnlocked(out loaded));
+        if (ok)
+        {
+            Document = loaded;
+        }
+        return ok;
+    }
+
+    public bool Update(Action<PodcastSubscriptionDocument> mutate)
+    {
+        return WithStoreMutex(() =>
+        {
+            if (!TryReadFromDiskUnlocked(out var latest))
+            {
+                return false;
+            }
+            mutate(latest);
+            if (!WriteToDiskUnlocked(latest))
+            {
+                return false;
+            }
+            Document = latest;
+            return true;
+        });
+    }
+
+    public async Task<PodcastShow?> SubscribeFromUrlAsync(string feedUrl, CancellationToken ct = default)
+    {
+        if (!_kernel.IsAvailable)
+        {
+            StatusMessage = _kernel.UnavailableReason ?? "Rust core DLL is unavailable; cannot parse podcast feed.";
+            return null;
+        }
+
+        string trimmed = feedUrl.Trim();
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            StatusMessage = "Enter a valid HTTPS podcast feed URL or local RSS/Atom XML file path.";
+            return null;
+        }
+
+        if (uri.IsFile)
+        {
+            return SubscribeFromFile(uri.LocalPath);
+        }
+
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            StatusMessage = "Podcast feed URLs must use https:// (or select a local .xml/.rss fixture file).";
+            return null;
+        }
+
+        try
+        {
+            byte[] bytes = await SharedHttp.GetByteArrayAsync(uri, ct);
+            var show = _kernel.ParsePodcastFeed(bytes, uri.AbsoluteUri, allowLocalFileUrls: false);
+            if (!UpsertShow(show))
+            {
+                return null;
+            }
+            StatusMessage = $"Subscribed to {show.Title} ({show.Episodes.Count} episodes).";
+            return show;
+        }
+        catch (CoreKernelException ex)
+        {
+            StatusMessage = $"Feed validation failed: {ex.Message}";
+            return null;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to fetch feed: {ex.Message}";
+            return null;
+        }
+    }
+
+    public PodcastShow? SubscribeFromFile(string xmlFilePath)
+    {
+        if (!_kernel.IsAvailable)
+        {
+            StatusMessage = _kernel.UnavailableReason ?? "Rust core DLL is unavailable; cannot parse podcast XML.";
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(xmlFilePath) || !File.Exists(xmlFilePath))
+        {
+            StatusMessage = $"Feed file not found: {xmlFilePath}";
+            return null;
+        }
+
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(xmlFilePath);
+            string feedUri = new Uri(Path.GetFullPath(xmlFilePath)).AbsoluteUri;
+            var show = _kernel.ParsePodcastFeed(bytes, feedUri, allowLocalFileUrls: true);
+            if (!UpsertShow(show))
+            {
+                return null;
+            }
+            StatusMessage = $"Loaded local feed '{show.Title}' ({show.Episodes.Count} episodes).";
+            return show;
+        }
+        catch (CoreKernelException ex)
+        {
+            StatusMessage = $"Feed parse failed: {ex.Message}";
+            return null;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not read feed file: {ex.Message}";
+            return null;
+        }
+    }
+
+    public bool UpsertShow(PodcastShow show)
+    {
+        return Update(doc =>
+        {
+            int idx = doc.Shows.FindIndex(
+                s => string.Equals(s.Id, show.Id, StringComparison.OrdinalIgnoreCase)
+                     || string.Equals(s.FeedUrl, show.FeedUrl, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+            {
+                doc.Shows[idx] = show;
+            }
+            else
+            {
+                doc.Shows.Add(show);
+            }
+            doc.Shows = doc.Shows
+                .OrderBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        });
+    }
+
+    /// <summary>
+    /// Updates a show only if it is still subscribed on disk (under mutex), preventing background
+    /// refresh calls from resurrecting a show the user unsubscribed while the HTTP request was in flight.
+    /// </summary>
+    public bool UpsertShowIfSubscribed(PodcastShow show)
+    {
+        bool updated = false;
+        bool ok = WithStoreMutex(() =>
+        {
+            if (!TryReadFromDiskUnlocked(out var latest))
+            {
+                return false;
+            }
+            int idx = latest.Shows.FindIndex(
+                s => string.Equals(s.Id, show.Id, StringComparison.OrdinalIgnoreCase)
+                     || string.Equals(s.FeedUrl, show.FeedUrl, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0)
+            {
+                return false;
+            }
+            latest.Shows[idx] = show;
+            latest.Shows = latest.Shows
+                .OrderBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (!WriteToDiskUnlocked(latest))
+            {
+                return false;
+            }
+            Document = latest;
+            updated = true;
+            return true;
+        });
+        return ok && updated;
+    }
+
+    public bool Unsubscribe(string showId)
+    {
+        return Update(doc =>
+        {
+            doc.Shows.RemoveAll(s => string.Equals(s.Id, showId, StringComparison.OrdinalIgnoreCase));
+        });
+    }
+
+    public int ImportOpml(byte[] opmlBytes)
+    {
+        if (!_kernel.IsAvailable)
+        {
+            StatusMessage = _kernel.UnavailableReason ?? "Rust core DLL is unavailable; cannot parse OPML.";
+            return 0;
+        }
+
+        IReadOnlyList<OpmlSubscription> subs;
+        try
+        {
+            subs = _kernel.ParsePodcastOpml(opmlBytes);
+        }
+        catch (CoreKernelException ex)
+        {
+            StatusMessage = $"OPML import failed: {ex.Message}";
+            return 0;
+        }
+
+        int added = 0;
+        bool saved = Update(doc =>
+        {
+            foreach (var sub in subs)
+            {
+                bool exists = doc.Shows.Any(
+                    s => string.Equals(s.FeedUrl.Trim(), sub.FeedUrl.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (exists)
+                {
+                    continue;
+                }
+                doc.Shows.Add(new PodcastShow
+                {
+                    Id = MakeFallbackShowId(sub.FeedUrl),
+                    FeedUrl = sub.FeedUrl,
+                    Title = sub.Title,
+                    WebsiteUrl = sub.WebsiteUrl,
+                    Summary = "Imported from OPML — refresh to fetch episodes.",
+                    Episodes = [],
+                });
+                added++;
+            }
+            doc.Shows = doc.Shows
+                .OrderBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        });
+
+        if (!saved)
+        {
+            return 0;
+        }
+
+        StatusMessage = added > 0
+            ? $"Imported {added} podcast subscription(s) from OPML ({subs.Count} found)."
+            : $"OPML parsed ({subs.Count} feeds); all were already subscribed.";
+        return added;
+    }
+
+    public string ExportOpml()
+    {
+        var body = new XElement("body",
+            Document.Shows.Select(s =>
+            {
+                var outline = new XElement("outline",
+                    new XAttribute("type", "rss"),
+                    new XAttribute("text", s.Title),
+                    new XAttribute("title", s.Title),
+                    new XAttribute("xmlUrl", s.FeedUrl));
+                if (!string.IsNullOrWhiteSpace(s.WebsiteUrl))
+                {
+                    outline.Add(new XAttribute("htmlUrl", s.WebsiteUrl));
+                }
+                return outline;
+            }));
+
+        var doc = new XDocument(
+            new XDeclaration("1.0", "utf-8", null),
+            new XElement("opml",
+                new XAttribute("version", "2.0"),
+                new XElement("head", new XElement("title", "Scena Podcast Subscriptions")),
+                body));
+
+        return doc.Declaration + Environment.NewLine + doc.ToString();
+    }
+
+    public async Task<int> RefreshAllAsync(CancellationToken ct = default)
+    {
+        if (!_kernel.IsAvailable)
+        {
+            StatusMessage = _kernel.UnavailableReason ?? "Rust core DLL is unavailable; cannot refresh feeds.";
+            return 0;
+        }
+
+        var snapshot = Document.Shows.ToList();
+        int refreshed = 0;
+        var errors = new List<string>();
+        foreach (var show in snapshot)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            try
+            {
+                if (!Uri.TryCreate(show.FeedUrl.Trim(), UriKind.Absolute, out var uri))
+                {
+                    errors.Add($"{show.Title}: invalid URL");
+                    continue;
+                }
+                PodcastShow parsed;
+                if (uri.IsFile)
+                {
+                    if (!File.Exists(uri.LocalPath))
+                    {
+                        errors.Add($"{show.Title}: file not found");
+                        continue;
+                    }
+                    parsed = _kernel.ParsePodcastFeed(File.ReadAllBytes(uri.LocalPath), uri.AbsoluteUri, allowLocalFileUrls: true);
+                }
+                else if (string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                {
+                    byte[] bytes = await SharedHttp.GetByteArrayAsync(uri, ct);
+                    parsed = _kernel.ParsePodcastFeed(bytes, uri.AbsoluteUri, allowLocalFileUrls: false);
+                }
+                else
+                {
+                    errors.Add($"{show.Title}: unsupported URL scheme");
+                    continue;
+                }
+
+                if (UpsertShowIfSubscribed(parsed))
+                {
+                    refreshed++;
+                }
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{show.Title}: {ex.Message}");
+            }
+        }
+        StatusMessage = errors.Count > 0
+            ? $"Refreshed {refreshed}/{snapshot.Count} feed(s). Issues: {string.Join("; ", errors)}"
+            : $"Refreshed {refreshed} podcast feed(s).";
+        return refreshed;
+    }
+
+    private static string MakeFallbackShowId(string feedUrl)
+    {
+        string lowered = feedUrl.Trim().ToLowerInvariant();
+        ulong hash = 14695981039346656037UL;
+        foreach (byte b in Encoding.UTF8.GetBytes(lowered))
+        {
+            hash ^= b;
+            hash *= 1099511628211UL;
+        }
+        return $"pod-{hash:x16}";
+    }
+}

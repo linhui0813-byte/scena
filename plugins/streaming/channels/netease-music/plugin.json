@@ -1,0 +1,52 @@
+{
+  "id": "com.scenaplayer.plugin.neteasemusic",
+  "name": "NetEase Music",
+  "version": "1.0.0",
+  "summary": "Stream NetEase Cloud Music tracks, playlists, albums, and radio shows in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "music.quarternote.3",
+    "homeURL": "https://music.163.com/",
+    "allowedHosts": [
+      "music.163.com",
+      "163.com",
+      "126.net",
+      "127.net"
+    ],
+    "authHosts": [
+      "music.163.com",
+      "reg.163.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "xui.ptlogin2.qq.com"
+    ],
+    "historyPatterns": [
+      "/song",
+      "/playlist",
+      "/album",
+      "/dj",
+      "/program",
+      "/mv"
+    ],
+    "category": "music",
+    "recentlyEnjoyed": {
+      "mediaKind": "music",
+      "coverAspect": "square",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "none"
+    }
+  }
+}

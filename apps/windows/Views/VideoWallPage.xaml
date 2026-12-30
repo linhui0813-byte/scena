@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Scena.Windows.Views.VideoWallPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Scena.Windows.ViewModels"
+    xmlns:local="using:Scena.Windows.Views"
+    Background="Transparent">
+    <Grid RowDefinitions="Auto,Auto,*" Padding="{StaticResource ScenaPadPage}" RowSpacing="{StaticResource ScenaSpaceMd}">
+        <!-- Header & Wall Controls -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+            <StackPanel Spacing="{StaticResource ScenaDimTwo}">
+                <TextBlock x:Name="PageTitleText" Text="Video Wall" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Multi-tile native playback grid with single active-audio switching."
+                           Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <TextBox x:Name="StreamUrlBox"
+                     Grid.Column="1"
+                     MinWidth="{StaticResource ScenaDimInputMinWidthSm}"
+                     MaxWidth="{StaticResource ScenaDimInputMaxWidthMd}"
+                     VerticalAlignment="Center"
+                     PlaceholderText="Stream URL or local path"
+                     Text="{x:Bind ViewModel.StreamInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.AutomationId="WallStreamUrlBox"
+                     AutomationProperties.Name="Video wall stream URL or path" />
+
+            <Button x:Name="AddStreamButton"
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Click="AddStreamButton_Click"
+                    AutomationProperties.AutomationId="WallAddStreamButton"
+                    AutomationProperties.Name="Add stream tile">
+                <TextBlock Text="Add URL" />
+            </Button>
+
+            <Button x:Name="AddLocalTileButton"
+                    Grid.Column="3"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Click="AddLocalTileButton_Click"
+                    AutomationProperties.AutomationId="WallAddLocalButton"
+                    AutomationProperties.Name="Add local video tile">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
+                    <FontIcon Glyph="&#xE710;" FontSize="{StaticResource ScenaDimGlyphSm}" />
+                    <TextBlock Text="Add Tile" />
+                </StackPanel>
+            </Button>
+
+            <ComboBox x:Name="LayoutComboBox"
+                      Grid.Column="4"
+                      MinWidth="{StaticResource ScenaDimSpeedComboMinWidth}"
+                      VerticalAlignment="Center"
+                      SelectionChanged="LayoutComboBox_SelectionChanged"
+                      AutomationProperties.AutomationId="WallLayoutComboBox"
+                      AutomationProperties.Name="Video wall grid layout">
+                <ComboBoxItem Content="1×2" Tag="1x2" />
+                <ComboBoxItem Content="2×2" Tag="2x2" />
+                <ComboBoxItem Content="2×3" Tag="2x3" />
+            </ComboBox>
+
+            <Button x:Name="MuteAllButton"
+                    Grid.Column="5"
+                    VerticalAlignment="Center"
+                    Click="MuteAllButton_Click"
+                    ToolTipService.ToolTip="Mute all tiles"
+                    AutomationProperties.AutomationId="WallMuteAllButton"
+                    AutomationProperties.Name="Mute all tiles">
+                <FontIcon Glyph="&#xE74F;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+        </Grid>
+
+        <InfoBar x:Name="StatusInfoBar"
+                 Grid.Row="1"
+                 Severity="Warning"
+                 IsClosable="True"
+                 IsOpen="{x:Bind ViewModel.IsStatusOpen, Mode=TwoWay}"
+                 Title="Video Wall"
+                 Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                 AutomationProperties.AutomationId="WallStatusInfoBar" />
+
+        <!-- Virtualized GridView of live Video Wall tiles -->
+        <Grid Grid.Row="2">
+            <GridView x:Name="WallGridView"
+                      ItemsSource="{x:Bind ViewModel.Tiles, Mode=OneWay}"
+                      SelectionMode="None"
+                      Visibility="{x:Bind BoolToVisibility(ViewModel.HasTiles), Mode=OneWay}"
+                      SizeChanged="WallGridView_SizeChanged"
+                      AutomationProperties.AutomationId="VideoWallGridView"
+                      AutomationProperties.Name="Video wall tiles">
+                <GridView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" />
+                    </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
+                <GridView.ItemContainerStyle>
+                    <Style TargetType="GridViewItem">
+                        <Setter Property="Margin" Value="0,0,12,12" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                    </Style>
+                </GridView.ItemContainerStyle>
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VideoWallTileViewModel">
+                        <Border CornerRadius="{StaticResource ScenaCornerTile}"
+                                Background="{ThemeResource ScenaCinemaSurfaceBrush}"
+                                BorderBrush="{x:Bind local:VideoWallPage.AudioBorderBrush(IsAudioActive), Mode=OneWay}"
+                                BorderThickness="{x:Bind local:VideoWallPage.AudioBorderThickness(IsAudioActive), Mode=OneWay}"
+                                MinHeight="{StaticResource ScenaDimWallTileMinHeight}">
+                            <Grid RowDefinitions="*,Auto">
+                                <Grid Grid.Row="0"
+                                      CornerRadius="{StaticResource ScenaCornerTileTop}"
+                                      Background="{ThemeResource ScenaCinemaSurfaceBrush}">
+                                    <FontIcon Glyph="&#xE714;"
+                                              FontSize="{StaticResource ScenaDimGlyphHero}"
+                                              Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                    <Image Stretch="UniformToFill"
+                                           Source="{x:Bind FrameBitmap, Mode=OneWay}" />
+                                    <Border HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Margin="{StaticResource ScenaMarginBadgeMd}"
+                                            Padding="{StaticResource ScenaPadBadge}"
+                                            CornerRadius="{StaticResource ControlCornerRadius}"
+                                            Background="{ThemeResource ScenaCinemaScrimBrush}"
+                                            BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                                            BorderThickness="1">
+                                        <TextBlock Text="{x:Bind StatusBadge, Mode=OneWay}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                    </Border>
+                                </Grid>
+
+                                <Border Grid.Row="1"
+                                        Padding="{StaticResource ScenaPadWallTileBar}"
+                                        CornerRadius="{StaticResource ScenaCornerTileBottom}"
+                                        Background="{ThemeResource ScenaCinemaHudBrush}"
+                                        BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                                        BorderThickness="0,1,0,0">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceXs}">
+                                        <TextBlock Text="{x:Bind Title}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource ScenaCinemaTextBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   MaxLines="1" />
+                                        <Button Grid.Column="1"
+                                                Tag="{x:Bind}"
+                                                Click="TileAudioButton_Click"
+                                                Padding="{StaticResource ScenaPadIconButton}"
+                                                ToolTipService.ToolTip="{x:Bind AudioBadgeLabel, Mode=OneWay}"
+                                                AutomationProperties.AutomationId="WallTileAudioButton"
+                                                AutomationProperties.Name="Switch active audio to this tile">
+                                            <FontIcon Glyph="{x:Bind AudioGlyph, Mode=OneWay}" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                        </Button>
+                                        <Button Grid.Column="2"
+                                                Tag="{x:Bind}"
+                                                Click="TilePlayPauseButton_Click"
+                                                Padding="{StaticResource ScenaPadIconButton}"
+                                                AutomationProperties.AutomationId="WallTilePlayPauseButton"
+                                                AutomationProperties.Name="Play or pause tile">
+                                            <FontIcon Glyph="{x:Bind PlayPauseGlyph, Mode=OneWay}" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                        </Button>
+                                        <Button Grid.Column="3"
+                                                Tag="{x:Bind}"
+                                                Click="TileOpenCinemaButton_Click"
+                                                Padding="{StaticResource ScenaPadIconButton}"
+                                                ToolTipService.ToolTip="Open in Cinema Stage"
+                                                AutomationProperties.AutomationId="WallTileCinemaButton"
+                                                AutomationProperties.Name="Open tile in Cinema">
+                                            <FontIcon Glyph="&#xE740;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                        </Button>
+                                        <Button Grid.Column="4"
+                                                Tag="{x:Bind}"
+                                                Click="TileRemoveButton_Click"
+                                                Padding="{StaticResource ScenaPadIconButton}"
+                                                ToolTipService.ToolTip="Remove tile"
+                                                AutomationProperties.AutomationId="WallTileRemoveButton"
+                                                AutomationProperties.Name="Remove tile">
+                                            <FontIcon Glyph="&#xE711;" FontSize="{StaticResource ScenaDimGlyphMicro}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+
+            <Border Visibility="{x:Bind BoolToVisibility(ViewModel.HasNoTiles), Mode=OneWay}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MaxWidth="{StaticResource ScenaDimEmptyMaxWidthMd}"
+                    Padding="{StaticResource ScenaPadEmpty}"
+                    CornerRadius="{StaticResource OverlayCornerRadius}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+                <StackPanel Spacing="{StaticResource ScenaSpaceMd}" HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE714;" FontSize="{StaticResource ScenaDimGlyphXl}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Build Your Video Wall" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Add local video clips or live stream URLs. Strictly one tile carries active audio at a time while every other tile stays muted."
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                    <Button Click="AddLocalTileButton_Click"
+                            Style="{StaticResource AccentButtonStyle}"
+                            HorizontalAlignment="Center"
+                            AutomationProperties.AutomationId="WallEmptyAddButton"
+                            AutomationProperties.Name="Add first video tile">
+                        <TextBlock Text="Add Local Video Tile" />
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

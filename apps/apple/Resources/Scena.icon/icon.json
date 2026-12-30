@@ -1,0 +1,65 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.11765,0.14118,0.34902,1.00000",
+      "srgb:0.04314,0.06275,0.14118,1.00000"
+    ]
+  },
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.11765,0.14118,0.34902,1.00000",
+          "srgb:0.04314,0.06275,0.14118,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "reel-3spoke-play-white.png",
+          "name": "Flange \u00b7 3-Spoke + Play"
+        }
+      ],
+      "name": "Flange \u00b7 3-Spoke + Play",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.0
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "bg-midnight-indigo.png",
+          "name": "Background"
+        }
+      ],
+      "name": "Background",
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

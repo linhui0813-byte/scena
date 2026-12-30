@@ -1,0 +1,46 @@
+{
+  "id": "com.scenaplayer.plugin.ximalaya",
+  "name": "Ximalaya",
+  "version": "1.0.0",
+  "summary": "Listen to Chinese podcasts, audiobooks, and audio shows on Ximalaya in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "waveform",
+    "homeURL": "https://www.ximalaya.com/",
+    "allowedHosts": [
+      "ximalaya.com",
+      "xmcdn.com"
+    ],
+    "authHosts": [
+      "passport.ximalaya.com",
+      "ximalaya.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "xui.ptlogin2.qq.com"
+    ],
+    "historyPatterns": [
+      "/sound/",
+      "/album/"
+    ],
+    "category": "music",
+    "recentlyEnjoyed": {
+      "mediaKind": "podcast",
+      "coverAspect": "square",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "none"
+    }
+  }
+}

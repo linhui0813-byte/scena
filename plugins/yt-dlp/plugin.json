@@ -1,0 +1,11 @@
+{
+  "id": "com.scenaplayer.plugin.ytdlp",
+  "name": "yt-dlp",
+  "version": "1.0.0",
+  "summary": "Chapters, Most Replayed curves, and source metadata from .info.json sidecars, plus direct URL streaming via yt-dlp.",
+  "kind": "external-stdio",
+  "capabilities": ["playerOverlay", "inspectorPane", "urlResolver"],
+  "permissions": ["files.read", "process.ytdlp", "network.outbound"],
+  "author": "Scena",
+  "executablePath": "bin/scena-ytdlp"
+}

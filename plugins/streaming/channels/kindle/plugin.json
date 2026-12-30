@@ -1,0 +1,102 @@
+{
+  "id": "com.scenaplayer.plugin.kindle",
+  "name": "Kindle",
+  "version": "1.0.0",
+  "summary": "Read Kindle Cloud Reader books across US, Japan, UK, and Germany Amazon regions in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "book",
+    "homeURL": "https://read.amazon.com/",
+    "allowedHosts": [
+      "read.amazon.com",
+      "read.amazon.co.jp",
+      "read.amazon.co.uk",
+      "read.amazon.de",
+      "read.amazon.ca",
+      "read.amazon.com.au",
+      "media-amazon.com",
+      "ssl-images-amazon.com"
+    ],
+    "authHosts": [
+      "signin.amazon.com",
+      "ap.amazon.com",
+      "na.account.amazon.com",
+      "eu.account.amazon.com",
+      "fe.account.amazon.com",
+      "signin.amazon.co.jp",
+      "ap.amazon.co.jp",
+      "signin.amazon.co.uk",
+      "ap.amazon.co.uk",
+      "signin.amazon.de",
+      "ap.amazon.de",
+      "signin.amazon.ca",
+      "ap.amazon.ca",
+      "signin.amazon.com.au",
+      "ap.amazon.com.au"
+    ],
+    "regionPresets": [
+      {
+        "id": "us",
+        "label": "United States",
+        "homeURL": "https://read.amazon.com/",
+        "allowedHosts": [
+          "read.amazon.com"
+        ]
+      },
+      {
+        "id": "jp",
+        "label": "Japan",
+        "homeURL": "https://read.amazon.co.jp/",
+        "allowedHosts": [
+          "read.amazon.co.jp"
+        ]
+      },
+      {
+        "id": "uk",
+        "label": "United Kingdom",
+        "homeURL": "https://read.amazon.co.uk/",
+        "allowedHosts": [
+          "read.amazon.co.uk"
+        ]
+      },
+      {
+        "id": "de",
+        "label": "Germany",
+        "homeURL": "https://read.amazon.de/",
+        "allowedHosts": [
+          "read.amazon.de"
+        ]
+      }
+    ],
+    "defaultRegionID": "us",
+    "historyPatterns": [
+      "/kp/kshare",
+      "/reader",
+      "[?&]asin=[A-Z0-9]{10}"
+    ],
+    "category": "reading",
+    "recentlyEnjoyed": {
+      "mediaKind": "book",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": [
+        "urlTemplate",
+        "ogImage"
+      ],
+      "coverURLTemplates": [
+        {
+          "urlRegex": "[?&]asin=([A-Z0-9]{10})",
+          "template": "https://m.media-amazon.com/images/P/$1.01.LZZZZZZZ.jpg"
+        }
+      ],
+      "carryCoverAcrossRoutes": true,
+      "enrichment": "book"
+    }
+  }
+}

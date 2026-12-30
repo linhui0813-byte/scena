@@ -1,0 +1,260 @@
+#pragma once
+
+#include "ipc_protocol.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace scena::policy {
+
+inline const std::vector<std::string>& common_auth_hosts() {
+    static const std::vector<std::string> hosts = {
+        "accounts.google.com",
+        "accounts.youtube.com",
+        "apis.google.com",
+        "oauth2.googleapis.com",
+        "gds.google.com",
+        "consent.google.com",
+        "myaccount.google.com",
+        "ssl.gstatic.com",
+        "gstatic.com",
+        "appleid.apple.com",
+        "idmsa.apple.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "graph.qq.com",
+        "open.weixin.qq.com",
+        "ptlogin2.qq.com",
+        "xui.ptlogin2.qq.com",
+    };
+    return hosts;
+}
+
+inline const std::vector<std::string>& specific_open_auth_hosts() {
+    static const std::vector<std::string> hosts = {
+        "open.weixin.qq.com",
+        "open.douyin.com",
+        "open.weibo.com",
+    };
+    return hosts;
+}
+
+inline std::string extract_scheme(const std::string& url) {
+    auto colon = url.find(':');
+    if (colon == std::string::npos) return {};
+    return scena::ipc::to_lower_ascii(url.substr(0, colon));
+}
+
+inline std::string extract_path_and_query(const std::string& url) {
+    auto scheme_end = url.find("://");
+    if (scheme_end == std::string::npos) return {};
+    auto path_start = url.find('/', scheme_end + 3);
+    if (path_start == std::string::npos) return "/";
+    auto frag = url.find('#', path_start);
+    return scena::ipc::to_lower_ascii(
+        frag == std::string::npos ? url.substr(path_start) : url.substr(path_start, frag - path_start));
+}
+
+// Strict navigation allowlist check (P0-4):
+// - Disallows chrome:, file:, javascript:, etc.
+// - Main frame allows about:blank and about:srcdoc only for non-network schemes.
+// - Subframes allow https:, blob:, data:.
+// - Fails CLOSED when both allowed_hosts and auth_hosts are empty.
+// - Always checks COMMON_AUTH_HOSTS + extra_allowed_hosts alongside channel hosts.
+inline bool is_host_allowed(const std::string& url,
+                            bool is_main_frame,
+                            const std::vector<std::string>& allowed_hosts,
+                            const std::vector<std::string>& auth_hosts,
+                            const std::vector<std::string>& extra_allowed_hosts) {
+    std::string trimmed = url;
+    while (!trimmed.empty() && (trimmed.front() == ' ' || trimmed.front() == '\t')) {
+        trimmed.erase(trimmed.begin());
+    }
+    std::string scheme = extract_scheme(trimmed);
+    if (scheme == "about") {
+        std::string low = scena::ipc::to_lower_ascii(trimmed);
+        return low == "about:blank" || low == "about:srcdoc";
+    }
+    if (!is_main_frame) {
+        return scheme == "https" || scheme == "blob" || scheme == "data";
+    }
+    if (scheme != "https") {
+        return false;
+    }
+    if (allowed_hosts.empty() && auth_hosts.empty()) {
+        return false;
+    }
+    std::string host = scena::ipc::extract_host(trimmed);
+    if (host.empty()) return false;
+    for (const auto& p : allowed_hosts) {
+        if (scena::ipc::host_matches(host, p)) return true;
+    }
+    for (const auto& p : auth_hosts) {
+        if (scena::ipc::host_matches(host, p)) return true;
+    }
+    for (const auto& p : extra_allowed_hosts) {
+        if (scena::ipc::host_matches(host, p)) return true;
+    }
+    for (const auto& p : common_auth_hosts()) {
+        if (scena::ipc::host_matches(host, p)) return true;
+    }
+    return false;
+}
+
+// Identifies OAuth / SSO / QR-connect popup URLs that must open as real child popups
+// to preserve window.opener and window.postMessage. Caller MUST ALSO verify is_host_allowed()
+// so popup classification never overrides a rejected allowlist decision!
+// Bare "open." prefix and generic "/login" substring are intentionally excluded.
+inline bool is_auth_popup_url(const std::string& url,
+                              bool user_gesture,
+                              const std::vector<std::string>& auth_hosts) {
+    std::string low = scena::ipc::to_lower_ascii(url);
+    if (low == "about:blank") {
+        return user_gesture;
+    }
+    if (extract_scheme(low) != "https") {
+        return false;
+    }
+    std::string host = scena::ipc::extract_host(low);
+    if (host.empty()) return false;
+    for (const auto& p : common_auth_hosts()) {
+        if (scena::ipc::host_matches(host, p)) return true;
+    }
+    for (const auto& p : specific_open_auth_hosts()) {
+        if (scena::ipc::host_matches(host, p)) return true;
+    }
+    for (const auto& p : auth_hosts) {
+        if (scena::ipc::host_matches(host, p)) return true;
+    }
+    static const char* const kPrefixes[] = {
+        "signin.", "ap.", "account.", "accounts.", "auth.", "login.",
+        "passport.", "id.", "oauth.", "ptlogin2.", "xui.",
+        "sso.", "secure.",
+    };
+    for (const char* pref : kPrefixes) {
+        if (host.rfind(pref, 0) == 0) return true;
+    }
+    static const char* const kPathTokens[] = {
+        "/signin", "/ap/signin", "/auth/", "/oauth", "/oauth2",
+        "/sso/", "/qrconnect", "/xlogin", "/connect/oauth",
+    };
+    std::string pq = extract_path_and_query(low);
+    for (const char* tok : kPathTokens) {
+        if (pq.find(tok) != std::string::npos) return true;
+    }
+    return false;
+}
+
+// Guards ClearHostData so localStorage/sessionStorage are only cleared when the current
+// main-frame origin matches one of the channel's owned non-shared hosts AND is NOT a shared
+// auth/SSO origin (e.g. accounts.youtube.com is rejected even when youtube.com is owned).
+inline bool should_clear_origin_storage(const std::string& current_url,
+                                        const std::vector<std::string>& owned_hosts) {
+    if (owned_hosts.empty() || extract_scheme(current_url) != "https") {
+        return false;
+    }
+    std::string host = scena::ipc::extract_host(current_url);
+    if (host.empty()) return false;
+    for (const auto& auth : common_auth_hosts()) {
+        if (scena::ipc::host_matches(host, auth)) return false;
+    }
+    for (const auto& auth : specific_open_auth_hosts()) {
+        if (scena::ipc::host_matches(host, auth)) return false;
+    }
+    for (const auto& p : owned_hosts) {
+        if (scena::ipc::host_matches(host, p)) return true;
+    }
+    return false;
+}
+
+// Shared popup stack policy used directly by ScenaClient and unit-tested without CEF.
+template <typename Handle, typename Equals>
+class PopupStack {
+public:
+    void push(Handle h) { stack_.push_back(h); }
+
+    bool empty() const { return stack_.empty(); }
+
+    size_t size() const { return stack_.size(); }
+
+    Handle top(Handle fallback) const {
+        return stack_.empty() ? fallback : stack_.back();
+    }
+
+    bool remove_matching(const Handle& h, Equals eq) {
+        for (auto it = stack_.rbegin(); it != stack_.rend(); ++it) {
+            if (eq(*it, h)) {
+                stack_.erase(std::next(it).base());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool contains(const Handle& h, Equals eq) const {
+        for (const auto& item : stack_) {
+            if (eq(item, h)) return true;
+        }
+        return false;
+    }
+
+    std::vector<Handle> drain() {
+        std::vector<Handle> out;
+        out.swap(stack_);
+        return out;
+    }
+
+private:
+    std::vector<Handle> stack_;
+};
+
+// Only the main browser's main frame may update toolbar URL/history navigation state.
+inline bool should_emit_main_nav(bool is_main_browser, bool is_main_frame) {
+    return is_main_browser && is_main_frame;
+}
+
+// Decodes UTF-8 text into UTF-16 code units (supporting BMP CJK and non-BMP surrogate pairs).
+inline std::vector<char16_t> utf8_to_utf16(const std::string& utf8) {
+    std::vector<char16_t> out;
+    size_t i = 0;
+    const size_t n = utf8.size();
+    while (i < n) {
+        uint8_t b0 = static_cast<uint8_t>(utf8[i]);
+        uint32_t cp = 0;
+        if (b0 < 0x80) {
+            cp = b0;
+            i += 1;
+        } else if ((b0 & 0xE0) == 0xC0 && i + 1 < n) {
+            cp = ((b0 & 0x1Fu) << 6) | (static_cast<uint8_t>(utf8[i + 1]) & 0x3Fu);
+            i += 2;
+        } else if ((b0 & 0xF0) == 0xE0 && i + 2 < n) {
+            cp = ((b0 & 0x0Fu) << 12) |
+                 ((static_cast<uint8_t>(utf8[i + 1]) & 0x3Fu) << 6) |
+                 (static_cast<uint8_t>(utf8[i + 2]) & 0x3Fu);
+            i += 3;
+        } else if ((b0 & 0xF8) == 0xF0 && i + 3 < n) {
+            cp = ((b0 & 0x07u) << 18) |
+                 ((static_cast<uint8_t>(utf8[i + 1]) & 0x3Fu) << 12) |
+                 ((static_cast<uint8_t>(utf8[i + 2]) & 0x3Fu) << 6) |
+                 (static_cast<uint8_t>(utf8[i + 3]) & 0x3Fu);
+            i += 4;
+        } else {
+            ++i;
+            continue;
+        }
+        if (cp <= 0xFFFFu) {
+            if (cp < 0xD800u || cp > 0xDFFFu) {
+                out.push_back(static_cast<char16_t>(cp));
+            }
+        } else if (cp <= 0x10FFFFu) {
+            uint32_t v = cp - 0x10000u;
+            out.push_back(static_cast<char16_t>(0xD800u + (v >> 10)));
+            out.push_back(static_cast<char16_t>(0xDC00u + (v & 0x3FFu)));
+        }
+    }
+    return out;
+}
+
+}  // namespace scena::policy

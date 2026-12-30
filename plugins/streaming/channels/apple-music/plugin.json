@@ -1,0 +1,43 @@
+{
+  "id": "com.scenaplayer.plugin.applemusic",
+  "name": "Apple Music",
+  "version": "1.0.0",
+  "summary": "Stream Apple Music songs, albums, and curated playlists in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "music.note",
+    "homeURL": "https://music.apple.com/",
+    "allowedHosts": [
+      "music.apple.com",
+      "mzstatic.com"
+    ],
+    "authHosts": [
+      "appleid.apple.com",
+      "idmsa.apple.com"
+    ],
+    "historyPatterns": [
+      "/album/",
+      "/playlist/",
+      "/song/",
+      "/music-video/"
+    ],
+    "category": "music",
+    "recentlyEnjoyed": {
+      "mediaKind": "music",
+      "coverAspect": "square",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage"
+      ],
+      "refererPolicy": "none",
+      "enrichment": "none"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "bridge": "cabi-bytes",
+  "abi_version": 1,
+  "symbols": [
+    "spina_kernel_abi_version",
+    "spina_kernel_open",
+    "spina_kernel_dispatch",
+    "spina_kernel_snapshot",
+    "spina_kernel_poll_effects",
+    "spina_kernel_close",
+    "spina_buf_free"
+  ],
+  "platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "abi_sha256": "3764f8c0cd995303990293b8339bdfc7002dfe2754c37d9c00c34b48eb2f4804"
+}

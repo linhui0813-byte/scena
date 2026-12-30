@@ -1,0 +1,397 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
+using Scena.Windows.Models;
+
+namespace Scena.Windows.Services;
+
+/// <summary>
+/// Native Win32 system tray icon (<c>Shell_NotifyIconW</c>) using theme-aware tray icons
+/// with safe UI-thread marshaling and a native popup menu: Play/Pause, Show Window, Quit.
+/// </summary>
+public sealed class TrayIconService : IDisposable
+{
+    private const uint WmNull = 0x0000;
+    private const uint WmAppTrayCallback = 0x8000 + 0x41;
+    private const uint WmCommand = 0x0111;
+    private const uint WmLButtonUp = 0x0202;
+    private const uint WmLButtonDblClk = 0x0203;
+    private const uint WmRButtonUp = 0x0205;
+    private const uint WmContextMenu = 0x007B;
+
+    private const uint NimAdd = 0x00000000;
+    private const uint NimModify = 0x00000001;
+    private const uint NimDelete = 0x00000002;
+    private const uint NifMessage = 0x00000001;
+    private const uint NifIcon = 0x00000002;
+    private const uint NifTip = 0x00000004;
+
+    private const uint ImageIcon = 1;
+    private const uint LrLoadFromFile = 0x0010;
+    private const uint LrDefaultSize = 0x0040;
+
+    private const uint MfString = 0x0000;
+    private const uint MfSeparator = 0x0800;
+    private const uint MfGrayed = 0x0001;
+    private const uint MfDisabled = 0x0002;
+    private const uint TpmRightButton = 0x0002;
+    private const uint TpmReturnCmd = 0x0100;
+
+    private const uint CmdPlayPause = 1001;
+    private const uint CmdShowWindow = 1002;
+    private const uint CmdQuit = 1003;
+
+    private const int GwlpWndProc = -4;
+
+    private readonly IntPtr _ownerHwnd;
+    private readonly PlaybackCoordinator _coordinator;
+    private readonly DispatcherQueue _dispatcher;
+    private readonly Action _onShowWindow;
+    private readonly Action _onQuit;
+    private readonly WndProcDelegate _wndProc;
+
+    private IntPtr _prevWndProc;
+    private IntPtr _hIcon;
+    private bool _added;
+    private bool _disposed;
+    private string _lastTip = "Scena";
+    private string? _activeIconPath;
+
+    public bool IsRegistered => _added;
+
+    public TrayIconService(
+        IntPtr ownerHwnd,
+        PlaybackCoordinator coordinator,
+        DispatcherQueue dispatcher,
+        bool isDarkTheme,
+        Action onShowWindow,
+        Action onQuit)
+    {
+        _ownerHwnd = ownerHwnd;
+        _coordinator = coordinator;
+        _dispatcher = dispatcher;
+        _onShowWindow = onShowWindow;
+        _onQuit = onQuit;
+        _wndProc = WindowProc;
+
+        try
+        {
+            string? iconPath = ResolveTrayIconPath(isDarkTheme);
+            if (!string.IsNullOrEmpty(iconPath))
+            {
+                _hIcon = LoadImageW(IntPtr.Zero, iconPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
+                _activeIconPath = iconPath;
+            }
+
+            _prevWndProc = SetWindowLongPtrW(_ownerHwnd, GwlpWndProc, Marshal.GetFunctionPointerForDelegate(_wndProc));
+
+            var nid = new NotifyIconDataW
+            {
+                cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
+                hWnd = _ownerHwnd,
+                uID = 1,
+                uFlags = NifMessage | NifTip | (_hIcon != IntPtr.Zero ? NifIcon : 0u),
+                uCallbackMessage = WmAppTrayCallback,
+                hIcon = _hIcon,
+                szTip = "Scena",
+            };
+
+            _added = Shell_NotifyIconW(NimAdd, ref nid);
+            if (_added)
+            {
+                _coordinator.StateChanged += OnPlaybackStateChanged;
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Tray icon registration skipped: {ex.Message}");
+            _added = false;
+        }
+    }
+
+    private static string? ResolveTrayIconPath(bool isDarkTheme)
+    {
+        string iconsDir = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons");
+        // Verified asset convention: tray-dark.ico is white glyph (for dark taskbar); tray-light.ico is black glyph (for light taskbar).
+        string preferred = isDarkTheme ? "tray-dark.ico" : "tray-light.ico";
+        string[] candidates =
+        [
+            Path.Combine(iconsDir, preferred),
+            Path.Combine(iconsDir, "tray.ico"),
+            Path.Combine(iconsDir, "app.ico"),
+        ];
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    public void UpdateThemeIcon(bool isDarkTheme)
+    {
+        if (!_added || _disposed)
+        {
+            return;
+        }
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (!_added || _disposed)
+            {
+                return;
+            }
+            string? nextPath = ResolveTrayIconPath(isDarkTheme);
+            if (string.IsNullOrEmpty(nextPath) || string.Equals(nextPath, _activeIconPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            IntPtr nextIcon = LoadImageW(IntPtr.Zero, nextPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
+            if (nextIcon == IntPtr.Zero)
+            {
+                return;
+            }
+            var nid = new NotifyIconDataW
+            {
+                cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
+                hWnd = _ownerHwnd,
+                uID = 1,
+                uFlags = NifIcon,
+                hIcon = nextIcon,
+            };
+            if (Shell_NotifyIconW(NimModify, ref nid))
+            {
+                if (_hIcon != IntPtr.Zero)
+                {
+                    DestroyIcon(_hIcon);
+                }
+                _hIcon = nextIcon;
+                _activeIconPath = nextPath;
+            }
+            else
+            {
+                DestroyIcon(nextIcon);
+            }
+        });
+    }
+
+    private void OnPlaybackStateChanged(object? sender, PlaybackSnapshot snapshot)
+    {
+        if (!_added || _disposed)
+        {
+            return;
+        }
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (!_added || _disposed)
+            {
+                return;
+            }
+            string tip = snapshot.SourceKind == PlaybackSourceKind.None
+                ? "Scena"
+                : $"{(snapshot.IsPlaying ? "Playing" : "Paused")}: {snapshot.Title}";
+            if (tip.Length > 120)
+            {
+                tip = tip[..120];
+            }
+            if (string.Equals(tip, _lastTip, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _lastTip = tip;
+            var nid = new NotifyIconDataW
+            {
+                cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
+                hWnd = _ownerHwnd,
+                uID = 1,
+                uFlags = NifTip,
+                szTip = tip,
+            };
+            _ = Shell_NotifyIconW(NimModify, ref nid);
+        });
+    }
+
+    private IntPtr WindowProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == WmAppTrayCallback && !_disposed)
+        {
+            uint mouseMsg = (uint)(lParam.ToInt64() & 0xFFFF);
+            if (mouseMsg is WmRButtonUp or WmContextMenu)
+            {
+                ShowContextMenu();
+                return IntPtr.Zero;
+            }
+            if (mouseMsg is WmLButtonUp or WmLButtonDblClk)
+            {
+                _onShowWindow();
+                return IntPtr.Zero;
+            }
+        }
+        else if (msg == WmCommand && !_disposed)
+        {
+            uint cmd = (uint)(wParam.ToInt64() & 0xFFFF);
+            if (HandleCommand(cmd))
+            {
+                return IntPtr.Zero;
+            }
+        }
+
+        return CallWindowProcW(_prevWndProc, hwnd, msg, wParam, lParam);
+    }
+
+    private void ShowContextMenu()
+    {
+        IntPtr menu = CreatePopupMenu();
+        if (menu == IntPtr.Zero)
+        {
+            return;
+        }
+        try
+        {
+            var snap = _coordinator.Snapshot;
+            bool hasSource = snap.SourceKind != PlaybackSourceKind.None;
+            string toggleLabel = snap.IsPlaying ? "Pause" : "Play";
+            uint playFlags = MfString | (hasSource ? 0u : (MfGrayed | MfDisabled));
+
+            AppendMenuW(menu, playFlags, CmdPlayPause, toggleLabel);
+            AppendMenuW(menu, MfString, CmdShowWindow, "Show Scena");
+            AppendMenuW(menu, MfSeparator, 0, null);
+            AppendMenuW(menu, MfString, CmdQuit, "Quit");
+
+            GetCursorPos(out var pt);
+            SetForegroundWindow(_ownerHwnd);
+            uint selected = TrackPopupMenu(menu, TpmRightButton | TpmReturnCmd, pt.X, pt.Y, 0, _ownerHwnd, IntPtr.Zero);
+            // KB135788: post WM_NULL so the tray popup dismisses reliably when clicking outside.
+            _ = PostMessageW(_ownerHwnd, WmNull, IntPtr.Zero, IntPtr.Zero);
+            if (selected != 0)
+            {
+                HandleCommand(selected);
+            }
+        }
+        finally
+        {
+            DestroyMenu(menu);
+        }
+    }
+
+    private bool HandleCommand(uint cmd)
+    {
+        switch (cmd)
+        {
+            case CmdPlayPause:
+                _coordinator.TogglePlayPause();
+                return true;
+            case CmdShowWindow:
+                _onShowWindow();
+                return true;
+            case CmdQuit:
+                _onQuit();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        _coordinator.StateChanged -= OnPlaybackStateChanged;
+
+        if (_added)
+        {
+            var nid = new NotifyIconDataW
+            {
+                cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
+                hWnd = _ownerHwnd,
+                uID = 1,
+            };
+            _ = Shell_NotifyIconW(NimDelete, ref nid);
+            _added = false;
+        }
+
+        if (_prevWndProc != IntPtr.Zero)
+        {
+            SetWindowLongPtrW(_ownerHwnd, GwlpWndProc, _prevWndProc);
+            _prevWndProc = IntPtr.Zero;
+        }
+
+        if (_hIcon != IntPtr.Zero)
+        {
+            DestroyIcon(_hIcon);
+            _hIcon = IntPtr.Zero;
+        }
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointStruct
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NotifyIconDataW
+    {
+        public uint cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public uint uFlags;
+        public uint uCallbackMessage;
+        public IntPtr hIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string szTip;
+        public uint dwState;
+        public uint dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string szInfo;
+        public uint uVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string szInfoTitle;
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public IntPtr hBalloonIcon;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Shell_NotifyIconW(uint dwMessage, ref NotifyIconDataW lpData);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr LoadImageW(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr CreatePopupMenu();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AppendMenuW(IntPtr hMenu, uint uFlags, nuint uIDNewItem, string? lpNewItem);
+
+    [DllImport("user32.dll")]
+    private static extern uint TrackPopupMenu(IntPtr hMenu, uint uFlags, int x, int y, int nReserved, IntPtr hWnd, IntPtr prcRect);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyMenu(IntPtr hMenu);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out PointStruct lpPoint);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "CallWindowProcW")]
+    private static extern IntPtr CallWindowProcW(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+}

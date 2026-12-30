@@ -1,0 +1,49 @@
+{
+  "id": "com.scenaplayer.plugin.migu",
+  "name": "Migu Video",
+  "version": "1.0.0",
+  "summary": "Stream Migu Video live sports and on-demand programming in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "sportscourt.fill",
+    "homeURL": "https://www.miguvideo.com/",
+    "allowedHosts": [
+      "miguvideo.com",
+      "migu.cn",
+      "cmvideo.cn"
+    ],
+    "authHosts": [
+      "passport.migu.cn",
+      "cmpassport.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "login.weixin.qq.com",
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "xui.ptlogin2.qq.com"
+    ],
+    "historyPatterns": [
+      "/p/detail/",
+      "/mgs/website/prd/detail.html"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich",
+        "snapshot"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "imdb"
+    }
+  }
+}

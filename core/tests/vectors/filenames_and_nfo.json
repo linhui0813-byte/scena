@@ -1,0 +1,219 @@
+{
+  "currentYear": 2026,
+  "filenames": [
+    {
+      "path": "/Movies/Inception (2010).mp4",
+      "expected": {
+        "kind": "movie",
+        "title": "Inception",
+        "year": 2010,
+        "season": null,
+        "episode": null,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": []
+      }
+    },
+    {
+      "path": "/Movies/Inception.2010.1080p.BluRay.x265-GRP.mkv",
+      "expected": {
+        "kind": "movie",
+        "title": "Inception",
+        "year": 2010,
+        "season": null,
+        "episode": null,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": ["1080p", "BluRay", "HEVC"]
+      }
+    },
+    {
+      "path": "/Movies/2001 A Space Odyssey (1968).mp4",
+      "expected": {
+        "kind": "movie",
+        "title": "2001 A Space Odyssey",
+        "year": 1968,
+        "season": null,
+        "episode": null,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": []
+      }
+    },
+    {
+      "path": "/Movies/1917.2019.1080p.BluRay.mkv",
+      "expected": {
+        "kind": "movie",
+        "title": "1917",
+        "year": 2019,
+        "season": null,
+        "episode": null,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": ["1080p", "BluRay"]
+      }
+    },
+    {
+      "path": "/Movies/Blade.Runner.2049.2017.2160p.UHD.BluRay.HDR.DV.Atmos.mkv",
+      "expected": {
+        "kind": "movie",
+        "title": "Blade Runner 2049",
+        "year": 2017,
+        "season": null,
+        "episode": null,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": ["4K", "HDR", "DV", "BluRay", "Atmos"]
+      }
+    },
+    {
+      "path": "/Movies/流浪地球2.2023.2160p.WEB-DL.HEVC.mkv",
+      "expected": {
+        "kind": "movie",
+        "title": "流浪地球2",
+        "year": 2023,
+        "season": null,
+        "episode": null,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": ["4K", "WEB-DL", "HEVC"]
+      }
+    },
+    {
+      "path": "/TV/Severance.S01E02.Half.Loop.1080p.WEB-DL.mp4",
+      "expected": {
+        "kind": "episode",
+        "title": "Severance",
+        "year": null,
+        "season": 1,
+        "episode": 2,
+        "episodeEnd": null,
+        "episodeTitle": "Half Loop",
+        "sourceTags": ["1080p", "WEB-DL"]
+      }
+    },
+    {
+      "path": "/TV/Show.S01E02-E03.mp4",
+      "expected": {
+        "kind": "episode",
+        "title": "Show",
+        "year": null,
+        "season": 1,
+        "episode": 2,
+        "episodeEnd": 3,
+        "episodeTitle": null,
+        "sourceTags": []
+      }
+    },
+    {
+      "path": "/TV/三体.第01季第05集.2023.4K.mp4",
+      "expected": {
+        "kind": "episode",
+        "title": "三体",
+        "year": 2023,
+        "season": 1,
+        "episode": 5,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": ["4K"]
+      }
+    },
+    {
+      "path": "/TV/权力的游戏.第一季第三话.mp4",
+      "expected": {
+        "kind": "episode",
+        "title": "权力的游戏",
+        "year": null,
+        "season": 1,
+        "episode": 3,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": []
+      }
+    },
+    {
+      "path": "/TV/漫长的季节.第十二集.mp4",
+      "expected": {
+        "kind": "episode",
+        "title": "漫长的季节",
+        "year": null,
+        "season": 1,
+        "episode": 12,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": []
+      }
+    },
+    {
+      "path": "/TV/Show Name (2022)/Season 02/04 - The Storm.mp4",
+      "expected": {
+        "kind": "episode",
+        "title": "Show Name",
+        "year": 2022,
+        "season": 2,
+        "episode": 4,
+        "episodeEnd": null,
+        "episodeTitle": "The Storm",
+        "sourceTags": []
+      }
+    },
+    {
+      "path": "/TV/SHŌGUN (2024)/Season 01/Shōgun.S01E01.mkv",
+      "expected": {
+        "kind": "episode",
+        "title": "Shōgun",
+        "year": 2024,
+        "season": 1,
+        "episode": 1,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": []
+      }
+    },
+    {
+      "path": "/Movies/Demo.1080x720.mp4",
+      "expected": {
+        "kind": "movie",
+        "title": "Demo 1080x720",
+        "year": null,
+        "season": null,
+        "episode": null,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": []
+      }
+    },
+    {
+      "path": "/Music/Track_01_x265.flac",
+      "expected": {
+        "kind": "audio",
+        "title": "Track 01 x265",
+        "year": null,
+        "season": null,
+        "episode": null,
+        "episodeEnd": null,
+        "episodeTitle": null,
+        "sourceTags": []
+      }
+    }
+  ],
+  "nfoValid": {
+    "movieXML": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><movie><title>盗梦空间</title><originaltitle>Inception</originaltitle><premiered>2010-07-16</premiered><runtime>148</runtime><plot>A thief enters dreams.</plot><ratings><rating name=\"imdb\" default=\"true\"><value>8.8</value><votes>2,500,000</votes></rating><rating name=\"douban\"><value>9.4</value><votes>2200000</votes></rating></ratings><uniqueid type=\"imdb\">tt1375666</uniqueid><uniqueid type=\"tmdb\">27205</uniqueid><uniqueid type=\"douban\">3541415</uniqueid><genre>Sci-Fi</genre><genre>Thriller</genre><thumb>http://insecure.example.com/poster.jpg</thumb><thumb>https://image.tmdb.org/t/p/w500/inception.jpg</thumb><fanart><thumb>file:///etc/passwd</thumb><thumb>https://image.tmdb.org/t/p/w1280/inception-bg.jpg</thumb></fanart></movie>",
+    "expected": {
+      "rootKind": "movie",
+      "title": "盗梦空间",
+      "originalTitle": "Inception",
+      "year": 2010,
+      "runtimeMinutes": 148,
+      "plot": "A thief enters dreams.",
+      "imdbID": "tt1375666",
+      "tmdbID": 27205,
+      "doubanID": "3541415",
+      "genres": ["Sci-Fi", "Thriller"],
+      "ratingsCount": 2,
+      "thumbURLs": ["https://image.tmdb.org/t/p/w500/inception.jpg"],
+      "fanartURLs": ["https://image.tmdb.org/t/p/w1280/inception-bg.jpg"]
+    }
+  },
+  "nfoXXE": "<?xml version=\"1.0\"?><!DOCTYPE movie [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><movie><title>&xxe;</title></movie>"
+}

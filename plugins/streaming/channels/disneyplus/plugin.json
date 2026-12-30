@@ -1,0 +1,43 @@
+{
+  "id": "com.scenaplayer.plugin.disneyplus",
+  "name": "Disney+",
+  "version": "1.0.0",
+  "summary": "Stream Disney+ movies and series in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "sparkles.tv",
+    "homeURL": "https://www.disneyplus.com/",
+    "allowedHosts": [
+      "disneyplus.com",
+      "bamgrid.com",
+      "dssott.com",
+      "disney-portal.my.onetrust.com"
+    ],
+    "authHosts": [
+      "disney.com",
+      "go.com",
+      "mydisney.com"
+    ],
+    "historyPatterns": [
+      "/play/",
+      "/video/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": true,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich"
+      ],
+      "enrichment": "imdb"
+    }
+  }
+}

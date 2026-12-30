@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Scena
+GenericName=Media Theater
+Comment=Cinema-first modular video theater with unified SSO and isolated streaming channels
+Exec=scena-linux %u
+Icon=scena
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=x-scheme-handler/scena;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mp2t;video/mpeg;video/x-ms-wmv;video/x-flv;video/ogg;audio/mpeg;audio/flac;audio/mp4;audio/ogg;audio/aac;audio/x-aiff;audio/x-m4b;audio/opus;audio/wav;audio/x-wav;audio/x-ms-wma;
+StartupWMClass=com.scenaplayer.app
+X-GNOME-UsesNotifications=true

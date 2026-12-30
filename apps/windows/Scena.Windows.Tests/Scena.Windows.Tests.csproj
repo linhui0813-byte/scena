@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Generated\SpinaKernelBridge.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Generated\SpinaKernelBridge.g.cs" Link="Generated\SpinaKernelBridge.g.cs" />
+    <Compile Include="..\Generated\SpinaDefaults.g.cs" Link="Generated\SpinaDefaults.g.cs" />
+    <Compile Include="..\Models\ScenaModels.cs" Link="Models\ScenaModels.cs" />
+    <Compile Include="..\Services\CoreKernelService.cs" Link="Services\CoreKernelService.cs" />
+    <Compile Include="..\Services\MpvNative.cs" Link="Services\MpvNative.cs" />
+    <Compile Include="..\Services\ChannelCatalogService.cs" Link="Services\ChannelCatalogService.cs" />
+    <Compile Include="..\Services\AppStateServices.cs" Link="Services\AppStateServices.cs" />
+    <Compile Include="..\Services\LocalizedStrings.cs" Link="Services\LocalizedStrings.cs" />
+    <Compile Include="..\Services\DeepLinkRouter.cs" Link="Services\DeepLinkRouter.cs" />
+    <Compile Include="..\Services\PlaybackCoordinator.cs" Link="Services\PlaybackCoordinator.cs" />
+    <Compile Include="..\Services\PlaylistHelper.cs" Link="Services\PlaylistHelper.cs" />
+    <Compile Include="..\Services\SubtitleOverlayHelper.cs" Link="Services\SubtitleOverlayHelper.cs" />
+    <Compile Include="..\Services\PodcastService.cs" Link="Services\PodcastService.cs" />
+    <Compile Include="..\Services\VideoWallService.cs" Link="Services\VideoWallService.cs" />
+    <Compile Include="..\Services\WebChannelPolicyService.cs" Link="Services\WebChannelPolicyService.cs" />
+  </ItemGroup>
+</Project>

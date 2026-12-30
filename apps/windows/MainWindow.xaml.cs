@@ -1,0 +1,696 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
+using Scena.Windows.Models;
+using Scena.Windows.Services;
+using Scena.Windows.ViewModels;
+using Scena.Windows.Views;
+using Windows.Graphics;
+using Windows.System;
+using WinRT.Interop;
+
+namespace Scena.Windows;
+
+public interface IStagePageActions
+{
+    void FocusSearch();
+    void RefreshContent();
+    bool TryNavigateBack();
+    bool TryNavigateForward();
+    void HandleEscape();
+}
+
+public sealed partial class MainWindow : Window
+{
+    private readonly AppServices _services;
+    private readonly LaunchOptions _initialOptions;
+    private string? _pendingMediaPath;
+    private string? _pendingPrimarySubPath;
+    private string? _pendingSecondarySubPath;
+    private string? _pendingPodcastXmlPath;
+    private bool _suppressNavSelection;
+    private SmtcService? _smtc;
+    private TrayIconService? _trayIcon;
+
+    public string ActiveTheme { get; private set; } = "dark";
+    public MainViewModel ViewModel { get; }
+
+    [DllImport("User32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("User32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("User32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    public MainWindow(AppServices services, LaunchOptions initialOptions)
+    {
+        _services = services;
+        _initialOptions = initialOptions;
+        _pendingMediaPath = initialOptions.MediaPath;
+        _pendingPrimarySubPath = initialOptions.PrimarySubtitlePath;
+        _pendingSecondarySubPath = initialOptions.SecondarySubtitlePath;
+        _pendingPodcastXmlPath = initialOptions.PodcastXmlPath;
+        ViewModel = new MainViewModel(services);
+
+        InitializeComponent();
+
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+
+        SizeWindowInDips(1280, 820);
+        ApplyWindowIcon();
+        ApplyTheme(_services.Preferences.Current.Theme);
+
+        IntPtr hwnd = WindowNative.GetWindowHandle(this);
+        _smtc = new SmtcService(hwnd, _services.Playback, DispatcherQueue);
+        _trayIcon = new TrayIconService(
+            hwnd,
+            _services.Playback,
+            DispatcherQueue,
+            isDarkTheme: ResolveEffectiveIsDark(_services.Preferences.Current.Theme),
+            onShowWindow: () => DispatcherQueue.TryEnqueue(RestoreWindowFromTray),
+            onQuit: () => DispatcherQueue.TryEnqueue(Close));
+        Closed += (_, _) =>
+        {
+            _smtc?.Dispose();
+            _smtc = null;
+            _trayIcon?.Dispose();
+            _trayIcon = null;
+        };
+
+        var settingsAccel = new KeyboardAccelerator
+        {
+            Key = (global::Windows.System.VirtualKey)188, // VK_OEM_COMMA (Ctrl+,)
+            Modifiers = global::Windows.System.VirtualKeyModifiers.Control,
+        };
+        settingsAccel.Invoked += SettingsAccelerator_Invoked;
+        RootGrid.KeyboardAccelerators.Add(settingsAccel);
+
+        PopulateNavigationItems();
+        NavigateToRoute(_initialOptions.Route, _initialOptions.ChannelSlug, _initialOptions.SettingsTabIndex);
+    }
+
+    private void RestoreWindowFromTray()
+    {
+        IntPtr hwnd = WindowNative.GetWindowHandle(this);
+        ShowWindow(hwnd, 9); // SW_RESTORE
+        SetForegroundWindow(hwnd);
+        Activate();
+    }
+
+    public Visibility BoolToVisibility(bool value) =>
+        value ? Visibility.Visible : Visibility.Collapsed;
+
+    public static bool ResolveEffectiveIsDark(string? theme)
+    {
+        if (string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if (string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        try
+        {
+            var ui = new global::Windows.UI.ViewManagement.UISettings();
+            var bg = ui.GetColorValue(global::Windows.UI.ViewManagement.UIColorType.Background);
+            double luminance = (0.299 * bg.R) + (0.587 * bg.G) + (0.114 * bg.B);
+            return luminance < 128.0;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    public void ApplyTheme(string theme)
+    {
+        string normalized = theme?.Trim().ToLowerInvariant() switch
+        {
+            "light" => "light",
+            "system" => "system",
+            _ => "dark",
+        };
+        ActiveTheme = normalized;
+        bool effectiveDark = ResolveEffectiveIsDark(normalized);
+        RootGrid.RequestedTheme = normalized switch
+        {
+            "light" => ElementTheme.Light,
+            "system" => ElementTheme.Default,
+            _ => ElementTheme.Dark,
+        };
+
+        if (AppWindowTitleBar.IsCustomizationSupported() && AppWindow.TitleBar is { } bar)
+        {
+            bar.ButtonBackgroundColor = Colors.Transparent;
+            bar.ButtonInactiveBackgroundColor = Colors.Transparent;
+            bar.ButtonForegroundColor = effectiveDark ? Colors.White : Colors.Black;
+            bar.ButtonInactiveForegroundColor = effectiveDark ? Colors.Gray : Colors.DimGray;
+        }
+
+        _trayIcon?.UpdateThemeIcon(effectiveDark);
+        if (ContentFrame.Content is WebChannelStagePage webPage)
+        {
+            webPage.ApplyTheme(normalized);
+        }
+    }
+
+    public void HandleExternalActivation(LaunchOptions options)
+    {
+        RestoreWindowFromTray();
+        if (!string.IsNullOrWhiteSpace(options.Theme))
+        {
+            ApplyTheme(options.Theme);
+        }
+        if (!string.IsNullOrWhiteSpace(options.MediaPath))
+        {
+            _pendingMediaPath = options.MediaPath;
+            _pendingPrimarySubPath = options.PrimarySubtitlePath;
+            _pendingSecondarySubPath = options.SecondarySubtitlePath;
+        }
+        if (!string.IsNullOrWhiteSpace(options.PodcastXmlPath))
+        {
+            _pendingPodcastXmlPath = options.PodcastXmlPath;
+        }
+        NavigateToRoute(options.Route, options.ChannelSlug, options.SettingsTabIndex);
+    }
+
+    public void OpenPodcasts(string? xmlPath = null, string? resumeTarget = null, double? resumePositionSeconds = null)
+    {
+        SelectNavTag("podcasts");
+        object? param = !string.IsNullOrWhiteSpace(resumeTarget)
+            ? new PodcastNavArgs(xmlPath, resumeTarget, resumePositionSeconds)
+            : xmlPath;
+        ContentFrame.Navigate(typeof(PodcastsPage), param);
+        ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
+        ViewModel.ActiveSubtitle = "RSS/Atom & OPML";
+        UpdateBackButtonState();
+    }
+
+    public void ShowNotice(string message)
+    {
+        ViewModel.BannerMessage = message;
+        ViewModel.IsBannerOpen = true;
+    }
+
+    public void OpenLocalLibrary(string? selectFilePath = null)
+    {
+        SelectNavTag("library");
+        ContentFrame.Navigate(typeof(LibraryPage), selectFilePath);
+        ViewModel.ActiveTitle = LocalizedStrings.Get("nav_localMedia", "Local Media");
+        ViewModel.ActiveSubtitle = "Folders & NFO Metadata";
+        UpdateBackButtonState();
+    }
+
+    public void OpenCinema(
+        string? mediaPath,
+        IReadOnlyList<string>? playlist = null,
+        string? primarySub = null,
+        string? secondarySub = null,
+        double? resumePositionSeconds = null)
+    {
+        SelectNavTag("library");
+        ContentFrame.Navigate(
+            typeof(CinemaStagePage),
+            new CinemaNavArgs(mediaPath, playlist, primarySub, secondarySub, resumePositionSeconds));
+        ViewModel.ActiveTitle = string.IsNullOrWhiteSpace(mediaPath)
+            ? "Cinema Stage"
+            : Path.GetFileNameWithoutExtension(mediaPath);
+        ViewModel.ActiveSubtitle = "Native libmpv Player";
+        UpdateBackButtonState();
+    }
+
+    public void OpenChannelByPluginIdOrUrl(string pluginId, string? targetUrl = null)
+    {
+        var channel = _services.Channels.FindByPluginId(pluginId);
+        if (channel is not null)
+        {
+            if (!_services.Preferences.IsChannelEnabled(channel.PluginId))
+            {
+                ShowNotice($"Channel '{channel.Name}' is disabled. Enable it in Settings → Channels & Plugins to open it.");
+                return;
+            }
+            SelectNavTag($"channel/{channel.Slug}");
+            ContentFrame.Navigate(typeof(WebChannelStagePage), new WebChannelNavArgs(channel, targetUrl));
+            ViewModel.ActiveTitle = channel.Name;
+            ViewModel.ActiveSubtitle = channel.DrmProtected ? "DRM-Isolated Channel" : channel.Section.ToString();
+            UpdateBackButtonState();
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetUrl)
+            && Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri)
+            && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            _ = global::Windows.System.Launcher.LaunchUriAsync(uri);
+        }
+    }
+
+    public void UpdateSettingsSubtitle(int tabIndex)
+    {
+        ViewModel.ActiveTitle = LocalizedStrings.SettingsTitle;
+        ViewModel.ActiveSubtitle = tabIndex switch
+        {
+            1 => LocalizedStrings.Get("settings_playback", LocalizedStrings.IsChinese ? "播放" : "Playback"),
+            2 => LocalizedStrings.Get("settings_channelsAndPlugins", LocalizedStrings.IsChinese ? "频道与插件" : "Channels & Plugins"),
+            3 => LocalizedStrings.Get("inspector_ratingsSection", LocalizedStrings.IsChinese ? "评分" : "Ratings"),
+            _ => LocalizedStrings.Get("settings_general", LocalizedStrings.IsChinese ? "通用" : "General"),
+        };
+    }
+
+    public void NavigateToSettings(int tabIndex = 0)
+    {
+        _suppressNavSelection = true;
+        NavView.SelectedItem = NavView.SettingsItem;
+        _suppressNavSelection = false;
+
+        ContentFrame.Navigate(typeof(SettingsPage), tabIndex);
+        UpdateSettingsSubtitle(tabIndex);
+        UpdateBackButtonState();
+    }
+
+    private void SizeWindowInDips(double dipWidth, double dipHeight)
+    {
+        IntPtr hwnd = WindowNative.GetWindowHandle(this);
+        double scale = GetDpiForWindow(hwnd) / 96.0;
+        if (scale <= 0)
+        {
+            scale = 1.0;
+        }
+        AppWindow.Resize(new SizeInt32(
+            (int)Math.Round(dipWidth * scale),
+            (int)Math.Round(dipHeight * scale)));
+    }
+
+    private void ApplyWindowIcon()
+    {
+        string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons", "app.ico");
+        if (File.Exists(iconPath))
+        {
+            try
+            {
+                AppWindow.SetIcon(iconPath);
+            }
+            catch
+            {
+                // Ignore icon set failure on minimal shells.
+            }
+        }
+    }
+
+    private void PopulateNavigationItems()
+    {
+        _suppressNavSelection = true;
+        NavView.MenuItems.Clear();
+
+        // Library
+        NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_librarySection", "Library") });
+        NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed"), "recently-enjoyed", "\uE81C"));
+        NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_localMedia", "Local Media"), "library", "\uE8B7"));
+
+        // Watching
+        NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_sectionVideo", "Watching") });
+        NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_tubeWall", "Video Wall"), "video-wall", "\uE714"));
+        foreach (var ch in ViewModel.GetEnabledChannels(ChannelSection.Watching))
+        {
+            NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+        }
+
+        // Listening
+        NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_sectionAudio", "Listening") });
+        NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_podcasts", "Podcasts"), "podcasts", "\uE720"));
+        foreach (var ch in ViewModel.GetEnabledChannels(ChannelSection.Listening))
+        {
+            NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+        }
+
+        // Reading
+        NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_sectionReading", "Reading") });
+        foreach (var ch in ViewModel.GetEnabledChannels(ChannelSection.Reading))
+        {
+            NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+        }
+
+        _suppressNavSelection = false;
+    }
+
+    private static NavigationViewItem MakeNavItem(string label, string tag, string glyph)
+    {
+        var item = new NavigationViewItem
+        {
+            Content = label,
+            Tag = tag,
+            Icon = new FontIcon { Glyph = glyph },
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, $"Nav_{tag.Replace('/', '_')}");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, label);
+        return item;
+    }
+
+    private void NavigateToRoute(string route, string? channelSlug = null, int? settingsTab = null)
+    {
+        if (settingsTab.HasValue)
+        {
+            NavigateToSettings(settingsTab.Value);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(channelSlug))
+        {
+            var ch = _services.Channels.FindBySlug(channelSlug);
+            if (ch is null)
+            {
+                if (!_services.Kernel.IsAvailable)
+                {
+                    ShowNotice(_services.Kernel.UnavailableReason
+                        ?? "Native Rust core DLL is unavailable; channels cannot be opened.");
+                }
+                else
+                {
+                    ShowNotice($"Channel '{channelSlug}' was not found.");
+                }
+                NavigateToRoute("recently-enjoyed");
+                return;
+            }
+            if (!_services.Preferences.IsChannelEnabled(ch.PluginId))
+            {
+                ShowNotice($"Channel '{ch.Name}' is disabled. Enable it in Settings → Channels & Plugins to open it.");
+                NavigateToRoute("recently-enjoyed");
+                return;
+            }
+            SelectNavTag($"channel/{ch.Slug}");
+            ContentFrame.Navigate(typeof(WebChannelStagePage), new WebChannelNavArgs(ch, null));
+            ViewModel.ActiveTitle = ch.Name;
+            ViewModel.ActiveSubtitle = ch.DrmProtected ? "DRM-Isolated Channel" : ch.Section.ToString();
+            UpdateBackButtonState();
+            return;
+        }
+
+        switch (route)
+        {
+            case "library":
+                SelectNavTag("library");
+                ContentFrame.Navigate(typeof(LibraryPage));
+                ViewModel.ActiveTitle = LocalizedStrings.Get("nav_localMedia", "Local Media");
+                ViewModel.ActiveSubtitle = "Folders & NFO Metadata";
+                break;
+            case "cinema":
+                string? mediaPath = _pendingMediaPath;
+                string? sub1 = _pendingPrimarySubPath;
+                string? sub2 = _pendingSecondarySubPath;
+                _pendingMediaPath = null;
+                _pendingPrimarySubPath = null;
+                _pendingSecondarySubPath = null;
+                OpenCinema(mediaPath, playlist: null, primarySub: sub1, secondarySub: sub2);
+                return;
+            case "video-wall":
+                SelectNavTag("video-wall");
+                ContentFrame.Navigate(typeof(VideoWallPage));
+                ViewModel.ActiveTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
+                ViewModel.ActiveSubtitle = "Multi-Tile Live Grid";
+                break;
+            case "podcasts":
+                string? podcastXml = _pendingPodcastXmlPath;
+                _pendingPodcastXmlPath = null;
+                SelectNavTag("podcasts");
+                ContentFrame.Navigate(typeof(PodcastsPage), podcastXml);
+                ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
+                ViewModel.ActiveSubtitle = "RSS/Atom & OPML";
+                break;
+            default:
+                SelectNavTag("recently-enjoyed");
+                ContentFrame.Navigate(typeof(RecentlyEnjoyedPage));
+                ViewModel.ActiveTitle = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
+                ViewModel.ActiveSubtitle = "Unified History";
+                break;
+        }
+
+        UpdateBackButtonState();
+    }
+
+    private void SelectNavTag(string tag)
+    {
+        _suppressNavSelection = true;
+        NavigationViewItem? matched = null;
+        foreach (object item in NavView.MenuItems)
+        {
+            if (item is NavigationViewItem nvi && string.Equals(nvi.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
+            {
+                matched = nvi;
+                break;
+            }
+        }
+        NavView.SelectedItem = matched;
+        _suppressNavSelection = false;
+    }
+
+    private void NavView_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (NavView.SettingsItem is NavigationViewItem settingsItem)
+        {
+            settingsItem.Content = LocalizedStrings.SettingsTitle;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(settingsItem, "Nav_settings");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(settingsItem, LocalizedStrings.SettingsTitle);
+        }
+    }
+
+    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (_suppressNavSelection)
+        {
+            return;
+        }
+
+        if (args.IsSettingsSelected)
+        {
+            NavigateToSettings(0);
+            return;
+        }
+
+        if (args.SelectedItem is NavigationViewItem item && item.Tag is string tag)
+        {
+            if (tag.StartsWith("channel/", StringComparison.OrdinalIgnoreCase))
+            {
+                NavigateToRoute(tag, channelSlug: tag["channel/".Length..]);
+            }
+            else
+            {
+                NavigateToRoute(tag);
+            }
+        }
+    }
+
+    private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
+    {
+        SyncChromeFromActivePage(e.Content, e.Parameter);
+        UpdateBackButtonState();
+    }
+
+    private void SyncChromeFromActivePage(object? content, object? parameter)
+    {
+        switch (content)
+        {
+            case RecentlyEnjoyedPage:
+                SelectNavTag("recently-enjoyed");
+                ViewModel.ActiveTitle = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
+                ViewModel.ActiveSubtitle = "Unified History";
+                break;
+            case LibraryPage:
+                SelectNavTag("library");
+                ViewModel.ActiveTitle = LocalizedStrings.Get("nav_localMedia", "Local Media");
+                ViewModel.ActiveSubtitle = "Folders & NFO Metadata";
+                break;
+            case CinemaStagePage cinemaPage:
+                SelectNavTag("library");
+                ViewModel.ActiveTitle = cinemaPage.ViewModel.Title;
+                ViewModel.ActiveSubtitle = "Native libmpv Player";
+                break;
+            case PodcastsPage:
+                SelectNavTag("podcasts");
+                ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
+                ViewModel.ActiveSubtitle = "RSS/Atom & OPML";
+                break;
+            case VideoWallPage:
+                SelectNavTag("video-wall");
+                ViewModel.ActiveTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
+                ViewModel.ActiveSubtitle = "Multi-Tile Live Grid";
+                break;
+            case PlaceholderStagePage stage:
+                var kind = parameter is PlaceholderStageKind pk ? pk : stage.StageKind;
+                if (kind == PlaceholderStageKind.Podcasts)
+                {
+                    SelectNavTag("podcasts");
+                    ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
+                    ViewModel.ActiveSubtitle = "Planned · Wave W2";
+                }
+                else
+                {
+                    SelectNavTag("video-wall");
+                    ViewModel.ActiveTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
+                    ViewModel.ActiveSubtitle = "Planned · Wave W3";
+                }
+                break;
+            case WebChannelStagePage webPage:
+                var channel = (parameter as WebChannelNavArgs)?.Channel ?? webPage.ActiveChannel;
+                if (channel is not null)
+                {
+                    SelectNavTag($"channel/{channel.Slug}");
+                    ViewModel.ActiveTitle = channel.Name;
+                    ViewModel.ActiveSubtitle = channel.DrmProtected ? "DRM-Isolated Channel" : channel.Section.ToString();
+                }
+                break;
+            case SettingsPage settingsPage:
+                _suppressNavSelection = true;
+                NavView.SelectedItem = NavView.SettingsItem;
+                _suppressNavSelection = false;
+                int tabIdx = parameter is int idx ? idx : settingsPage.ViewModel.SelectedTabIndex;
+                UpdateSettingsSubtitle(tabIdx);
+                break;
+        }
+    }
+
+    public void RefreshBackButtonState() => UpdateBackButtonState();
+
+    private void UpdateBackButtonState()
+    {
+        bool pageCanGoBack = ContentFrame.Content is IStagePageActions actions && actions.TryNavigateBackSupported();
+        ViewModel.CanGoBack = ContentFrame.CanGoBack || pageCanGoBack;
+    }
+
+    public void OnCatalogChanged()
+    {
+        object? selectedTag = (NavView.SelectedItem as NavigationViewItem)?.Tag;
+        bool wasSettings = ReferenceEquals(NavView.SelectedItem, NavView.SettingsItem);
+        PopulateNavigationItems();
+        if (wasSettings)
+        {
+            _suppressNavSelection = true;
+            NavView.SelectedItem = NavView.SettingsItem;
+            _suppressNavSelection = false;
+        }
+        else if (selectedTag is string tag)
+        {
+            SelectNavTag(tag);
+        }
+    }
+
+    public void OnRatingsChanged()
+    {
+        ViewModel.RefreshRatingsPills();
+    }
+
+    private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args)
+    {
+        NavView.IsPaneOpen = !NavView.IsPaneOpen;
+    }
+
+    private void AppTitleBar_BackRequested(TitleBar sender, object args)
+    {
+        HandleBack();
+    }
+
+    private void HandleBack()
+    {
+        if (ContentFrame.Content is IStagePageActions actions && actions.TryNavigateBack())
+        {
+            return;
+        }
+        if (ContentFrame.CanGoBack)
+        {
+            ContentFrame.GoBack();
+        }
+    }
+
+    private void ImdbPillButton_Click(object sender, RoutedEventArgs e) => NavigateToSettings(3);
+    private void DoubanPillButton_Click(object sender, RoutedEventArgs e) => NavigateToSettings(3);
+
+    private void SearchAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (ContentFrame.Content is IStagePageActions actions)
+        {
+            actions.FocusSearch();
+            args.Handled = true;
+        }
+    }
+
+    private void RefreshAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (ContentFrame.Content is IStagePageActions actions)
+        {
+            actions.RefreshContent();
+            args.Handled = true;
+        }
+    }
+
+    private void BackAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        HandleBack();
+        args.Handled = true;
+    }
+
+    private void ForwardAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (ContentFrame.Content is IStagePageActions actions && actions.TryNavigateForward())
+        {
+            args.Handled = true;
+        }
+        else if (ContentFrame.CanGoForward)
+        {
+            ContentFrame.GoForward();
+            args.Handled = true;
+        }
+    }
+
+    private void SettingsAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        NavigateToSettings(0);
+        args.Handled = true;
+    }
+
+    private void RootGrid_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Space && ContentFrame.Content is CinemaStagePage cinemaPage)
+        {
+            var focused = FocusManager.GetFocusedElement(RootGrid.XamlRoot);
+            if (focused is TextBox or AutoSuggestBox or ComboBox)
+            {
+                return;
+            }
+            if (cinemaPage.TryToggleSpacePlayPause())
+            {
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void EscapeAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (ViewModel.IsBannerOpen)
+        {
+            ViewModel.IsBannerOpen = false;
+            args.Handled = true;
+            return;
+        }
+        if (ContentFrame.Content is IStagePageActions actions)
+        {
+            actions.HandleEscape();
+            args.Handled = true;
+        }
+    }
+}
+
+public static class StagePageActionExtensions
+{
+    public static bool TryNavigateBackSupported(this IStagePageActions actions) =>
+        actions is WebChannelStagePage webPage && webPage.CanGoBack;
+}

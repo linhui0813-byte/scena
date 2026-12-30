@@ -1,0 +1,58 @@
+{
+  "id": "com.scenaplayer.plugin.youtubemusic",
+  "name": "YouTube Music",
+  "version": "1.0.0",
+  "summary": "Stream YouTube Music tracks, albums, and playlists in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "music.note",
+    "homeURL": "https://music.youtube.com/",
+    "allowedHosts": [
+      "music.youtube.com",
+      "googlevideo.com",
+      "ytimg.com",
+      "ggpht.com",
+      "googleusercontent.com"
+    ],
+    "authHosts": [
+      "accounts.google.com",
+      "accounts.youtube.com"
+    ],
+    "historyPatterns": [
+      "/watch",
+      "/playlist",
+      "/browse/"
+    ],
+    "category": "music",
+    "darkTheme": {
+      "colorScheme": "dark",
+      "cookies": [
+        {
+          "name": "PREF",
+          "value": "f6=400",
+          "mergeSeparator": "&",
+          "skipIfContains": [
+            "f6="
+          ]
+        }
+      ]
+    },
+    "recentlyEnjoyed": {
+      "mediaKind": "music",
+      "coverAspect": "square",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage"
+      ],
+      "refererPolicy": "none",
+      "enrichment": "none"
+    }
+  }
+}

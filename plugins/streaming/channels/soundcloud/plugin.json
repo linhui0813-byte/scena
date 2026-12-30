@@ -1,0 +1,44 @@
+{
+  "id": "com.scenaplayer.plugin.soundcloud",
+  "name": "SoundCloud",
+  "version": "1.0.0",
+  "summary": "Discover and stream SoundCloud tracks, mixes, and sets in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "waveform.path.ecg",
+    "homeURL": "https://soundcloud.com/",
+    "allowedHosts": [
+      "soundcloud.com",
+      "sndcdn.com"
+    ],
+    "authHosts": [
+      "secure.soundcloud.com",
+      "soundcloud.com",
+      "accounts.google.com",
+      "appleid.apple.com"
+    ],
+    "historyPatterns": [
+      "/sets/",
+      "/tracks/",
+      "^/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?$"
+    ],
+    "category": "music",
+    "recentlyEnjoyed": {
+      "mediaKind": "music",
+      "coverAspect": "square",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage"
+      ],
+      "refererPolicy": "none",
+      "enrichment": "none"
+    }
+  }
+}

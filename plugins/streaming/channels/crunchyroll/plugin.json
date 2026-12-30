@@ -1,0 +1,43 @@
+{
+  "id": "com.scenaplayer.plugin.crunchyroll",
+  "name": "Crunchyroll",
+  "version": "1.0.0",
+  "summary": "Watch Crunchyroll anime simulcasts and catalog series in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "sparkles.rectangle.stack",
+    "homeURL": "https://www.crunchyroll.com/",
+    "allowedHosts": [
+      "crunchyroll.com",
+      "vrv.co",
+      "static.crunchyroll.com"
+    ],
+    "authHosts": [
+      "sso.crunchyroll.com",
+      "auth.api.sonyentertainmentnetwork.com",
+      "id.sonyentertainmentnetwork.com",
+      "my.account.sony.com",
+      "ca.account.sony.com"
+    ],
+    "historyPatterns": [
+      "/watch/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": true,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich"
+      ],
+      "enrichment": "imdb"
+    }
+  }
+}

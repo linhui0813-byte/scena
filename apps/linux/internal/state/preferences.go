@@ -1,0 +1,349 @@
+package state
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/xiaolai/scena/apps/linux/internal/models"
+)
+
+// PreferencesStore manages atomic mutex-guarded user preferences under XDG_CONFIG_HOME/scena.
+type PreferencesStore struct {
+	mu           sync.RWMutex
+	configDir    string
+	dataDir      string
+	path         string
+	current      models.Preferences
+	corruptError string
+	paused       bool
+}
+
+// DefaultPreferences returns safe cross-platform defaults (Douban OFF by default).
+func DefaultPreferences(dataDir string) models.Preferences {
+	return models.Preferences{
+		Theme:              "dark",
+		Volume:             0.85,
+		PlaybackSpeed:      1.0,
+		AutoNextEpisode:    true,
+		LoopEnabled:        false,
+		DoubanEnabled:      false,
+		LibraryFolders:     []string{},
+		DisabledChannelIDs: []string{},
+		IsolatedChannelIDs: []string{},
+		SecretChannelIDs:   []string{},
+		SelectedRegionByID: map[string]string{},
+		ExtraAllowedHosts:  map[string][]string{},
+		WidevineCDMPath:    "",
+		ImdbDatabasePath:   filepath.Join(dataDir, "imdb-ratings.sqlite"),
+		LastRoute:          "recently-enjoyed",
+	}
+}
+
+// XDGDirs returns (configDir, dataDir) following the XDG Base Directory Specification.
+func XDGDirs() (string, string) {
+	cfgBase := os.Getenv("XDG_CONFIG_HOME")
+	if cfgBase == "" {
+		if h, err := os.UserHomeDir(); err == nil {
+			cfgBase = filepath.Join(h, ".config")
+		} else {
+			cfgBase = "."
+		}
+	}
+	dataBase := os.Getenv("XDG_DATA_HOME")
+	if dataBase == "" {
+		if h, err := os.UserHomeDir(); err == nil {
+			dataBase = filepath.Join(h, ".local", "share")
+		} else {
+			dataBase = "."
+		}
+	}
+	return filepath.Join(cfgBase, "scena"), filepath.Join(dataBase, "scena")
+}
+
+// NewPreferencesStore loads preferences.json or initializes defaults. Corrupt files fail closed with a backup copy.
+func NewPreferencesStore(configDir, dataDir string) *PreferencesStore {
+	if configDir == "" || dataDir == "" {
+		defCfg, defData := XDGDirs()
+		if configDir == "" {
+			configDir = defCfg
+		}
+		if dataDir == "" {
+			dataDir = defData
+		}
+	}
+	s := &PreferencesStore{
+		configDir: configDir,
+		dataDir:   dataDir,
+		path:      filepath.Join(configDir, "preferences.json"),
+		current:   DefaultPreferences(dataDir),
+	}
+	s.load()
+	return s
+}
+
+func (s *PreferencesStore) load() {
+	raw, err := os.ReadFile(s.path)
+	if err != nil {
+		return
+	}
+	var loaded models.Preferences
+	if err := json.Unmarshal(raw, &loaded); err != nil {
+		s.paused = true
+		backup := s.path + ".corrupt.bak"
+		if bErr := os.WriteFile(backup, raw, 0o600); bErr != nil {
+			s.corruptError = fmt.Sprintf("Preferences file corrupt and backup failed (writes paused): %v", bErr)
+			return
+		}
+		s.corruptError = fmt.Sprintf("Preferences file was corrupt and backed up to %s (writes paused to prevent data loss): %v", filepath.Base(backup), err)
+		return
+	}
+	if loaded.Theme != "light" && loaded.Theme != "dark" && loaded.Theme != "system" {
+		loaded.Theme = "dark"
+	}
+	if loaded.Volume < 0 || loaded.Volume > 1.5 {
+		loaded.Volume = 0.85
+	}
+	if loaded.PlaybackSpeed < 0.25 || loaded.PlaybackSpeed > 4.0 {
+		loaded.PlaybackSpeed = 1.0
+	}
+	if loaded.LibraryFolders == nil {
+		loaded.LibraryFolders = []string{}
+	}
+	if loaded.DisabledChannelIDs == nil {
+		loaded.DisabledChannelIDs = []string{}
+	}
+	if loaded.IsolatedChannelIDs == nil {
+		loaded.IsolatedChannelIDs = []string{}
+	}
+	if loaded.SecretChannelIDs == nil {
+		loaded.SecretChannelIDs = []string{}
+	}
+	if loaded.SelectedRegionByID == nil {
+		loaded.SelectedRegionByID = map[string]string{}
+	}
+	if loaded.ExtraAllowedHosts == nil {
+		loaded.ExtraAllowedHosts = map[string][]string{}
+	}
+	if loaded.ImdbDatabasePath == "" {
+		loaded.ImdbDatabasePath = filepath.Join(s.dataDir, "imdb-ratings.sqlite")
+	}
+	s.current = loaded
+}
+
+func (s *PreferencesStore) ConfigDir() string          { return s.configDir }
+func (s *PreferencesStore) DataDir() string            { return s.dataDir }
+func (s *PreferencesStore) Path() string               { return s.path }
+func (s *PreferencesStore) WebChannelsRoot() string    { return filepath.Join(s.dataDir, "webchannels") }
+func (s *PreferencesStore) WatchHistoryPath() string   { return filepath.Join(s.dataDir, "watch-history.json") }
+func (s *PreferencesStore) PodcastsPath() string       { return filepath.Join(s.dataDir, "podcasts.json") }
+func (s *PreferencesStore) WidevineDefaultDir() string { return filepath.Join(s.dataDir, "widevine") }
+
+func (s *PreferencesStore) CorruptError() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.corruptError
+}
+
+func (s *PreferencesStore) IsPaused() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.paused
+}
+
+func (s *PreferencesStore) Snapshot() models.Preferences {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return clonePrefs(s.current)
+}
+
+func (s *PreferencesStore) Update(mutator func(p *models.Preferences)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.paused {
+		return fmt.Errorf("preferences writes refused (fail-closed): %s", s.corruptError)
+	}
+	next := clonePrefs(s.current)
+	mutator(&next)
+	if err := writeJSONAtomic(s.path, next); err != nil {
+		return err
+	}
+	s.current = next
+	return nil
+}
+
+func clonePrefs(src models.Preferences) models.Preferences {
+	cp := src
+	cp.LibraryFolders = slices.Clone(src.LibraryFolders)
+	cp.DisabledChannelIDs = slices.Clone(src.DisabledChannelIDs)
+	cp.IsolatedChannelIDs = slices.Clone(src.IsolatedChannelIDs)
+	cp.SecretChannelIDs = slices.Clone(src.SecretChannelIDs)
+	cp.VideoWallTiles = slices.Clone(src.VideoWallTiles)
+	cp.SelectedRegionByID = make(map[string]string, len(src.SelectedRegionByID))
+	for k, v := range src.SelectedRegionByID {
+		cp.SelectedRegionByID[k] = v
+	}
+	cp.ExtraAllowedHosts = make(map[string][]string, len(src.ExtraAllowedHosts))
+	for k, v := range src.ExtraAllowedHosts {
+		cp.ExtraAllowedHosts[k] = slices.Clone(v)
+	}
+	return cp
+}
+
+func (s *PreferencesStore) IsChannelEnabled(pluginID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return !slices.Contains(s.current.DisabledChannelIDs, pluginID)
+}
+
+func (s *PreferencesStore) SetChannelEnabled(pluginID string, enabled bool) error {
+	return s.Update(func(p *models.Preferences) {
+		p.DisabledChannelIDs = slices.DeleteFunc(p.DisabledChannelIDs, func(id string) bool {
+			return id == pluginID
+		})
+		if !enabled {
+			p.DisabledChannelIDs = append(p.DisabledChannelIDs, pluginID)
+		}
+	})
+}
+
+func (s *PreferencesStore) IsChannelIsolated(pluginID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Contains(s.current.IsolatedChannelIDs, pluginID)
+}
+
+func (s *PreferencesStore) SetChannelIsolated(pluginID string, isolated bool) error {
+	return s.Update(func(p *models.Preferences) {
+		p.IsolatedChannelIDs = slices.DeleteFunc(p.IsolatedChannelIDs, func(id string) bool {
+			return id == pluginID
+		})
+		if isolated {
+			p.IsolatedChannelIDs = append(p.IsolatedChannelIDs, pluginID)
+		}
+	})
+}
+
+func (s *PreferencesStore) IsChannelSecret(pluginID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Contains(s.current.SecretChannelIDs, pluginID)
+}
+
+func (s *PreferencesStore) SetChannelSecret(pluginID string, secret bool) error {
+	return s.Update(func(p *models.Preferences) {
+		p.SecretChannelIDs = slices.DeleteFunc(p.SecretChannelIDs, func(id string) bool {
+			return id == pluginID
+		})
+		if secret {
+			p.SecretChannelIDs = append(p.SecretChannelIDs, pluginID)
+		}
+	})
+}
+
+func (s *PreferencesStore) RemoveLibraryFolder(folder string) error {
+	return s.Update(func(p *models.Preferences) {
+		p.LibraryFolders = slices.DeleteFunc(p.LibraryFolders, func(f string) bool {
+			return f == folder
+		})
+	})
+}
+
+func (s *PreferencesStore) RemoveExtraAllowedHost(pluginID, host string) error {
+	host = strings.TrimSpace(strings.ToLower(host))
+	return s.Update(func(p *models.Preferences) {
+		if p.ExtraAllowedHosts == nil {
+			return
+		}
+		p.ExtraAllowedHosts[pluginID] = slices.DeleteFunc(p.ExtraAllowedHosts[pluginID], func(h string) bool {
+			return strings.EqualFold(h, host)
+		})
+		if len(p.ExtraAllowedHosts[pluginID]) == 0 {
+			delete(p.ExtraAllowedHosts, pluginID)
+		}
+	})
+}
+
+func (s *PreferencesStore) GetSelectedRegion(pluginID, fallback string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if v, ok := s.current.SelectedRegionByID[pluginID]; ok && v != "" {
+		return v
+	}
+	return fallback
+}
+
+func (s *PreferencesStore) SetSelectedRegion(pluginID, regionID string) error {
+	return s.Update(func(p *models.Preferences) {
+		if p.SelectedRegionByID == nil {
+			p.SelectedRegionByID = map[string]string{}
+		}
+		p.SelectedRegionByID[pluginID] = regionID
+	})
+}
+
+func (s *PreferencesStore) GetExtraAllowedHosts(pluginID string) []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Clone(s.current.ExtraAllowedHosts[pluginID])
+}
+
+func (s *PreferencesStore) AddExtraAllowedHost(pluginID, host string) error {
+	host = strings.TrimSpace(strings.ToLower(host))
+	if host == "" {
+		return nil
+	}
+	return s.Update(func(p *models.Preferences) {
+		if p.ExtraAllowedHosts == nil {
+			p.ExtraAllowedHosts = map[string][]string{}
+		}
+		if !slices.Contains(p.ExtraAllowedHosts[pluginID], host) {
+			p.ExtraAllowedHosts[pluginID] = append(p.ExtraAllowedHosts[pluginID], host)
+		}
+	})
+}
+
+func writeJSONAtomic(targetPath string, value any) error {
+	dir := filepath.Dir(targetPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".scena-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	success := false
+	defer func() {
+		if !success {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpPath, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, targetPath); err != nil {
+		return err
+	}
+	success = true
+	return nil
+}

@@ -1,0 +1,42 @@
+{
+  "id": "com.scenaplayer.plugin.mini4k",
+  "name": "Mini4K",
+  "version": "1.0.0",
+  "summary": "Browse and stream Mini4K movies in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "4k.tv",
+    "homeURL": "https://mini4k.io/",
+    "allowedHosts": [
+      "mini4k.io"
+    ],
+    "authHosts": [
+      "mini4k.io"
+    ],
+    "historyPatterns": [
+      "/movies/"
+    ],
+    "darkTheme": {
+      "colorScheme": "dark"
+    },
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich",
+        "snapshot"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "imdb"
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "id": "com.scenaplayer.plugin.iqiyi",
+  "name": "iQIYI",
+  "version": "1.0.0",
+  "summary": "Stream iQIYI dramas, films, and variety shows in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "play.square.stack",
+    "homeURL": "https://www.iqiyi.com/",
+    "allowedHosts": [
+      "iqiyi.com",
+      "iq.com",
+      "qiyipic.com",
+      "71.am",
+      "qy.net"
+    ],
+    "authHosts": [
+      "passport.iqiyi.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "xui.ptlogin2.qq.com"
+    ],
+    "historyPatterns": [
+      "/v_",
+      "/play/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich",
+        "snapshot"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "imdb"
+    }
+  }
+}

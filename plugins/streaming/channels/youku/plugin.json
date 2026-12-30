@@ -1,0 +1,54 @@
+{
+  "id": "com.scenaplayer.plugin.youku",
+  "name": "Youku",
+  "version": "1.0.0",
+  "summary": "Watch Youku dramas, movies, and variety shows in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "play.circle.fill",
+    "homeURL": "https://www.youku.com/",
+    "allowedHosts": [
+      "youku.com",
+      "ykimg.com",
+      "alicdn.com",
+      "mmstat.com"
+    ],
+    "authHosts": [
+      "login.youku.com",
+      "passport.youku.com",
+      "login.taobao.com",
+      "passport.alibaba.com",
+      "auth.alipay.com",
+      "openapi.alipay.com",
+      "havanalogin.taobao.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "login.weixin.qq.com",
+      "graph.qq.com",
+      "ptlogin2.qq.com",
+      "xui.ptlogin2.qq.com"
+    ],
+    "historyPatterns": [
+      "/v_show/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich",
+        "snapshot"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "imdb"
+    }
+  }
+}

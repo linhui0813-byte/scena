@@ -1,0 +1,650 @@
+package ui
+
+import (
+	"flag"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"unsafe"
+
+	"codeberg.org/puregotk/puregotk/v4/adw"
+	"codeberg.org/puregotk/puregotk/v4/gio"
+	"codeberg.org/puregotk/puregotk/v4/glib"
+	"codeberg.org/puregotk/puregotk/v4/gsk"
+	"codeberg.org/puregotk/puregotk/v4/graphene"
+	"codeberg.org/puregotk/puregotk/v4/gtk"
+	"github.com/xiaolai/scena/apps/linux/internal/cefclient"
+	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
+	"github.com/xiaolai/scena/apps/linux/internal/dbus"
+	"github.com/xiaolai/scena/apps/linux/internal/models"
+	"github.com/xiaolai/scena/apps/linux/internal/state"
+)
+
+const AppID = "com.scenaplayer.app"
+
+// LaunchOptions configures startup flags (including deterministic screenshot automation routes).
+type LaunchOptions struct {
+	InitialRoute    string
+	Theme           string
+	MediaPath       string
+	SubtitlePath    string
+	Width           int
+	Height          int
+	OpenPrefs       bool
+	DemoMode        bool
+	SnapshotPath    string
+	SnapshotDelayMS int
+	ChannelURL      string
+	Args            []string
+}
+
+// ParseLaunchOptions parses CLI arguments (used both at startup and on secondary GApplication launches).
+func ParseLaunchOptions(args []string) (LaunchOptions, []string) {
+	fs := flag.NewFlagSet("scena-gtk", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	route := fs.String("route", "", "Initial route")
+	theme := fs.String("theme", "", "Override color scheme: system|light|dark")
+	media := fs.String("media", "", "Open local media file in Cinema Player")
+	sub := fs.String("subtitle", "", "Optional subtitle file for Cinema Player")
+	width := fs.Int("width", 0, "Initial window width")
+	height := fs.Int("height", 0, "Initial window height")
+	openPrefs := fs.Bool("open-preferences", false, "Open Preferences dialog")
+	demo := fs.Bool("demo", false, "Seed sample watch history cards when empty")
+	snapshot := fs.String("snapshot", "", "Capture GTK window tree to PNG path and exit")
+	snapshotDelay := fs.Int("snapshot-delay-ms", 1800, "Delay before capturing --snapshot (ms)")
+	channelURL := fs.String("channel-url", "", "Optional initial URL override for WebChannel")
+	_ = fs.Parse(args)
+	return LaunchOptions{
+		InitialRoute:    *route,
+		Theme:           *theme,
+		MediaPath:       *media,
+		SubtitlePath:    *sub,
+		Width:           *width,
+		Height:          *height,
+		OpenPrefs:       *openPrefs,
+		DemoMode:        *demo,
+		SnapshotPath:    *snapshot,
+		SnapshotDelayMS: *snapshotDelay,
+		ChannelURL:      *channelURL,
+		Args:            fs.Args(),
+	}, fs.Args()
+}
+
+type AppController struct {
+	AdwApp   *adw.Application
+	Opts     LaunchOptions
+	Kernel   *coreabi.Kernel
+	kernelEr string
+	Prefs    *state.PreferencesStore
+	Catalog  *state.ChannelCatalog
+	History  *state.WatchHistoryStore
+	Podcasts *state.PodcastStore
+	MPRIS             *dbus.MPRISService
+	SNI               *dbus.SNIService
+	Window            *MainWindow
+	exitCode          int
+	isPrimaryInstance bool
+	isSnapshotMode    bool
+	didInitialLaunch  bool
+
+	// Single reusable UI dispatch queue (eliminates per-event purego IdleAdd leaks, P0-3).
+	uiMu          sync.Mutex
+	uiQueue       []func()
+	uiDrainQueued bool
+	onUIDrain     glib.SourceFunc
+
+	// Retained long-lived callbacks (never GC-unsafe local &cb).
+	onStartup     func(gio.Application)
+	onActivate    func(gio.Application)
+	onCommandLine func(gio.Application, uintptr) int32
+	onOpen        func(gio.Application, uintptr, int32, string)
+	onActPrefs    func(gio.SimpleAction, uintptr)
+	onActQuit     func(gio.SimpleAction, uintptr)
+	onActOpen     func(gio.SimpleAction, uintptr)
+	onActCloseMed func(gio.SimpleAction, uintptr)
+	onSnapTimer   glib.SourceFunc
+	snapAttempts  int
+	snapTarget    string
+}
+
+func NewAppController(opts LaunchOptions) *AppController {
+	cfgDir, dataDir := state.XDGDirs()
+	prefs := state.NewPreferencesStore(cfgDir, dataDir)
+	if opts.Theme == "light" || opts.Theme == "dark" || opts.Theme == "system" {
+		_ = prefs.Update(func(p *models.Preferences) { p.Theme = opts.Theme })
+	}
+
+	var k *coreabi.Kernel
+	var kErr string
+	if opened, err := coreabi.Open("", `{"platform":"linux"}`); err != nil {
+		kErr = err.Error()
+	} else {
+		k = opened
+	}
+
+	catalog := state.LoadChannelCatalog(k, "")
+	history := state.NewWatchHistoryStore(k, prefs.WatchHistoryPath())
+	// Never fabricate watch history on normal first launch; strictly gate behind --demo or --snapshot.
+	if opts.DemoMode || opts.SnapshotPath != "" {
+		history.SeedDemoIfEmpty()
+	}
+	podcasts := state.NewPodcastStore(k, prefs.PodcastsPath())
+
+	flags := gio.GApplicationHandlesOpenValue | gio.GApplicationHandlesCommandLineValue
+	if opts.SnapshotPath != "" {
+		// Snapshot runs must never hijack an already-running primary desktop instance.
+		flags |= gio.GApplicationNonUniqueValue
+	}
+	app := adw.NewApplication(AppID, flags)
+	ac := &AppController{
+		AdwApp:         app,
+		Opts:           opts,
+		Kernel:         k,
+		kernelEr:       kErr,
+		Prefs:          prefs,
+		Catalog:        catalog,
+		History:        history,
+		Podcasts:       podcasts,
+		isSnapshotMode: opts.SnapshotPath != "",
+	}
+	ac.onUIDrain = func(_ uintptr) bool {
+		ac.drainUIQueue()
+		return false
+	}
+	return ac
+}
+
+func (a *AppController) KernelError() string { return a.kernelEr }
+
+func (a *AppController) WidevineStatus() models.WidevineStatus {
+	return cefclient.DiscoverWidevineCDM(a.Prefs.Snapshot().WidevineCDMPath, a.Prefs.DataDir())
+}
+
+func (a *AppController) IsDarkMode() bool {
+	mode := a.Prefs.Snapshot().Theme
+	switch mode {
+	case "light":
+		return false
+	case "dark":
+		return true
+	default:
+		if sm := adw.StyleManagerGetDefault(); sm != nil {
+			return sm.GetDark()
+		}
+		return true
+	}
+}
+
+func (a *AppController) ApplyTheme(mode string) {
+	sm := adw.StyleManagerGetDefault()
+	if sm != nil {
+		switch mode {
+		case "light":
+			sm.SetColorScheme(adw.ColorSchemeForceLightValue)
+		case "dark":
+			sm.SetColorScheme(adw.ColorSchemeForceDarkValue)
+		default:
+			sm.SetColorScheme(adw.ColorSchemeDefaultValue)
+		}
+	}
+	if a.Window != nil && a.Window.WebChannel != nil {
+		a.Window.WebChannel.SyncColorScheme(a.IsDarkMode())
+	}
+}
+
+func (a *AppController) Run(args []string) int {
+	a.onStartup = func(_ gio.Application) {
+		a.isPrimaryInstance = true
+		registerIconSearchPath()
+		loadStylesheets()
+		a.ApplyTheme(a.Prefs.Snapshot().Theme)
+		a.registerActions()
+		a.startDBusServices()
+	}
+	a.AdwApp.ConnectStartup(&a.onStartup)
+
+	// Present window BEFORE applyLaunchOptions so AdwDialog.Present (e.g. --open-preferences / --route settings)
+	// always targets a mapped window.
+	a.onActivate = func(_ gio.Application) {
+		a.isPrimaryInstance = true
+		a.ensureWindow()
+		a.Window.Win.Present()
+		if !a.didInitialLaunch {
+			a.didInitialLaunch = true
+			a.applyLaunchOptions(a.Opts)
+		}
+	}
+	a.AdwApp.ConnectActivate(&a.onActivate)
+
+	// Preserve CLI flags on second launches by parsing forwarded GApplicationCommandLine argv (P2).
+	a.onCommandLine = func(_ gio.Application, cmdPtr uintptr) int32 {
+		a.isPrimaryInstance = true
+		a.ensureWindow()
+		a.Window.Win.Present()
+		if cmdPtr != 0 {
+			cmd := gio.ApplicationCommandLineNewFromInternalPtr(cmdPtr)
+			if cmd != nil {
+				var argc int32
+				argv := cmd.GetArguments(&argc)
+				cwd := cmd.GetCwd()
+				if len(argv) > 1 {
+					parsed, pos := ParseLaunchOptions(argv[1:])
+					a.didInitialLaunch = true
+					if parsed.Theme == "light" || parsed.Theme == "dark" || parsed.Theme == "system" {
+						if err := a.Prefs.Update(func(p *models.Preferences) { p.Theme = parsed.Theme }); err == nil {
+							a.ApplyTheme(parsed.Theme)
+						}
+					}
+					if parsed.DemoMode && a.History != nil {
+						a.History.SeedDemoIfEmpty()
+					}
+					if parsed.ChannelURL != "" {
+						a.Opts.ChannelURL = parsed.ChannelURL
+					}
+					if parsed.MediaPath != "" && !filepath.IsAbs(parsed.MediaPath) && !strings.Contains(parsed.MediaPath, "://") && cwd != "" {
+						parsed.MediaPath = filepath.Join(cwd, parsed.MediaPath)
+					}
+					if parsed.SubtitlePath != "" && !filepath.IsAbs(parsed.SubtitlePath) && cwd != "" {
+						parsed.SubtitlePath = filepath.Join(cwd, parsed.SubtitlePath)
+					}
+					a.applyLaunchOptions(parsed)
+					for _, arg := range pos {
+						a.handleOpenTargetWithCwd(arg, cwd)
+					}
+				} else if !a.didInitialLaunch {
+					a.didInitialLaunch = true
+					a.applyLaunchOptions(a.Opts)
+				}
+			}
+		} else if !a.didInitialLaunch {
+			a.didInitialLaunch = true
+			a.applyLaunchOptions(a.Opts)
+		}
+		return 0
+	}
+	a.AdwApp.ConnectCommandLine(&a.onCommandLine)
+
+	// Decode the GFile** array passed by GApplication::open (never inspect argv[0]).
+	a.onOpen = func(_ gio.Application, filesPtr uintptr, nFiles int32, _ string) {
+		a.ensureWindow()
+		a.Window.Win.Present()
+		if nFiles <= 0 || filesPtr == 0 {
+			return
+		}
+		ptrs := unsafe.Slice((*uintptr)(unsafe.Pointer(filesPtr)), int(nFiles)) // nolint:unsafeptr // GIO-owned GFile* array for callback duration.
+		for _, fp := range ptrs {
+			if fp == 0 {
+				continue
+			}
+			f := &gio.FileBase{Ptr: fp}
+			if uri := f.GetUri(); strings.HasPrefix(uri, "scena://") {
+				a.handleOpenTarget(uri)
+				return
+			}
+			if p := f.GetPath(); p != "" {
+				a.handleOpenTarget(p)
+				return
+			}
+		}
+	}
+	a.AdwApp.ConnectOpen(&a.onOpen)
+
+	rc := a.AdwApp.Run(int32(len(args)), args)
+	a.Shutdown()
+	if a.exitCode != 0 {
+		return a.exitCode
+	}
+	return int(rc)
+}
+
+func (a *AppController) handleOpenTarget(target string) {
+	a.handleOpenTargetWithCwd(target, "")
+}
+
+func (a *AppController) handleOpenTargetWithCwd(target, cwd string) {
+	if a.Window == nil || target == "" {
+		return
+	}
+	low := strings.ToLower(strings.TrimSpace(target))
+	if strings.HasPrefix(low, "scena://") {
+		if r, err := state.ParseDeepLink(target); err == nil {
+			a.Window.Navigate(r)
+		} else {
+			a.Window.ShowToast(err.Error())
+		}
+		return
+	}
+	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
+		a.Window.PlayInCinema(target, "", "", 0)
+		return
+	}
+	resolved := target
+	if strings.HasPrefix(low, "file://") {
+		if u, err := url.Parse(target); err == nil && u.Path != "" {
+			// url.Parse already percent-decodes u.Path once; do NOT call PathUnescape again (%2520 -> %20).
+			resolved = u.Path
+		}
+	} else if !filepath.IsAbs(resolved) && cwd != "" {
+		resolved = filepath.Join(cwd, resolved)
+	}
+	if st, err := os.Stat(resolved); err == nil && !st.IsDir() {
+		a.Window.PlayInCinema(resolved, "", "", 0)
+	}
+}
+
+func (a *AppController) ensureWindow() {
+	if a.Window != nil {
+		return
+	}
+	a.Window = NewMainWindow(a)
+	if a.Opts.Width > 0 && a.Opts.Height > 0 {
+		a.Window.Win.SetDefaultSize(int32(a.Opts.Width), int32(a.Opts.Height))
+	}
+	openFileAct := gio.NewSimpleAction("open-file", nil)
+	a.onActOpen = func(_ gio.SimpleAction, _ uintptr) {
+		a.Window.PromptOpenMediaFile()
+	}
+	openFileAct.ConnectActivate(&a.onActOpen)
+	a.Window.Win.AddAction(openFileAct)
+	a.AdwApp.SetAccelsForAction("win.open-file", []string{"<Primary>o"})
+
+	closeMedAct := gio.NewSimpleAction("close-media", nil)
+	a.onActCloseMed = func(_ gio.SimpleAction, _ uintptr) {
+		a.Window.ActiveStageStop()
+	}
+	closeMedAct.ConnectActivate(&a.onActCloseMed)
+	a.Window.Win.AddAction(closeMedAct)
+	a.AdwApp.SetAccelsForAction("win.close-media", []string{"<Primary>w"})
+}
+
+func (a *AppController) applyLaunchOptions(opts LaunchOptions) {
+	if opts.Width > 0 && opts.Height > 0 && a.Window != nil {
+		a.Window.Win.SetDefaultSize(int32(opts.Width), int32(opts.Height))
+	}
+	if opts.InitialRoute != "" {
+		raw := opts.InitialRoute
+		if strings.HasPrefix(raw, "scena://") {
+			if r, err := state.ParseDeepLink(raw); err == nil {
+				a.Window.Navigate(r)
+			}
+		} else if strings.HasPrefix(raw, "channel:") {
+			a.Window.Navigate(models.Route{Kind: "channel", ChannelID: strings.TrimPrefix(raw, "channel:")})
+		} else {
+			a.Window.Navigate(models.Route{Kind: raw})
+		}
+	}
+	if opts.MediaPath != "" {
+		if opts.InitialRoute == "videowall" {
+			a.Window.VideoWall.AddTile(opts.MediaPath, "demo.mp4")
+			if len(a.Window.VideoWall.tiles) > 0 {
+				a.Window.VideoWall.SelectAudioTile(a.Window.VideoWall.tiles[0].ID)
+			}
+		} else {
+			a.Window.PlayInCinema(opts.MediaPath, "", opts.SubtitlePath, 0)
+		}
+	}
+	if opts.OpenPrefs {
+		a.dispatchUI(func() {
+			a.Window.OpenPreferences()
+		})
+	}
+	if opts.SnapshotPath != "" {
+		delay := opts.SnapshotDelayMS
+		if delay < 400 {
+			delay = 400
+		}
+		a.snapAttempts = 0
+		a.snapTarget = opts.SnapshotPath
+		a.onSnapTimer = func(_ uintptr) bool {
+			a.snapAttempts++
+			err := a.captureWindowSnapshot(a.snapTarget)
+			if err != nil && a.snapAttempts < 20 {
+				return true
+			}
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "snapshot failed: %v\n", err)
+				a.exitCode = 1
+			}
+			a.AdwApp.Quit()
+			return false
+		}
+		glib.TimeoutAdd(uint32(delay), &a.onSnapTimer, 0)
+	}
+}
+
+func (a *AppController) captureWindowSnapshot(outPath string) error {
+	if a.Window == nil || a.Window.Win == nil {
+		return fmt.Errorf("window not initialized")
+	}
+	w := float64(a.Window.Win.GetWidth())
+	h := float64(a.Window.Win.GetHeight())
+	if w <= 1 || h <= 1 {
+		if a.Opts.Width > 0 {
+			w = float64(a.Opts.Width)
+		} else {
+			w = WindowDefaultWidth
+		}
+		if a.Opts.Height > 0 {
+			h = float64(a.Opts.Height)
+		} else {
+			h = WindowDefaultHeight
+		}
+	}
+	paintable := gtk.NewWidgetPaintable(&a.Window.Win.Widget)
+	defer paintable.Unref()
+	snap := gtk.NewSnapshot()
+	defer snap.Unref()
+	paintable.Snapshot(&snap.Snapshot, w, h)
+	node := snap.ToNode()
+	if node == nil {
+		return fmt.Errorf("empty render node")
+	}
+	defer node.Unref()
+
+	renderer := gsk.NewCairoRenderer()
+	defer renderer.Unref()
+	if ok, err := renderer.Realize(nil); !ok {
+		return fmt.Errorf("cairo renderer realize failed: %v", err)
+	}
+	defer renderer.Unrealize()
+	rect := graphene.RectAlloc()
+	rect.Init(0, 0, float32(w), float32(h))
+	tex := renderer.RenderTexture(node, rect)
+	if tex == nil {
+		return fmt.Errorf("RenderTexture returned nil")
+	}
+	defer tex.Unref()
+	if !tex.SaveToPng(outPath) {
+		return fmt.Errorf("SaveToPng(%s) failed", outPath)
+	}
+	return nil
+}
+
+func (a *AppController) registerActions() {
+	prefsAct := gio.NewSimpleAction("preferences", nil)
+	a.onActPrefs = func(_ gio.SimpleAction, _ uintptr) {
+		if a.Window != nil {
+			a.Window.OpenPreferences()
+		}
+	}
+	prefsAct.ConnectActivate(&a.onActPrefs)
+	a.AdwApp.AddAction(prefsAct)
+	a.AdwApp.SetAccelsForAction("app.preferences", []string{"<Primary>comma"})
+
+	quitAct := gio.NewSimpleAction("quit", nil)
+	a.onActQuit = func(_ gio.SimpleAction, _ uintptr) {
+		a.AdwApp.Quit()
+	}
+	quitAct.ConnectActivate(&a.onActQuit)
+	a.AdwApp.AddAction(quitAct)
+	a.AdwApp.SetAccelsForAction("app.quit", []string{"<Primary>q"})
+}
+
+func (a *AppController) startDBusServices() {
+	if mpris, err := dbus.StartMPRIS2(dbus.MPRISCallbacks{
+		OnPlayPause: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.ActiveStagePlayPause()
+				}
+			})
+		},
+		OnPlay: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.ActiveStageSetPaused(false)
+				}
+			})
+		},
+		OnPause: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.ActiveStageSetPaused(true)
+				}
+			})
+		},
+		OnStop: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.ActiveStageStop()
+				}
+			})
+		},
+		OnNext: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil && a.Window.activeMediaStage == "cinema" {
+					a.Window.Cinema.NextTrackInQueue()
+				}
+			})
+		},
+		OnPrevious: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil && a.Window.activeMediaStage == "cinema" {
+					a.Window.Cinema.PrevTrackInQueue()
+				}
+			})
+		},
+		OnRaise: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.Win.Present()
+				}
+			})
+		},
+		OnQuit: func() {
+			a.dispatchUI(func() { a.AdwApp.Quit() })
+		},
+		OnSeek: func(offsetUsec int64) {
+			a.dispatchUI(func() {
+				if a.Window != nil && a.Window.activeMediaStage == "cinema" {
+					a.Window.Cinema.SeekRelative(float64(offsetUsec) / 1_000_000.0)
+				}
+			})
+		},
+		OnSetPosition: func(posUsec int64) {
+			a.dispatchUI(func() {
+				if a.Window != nil && a.Window.activeMediaStage == "cinema" {
+					a.Window.Cinema.SeekAbsolute(float64(posUsec) / 1_000_000.0)
+				}
+			})
+		},
+		OnOpenURI: func(uri string) {
+			a.dispatchUI(func() {
+				a.handleOpenTarget(uri)
+			})
+		},
+		OnSetVolume: func(vol float64) {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.Cinema.SetVolumePercent(vol * 100.0)
+				}
+			})
+		},
+	}); err == nil {
+		a.MPRIS = mpris
+	}
+
+	if sni, err := dbus.StartSNI(dbus.SNICallbacks{
+		OnActivate: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.Win.Present()
+				}
+			})
+		},
+		OnPlayPause: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.ActiveStagePlayPause()
+				}
+			})
+		},
+		OnQuit: func() {
+			a.dispatchUI(func() { a.AdwApp.Quit() })
+		},
+	}); err == nil {
+		a.SNI = sni
+	}
+}
+
+// dispatchUI enqueues work onto the GLib main loop using ONE reusable callback slot (P0-3).
+func (a *AppController) dispatchUI(fn func()) {
+	a.uiMu.Lock()
+	a.uiQueue = append(a.uiQueue, fn)
+	shouldSchedule := !a.uiDrainQueued
+	if shouldSchedule {
+		a.uiDrainQueued = true
+	}
+	a.uiMu.Unlock()
+	if shouldSchedule {
+		glib.IdleAdd(&a.onUIDrain, 0)
+	}
+}
+
+func (a *AppController) drainUIQueue() {
+	for {
+		a.uiMu.Lock()
+		if len(a.uiQueue) == 0 {
+			a.uiDrainQueued = false
+			a.uiMu.Unlock()
+			return
+		}
+		batch := a.uiQueue
+		a.uiQueue = nil
+		a.uiMu.Unlock()
+		for _, fn := range batch {
+			fn()
+		}
+	}
+}
+
+func (a *AppController) Shutdown() {
+	// Secondary forwarding processes never become primary and MUST NOT delete the live primary instance's Secret profile!
+	if !a.isPrimaryInstance {
+		if a.Kernel != nil {
+			a.Kernel.Close()
+		}
+		return
+	}
+	if a.Window != nil {
+		a.Window.Cinema.Close()
+		a.Window.VideoWall.Close()
+		a.Window.WebChannel.Close()
+	}
+	if a.isPrimaryInstance && !a.isSnapshotMode && a.Prefs.Snapshot().ClearSecretOnExit && a.Catalog != nil && a.Catalog.SecretProfileUUID != "" {
+		secretDir := a.Prefs.WebChannelsRoot() + string(os.PathSeparator) + a.Catalog.SecretProfileUUID
+		_ = os.RemoveAll(secretDir)
+	}
+	if a.MPRIS != nil {
+		a.MPRIS.Close()
+	}
+	if a.SNI != nil {
+		a.SNI.Close()
+	}
+	if a.Kernel != nil {
+		a.Kernel.Close()
+	}
+}

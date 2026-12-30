@@ -1,0 +1,72 @@
+{
+  "id": "com.scenaplayer.plugin.youtube",
+  "name": "YouTube",
+  "version": "1.0.0",
+  "summary": "Stream YouTube videos, Shorts, and livestreams in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "play.rectangle.fill",
+    "homeURL": "https://www.youtube.com/",
+    "allowedHosts": [
+      "youtube.com",
+      "youtu.be",
+      "googlevideo.com",
+      "ytimg.com",
+      "ggpht.com",
+      "youtube-nocookie.com"
+    ],
+    "authHosts": [
+      "accounts.google.com",
+      "accounts.youtube.com"
+    ],
+    "historyPatterns": [
+      "/watch",
+      "/shorts/",
+      "/live/"
+    ],
+    "darkTheme": {
+      "colorScheme": "dark",
+      "cookies": [
+        {
+          "name": "PREF",
+          "value": "f6=400",
+          "mergeSeparator": "&",
+          "skipIfContains": [
+            "f6="
+          ]
+        }
+      ]
+    },
+    "recentlyEnjoyed": {
+      "mediaKind": "video",
+      "coverAspect": "landscape",
+      "drmProtected": false,
+      "coverStrategies": [
+        "urlTemplate",
+        "mediaSession",
+        "ogImage",
+        "snapshot"
+      ],
+      "coverURLTemplates": [
+        {
+          "urlRegex": "(?:[?&]v=|/shorts/|/live/)([A-Za-z0-9_-]{11})",
+          "template": "https://i.ytimg.com/vi/$1/hqdefault.jpg"
+        }
+      ],
+      "domSelectors": {
+        "title": [
+          "h1.ytd-watch-metadata yt-formatted-string"
+        ],
+        "subtitle": [],
+        "coverImage": []
+      },
+      "enrichment": "none"
+    }
+  }
+}

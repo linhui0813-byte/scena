@@ -1,0 +1,507 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import os
+@testable import ScenaApp
+import ScenaDesignSystem
+import Testing
+
+private func repoResourcesURL(filePath: String = #filePath) -> URL {
+    URL(fileURLWithPath: filePath)
+        .deletingLastPathComponent() // ScenaTests
+        .deletingLastPathComponent() // Tests
+        .deletingLastPathComponent() // apple
+        .appendingPathComponent("Resources", isDirectory: true)
+}
+
+private func rgbaBytes(of image: CGImage) -> [UInt8] {
+    let w = image.width
+    let h = image.height
+    var bytes = [UInt8](repeating: 0, count: w * h * 4)
+    let cs = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    let ctx = CGContext(
+        data: &bytes,
+        width: w,
+        height: h,
+        bitsPerComponent: 8,
+        bytesPerRow: w * 4,
+        space: cs,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+    return bytes
+}
+
+private func regionAlphaDiff(_ a: [UInt8], _ b: [UInt8], width: Int, xRange: Range<Int>, yRange: Range<Int>) -> Int {
+    var diff = 0
+    for y in yRange {
+        for x in xRange {
+            let idx = (y * width + x) * 4 + 3
+            if abs(Int(a[idx]) - Int(b[idx])) > 12 {
+                diff += 1
+            }
+        }
+    }
+    return diff
+}
+
+@Suite("Icon Presence Policy & Renderer Tests")
+struct IconPresenceTests {
+    @Test("IconPresencePolicy gates animation on playback, Reduce Motion, and Low Power Mode")
+    func policyMatrix() {
+        let matrix: [(playing: Bool, reduce: Bool, lowPower: Bool, expectedAnimate: Bool, expectedSuppressed: Bool)] = [
+            (false, false, false, false, false),
+            (false, true, false, false, true),
+            (false, false, true, false, true),
+            (false, true, true, false, true),
+            (true, false, false, true, false),
+            (true, true, false, false, true),
+            (true, false, true, false, true),
+            (true, true, true, false, true)
+        ]
+        for row in matrix {
+            let policy = IconPresencePolicy.resolve(
+                isPlaying: row.playing,
+                reduceMotion: row.reduce,
+                lowPowerMode: row.lowPower
+            )
+            #expect(policy.shouldAnimate == row.expectedAnimate)
+            #expect(policy.motionSuppressed == row.expectedSuppressed)
+            #expect(policy.allowsDecorativeMotion == (!row.playing && !row.expectedSuppressed))
+            #expect(policy.frameCount == 24)
+            #expect(policy.frameIntervalMilliseconds == 80)
+            if !row.expectedAnimate {
+                #expect(policy.nextFrameIndex(after: 7) == 0)
+            }
+        }
+
+        // All-source playback aggregation matrix (Cinema, TubeWall, WebChannel).
+        for cinema in [false, true] {
+            for tubeWall in [false, true] {
+                for webChannel in [false, true] {
+                    #expect(
+                        IconPresencePolicy.aggregateIsPlaying(
+                            cinemaPlaying: cinema,
+                            tubeWallPlaying: tubeWall,
+                            webChannelPlaying: webChannel
+                        ) == (cinema || tubeWall || webChannel)
+                    )
+                }
+            }
+        }
+
+        let playing = IconPresencePolicy.resolve(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+        var idx = 0
+        for step in 1..<24 {
+            idx = playing.nextFrameIndex(after: idx)
+            #expect(idx == step)
+        }
+        #expect(playing.nextFrameIndex(after: 23) == 0)
+        #expect(IconPresencePolicy.advancingFrameIndex(after: -1, frameCount: 24) == 0)
+        #expect(IconPresencePolicy.advancingFrameIndex(after: 99, frameCount: 24) == 0)
+        #expect(IconPresencePolicy.advancingFrameIndex(after: 0, frameCount: 0) == 0)
+    }
+
+    @Test("Sprite strip slices cleanly into 24 equal frames and rejects mismatched widths")
+    @MainActor
+    func spriteStripSlicing() throws {
+        let renderer = ScenaIconRenderer(resourcesURL: repoResourcesURL())
+        let frames = renderer.slicedFrames()
+        #expect(frames.count == 24)
+        #expect(frames.allSatisfy { $0.width == 256 && $0.height == 256 })
+
+        let first = try #require(frames.first)
+        #expect(ScenaIconRenderer.sliceFrames(from: first, frameCount: 24).isEmpty)
+        #expect(ScenaIconRenderer.sliceFrames(from: first, frameCount: 0).isEmpty)
+        #expect(ScenaIconRenderer.sliceFrames(from: first, frameCount: 3).isEmpty)
+    }
+
+    @Test("Dock squircle tiles match Midnight Indigo gradient, round corners, stationary Play, and rotating spokes")
+    @MainActor
+    func dockTileRendering() throws {
+        let renderer = ScenaIconRenderer(resourcesURL: repoResourcesURL())
+        let dockImages = renderer.dockFrames()
+        let dockCGs = renderer.dockCGFrames()
+        #expect(dockImages.count == 24)
+        #expect(dockCGs.count == 24)
+        #expect(dockImages.allSatisfy { !$0.isTemplate && $0.size == NSSize(width: 128, height: 128) })
+        #expect(renderer.dockIdleImage() === dockImages[0])
+
+        let f0 = rgbaBytes(of: dockCGs[0])
+        let f6 = rgbaBytes(of: dockCGs[6])
+        let f12 = rgbaBytes(of: dockCGs[12])
+        let f18 = rgbaBytes(of: dockCGs[18])
+        let w = dockCGs[0].width
+
+        // Outer canvas corners outside the continuous-corner squircle must be completely transparent.
+        for (x, y) in [(0, 0), (w - 1, 0), (0, w - 1), (w - 1, w - 1), (26, 26), (w - 27, 26)] {
+            #expect(f0[(y * w + x) * 4 + 3] == 0)
+        }
+
+        // Top and bottom interior plate pixels match Midnight Indigo #1E2459 -> #0B1024 (within rounding).
+        let topIdx = (34 * w + w / 2) * 4
+        let botIdx = (220 * w + w / 2) * 4
+        #expect(f0[topIdx + 3] == 255)
+        #expect(f0[botIdx + 3] == 255)
+        #expect(abs(Int(f0[topIdx]) - 30) <= 6)
+        #expect(abs(Int(f0[topIdx + 1]) - 36) <= 6)
+        #expect(abs(Int(f0[topIdx + 2]) - 89) <= 6)
+        #expect(abs(Int(f0[botIdx]) - 11) <= 6)
+        #expect(abs(Int(f0[botIdx + 1]) - 16) <= 6)
+        #expect(abs(Int(f0[botIdx + 2]) - 36) <= 6)
+
+        // Compare white channel variance in the center Play triangle vs the rotating spoke ring.
+        func whiteDiff(_ a: [UInt8], _ b: [UInt8], xRange: Range<Int>, yRange: Range<Int>) -> Int {
+            var count = 0
+            for y in yRange {
+                for x in xRange {
+                    let i = (y * w + x) * 4
+                    if abs(Int(a[i]) - Int(b[i])) > 40 { count += 1 }
+                }
+            }
+            return count
+        }
+
+        // Center upright Play triangle stays stationary across all quarter-step frames.
+        #expect(whiteDiff(f0, f6, xRange: 112..<144, yRange: 112..<144) == 0)
+        #expect(whiteDiff(f0, f12, xRange: 112..<144, yRange: 112..<144) == 0)
+        #expect(whiteDiff(f0, f18, xRange: 112..<144, yRange: 112..<144) == 0)
+
+        // Outer spoke ring rotates visibly across frames 0 -> 6 -> 12 -> 18.
+        #expect(whiteDiff(f0, f6, xRange: 72..<184, yRange: 72..<184) > 500)
+        #expect(whiteDiff(f0, f12, xRange: 72..<184, yRange: 72..<184) > 500)
+        #expect(whiteDiff(f0, f18, xRange: 72..<184, yRange: 72..<184) > 500)
+    }
+
+    @Test("Tray template frames are monochrome, identically sized to idle frame 0, and rotate smoothly")
+    @MainActor
+    func trayTemplateRendering() {
+        let renderer = ScenaIconRenderer(resourcesURL: repoResourcesURL())
+        let trayImages = renderer.trayFrames()
+        let trayCGs = renderer.trayCGFrames()
+        #expect(trayImages.count == 24)
+        #expect(trayCGs.count == 24)
+        #expect(trayImages.allSatisfy { $0.isTemplate && $0.size == NSSize(width: 18, height: 18) })
+        #expect(trayCGs.allSatisfy { $0.width == 36 && $0.height == 36 })
+        #expect(renderer.trayIdleImage() === trayImages[0])
+
+        let t0 = rgbaBytes(of: trayCGs[0])
+        let t6 = rgbaBytes(of: trayCGs[6])
+        let t12 = rgbaBytes(of: trayCGs[12])
+        let t18 = rgbaBytes(of: trayCGs[18])
+
+        // Monochrome black mask: every visible pixel carries zero RGB color tint.
+        for i in stride(from: 0, to: t0.count, by: 4) where t0[i + 3] > 0 {
+            #expect(t0[i] == 0 && t0[i + 1] == 0 && t0[i + 2] == 0)
+        }
+
+        // Outer border pixels remain transparent so the enlarged ring never clips.
+        for sample in [t0, t6, t12, t18] {
+            for i in 0..<36 {
+                #expect(sample[i * 4 + 3] == 0)
+                #expect(sample[(35 * 36 + i) * 4 + 3] == 0)
+                #expect(sample[(i * 36) * 4 + 3] == 0)
+                #expect(sample[(i * 36 + 35) * 4 + 3] == 0)
+            }
+        }
+
+        // Spokes visibly advance across the tray frames.
+        #expect(regionAlphaDiff(t0, t6, width: 36, xRange: 0..<36, yRange: 0..<36) > 40)
+        #expect(regionAlphaDiff(t0, t12, width: 36, xRange: 0..<36, yRange: 0..<36) > 40)
+        #expect(regionAlphaDiff(t0, t18, width: 36, xRange: 0..<36, yRange: 0..<36) > 40)
+    }
+
+    @Test("Diagnostics report healthy bundle state and missing resources fail gracefully")
+    @MainActor
+    func diagnosticsAndMissingResources() throws {
+        let renderer = ScenaIconRenderer(resourcesURL: repoResourcesURL())
+        let healthy = renderer.diagnostics(reduceMotion: false, lowPowerMode: false)
+        #expect(healthy.valid)
+        #expect(healthy.slicedFrameCount == 24)
+        #expect(healthy.dockIdleMatchesFrameZero)
+        #expect(healthy.trayIdleMatchesFrameZero)
+        #expect(healthy.trayIsTemplate)
+        #expect(healthy.wouldAnimateWhenPlaying)
+
+        let suppressed = renderer.diagnostics(reduceMotion: true, lowPowerMode: false)
+        #expect(!suppressed.wouldAnimateWhenPlaying)
+
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("up2-icon-export-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let exported = try renderer.exportPreviewFrames(to: tmp)
+        #expect(exported.count == 9)
+        for url in exported {
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+
+        let missing = ScenaIconRenderer(resourcesURL: tmp.appendingPathComponent("missing"))
+        let diag = missing.diagnostics(reduceMotion: false, lowPowerMode: false)
+        #expect(!diag.valid)
+        #expect(diag.slicedFrameCount == 0)
+        #expect(missing.trayIdleImage().isTemplate)
+        #expect(missing.dockIdleImage() == nil)
+
+        // Symlinked CLI invocation resolves back to Contents/Resources inside the .app bundle.
+        let fakeApp = tmp.appendingPathComponent("Fake.app/Contents", isDirectory: true)
+        let fakeMacOS = fakeApp.appendingPathComponent("MacOS", isDirectory: true)
+        let fakeResources = fakeApp.appendingPathComponent("Resources", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeMacOS, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fakeResources, withIntermediateDirectories: true)
+        let realBin = fakeMacOS.appendingPathComponent("scena")
+        try Data("#!/bin/sh\n".utf8).write(to: realBin)
+        let realSprite = repoResourcesURL().appendingPathComponent(ScenaIconRenderer.spriteFileName)
+        try FileManager.default.copyItem(at: realSprite, to: fakeResources.appendingPathComponent(ScenaIconRenderer.spriteFileName))
+        let binDir = tmp.appendingPathComponent("bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+        let symlink = binDir.appendingPathComponent("scena")
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: realBin)
+        let resolved = ScenaIconRenderer.defaultResourcesURL(bundleResourceURL: binDir, executableURL: symlink)
+        #expect(resolved?.standardizedFileURL.path == fakeResources.standardizedFileURL.path)
+    }
+
+    @Test("Decorative pulse completes 1 full 24-frame roll, promotes seamlessly to sustained, and honors motion gates")
+    func decorativePulseAndSeamlessPromotion() {
+        let idle = IconPresencePolicy.resolve(isPlaying: false, reduceMotion: false, lowPowerMode: false)
+        let playing = IconPresencePolicy.resolve(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+        let reduceMotionIdle = IconPresencePolicy.resolve(isPlaying: false, reduceMotion: true, lowPowerMode: false)
+        let lowPowerIdle = IconPresencePolicy.resolve(isPlaying: false, reduceMotion: false, lowPowerMode: true)
+        let reduceMotionPlaying = IconPresencePolicy.resolve(isPlaying: true, reduceMotion: true, lowPowerMode: false)
+        let lowPowerPlaying = IconPresencePolicy.resolve(isPlaying: true, reduceMotion: false, lowPowerMode: true)
+
+        // 1. Bounded 24-frame decorative pulse starts on frame 1, visits 1...23, and settles back onto 0.
+        var state = IconPresenceMotionState()
+        let initialRun = state.reconcile(policy: idle)
+        #expect(!initialRun)
+        #expect(state.mode == .none)
+        #expect(state.frameIndex == 0)
+
+        let startedPulse = state.triggerDecorativePulse(policy: idle)
+        #expect(startedPulse)
+        #expect(state.mode == .decorative)
+        #expect(state.frameIndex == 1)
+
+        // Unrelated idle reconcile must not prematurely cancel the active decorative roll.
+        let keptPulse = state.reconcile(policy: idle)
+        #expect(keptPulse)
+        #expect(state.mode == .decorative)
+        #expect(state.frameIndex == 1)
+
+        // Duplicate trigger while animating is ignored.
+        let duplicatePulse = state.triggerDecorativePulse(policy: idle)
+        #expect(!duplicatePulse)
+
+        var visited = [state.frameIndex]
+        for expected in 2..<24 {
+            let keepGoing = state.advanceTick()
+            #expect(keepGoing)
+            #expect(state.mode == .decorative)
+            #expect(state.frameIndex == expected)
+            visited.append(state.frameIndex)
+        }
+        #expect(visited == Array(1..<24))
+
+        // Final tick wraps back to 0, stops animation, and settles cleanly in .none.
+        let afterFinalTick = state.advanceTick()
+        #expect(!afterFinalTick)
+        #expect(state.mode == .none)
+        #expect(state.frameIndex == 0)
+        #expect(!state.isAnimating)
+
+        // 2. Seamless promotion mid-pulse preserves frameIndex and loops past 23 -> 0 without stopping.
+        let startedSecondPulse = state.triggerDecorativePulse(policy: idle)
+        #expect(startedSecondPulse)
+        for _ in 1..<11 {
+            let ticked = state.advanceTick()
+            #expect(ticked)
+        }
+        #expect(state.mode == .decorative)
+        #expect(state.frameIndex == 11)
+
+        let promoted = state.reconcile(policy: playing)
+        #expect(promoted)
+        #expect(state.mode == .sustained)
+        #expect(state.frameIndex == 11)
+        let ignoredWhileSustained = state.triggerDecorativePulse(policy: playing)
+        #expect(!ignoredWhileSustained)
+
+        let advancedAfterPromo = state.advanceTick()
+        #expect(advancedAfterPromo)
+        #expect(state.frameIndex == 12)
+        for _ in 12..<24 {
+            let keepSustained = state.advanceTick()
+            #expect(keepSustained)
+            #expect(state.mode == .sustained)
+        }
+        #expect(state.frameIndex == 0)
+        let wrappedSustained = state.advanceTick()
+        #expect(wrappedSustained)
+        #expect(state.frameIndex == 1)
+        #expect(state.mode == .sustained)
+
+        // Stopping playback settles cleanly back to frame 0.
+        let stoppedAfterPlayback = state.reconcile(policy: idle)
+        #expect(!stoppedAfterPlayback)
+        #expect(state.mode == .none)
+        #expect(state.frameIndex == 0)
+
+        // 3. Reduce Motion and Low Power Mode suppress both decorative and sustained motion (at start and mid-pulse).
+        for gatedIdle in [reduceMotionIdle, lowPowerIdle] {
+            var gated = IconPresenceMotionState()
+            let blockedStart = gated.triggerDecorativePulse(policy: gatedIdle)
+            #expect(!blockedStart)
+            #expect(gated.mode == .none)
+            #expect(gated.frameIndex == 0)
+
+            let startedAllowed = gated.triggerDecorativePulse(policy: idle)
+            #expect(startedAllowed)
+            let tickedAllowed = gated.advanceTick()
+            #expect(tickedAllowed)
+            let stoppedMidPulse = gated.reconcile(policy: gatedIdle)
+            #expect(!stoppedMidPulse)
+            #expect(gated.mode == .none)
+            #expect(gated.frameIndex == 0)
+        }
+        for gatedPlaying in [reduceMotionPlaying, lowPowerPlaying] {
+            var gated = IconPresenceMotionState()
+            let blockedPlay = gated.reconcile(policy: gatedPlaying)
+            #expect(!blockedPlay)
+            #expect(gated.mode == .none)
+            #expect(gated.frameIndex == 0)
+
+            let startedPlay = gated.reconcile(policy: playing)
+            #expect(startedPlay)
+            let tickedPlay = gated.advanceTick()
+            #expect(tickedPlay)
+            let stoppedMidPlay = gated.reconcile(policy: gatedPlaying)
+            #expect(!stoppedMidPlay)
+            #expect(gated.mode == .none)
+            #expect(gated.frameIndex == 0)
+        }
+    }
+
+    @Test("ScenaIconPresenceController uses static reel tray template without NSStatusItem and excludes tray preview window")
+    @MainActor
+    func trayIconStateAndPreferredMainWindow() throws {
+        let resourcesURL = repoResourcesURL()
+        let checkRenderer = ScenaIconRenderer(resourcesURL: resourcesURL)
+        #expect(!checkRenderer.hasLoadedFrames)
+        let reelTray = checkRenderer.staticReelTrayImage()
+        #expect(!checkRenderer.hasLoadedFrames)
+        #expect(reelTray.isTemplate)
+        #expect(reelTray.size == NSSize(width: 18, height: 18))
+        #expect(reelTray !== checkRenderer.staticTrayFallbackImage())
+        #expect(checkRenderer.staticReelTrayImage() === reelTray)
+
+        let expectedFrame0 = try #require(checkRenderer.trayCGFrames().first)
+        var reelRect = CGRect(origin: .zero, size: reelTray.size)
+        let reelCG = try #require(reelTray.cgImage(forProposedRect: &reelRect, context: nil, hints: nil))
+        #expect(reelCG.width == 36 && reelCG.height == 36)
+        #expect(rgbaBytes(of: reelCG) == rgbaBytes(of: expectedFrame0))
+
+        // Missing resources fall back to staticTrayFallbackImage().
+        let missingRenderer = ScenaIconRenderer(resourcesURL: nil)
+        #expect(missingRenderer.staticReelTrayImage() === missingRenderer.staticTrayFallbackImage())
+
+        let controller = ScenaIconPresenceController(resourcesURL: resourcesURL)
+        let idleImage = controller.trayIconState.trayImage
+        #expect(idleImage.isTemplate)
+        #expect(idleImage.size == NSSize(width: 18, height: 18))
+        var idleRect = CGRect(origin: .zero, size: idleImage.size)
+        let idleCG = try #require(idleImage.cgImage(forProposedRect: &idleRect, context: nil, hints: nil))
+        #expect(idleCG.width == 36 && idleCG.height == 36)
+        #expect(rgbaBytes(of: idleCG) == rgbaBytes(of: expectedFrame0))
+        #expect(!controller.trayIconState.isPlaying)
+        #expect(controller.trayIconState.statusText == ScenaLocalized.statusReady)
+
+        controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+        let playingImage = controller.trayIconState.trayImage
+        #expect(playingImage.isTemplate)
+        #expect(playingImage === idleImage)
+        #expect(controller.trayIconState.isPlaying)
+        #expect(controller.trayIconState.statusText == ScenaLocalized.statusPlaying)
+
+        controller.reconcile(isPlaying: false, reduceMotion: false, lowPowerMode: false)
+        #expect(controller.trayIconState.trayImage === idleImage)
+        #expect(!controller.trayIconState.isPlaying)
+        #expect(controller.trayIconState.statusText == ScenaLocalized.statusReady)
+        controller.teardown()
+
+        let preview = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        preview.identifier = NSUserInterfaceItemIdentifier("tray-popover-preview")
+        preview.title = "Tray Preview"
+        let main = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        main.title = ScenaLocalized.appName
+        #expect(ScenaIconPresenceController.preferredMainWindow(in: [preview]) == nil)
+        #expect(ScenaIconPresenceController.preferredMainWindow(in: [preview, main]) === main)
+    }
+
+    @Test("Scena reel trayIconState.trayImage stays strictly identical across idle, playing, and Dock animation ticks")
+    @MainActor
+    func trayImageStaticAcrossDockAnimationTicks() async throws {
+        let resourcesURL = repoResourcesURL()
+        let checkRenderer = ScenaIconRenderer(resourcesURL: resourcesURL)
+        #expect(!checkRenderer.hasLoadedFrames)
+        let checkReel = checkRenderer.staticReelTrayImage()
+        #expect(!checkRenderer.hasLoadedFrames)
+        #expect(checkReel !== checkRenderer.staticTrayFallbackImage())
+        let expectedFrame0 = try #require(checkRenderer.trayCGFrames().first)
+
+        let controller = ScenaIconPresenceController(resourcesURL: resourcesURL)
+        defer { controller.teardown() }
+
+        let idleTray = controller.trayIconState.trayImage
+        #expect(idleTray.isTemplate)
+        #expect(idleTray.size == NSSize(width: 18, height: 18))
+        var idleRect = CGRect(origin: .zero, size: idleTray.size)
+        let idleCG = try #require(idleTray.cgImage(forProposedRect: &idleRect, context: nil, hints: nil))
+        #expect(idleCG.width == 36 && idleCG.height == 36)
+        #expect(rgbaBytes(of: idleCG) == rgbaBytes(of: expectedFrame0))
+
+        let trayImageDidMutate = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = controller.trayIconState.trayImage
+        } onChange: {
+            trayImageDidMutate.withLock { $0 = true }
+        }
+
+        controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+        let playingTray = controller.trayIconState.trayImage
+        #expect(playingTray === idleTray)
+
+        var seenDockIDs: Set<ObjectIdentifier> = []
+        if let initialDock = controller.currentDockImage {
+            seenDockIDs.insert(ObjectIdentifier(initialDock))
+        }
+        for _ in 0..<80 {
+            if let dock = controller.currentDockImage {
+                seenDockIDs.insert(ObjectIdentifier(dock))
+            }
+            if seenDockIDs.count >= 4 {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        // Duplicate playing reconcile while animating must remain a strict no-op for trayIconState.trayImage.
+        controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+
+        #expect(seenDockIDs.count >= 4)
+        #expect(controller.trayIconState.trayImage === idleTray)
+        #expect(!trayImageDidMutate.withLock { $0 })
+
+        // Transition back to idle keeps the exact same static reel tray image with zero MenuBarExtra mutation.
+        controller.reconcile(isPlaying: false, reduceMotion: false, lowPowerMode: false)
+        #expect(!trayImageDidMutate.withLock { $0 })
+        #expect(controller.trayIconState.trayImage === idleTray)
+        #expect(controller.currentDockImage == nil)
+    }
+}

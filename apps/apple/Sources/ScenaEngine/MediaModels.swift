@@ -1,0 +1,371 @@
+import Foundation
+import QuartzCore
+
+public enum BackendKind: String, Sendable, Codable, CaseIterable {
+    case avFoundation = "AVFoundation"
+    case libmpv = "libmpv"
+}
+
+public enum MediaTrackKind: String, Sendable, Codable {
+    case video
+    case audio
+    case subtitle
+    case other
+}
+
+public struct MediaTrack: Identifiable, Sendable, Equatable {
+    public let id: String
+    public let kind: MediaTrackKind
+    public let title: String
+    public let language: String?
+    public let codec: String?
+    public let isDefault: Bool
+
+    public init(
+        id: String,
+        kind: MediaTrackKind,
+        title: String,
+        language: String? = nil,
+        codec: String? = nil,
+        isDefault: Bool = false
+    ) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.language = language
+        self.codec = codec
+        self.isDefault = isDefault
+    }
+}
+
+public struct MediaInfo: Sendable, Equatable {
+    public let url: URL
+    public let title: String
+    public let container: String
+    public let duration: Double
+    public let resolutionWidth: Int?
+    public let resolutionHeight: Int?
+    public let fileSizeBytes: Int64?
+    public let artist: String?
+    public let album: String?
+    public let sampleRateHz: Double?
+    public let bitRateBps: Double?
+    public let channelCount: Int?
+    public let audioCodec: String?
+
+    public init(
+        url: URL,
+        title: String,
+        container: String,
+        duration: Double,
+        resolutionWidth: Int? = nil,
+        resolutionHeight: Int? = nil,
+        fileSizeBytes: Int64? = nil,
+        artist: String? = nil,
+        album: String? = nil,
+        sampleRateHz: Double? = nil,
+        bitRateBps: Double? = nil,
+        channelCount: Int? = nil,
+        audioCodec: String? = nil
+    ) {
+        self.url = url
+        self.title = title
+        self.container = container
+        self.duration = duration
+        self.resolutionWidth = resolutionWidth
+        self.resolutionHeight = resolutionHeight
+        self.fileSizeBytes = fileSizeBytes
+        self.artist = artist
+        self.album = album
+        self.sampleRateHz = sampleRateHz
+        self.bitRateBps = bitRateBps
+        self.channelCount = channelCount
+        self.audioCodec = audioCodec
+    }
+
+    public var resolutionLabel: String? {
+        guard let w = resolutionWidth, let h = resolutionHeight, w > 0, h > 0 else { return nil }
+        return "\(w) × \(h)"
+    }
+
+    public var audioSpecLabel: String? {
+        var parts: [String] = []
+        if let audioCodec, !audioCodec.isEmpty {
+            parts.append(audioCodec)
+        } else if !container.isEmpty {
+            parts.append(container)
+        }
+        if let sampleRateHz, sampleRateHz.isFinite, sampleRateHz > 0 {
+            let kHz = sampleRateHz / 1000.0
+            if abs(kHz.rounded() - kHz) < 0.05 {
+                parts.append("\(Int(kHz.rounded())) kHz")
+            } else {
+                parts.append(String(format: "%.1f kHz", kHz))
+            }
+        }
+        if let channelCount, channelCount > 0 {
+            parts.append(channelCount == 1 ? "Mono" : (channelCount == 2 ? "Stereo" : "\(channelCount) ch"))
+        }
+        if let bitRateBps, bitRateBps.isFinite, bitRateBps >= 1000 {
+            parts.append("\(Int((bitRateBps / 1000.0).rounded())) kbps")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+public enum PlaybackFormatSupport {
+    public static let audioOnlyExtensions: Set<String> = [
+        "m4a", "m4b", "mp3", "aac", "wav", "caf", "aiff", "flac", "alac"
+    ]
+
+    public static let avFoundationVideoExtensions: Set<String> = [
+        "mp4", "mov", "m4v"
+    ]
+
+    public static let avFoundationExtensions: Set<String> = avFoundationVideoExtensions.union(audioOnlyExtensions)
+
+    public static let libmpvPreferredExtensions: Set<String> = [
+        "mkv", "webm", "avi", "flv", "wmv", "ogv", "ts", "m2ts", "mpg", "mpeg"
+    ]
+
+    public static let allSupportedExtensions: Set<String> = avFoundationExtensions.union(libmpvPreferredExtensions)
+
+    public static var playableExtensions: Set<String> {
+        LibMPVBackend.supportsVideoRendering ? allSupportedExtensions : avFoundationExtensions
+    }
+
+    public static func isAudioOnlyExtension(_ ext: String) -> Bool {
+        audioOnlyExtensions.contains(ext.lowercased())
+    }
+
+    public static func isPlayableInApp(url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        if ext.isEmpty { return true }
+        return playableExtensions.contains(ext)
+    }
+
+    public static func preferredBackend(for url: URL) -> BackendKind {
+        let ext = url.pathExtension.lowercased()
+        if libmpvPreferredExtensions.contains(ext) {
+            return .libmpv
+        }
+        return .avFoundation
+    }
+}
+
+public enum TimeFormatter {
+    public static func clockString(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded(.down))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%d:%02d", m, s)
+    }
+}
+
+public enum PlaybackRatePreset {
+    public static let minRate: Double = 0.25
+    public static let maxRate: Double = 4.0
+    public static let all: [Double] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0]
+
+    public static func clamp(_ rate: Double) -> Double {
+        guard rate.isFinite else { return 1.0 }
+        return max(minRate, min(maxRate, rate))
+    }
+
+    public static func label(for rate: Double) -> String {
+        if rate.rounded() == rate {
+            return "\(Int(rate))×"
+        }
+        let formatted = String(format: "%.2f", rate)
+        let trimmed = formatted
+            .replacingOccurrences(of: #"0+$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\.$"#, with: "", options: .regularExpression)
+        return "\(trimmed)×"
+    }
+}
+
+public struct MediaChapter: Identifiable, Sendable, Equatable {
+    public let id: Int
+    public let title: String
+    public let startTime: Double
+    public let endTime: Double
+
+    public init(id: Int, title: String, startTime: Double, endTime: Double) {
+        self.id = id
+        self.title = title
+        self.startTime = max(0, startTime.isFinite ? startTime : 0)
+        self.endTime = max(self.startTime, endTime.isFinite ? endTime : self.startTime)
+    }
+
+    public func contains(time: Double) -> Bool {
+        time >= startTime && time < endTime
+    }
+}
+
+public enum AspectMode: String, CaseIterable, Codable, Sendable, Identifiable {
+    case fit
+    case fill
+    case r16x9
+    case r4x3
+    case r21x9
+    case r235x1
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .fit: return "Fit"
+        case .fill: return "Fill"
+        case .r16x9: return "16:9"
+        case .r4x3: return "4:3"
+        case .r21x9: return "21:9"
+        case .r235x1: return "2.35:1"
+        }
+    }
+
+    public var targetRatio: Double? {
+        switch self {
+        case .fit, .fill: return nil
+        case .r16x9: return 16.0 / 9.0
+        case .r4x3: return 4.0 / 3.0
+        case .r21x9: return 21.0 / 9.0
+        case .r235x1: return 2.35
+        }
+    }
+}
+
+public struct VideoTransform: Equatable, Codable, Sendable {
+    public static let minZoom: Double = 1.0
+    public static let maxZoom: Double = 2.0
+    public static let identity = VideoTransform()
+
+    public var aspect: AspectMode
+    public var zoom: Double {
+        didSet { zoom = Self.clampZoom(zoom) }
+    }
+    public var quarterTurns: Int {
+        didSet { quarterTurns = Self.normalizeQuarterTurns(quarterTurns) }
+    }
+    public var flipH: Bool
+    public var flipV: Bool
+
+    public init(
+        aspect: AspectMode = .fit,
+        zoom: Double = 1.0,
+        quarterTurns: Int = 0,
+        flipH: Bool = false,
+        flipV: Bool = false
+    ) {
+        self.aspect = aspect
+        self.zoom = Self.clampZoom(zoom)
+        self.quarterTurns = Self.normalizeQuarterTurns(quarterTurns)
+        self.flipH = flipH
+        self.flipV = flipV
+    }
+
+    public var isIdentity: Bool {
+        aspect == .fit && abs(zoom - 1.0) < 0.001 && quarterTurns == 0 && !flipH && !flipV
+    }
+
+    public mutating func rotateClockwise() {
+        quarterTurns = Self.normalizeQuarterTurns(quarterTurns + 1)
+    }
+
+    public mutating func reset() {
+        self = .identity
+    }
+
+    public static func clampZoom(_ value: Double) -> Double {
+        guard value.isFinite else { return 1.0 }
+        return max(minZoom, min(maxZoom, value))
+    }
+
+    public static func normalizeQuarterTurns(_ value: Int) -> Int {
+        let rem = value % 4
+        return rem < 0 ? rem + 4 : rem
+    }
+
+    /// Computes a compositor-only `CATransform3D` for `AVPlayerLayer` (zero pixel copy).
+    public func caTransform(naturalAspectRatio: Double?) -> CATransform3D {
+        var transform = CATransform3DIdentity
+        let signX: CGFloat = flipH ? -1.0 : 1.0
+        let signY: CGFloat = flipV ? -1.0 : 1.0
+
+        var aspectScaleX: CGFloat = 1.0
+        var aspectScaleY: CGFloat = 1.0
+        if let target = aspect.targetRatio,
+           let natural = naturalAspectRatio,
+           natural.isFinite, natural > 0.05 {
+            let ratioFactor = target / natural
+            if ratioFactor >= 1.0 {
+                aspectScaleX = CGFloat(ratioFactor)
+            } else {
+                aspectScaleY = CGFloat(1.0 / ratioFactor)
+            }
+        }
+
+        let z = CGFloat(Self.clampZoom(zoom))
+        transform = CATransform3DScale(transform, aspectScaleX * z * signX, aspectScaleY * z * signY, 1.0)
+        if quarterTurns != 0 {
+            let radians = -CGFloat(quarterTurns) * (.pi / 2.0)
+            transform = CATransform3DRotate(transform, radians, 0, 0, 1)
+        }
+        return transform
+    }
+}
+
+public struct ABLoopRange: Equatable, Sendable {
+    public static let minimumSpanSeconds: Double = 0.2
+
+    public private(set) var pointA: Double?
+    public private(set) var pointB: Double?
+
+    public init(pointA: Double? = nil, pointB: Double? = nil) {
+        self.pointA = pointA.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        if let a = self.pointA, let b = pointB, b.isFinite, b > a + Self.minimumSpanSeconds {
+            self.pointB = b
+        } else {
+            self.pointB = nil
+        }
+    }
+
+    public var isActive: Bool {
+        guard let a = pointA, let b = pointB else { return false }
+        return b > a + Self.minimumSpanSeconds
+    }
+
+    @discardableResult
+    public mutating func setA(_ seconds: Double) -> Bool {
+        guard seconds.isFinite, seconds >= 0 else { return false }
+        pointA = seconds
+        if let b = pointB, b <= seconds + Self.minimumSpanSeconds {
+            pointB = nil
+        }
+        return true
+    }
+
+    /// Requires `pointA` to exist and `B > A + 0.2s`.
+    @discardableResult
+    public mutating func setB(_ seconds: Double) -> Bool {
+        guard let a = pointA, seconds.isFinite, seconds > a + Self.minimumSpanSeconds else {
+            return false
+        }
+        pointB = seconds
+        return true
+    }
+
+    public mutating func clear() {
+        pointA = nil
+        pointB = nil
+    }
+
+    public func shouldLoop(at currentTime: Double) -> Bool {
+        guard isActive, let b = pointB else { return false }
+        return currentTime >= b
+    }
+}

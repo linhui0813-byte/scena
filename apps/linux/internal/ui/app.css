@@ -1,0 +1,172 @@
+/* Scena Linux GNOME semantic stylesheet — strictly Adwaita named colors and Spina spacing tokens. */
+
+.scena-section-label {
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  opacity: 0.65;
+  padding: 10px 12px 4px 12px;
+}
+
+.scena-hero-card {
+  background-color: @card_bg_color;
+  border: 1px solid @borders;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.scena-media-card {
+  background-color: @card_bg_color;
+  border: 1px solid @borders;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.scena-media-card:hover {
+  border-color: @accent_color;
+}
+
+.scena-poster-slot {
+  background-color: mix(@accent_bg_color, @card_bg_color, 0.84);
+  border-radius: 8px;
+  border: 1px solid alpha(@borders, 0.8);
+  min-width: 150px;
+  min-height: 120px;
+}
+
+.scena-poster-slot-alt {
+  background-color: mix(@accent_bg_color, @view_bg_color, 0.68);
+  border-radius: 8px;
+  border: 1px solid alpha(@borders, 0.8);
+  min-width: 150px;
+  min-height: 120px;
+}
+
+.scena-poster-slot-warm {
+  background-color: mix(@warning_bg_color, @view_bg_color, 0.72);
+  border-radius: 8px;
+  border: 1px solid alpha(@borders, 0.8);
+  min-width: 150px;
+  min-height: 120px;
+}
+
+.scena-rating-badge {
+  background-color: @warning_bg_color;
+  color: @warning_fg_color;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.scena-chip-badge {
+  background-color: alpha(@view_bg_color, 0.90);
+  color: @window_fg_color;
+  border: 1px solid alpha(@borders, 0.85);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.scena-drm-badge {
+  background-color: alpha(@warning_bg_color, 0.2);
+  color: @warning_color;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.scena-stage-frame {
+  background-color: shade(@window_bg_color, 0.55);
+  border-radius: 12px;
+  border: 1px solid @borders;
+}
+
+.scena-subtitle-overlay {
+  background-color: alpha(shade(@window_bg_color, 0.3), 0.84);
+  color: @window_fg_color;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 18px;
+}
+
+.scena-wall-tile {
+  background-color: @card_bg_color;
+  border: 1px solid @borders;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.scena-wall-tile-active {
+  background-color: @card_bg_color;
+  border: 2px solid @accent_bg_color;
+  border-radius: 12px;
+  padding: 11px;
+}
+
+.scena-wall-canvas {
+  background-color: shade(@view_bg_color, 0.82);
+  border-radius: 8px;
+  min-height: 150px;
+}
+
+.scena-address-bar {
+  background-color: @view_bg_color;
+  border: 1px solid @borders;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.scena-toolbar-strip {
+  padding: 8px 12px;
+  background-color: @headerbar_bg_color;
+  border-bottom: 1px solid @borders;
+}
+
+.scena-transport-bar {
+  background-color: @headerbar_bg_color;
+  border-top: 1px solid @borders;
+  padding: 8px 14px;
+}
+
+.scena-status-pill {
+  background-color: alpha(@success_bg_color, 0.16);
+  color: @success_color;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.scena-filter-bar {
+  padding: 6px 12px;
+}
+
+.scena-sidebar-row {
+  padding: 4px 6px;
+}
+
+.scena-cover-image {
+  border-radius: 8px;
+}
+
+.scena-resume-pill {
+  background-color: @view_bg_color;
+  border: 1px solid @borders;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.scena-folder-pill {
+  background-color: alpha(@accent_bg_color, 0.1);
+  border: 1px solid @borders;
+  border-radius: 8px;
+  padding: 6px 10px;
+}

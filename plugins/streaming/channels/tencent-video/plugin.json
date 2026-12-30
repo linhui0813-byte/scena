@@ -1,0 +1,48 @@
+{
+  "id": "com.scenaplayer.plugin.tencentvideo",
+  "name": "Tencent Video",
+  "version": "1.0.0",
+  "summary": "Stream Tencent Video series, films, and anime in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "tv.inset.filled",
+    "homeURL": "https://v.qq.com/",
+    "allowedHosts": [
+      "v.qq.com",
+      "gtimg.com",
+      "gtimg.cn",
+      "qpic.cn",
+      "video.qq.com"
+    ],
+    "authHosts": [
+      "xui.ptlogin2.qq.com",
+      "ptlogin2.qq.com",
+      "graph.qq.com",
+      "open.weixin.qq.com",
+      "wx.qq.com"
+    ],
+    "historyPatterns": [
+      "/x/cover/",
+      "/x/page/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": false,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich",
+        "snapshot"
+      ],
+      "refererPolicy": "channelOrigin",
+      "enrichment": "imdb"
+    }
+  }
+}

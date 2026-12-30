@@ -1,0 +1,42 @@
+{
+  "id": "com.scenaplayer.plugin.hulu",
+  "name": "Hulu",
+  "version": "1.0.0",
+  "summary": "Watch Hulu shows, films, and live channels in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "tv",
+    "homeURL": "https://www.hulu.com/",
+    "allowedHosts": [
+      "hulu.com",
+      "hulustream.com",
+      "huluim.com"
+    ],
+    "authHosts": [
+      "auth.hulu.com",
+      "disney.com",
+      "mydisney.com",
+      "registerdisney.go.com"
+    ],
+    "historyPatterns": [
+      "/watch/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "movie_or_tv",
+      "coverAspect": "poster",
+      "drmProtected": true,
+      "coverStrategies": [
+        "jsonLD",
+        "ogImage",
+        "catalogEnrich"
+      ],
+      "enrichment": "imdb"
+    }
+  }
+}

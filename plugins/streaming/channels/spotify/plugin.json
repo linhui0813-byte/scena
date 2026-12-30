@@ -1,0 +1,46 @@
+{
+  "id": "com.scenaplayer.plugin.spotify",
+  "name": "Spotify",
+  "version": "1.0.0",
+  "summary": "Listen to Spotify tracks, albums, playlists, and podcasts in an isolated WKWebView session.",
+  "author": "Scena Community",
+  "capabilities": [
+    "webChannel"
+  ],
+  "permissions": [
+    "network.outbound"
+  ],
+  "webChannel": {
+    "systemImage": "music.note.list",
+    "homeURL": "https://open.spotify.com/",
+    "allowedHosts": [
+      "spotify.com",
+      "scdn.co",
+      "spotifycdn.com"
+    ],
+    "authHosts": [
+      "accounts.spotify.com",
+      "facebook.com",
+      "appleid.apple.com",
+      "accounts.google.com"
+    ],
+    "historyPatterns": [
+      "/track/",
+      "/album/",
+      "/playlist/",
+      "/episode/",
+      "/show/"
+    ],
+    "recentlyEnjoyed": {
+      "mediaKind": "music",
+      "coverAspect": "square",
+      "drmProtected": false,
+      "coverStrategies": [
+        "mediaSession",
+        "ogImage"
+      ],
+      "refererPolicy": "none",
+      "enrichment": "none"
+    }
+  }
+}
