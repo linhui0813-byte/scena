@@ -36,7 +36,8 @@ pub fn handle_open(payload: Value, resources: &Mutex<KernelResources>) -> Result
         "handleId": handle_id,
         "readOnlyNewerSchema": res.read_only_newer_schema,
         "userVersion": res.user_version,
-        "lastError": res.last_error
+        "lastError": res.last_error,
+        "recoveredFromCorrupt": res.recovered_from_corrupt
     }))
 }
 
@@ -388,6 +389,29 @@ mod tests {
         .unwrap();
 
         handle_close(json!({ "handleId": hid }), &resources).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handle_open_serializes_user_version_and_recovered_from_corrupt() {
+        let dir = std::env::temp_dir().join(format!("scena-rc-open-json-{}", unique_id_hex()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("ratings_cache.sqlite");
+        let resources = Mutex::new(KernelResources::default());
+
+        let fresh = handle_open(json!({ "dbPath": db.to_string_lossy() }), &resources).unwrap();
+        assert_eq!(fresh["userVersion"], crate::ratings_cache::SCHEMA_VERSION);
+        assert_eq!(fresh["recoveredFromCorrupt"], false);
+        let fresh_hid = fresh["handleId"].as_str().unwrap().to_string();
+        handle_close(json!({ "handleId": fresh_hid }), &resources).unwrap();
+
+        std::fs::write(&db, b"NOT A SQLITE DATABASE").unwrap();
+        let recovered = handle_open(json!({ "dbPath": db.to_string_lossy() }), &resources).unwrap();
+        assert_eq!(recovered["userVersion"], crate::ratings_cache::SCHEMA_VERSION);
+        assert_eq!(recovered["recoveredFromCorrupt"], true);
+        let rec_hid = recovered["handleId"].as_str().unwrap().to_string();
+        handle_close(json!({ "handleId": rec_hid }), &resources).unwrap();
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -618,18 +618,67 @@ pub fn validate_relative_asset_path(raw_path: &str) -> Result<(), CoreError> {
     if trimmed.is_empty() || trimmed.contains('\0') {
         return Err(CoreError::new("invalidAssetPath", format!("Invalid web channel asset path '{raw_path}'.")));
     }
-    if trimmed.starts_with('/') {
+    if trimmed.starts_with('/') || trimmed.starts_with('\\') {
         return Err(CoreError::new(
             "assetOutsidePluginDirectory",
             format!("Web channel asset path '{raw_path}' escapes the plugin directory."),
         ));
     }
-    if trimmed.split('/').any(|c| c == "..") {
+    let mut parts = trimmed.split(|c| c == '/' || c == '\\');
+    if let Some(first) = parts.next() {
+        if first.contains(':') || first == ".." {
+            return Err(CoreError::new(
+                "assetOutsidePluginDirectory",
+                format!("Web channel asset path '{raw_path}' escapes the plugin directory."),
+            ));
+        }
+    }
+    if parts.any(|c| {
+        c == ".."
+            || (c.len() >= 2
+                && c.as_bytes()[0].is_ascii_alphabetic()
+                && c.as_bytes()[1] == b':')
+    }) {
         return Err(CoreError::new(
             "assetOutsidePluginDirectory",
             format!("Web channel asset path '{raw_path}' escapes the plugin directory."),
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_relative_asset_path_blocks_traversal_drives_and_unc() {
+        for bad in [
+            r"..\evil.js",
+            r"sub\..\..\evil.js",
+            "../evil.js",
+            "sub/../../evil.js",
+            r"C:\evil.js",
+            "C:/evil.js",
+            "C:evil.js",
+            r".\C:\evil.js",
+            "scheme:evil.js",
+            "//server/share/a.js",
+            r"\\server\share\a.js",
+            "/etc/passwd",
+            r"\windows\system32\a.js",
+        ] {
+            let err = validate_relative_asset_path(bad)
+                .expect_err(&format!("expected rejection for {bad}"));
+            assert_eq!(err.code, "assetOutsidePluginDirectory", "path: {bad}");
+        }
+
+        assert_eq!(validate_relative_asset_path("").unwrap_err().code, "invalidAssetPath");
+        assert_eq!(validate_relative_asset_path("a\0b.js").unwrap_err().code, "invalidAssetPath");
+
+        for ok in ["inject.js", "./inject.js", "scripts/player.js", "styles/theme.css"] {
+            assert!(validate_relative_asset_path(ok).is_ok(), "expected ok for {ok}");
+        }
+    }
 }
 

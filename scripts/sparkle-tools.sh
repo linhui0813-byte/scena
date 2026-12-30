@@ -5,6 +5,8 @@ set -euo pipefail
 # Keep in sync with the Sparkle binary target in apps/apple/Package.swift.
 version=2.11.0
 digest=34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e
+sparkle_bin_digest=d83cfc0bf8c162862081d1ebd876ce619a81bd91f78ae384f4c08173f12e66e2
+sign_update_digest=43c249771bafc3aa581228abae00731a012d324691b8292860896635050be76b
 cache="${SCENA_SPARKLE_CACHE:-${HOME}/Library/Caches/scena/sparkle}"
 archive="Sparkle-${version}.tar.xz"
 distribution="${cache}/${version}"
@@ -24,9 +26,26 @@ verify_archive_digest() {
     [[ -f "${file}" && "$(shasum -a 256 "${file}" | awk '{print $1}')" == "${digest}" ]]
 }
 
+verify_extracted_digests() {
+    local dir="$1"
+    local fw_bin="${dir}/Sparkle.framework/Versions/B/Sparkle"
+    local sign_bin="${dir}/bin/sign_update"
+    [[ -f "${fw_bin}" && -f "${sign_bin}" &&
+       "$(shasum -a 256 "${fw_bin}" | awk '{print $1}')" == "${sparkle_bin_digest}" &&
+       "$(shasum -a 256 "${sign_bin}" | awk '{print $1}')" == "${sign_update_digest}" ]]
+}
+
 # Reuse Faber's already-downloaded Sparkle 2.11.0 cache when verified to keep local builds fast.
 if [[ -z "${SCENA_SPARKLE_CACHE:-}" ]] && verify_distribution "${faber_distribution}"; then
-    if [[ ! -f "${faber_archive}" ]] || verify_archive_digest "${faber_archive}"; then
+    faber_verified=0
+    if [[ -f "${faber_archive}" ]]; then
+        if verify_archive_digest "${faber_archive}" && verify_extracted_digests "${faber_distribution}"; then
+            faber_verified=1
+        fi
+    elif verify_extracted_digests "${faber_distribution}"; then
+        faber_verified=1
+    fi
+    if [[ "${faber_verified}" == "1" ]]; then
         plist_ver="$(/usr/bin/defaults read "${faber_distribution}/Sparkle.framework/Resources/Info.plist" CFBundleShortVersionString 2>/dev/null || true)"
         if [[ "${plist_ver}" == "${version}" ]]; then
             printf '%s\n' "${faber_distribution}"
@@ -64,8 +83,8 @@ except OSError as error:
         raise
 PY
 fi
-if ! verify_distribution "${distribution}"; then
-    echo "ERROR: Incomplete Sparkle distribution at ${distribution}" >&2
+if ! verify_distribution "${distribution}" || ! verify_extracted_digests "${distribution}"; then
+    echo "ERROR: Incomplete or tampered Sparkle distribution at ${distribution}" >&2
     exit 1
 fi
 printf '%s\n' "${distribution}"

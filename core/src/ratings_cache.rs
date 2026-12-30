@@ -68,6 +68,7 @@ pub struct OpenResult {
     pub read_only_newer_schema: bool,
     pub user_version: i32,
     pub last_error: Option<String>,
+    pub recovered_from_corrupt: bool,
 }
 
 enum QuickCheckOutcome {
@@ -112,6 +113,7 @@ pub fn open_and_migrate(db_path: &Path) -> OpenResult {
                 last_error: Some(format!(
                     "SQLite open failed ({code}); left database untouched."
                 )),
+                recovered_from_corrupt: false,
             };
         }
     };
@@ -131,6 +133,7 @@ pub fn open_and_migrate(db_path: &Path) -> OpenResult {
                 last_error: Some(format!(
                     "SQLite integrity check deferred due to non-corruption error ({code}); left database untouched."
                 )),
+                recovered_from_corrupt: false,
             };
         }
     }
@@ -154,6 +157,7 @@ pub fn open_and_migrate(db_path: &Path) -> OpenResult {
                 last_error: Some(format!(
                     "Failed reading user_version ({code}); left database untouched."
                 )),
+                recovered_from_corrupt: false,
             };
         }
     };
@@ -175,6 +179,7 @@ pub fn open_and_migrate(db_path: &Path) -> OpenResult {
             last_error: Some(format!(
                 "Ratings cache schema v{current_version} is newer than supported v{SCHEMA_VERSION}; opened read-only."
             )),
+            recovered_from_corrupt: false,
         };
     }
 
@@ -195,6 +200,7 @@ pub fn open_and_migrate(db_path: &Path) -> OpenResult {
             last_error: Some(format!(
                 "Failed setting WAL mode ({code}); left database untouched."
             )),
+            recovered_from_corrupt: false,
         };
     }
 
@@ -218,6 +224,7 @@ pub fn open_and_migrate(db_path: &Path) -> OpenResult {
             last_error: Some(format!(
                 "Failed creating ratings_cache schema ({code}); left database untouched."
             )),
+            recovered_from_corrupt: false,
         };
     }
 
@@ -230,6 +237,7 @@ pub fn open_and_migrate(db_path: &Path) -> OpenResult {
         read_only_newer_schema: false,
         user_version: SCHEMA_VERSION,
         last_error: None,
+        recovered_from_corrupt: false,
     }
 }
 
@@ -413,6 +421,7 @@ fn preserve_corrupt_and_recreate_with_sql(
                 "{reason}. Failed to back up corrupt file ({}); left original database untouched.",
                 err.message
             )),
+            recovered_from_corrupt: false,
         };
     }
 
@@ -437,6 +446,7 @@ fn preserve_corrupt_and_recreate_with_sql(
             last_error: Some(format!(
                 "{reason}. Backed up corrupt file, but failed removing stale file '{target}' ({err}); {detail}."
             )),
+            recovered_from_corrupt: false,
         };
     }
 
@@ -446,6 +456,7 @@ fn preserve_corrupt_and_recreate_with_sql(
             read_only_newer_schema: false,
             user_version: SCHEMA_VERSION,
             last_error: Some(format!("{reason}. Backed up corrupt file and recreated cache.")),
+            recovered_from_corrupt: true,
         },
         Err(err) => OpenResult {
             entry: None,
@@ -454,6 +465,7 @@ fn preserve_corrupt_and_recreate_with_sql(
             last_error: Some(format!(
                 "{reason}. Backed up corrupt file, but recreating cache failed ({err})."
             )),
+            recovered_from_corrupt: false,
         },
     }
 }

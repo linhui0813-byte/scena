@@ -31,7 +31,7 @@ def run(*command):
     return subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
-def validate_app(app, require_notarized=False):
+def validate_app(app, require_notarized=True):
     if app.name != "Scena.app" or not app.is_dir():
         raise ValueError("expected a signed Scena.app directory")
     run("/usr/bin/codesign", "--verify", "--deep", "--strict", app)
@@ -79,7 +79,7 @@ def write_feed(path, info, url, length, signature, digest, notes=None):
     ET.ElementTree(rss).write(path, encoding="utf-8", xml_declaration=True)
 
 
-def package(app, output, notes=None, require_notarized=False):
+def package(app, output, notes=None, require_notarized=True):
     if output == app or app in output.parents:
         raise ValueError("--output must be outside Scena.app")
     info = validate_app(app, require_notarized=require_notarized)
@@ -128,10 +128,19 @@ def main():
     parser.add_argument("app", type=Path, help="path to the signed Scena.app")
     parser.add_argument("--output", required=True, type=Path, help="directory for the ZIP and appcast.xml")
     parser.add_argument("--notes-file", type=Path, help="plain text for in-app release notes")
-    parser.add_argument(
+    notarize_group = parser.add_mutually_exclusive_group()
+    notarize_group.add_argument(
         "--require-notarized",
+        dest="require_notarized",
         action="store_true",
-        help="require a stapled notarization ticket (xcrun stapler validate)",
+        default=True,
+        help="require a stapled notarization ticket via xcrun stapler validate (default)",
+    )
+    notarize_group.add_argument(
+        "--allow-unnotarized",
+        dest="require_notarized",
+        action="store_false",
+        help="allow packaging an unnotarized Scena.app for local dry-runs",
     )
     args = parser.parse_args()
     try:

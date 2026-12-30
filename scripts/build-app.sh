@@ -9,15 +9,31 @@ ICON_BUNDLE="$APPLE_DIR/Resources/Scena.icon"
 ENTITLEMENTS="$APPLE_DIR/Resources/Scena.entitlements"
 SIGN_IDENTITY="${SCENA_SIGN_IDENTITY:-Developer ID Application: XIAOLAI LI (G5AR6VCNMA)}"
 NO_SIGN="${SCENA_NO_SIGN:-0}"
-for arg in "$@"; do
-    case "$arg" in
-        --no-sign) NO_SIGN="1" ;;
+NOTARIZE_PROFILE="${SCENA_NOTARIZE_PROFILE:-}"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --no-sign)
+            NO_SIGN="1"
+            shift
+            ;;
+        --notarize)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "ERROR: --notarize requires a notarytool keychain profile name." >&2
+                exit 2
+            fi
+            NOTARIZE_PROFILE="$2"
+            shift 2
+            ;;
         *)
-            echo "ERROR: Unknown argument: $arg (supported: --no-sign)" >&2
+            echo "ERROR: Unknown argument: $1 (supported: --no-sign, --notarize <profile>)" >&2
             exit 2
             ;;
     esac
 done
+if [[ "$NO_SIGN" == "1" && -n "$NOTARIZE_PROFILE" ]]; then
+    echo "ERROR: --notarize cannot be combined with --no-sign." >&2
+    exit 2
+fi
 OUT_APP="${SCENA_INSTALL_APP:-/Applications/Scena.app}"
 OUT_BIN="${SCENA_INSTALL_BIN:-$HOME/.local/bin/scena}"
 STAGE_DIR="$MAIN_DIR/build"
@@ -135,6 +151,23 @@ else
     exit 1
 fi
 
+STREAMING_CHANNELS_SRC="$MAIN_DIR/plugins/streaming/channels"
+YTDLP_SRC="$MAIN_DIR/plugins/yt-dlp"
+if [[ ! -d "$STREAMING_CHANNELS_SRC" ]]; then
+    echo "ERROR: Missing streaming channels directory: $STREAMING_CHANNELS_SRC" >&2
+    exit 1
+fi
+if [[ ! -d "$YTDLP_SRC" ]]; then
+    echo "ERROR: Missing yt-dlp plugin directory: $YTDLP_SRC" >&2
+    exit 1
+fi
+echo "Bundling plugins into $STAGE_APP/Contents/Resources/Plugins/..."
+mkdir -p "$STAGE_APP/Contents/Resources/Plugins/streaming/channels" "$STAGE_APP/Contents/Resources/Plugins/yt-dlp"
+rsync -a --exclude='__pycache__' --exclude='*.pyc' \
+    "$STREAMING_CHANNELS_SRC/" "$STAGE_APP/Contents/Resources/Plugins/streaming/channels/"
+rsync -a --exclude='__pycache__' --exclude='*.pyc' --exclude='/tests' --exclude='/tests/' --exclude='.gitignore' \
+    "$YTDLP_SRC/" "$STAGE_APP/Contents/Resources/Plugins/yt-dlp/"
+
 if [[ -d "$ICON_BUNDLE" ]]; then
     if ! command -v xcrun >/dev/null 2>&1 || ! xcrun --find actool >/dev/null 2>&1; then
         echo "ERROR: $ICON_BUNDLE exists but xcrun actool is unavailable; refusing to ship an iconless app." >&2
@@ -159,8 +192,26 @@ if [[ -d "$ICON_BUNDLE" ]]; then
     cp -R "$ICON_BUNDLE" "$STAGE_APP/Contents/Resources/Scena.icon"
 fi
 
-APP_VERSION="$(python3 -c 'import re, sys; s=open(sys.argv[1]).read(); m=re.search(r"enum ScenaVersion\s*\{[^}]*number\s*=\s*\"([^\"]+)\"", s, re.S); print(m.group(1) if m else "0.1.4")' "$APPLE_DIR/Sources/ScenaApp/CLIRunner.swift")"
-APP_BUILD="$(python3 -c 'import re, sys; s=open(sys.argv[1]).read(); m=re.search(r"enum ScenaVersion\s*\{[^}]*build\s*=\s*\"([^\"]+)\"", s, re.S); print(m.group(1) if m else "5")' "$APPLE_DIR/Sources/ScenaApp/CLIRunner.swift")"
+APP_VERSION="$(python3 - "$APPLE_DIR/Sources/ScenaApp/CLIRunner.swift" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r"enum ScenaVersion\s*\{[^}]*\bnumber\s*=\s*\"([^\"]+)\"", s, re.S)
+if not m or not m.group(1).strip():
+    print(f"ERROR: Failed to parse ScenaVersion.number from {sys.argv[1]}", file=sys.stderr)
+    sys.exit(1)
+print(m.group(1).strip())
+PY
+)"
+APP_BUILD="$(python3 - "$APPLE_DIR/Sources/ScenaApp/CLIRunner.swift" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r"enum ScenaVersion\s*\{[^}]*\bbuild\s*=\s*\"([^\"]+)\"", s, re.S)
+if not m or not m.group(1).strip():
+    print(f"ERROR: Failed to parse ScenaVersion.build from {sys.argv[1]}", file=sys.stderr)
+    sys.exit(1)
+print(m.group(1).strip())
+PY
+)"
 
 cat > "$STAGE_APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -232,6 +283,15 @@ cat > "$STAGE_APP/Contents/Info.plist" <<PLIST
                 <string>public.movie</string>
                 <string>public.mpeg-4</string>
                 <string>com.apple.quicktime-movie</string>
+                <string>com.apple.m4v-video</string>
+                <string>org.matroska.mkv</string>
+                <string>org.webmproject.webm</string>
+                <string>public.avi</string>
+                <string>public.mpeg-2-transport-stream</string>
+                <string>com.adobe.flash.video</string>
+                <string>com.microsoft.windows-media-wmv</string>
+                <string>public.avchd-mpeg-2-transport-stream</string>
+                <string>org.xiph.ogg-video</string>
             </array>
         </dict>
         <dict>
@@ -339,10 +399,12 @@ cat > "$STAGE_APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+plutil -lint "$STAGE_APP/Contents/Info.plist"
 
 if [[ "$NO_SIGN" == "1" ]]; then
     echo "Skipping code signing (--no-sign); applying ad-hoc signature to edited dylib..."
     codesign --force --sign - "$STAGE_APP/Contents/Frameworks/libscena_core.dylib"
+    echo "NOTE: Notarization skipped (--no-sign)."
 else
     if [[ "$(basename "$STAGE_APP")" != "Scena.app" ]]; then
         echo "ERROR: Refusing to sign unexpected bundle name: $STAGE_APP (expected Scena.app)" >&2
@@ -381,6 +443,21 @@ else
         "$STAGE_APP"
     codesign --verify --deep --strict --verbose=2 "$STAGE_APP"
     codesign -dv --verbose=4 "$STAGE_APP"
+    if [[ -n "$NOTARIZE_PROFILE" ]]; then
+        NOTARY_ZIP="$STAGE_DIR/Scena-notarize.zip"
+        rm -f "$NOTARY_ZIP"
+        trap 'rm -f "$NOTARY_ZIP"' EXIT
+        echo "Zipping and submitting $STAGE_APP for notarization (profile: $NOTARIZE_PROFILE)..."
+        ditto -c -k --keepParent "$STAGE_APP" "$NOTARY_ZIP"
+        xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$NOTARIZE_PROFILE" --no-s3-acceleration --wait
+        rm -f "$NOTARY_ZIP"
+        trap - EXIT
+        xcrun stapler staple "$STAGE_APP"
+        codesign --verify --deep --strict --verbose=2 "$STAGE_APP"
+        spctl -a -vv --type execute "$STAGE_APP"
+    else
+        echo "NOTE: Notarization skipped (pass --notarize <profile> or set SCENA_NOTARIZE_PROFILE for release builds)."
+    fi
 fi
 
 if [[ "${SCENA_SKIP_INSTALL:-0}" == "1" ]]; then
@@ -414,19 +491,57 @@ ditto "$STAGE_APP" "$INSTALL_STAGE"
 if [[ "$NO_SIGN" != "1" ]]; then
     codesign --verify --deep --strict --verbose=2 "$INSTALL_STAGE"
 fi
+RUNNING_PIDS="$(ps -axo pid=,comm= | python3 -c 'import sys; exe=sys.argv[1]; print(" ".join(line.strip().split(None, 1)[0] for line in sys.stdin if len(line.strip().split(None, 1))==2 and line.strip().split(None, 1)[1]==exe))' "$OUT_APP/Contents/MacOS/scena")"
+if [[ -n "$RUNNING_PIDS" ]]; then
+    echo "WARNING: Running Scena.app detected (PID(s): $RUNNING_PIDS); relaunch Scena to use the updated bundle." >&2
+fi
+
 if [[ -e "$OUT_APP" ]]; then
-    SWAP_ACTIVE=1
-    mv "$OUT_APP" "$INSTALL_OLD"
-fi
-if ! mv "$INSTALL_STAGE" "$OUT_APP"; then
-    if [[ "$SWAP_ACTIVE" == "1" && -e "$INSTALL_OLD" && ! -e "$OUT_APP" ]]; then
-        mv "$INSTALL_OLD" "$OUT_APP" || true
+    SWAP_MODE="$(python3 - "$INSTALL_STAGE" "$OUT_APP" <<'PY'
+import ctypes, errno, os, sys
+src, dst = os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2])
+try:
+    libc = ctypes.CDLL("/usr/lib/libc.dylib", use_errno=True)
+    renamex_np = libc.renamex_np
+except (OSError, AttributeError):
+    print("fallback")
+    sys.exit(0)
+renamex_np.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+renamex_np.restype = ctypes.c_int
+RENAME_SWAP = 0x00000002
+rc = renamex_np(src, dst, RENAME_SWAP)
+if rc == 0:
+    print("swapped")
+    sys.exit(0)
+err = ctypes.get_errno()
+if err in (errno.EXDEV, errno.ENOTSUP, errno.EOPNOTSUPP):
+    print("fallback")
+    sys.exit(0)
+print(f"ERROR: renamex_np RENAME_SWAP failed ({os.strerror(err)})", file=sys.stderr)
+sys.exit(1)
+PY
+)"
+    if [[ "$SWAP_MODE" == "swapped" ]]; then
+        rm -rf "$INSTALL_STAGE"
+    else
+        SWAP_ACTIVE=1
+        mv "$OUT_APP" "$INSTALL_OLD"
+        if ! mv "$INSTALL_STAGE" "$OUT_APP"; then
+            if [[ -e "$INSTALL_OLD" && ! -e "$OUT_APP" ]]; then
+                mv "$INSTALL_OLD" "$OUT_APP" || true
+            fi
+            echo "ERROR: Atomic install swap failed for $OUT_APP" >&2
+            exit 1
+        fi
+        SWAP_ACTIVE=0
+        rm -rf "$INSTALL_OLD"
     fi
-    echo "ERROR: Atomic install swap failed for $OUT_APP" >&2
-    exit 1
+else
+    if ! mv "$INSTALL_STAGE" "$OUT_APP"; then
+        echo "ERROR: Install move failed for $OUT_APP" >&2
+        exit 1
+    fi
 fi
-SWAP_ACTIVE=0
-rm -rf "$INSTALL_OLD"
 trap - EXIT INT TERM
 ln -sf "$OUT_APP/Contents/MacOS/scena" "$OUT_BIN"
 touch "$OUT_APP" "$OUT_APP/Contents/Info.plist"
