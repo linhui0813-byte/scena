@@ -51,6 +51,7 @@
       "apps/apple/Sources/ScenaEngine/AudioDSPProcessor.swift",
       "apps/apple/Sources/ScenaEngine/AudioOutputDeviceManager.swift",
       "apps/apple/Sources/ScenaEngine/FrameScreenshotExporter.swift",
+      "apps/apple/Sources/ScenaEngine/HEVCCompatAssetLoader.swift",
       "apps/apple/Sources/ScenaEngine/LibMPVBackend.swift",
       "apps/apple/Sources/ScenaEngine/LibMPVLoader.swift",
       "apps/apple/Sources/ScenaEngine/MediaEngine.swift",

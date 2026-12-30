@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import os
 import RatingsCore
+import ScenaEngine
 
 extension LibraryStore {
     struct DurationCacheKey: Hashable, Sendable {
@@ -99,7 +100,7 @@ extension LibraryStore {
                 if let cached = durationCache.withLock({ $0[cacheKey] }) {
                     duration = cached
                 } else {
-                    let asset = AVURLAsset(url: candidate.url)
+                    let asset = ScenaAVAssetFactory.makeAsset(url: candidate.url)
                     if let d = try? await asset.load(.duration), d.seconds.isFinite {
                         let resolved = max(0, d.seconds)
                         duration = resolved
@@ -273,7 +274,7 @@ extension LibraryStore {
         seconds: Double,
         mediaKind: LibraryMediaKind = .video
     ) async -> NSImage? {
-        let asset = AVURLAsset(url: url)
+        let asset = ScenaAVAssetFactory.makeAsset(url: url)
         if mediaKind == .audio {
             return await extractEmbeddedArtwork(from: asset, maxPixelSize: ArtworkRole.poster.maxPixelSize)
         }

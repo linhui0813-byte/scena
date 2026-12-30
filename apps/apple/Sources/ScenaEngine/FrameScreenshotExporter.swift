@@ -92,7 +92,7 @@ public enum FrameScreenshotExporter {
         guard url.isFileURL else {
             throw FrameScreenshotError.remoteUnsupported
         }
-        let asset = AVURLAsset(url: url)
+        let asset = ScenaAVAssetFactory.makeAsset(url: url)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero

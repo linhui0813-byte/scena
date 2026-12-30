@@ -83,7 +83,7 @@ enum WatchHistoryThumbnailer {
 
     nonisolated static func generatePNGData(url: URL, preferredSeconds: Double?) async -> Data? {
         guard url.isFileURL else { return nil }
-        let asset = AVURLAsset(url: url)
+        let asset = ScenaAVAssetFactory.makeAsset(url: url)
         let ext = url.pathExtension.lowercased()
         if audioArtworkExtensions.contains(ext) {
             if let art = await extractEmbeddedArtworkPNG(from: asset) {

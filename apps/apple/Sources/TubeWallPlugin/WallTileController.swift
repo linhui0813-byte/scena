@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import TubeWallCore
 import ScenaDesignSystem
+import ScenaEngine
 import ScenaPluginSDK
 
 /// Owns one persistent single-item `AVQueuePlayer` for a wall tile with `.AVPlayerItemDidPlayToEndTime` looping
@@ -88,10 +89,7 @@ public final class WallTileController: Identifiable {
     }
 
     private static func makeAsset(url: URL, httpHeaders: [String: String]?) -> AVURLAsset {
-        if let httpHeaders, !httpHeaders.isEmpty, !url.isFileURL {
-            return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": httpHeaders])
-        }
-        return AVURLAsset(url: url)
+        ScenaAVAssetFactory.makeAsset(url: url, httpHeaders: httpHeaders)
     }
 
     private func installItem(from asset: AVURLAsset) {

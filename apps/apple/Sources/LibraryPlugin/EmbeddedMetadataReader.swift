@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import ScenaEngine
 
 public struct EmbeddedMediaMetadata: Sendable, Equatable {
     public let title: String?
@@ -29,7 +30,7 @@ public struct EmbeddedMediaMetadata: Sendable, Equatable {
 /// Reads common embedded MP4/M4V/M4A metadata tags using `AVURLAsset.load(.commonMetadata)`.
 public enum EmbeddedMetadataReader {
     public static func read(from url: URL) async -> EmbeddedMediaMetadata {
-        let asset = AVURLAsset(url: url)
+        let asset = ScenaAVAssetFactory.makeAsset(url: url)
         guard let common = try? await asset.load(.commonMetadata), !common.isEmpty else {
             return EmbeddedMediaMetadata()
         }

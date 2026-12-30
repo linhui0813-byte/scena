@@ -145,12 +145,7 @@ public final class AVFoundationBackend: MediaEngine {
         artworkData = nil
         clearSelectionCaches()
 
-        let asset: AVURLAsset
-        if let httpHeaders, !httpHeaders.isEmpty {
-            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": httpHeaders])
-        } else {
-            asset = AVURLAsset(url: url)
-        }
+        let asset = ScenaAVAssetFactory.makeAsset(url: url, httpHeaders: httpHeaders)
         let item = AVPlayerItem(asset: asset)
         item.audioTimePitchAlgorithm = .spectral
         player.replaceCurrentItem(with: item)
@@ -505,6 +500,9 @@ public final class AVFoundationBackend: MediaEngine {
             var parsedTracks: [MediaTrack] = []
             var width: Int?
             var height: Int?
+            var videoTrackCount = 0
+            var playableVideoTrackCount = 0
+            var undecodableVideoCodecs: [String] = []
             var audioCount = 0
             var subtitleCount = 0
             var firstAudioCodecLabel: String?
@@ -529,6 +527,13 @@ public final class AVFoundationBackend: MediaEngine {
                 switch mediaType {
                 case .video:
                     kind = .video
+                    videoTrackCount += 1
+                    let trackPlayable = (try? await track.load(.isPlayable)) ?? true
+                    if trackPlayable {
+                        playableVideoTrackCount += 1
+                    } else if let codecLabel = formattedCodec ?? codec {
+                        undecodableVideoCodecs.append(codecLabel)
+                    }
                     if let naturalSize {
                         let transformed = naturalSize.applying(preferredTransform)
                         width = Int(abs(transformed.width).rounded())
@@ -626,6 +631,15 @@ public final class AVFoundationBackend: MediaEngine {
             }
 
             guard !Task.isCancelled, currentURL == url else { return }
+
+            if videoTrackCount > 0 && playableVideoTrackCount == 0 {
+                let codecDesc = undecodableVideoCodecs.isEmpty
+                    ? "unknown codec"
+                    : undecodableVideoCodecs.joined(separator: ", ")
+                delegate?.engineDidEncounterError(
+                    "Video track cannot be decoded by AVFoundation (\(codecDesc))."
+                )
+            }
 
             if let w = width, let h = height, w > 0, h > 0 {
                 naturalVideoAspectRatio = Double(w) / Double(h)

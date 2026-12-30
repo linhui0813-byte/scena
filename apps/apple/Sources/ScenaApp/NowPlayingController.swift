@@ -282,7 +282,7 @@ public final class NowPlayingController {
         cachedArtwork = nil
         artworkTask = Task { @MainActor [weak self] in
             let cgImage = await Task.detached(priority: .utility) { () -> CGImage? in
-                let asset = AVURLAsset(url: url)
+                let asset = ScenaAVAssetFactory.makeAsset(url: url)
                 let gen = AVAssetImageGenerator(asset: asset)
                 gen.appliesPreferredTrackTransform = true
                 gen.maximumSize = CGSize(width: 320, height: 180)

@@ -7,7 +7,7 @@ private final class SafeImageGeneratorBox: @unchecked Sendable {
     private var generator: AVAssetImageGenerator?
 
     func configure(for url: URL, maxSize: CGSize, toleranceSeconds: Double) {
-        let asset = AVURLAsset(url: url)
+        let asset = ScenaAVAssetFactory.makeAsset(url: url)
         let gen = AVAssetImageGenerator(asset: asset)
         gen.appliesPreferredTrackTransform = true
         gen.maximumSize = maxSize

@@ -63,7 +63,7 @@ let package = Package(
         ),
         .target(
             name: "LibraryPlugin",
-            dependencies: ["ScenaPluginSDK", "ScenaDesignSystem", "RatingsCore"],
+            dependencies: ["ScenaPluginSDK", "ScenaDesignSystem", "ScenaEngine", "RatingsCore"],
             path: "Sources/LibraryPlugin"
         ),
         .target(
@@ -77,7 +77,7 @@ let package = Package(
         ),
         .target(
             name: "TubeWallPlugin",
-            dependencies: ["TubeWallCore", "ScenaPluginSDK", "ScenaDesignSystem"],
+            dependencies: ["TubeWallCore", "ScenaPluginSDK", "ScenaDesignSystem", "ScenaEngine"],
             path: "Sources/TubeWallPlugin"
         ),
         .target(
