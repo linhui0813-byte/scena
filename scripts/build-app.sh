@@ -159,8 +159,8 @@ if [[ -d "$ICON_BUNDLE" ]]; then
     cp -R "$ICON_BUNDLE" "$STAGE_APP/Contents/Resources/Scena.icon"
 fi
 
-APP_VERSION="$(python3 -c 'import re, sys; s=open(sys.argv[1]).read(); m=re.search(r"enum ScenaVersion\s*\{[^}]*number\s*=\s*\"([^\"]+)\"", s, re.S); print(m.group(1) if m else "0.1.3")' "$APPLE_DIR/Sources/ScenaApp/CLIRunner.swift")"
-APP_BUILD="$(python3 -c 'import re, sys; s=open(sys.argv[1]).read(); m=re.search(r"enum ScenaVersion\s*\{[^}]*build\s*=\s*\"([^\"]+)\"", s, re.S); print(m.group(1) if m else "4")' "$APPLE_DIR/Sources/ScenaApp/CLIRunner.swift")"
+APP_VERSION="$(python3 -c 'import re, sys; s=open(sys.argv[1]).read(); m=re.search(r"enum ScenaVersion\s*\{[^}]*number\s*=\s*\"([^\"]+)\"", s, re.S); print(m.group(1) if m else "0.1.4")' "$APPLE_DIR/Sources/ScenaApp/CLIRunner.swift")"
+APP_BUILD="$(python3 -c 'import re, sys; s=open(sys.argv[1]).read(); m=re.search(r"enum ScenaVersion\s*\{[^}]*build\s*=\s*\"([^\"]+)\"", s, re.S); print(m.group(1) if m else "5")' "$APPLE_DIR/Sources/ScenaApp/CLIRunner.swift")"
 
 cat > "$STAGE_APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

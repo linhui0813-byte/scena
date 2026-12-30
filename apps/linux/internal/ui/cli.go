@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	AppVersion     = "0.1.3-linux"
+	AppVersion     = "0.1.4-linux"
 	YtDlpPluginID  = "com.scenaplayer.plugin.ytdlp"
 )
 
