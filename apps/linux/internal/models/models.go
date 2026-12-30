@@ -97,6 +97,11 @@ type Preferences struct {
 	WindowHeight                    int                 `json:"windowHeight,omitempty"`
 	CustomUserAgentByChannel        map[string]string   `json:"customUserAgentByChannel,omitempty"`
 	WatchedLocalPaths               []string            `json:"watchedLocalPaths,omitempty"`
+	UpdateCheckETag                 string              `json:"updateCheckETag,omitempty"`
+	UpdateCheckCachedTag            string              `json:"updateCheckCachedTag,omitempty"`
+	UpdateCheckCachedURL            string              `json:"updateCheckCachedURL,omitempty"`
+	UpdateCheckLastUnix             int64               `json:"updateCheckLastUnix,omitempty"`
+	AutoCheckUpdates                *bool               `json:"autoCheckUpdates,omitempty"`
 }
 
 // WallBookmark stores a saved Video Wall position marker.

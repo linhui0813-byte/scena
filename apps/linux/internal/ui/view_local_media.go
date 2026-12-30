@@ -5,10 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
 	"codeberg.org/puregotk/puregotk/v4/gdk"
@@ -16,7 +14,6 @@ import (
 	"codeberg.org/puregotk/puregotk/v4/graphene"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
-	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
@@ -57,13 +54,8 @@ type LocalMediaView struct {
 	epContextPop    *gtk.PopoverMenu
 	detail          *libraryDetailDialog
 	scanGen         atomic.Uint64
-	fixMatchDlg     *adw.AlertDialog
-	fixTarget       *models.LocalMediaItem
-	fixIMDbEnt      *gtk.Entry
-	fixDoubanEnt    *gtk.Entry
-	fixScoreEnt     *gtk.Entry
+	fixMatchDlg     *fixMatchDialog
 
-	onFixResp      func(adw.AlertDialog, string)
 	onTabAll       func(gtk.Button)
 	onTabMovies    func(gtk.Button)
 	onTabTV        func(gtk.Button)
@@ -719,69 +711,6 @@ func (v *LocalMediaView) PromptAddFolder() {
 		v.mw.ShowToast(baseNameOrFull(folder))
 	})
 	dlg.SelectFolder(&v.mw.Win.Window, nil, cb, token)
-}
-
-func (v *LocalMediaView) PromptFixMatch(item models.LocalMediaItem) {
-	cp := item
-	v.fixTarget = &cp
-	if v.fixMatchDlg == nil {
-		dlg := adw.NewAlertDialog(state.Tr("library.fixMatchTitle", "Fix Match"), state.Tr("library.fixMatchManualSection", "Manual Match"))
-		box := gtk.NewBox(gtk.OrientationVerticalValue, SpaceSM)
-		imdbEnt := gtk.NewEntry()
-		imdbEnt.SetPlaceholderText(state.Tr("library.fixMatchIMDbID", "IMDb ID (e.g. tt1375666)"))
-		dbEnt := gtk.NewEntry()
-		dbEnt.SetPlaceholderText(state.Tr("library.fixMatchDoubanID", "Douban ID (digits)"))
-		scEnt := gtk.NewEntry()
-		scEnt.SetPlaceholderText(state.Tr("library.fixMatchDoubanScore", "Douban Score (0-10)"))
-		box.Append(&imdbEnt.Widget)
-		box.Append(&dbEnt.Widget)
-		box.Append(&scEnt.Widget)
-		dlg.SetExtraChild(&box.Widget)
-		dlg.AddResponse("cancel", state.Tr("panel.cancel", "Cancel"))
-		dlg.AddResponse("save", state.Tr("library.fixMatchPin", "Pin Match"))
-		dlg.SetResponseAppearance("save", adw.ResponseSuggestedValue)
-		dlg.SetDefaultResponse("save")
-		dlg.SetCloseResponse("cancel")
-		v.fixIMDbEnt = imdbEnt
-		v.fixDoubanEnt = dbEnt
-		v.fixScoreEnt = scEnt
-		v.onFixResp = func(_ adw.AlertDialog, resp string) {
-			if resp != "save" || v.fixTarget == nil || v.app.Kernel == nil || v.app.RatingsCacheHandle == "" {
-				return
-			}
-			pin := coreabi.RatingsPin{
-				SubjectKey:    "local:" + v.fixTarget.Path,
-				LockedAtEpoch: time.Now().Unix(),
-			}
-			if imdb := strings.TrimSpace(v.fixIMDbEnt.GetText()); imdb != "" {
-				pin.IMDbID = &imdb
-			}
-			if db := strings.TrimSpace(v.fixDoubanEnt.GetText()); db != "" {
-				pin.DoubanID = &db
-			}
-			if scRaw := strings.TrimSpace(v.fixScoreEnt.GetText()); scRaw != "" {
-				if f, err := strconv.ParseFloat(scRaw, 64); err == nil && f >= 0 && f <= 10 {
-					pin.DoubanScore = &f
-				}
-			}
-			if err := v.app.Kernel.PutRatingsPin(v.app.RatingsCacheHandle, pin); err != nil {
-				v.mw.ShowToast(err.Error())
-				return
-			}
-			v.mw.ShowToast(state.Tr("library.fixMatchAppliedMatch", "Match saved."))
-			v.Refresh()
-		}
-		dlg.ConnectResponse(&v.onFixResp)
-		v.fixMatchDlg = dlg
-	}
-	v.fixIMDbEnt.SetText(item.IMDbID)
-	v.fixDoubanEnt.SetText(item.DoubanID)
-	if item.DoubanScore != nil {
-		v.fixScoreEnt.SetText(fmt.Sprintf("%.1f", *item.DoubanScore))
-	} else {
-		v.fixScoreEnt.SetText("")
-	}
-	v.fixMatchDlg.Present(&v.mw.Win.Widget)
 }
 
 func (v *LocalMediaView) Refresh() {

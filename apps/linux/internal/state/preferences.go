@@ -266,6 +266,10 @@ func clonePrefs(src models.Preferences) models.Preferences {
 		b := *src.DockAnimationEnabled
 		cp.DockAnimationEnabled = &b
 	}
+	if src.AutoCheckUpdates != nil {
+		b := *src.AutoCheckUpdates
+		cp.AutoCheckUpdates = &b
+	}
 	return cp
 }
 

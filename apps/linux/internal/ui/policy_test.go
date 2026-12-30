@@ -217,3 +217,64 @@ func TestCompareSemverPrerelease(t *testing.T) {
 		t.Fatal("expected build metadata ignored for equality")
 	}
 }
+
+func TestCheckLatestReleaseConditionalETag304(t *testing.T) {
+	var seenIfNoneMatch string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenIfNoneMatch = r.Header.Get("If-None-Match")
+		if seenIfNoneMatch == `"v0.2.0-etag"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"v0.2.0-etag"`)
+		_, _ = w.Write([]byte(`{"tag_name":"v0.2.0","html_url":"https://github.com/xiaolai/scena/releases/tag/v0.2.0"}`))
+	}))
+	defer srv.Close()
+
+	info, etag, notMod, hasUpdate, err := CheckLatestReleaseConditional(context.Background(), "0.1.4-linux", srv.URL, "", nil)
+	if err != nil || notMod || !hasUpdate || etag != `"v0.2.0-etag"` || info.TagName != "v0.2.0" {
+		t.Fatalf("initial 200 failed: info=%+v etag=%q notMod=%v hasUpdate=%v err=%v", info, etag, notMod, hasUpdate, err)
+	}
+
+	info2, etag2, notMod2, hasUpdate2, err := CheckLatestReleaseConditional(context.Background(), "0.1.4-linux", srv.URL, etag, &info)
+	if err != nil || !notMod2 || !hasUpdate2 || seenIfNoneMatch != `"v0.2.0-etag"` || etag2 != etag || info2.TagName != "v0.2.0" {
+		t.Fatalf("conditional 304 failed: seen=%q info=%+v etag=%q notMod=%v hasUpdate=%v err=%v", seenIfNoneMatch, info2, etag2, notMod2, hasUpdate2, err)
+	}
+
+	// Unsafe cached URL must not report update on 304.
+	unsafeCached := LatestReleaseInfo{TagName: "v9.9.9", HTMLURL: "https://evil.example/release"}
+	_, _, notMod3, hasUpdate3, err := CheckLatestReleaseConditional(context.Background(), "0.1.4-linux", srv.URL, etag, &unsafeCached)
+	if err != nil || !notMod3 || hasUpdate3 {
+		t.Fatalf("expected unsafe cached URL ignored on 304: notMod=%v hasUpdate=%v err=%v", notMod3, hasUpdate3, err)
+	}
+
+	now := time.Unix(1_700_000_000, 0)
+	f := false
+	if ShouldAutoCheckUpdates(&f, 0, now) {
+		t.Fatal("disabled auto update check must return false")
+	}
+	if ShouldAutoCheckUpdates(nil, now.Add(-1*time.Hour).Unix(), now) {
+		t.Fatal("expected check throttled within 24h")
+	}
+	if !ShouldAutoCheckUpdates(nil, now.Add(-25*time.Hour).Unix(), now) {
+		t.Fatal("expected check due after 24h")
+	}
+}
+
+func TestCEFReuseAction(t *testing.T) {
+	if got := cefReuseAction(false, "", "", "", "ch1", "profA", ""); got != "restart" {
+		t.Fatalf("no client must restart, got %q", got)
+	}
+	if got := cefReuseAction(true, "ch1", "profA", "", "ch1", "profA", ""); got != "navigate" {
+		t.Fatalf("same channel/profile/wv must navigate, got %q", got)
+	}
+	if got := cefReuseAction(true, "ch1", "profA", "", "ch2", "profA", ""); got != "switch" {
+		t.Fatalf("compatible channel switch must reuse warmly, got %q", got)
+	}
+	if got := cefReuseAction(true, "ch1", "profA", "", "ch2", "profB", ""); got != "restart" {
+		t.Fatalf("different profile must restart, got %q", got)
+	}
+	if got := cefReuseAction(true, "ch1", "profA", "", "ch2", "profA", "/opt/wv"); got != "restart" {
+		t.Fatalf("different Widevine setting must restart, got %q", got)
+	}
+}

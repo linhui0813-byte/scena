@@ -69,9 +69,9 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 
 	wv := v.app.WidevineStatus()
 	darkMode := v.app.Prefs.PreferDarkThemeOnWebsites() && v.app.IsDarkMode()
-	// Restart helper when switching channelID, profileUUID, or Widevine path so policies stay strict
-	// while cookies/SSO persist cleanly in the shared profile directory.
-	reused, err := v.ensureClientForChannel(ch.PluginID(), profileUUID, wv.Path, darkMode)
+	// Reuse running helper via switch_channel when profileUUID and Widevine setting match;
+	// only restart subprocess when profile isolation or Widevine CDM path changes.
+	reuseMode, err := v.ensureClientForChannel(ch.PluginID(), profileUUID, wv.Path, darkMode)
 	if err != nil {
 		v.fallbackStatus.SetTitle(state.Tr("webChannel.cefUnavailable", "CEF Helper Unavailable"))
 		v.fallbackStatus.SetDescription(err.Error())
@@ -81,7 +81,7 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 	}
 
 	var cmd cefclient.Command
-	if reused {
+	if reuseMode == "navigate" {
 		cmd = cefclient.Command{Type: "navigate", URL: targetURL}
 	} else {
 		vw, vh := v.currentViewportSize()
@@ -108,11 +108,18 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 		if customUA := v.app.Prefs.GetCustomUserAgent(ch.PluginID()); customUA != "" {
 			ua = customUA
 		}
+		cmdType := "open"
+		if reuseMode == "switch" {
+			cmdType = "switch_channel"
+			v.lastIdentityKey = ""
+			v.mw.UpdateHeaderRatings(nil)
+		}
 		cmd = cefclient.Command{
-			Type:               "open",
+			Type:               cmdType,
 			ChannelID:          ch.PluginID(),
 			StoreUUID:          profileUUID,
 			CachePath:          cachePath,
+			WidevinePath:       wv.Path,
 			URL:                targetURL,
 			AllowedHosts:       v.effectiveAllowedHosts(ch),
 			AuthHosts:          ch.Descriptor.AuthHosts,
@@ -145,11 +152,32 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 	v.app.SyncSNIPlayback()
 }
 
-func (v *WebChannelView) ensureClientForChannel(channelID, profileUUID, widevineDir string, darkMode bool) (bool, error) {
+// cefReuseAction decides whether an existing CEF helper can navigate directly, switch channels
+// warmly in place, or must be restarted due to a profile mode or Widevine setting change.
+func cefReuseAction(hasClient bool, curChannelID, curProfileID, curWidevineDir, nextChannelID, nextProfileID, nextWidevineDir string) string {
+	if !hasClient || curProfileID == "" || curProfileID != nextProfileID || curWidevineDir != nextWidevineDir {
+		return "restart"
+	}
+	if curChannelID == nextChannelID {
+		return "navigate"
+	}
+	return "switch"
+}
+
+func (v *WebChannelView) ensureClientForChannel(channelID, profileUUID, widevineDir string, darkMode bool) (string, error) {
+	curWV := ""
 	if v.client != nil {
-		if v.activeChannelID == channelID && v.activeProfileID == profileUUID && v.client.WidevineDir() == widevineDir {
-			return true, nil
-		}
+		curWV = v.client.WidevineDir()
+	}
+	action := cefReuseAction(v.client != nil, v.activeChannelID, v.activeProfileID, curWV, channelID, profileUUID, widevineDir)
+	if action == "navigate" {
+		return "navigate", nil
+	}
+	if action == "switch" {
+		v.activeChannelID = channelID
+		return "switch", nil
+	}
+	if v.client != nil {
 		v.client.Close()
 		v.client = nil
 		v.evMu.Lock()
@@ -161,12 +189,12 @@ func (v *WebChannelView) ensureClientForChannel(channelID, profileUUID, widevine
 		v.enqueueEvent(cli, ev)
 	})
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	v.client = c
 	v.activeChannelID = channelID
 	v.activeProfileID = profileUUID
-	return false, nil
+	return "open", nil
 }
 
 // Runs on IPC reader goroutine: zero GTK/GLib callback allocation.

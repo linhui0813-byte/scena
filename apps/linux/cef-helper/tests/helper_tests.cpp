@@ -272,6 +272,23 @@ int main() {
         CHECK(!scena::policy::is_host_allowed("https://www.amazon.com/dp/B0123456", true, prime_allowed, prime_auth, {}, prime_id));
     }
 
-    std::cout << "OK: scena_cef_helper_tests passed (18/18 CHECK groups, NDEBUG-safe)." << std::endl;
+    // 19. Warm CEF helper reuse policy (switch_channel) enforces profile UUID, Widevine, and URL allowlist.
+    {
+        CHECK(scena::policy::can_switch_channel_in_place(
+            "prof-default", "", "prof-default", "", "https://www.youtube.com/watch?v=1", {"youtube.com"}, {}, {}));
+        CHECK(!scena::policy::can_switch_channel_in_place(
+            "prof-default", "", "prof-secret", "", "https://www.youtube.com/watch?v=1", {"youtube.com"}, {}, {}));
+        CHECK(!scena::policy::can_switch_channel_in_place(
+            "prof-default", "", "prof-default", "/opt/widevine", "https://www.youtube.com/watch?v=1", {"youtube.com"}, {}, {}));
+        CHECK(!scena::policy::can_switch_channel_in_place(
+            "", "", "", "", "https://www.youtube.com/watch?v=1", {"youtube.com"}, {}, {}));
+        CHECK(!scena::policy::can_switch_channel_in_place(
+            "prof-default", "", "prof-default", "", "https://evil.example/", {"youtube.com"}, {}, {}));
+        std::string sw_cmd = R"({"type":"switch_channel","channelID":"com.scenaplayer.plugin.bilibili","storeUUID":"prof-default","widevinePath":""})";
+        CHECK(scena::ipc::extract_json_string(sw_cmd, "type") == "switch_channel");
+        CHECK(scena::ipc::extract_json_string(sw_cmd, "storeUUID") == "prof-default");
+    }
+
+    std::cout << "OK: scena_cef_helper_tests passed (19/19 CHECK groups, NDEBUG-safe)." << std::endl;
     return 0;
 }

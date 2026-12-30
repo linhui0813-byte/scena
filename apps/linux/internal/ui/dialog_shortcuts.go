@@ -49,6 +49,7 @@ func (mw *MainWindow) ShowShortcutsDialog() {
 					{"Ctrl+4", state.Tr("shortcuts.groupVideoWall", "Video Wall")},
 					{"Ctrl+5", state.Tr("nav.podcasts", "Podcasts")},
 					{"Ctrl+6–9", state.Tr("shortcuts.pinnedChannels", "Pinned Channels")},
+					{"Alt+← / Alt+→", state.Tr("a11y.goBack", "Go back") + " / " + state.Tr("a11y.goForward", "Go forward")},
 					{"Ctrl+O", state.Tr("shortcuts.openLocalFile", "Open Local Media File…")},
 					{"Ctrl+,", state.Tr("nav.settings", "Preferences")},
 					{"Ctrl+/", state.Tr("shortcuts.showDialog", "Show Keyboard Shortcuts")},

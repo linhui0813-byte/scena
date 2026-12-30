@@ -33,6 +33,27 @@ std::mutex g_server_mu;
 int g_server_fd = -1;
 int g_client_fd = -1;
 bool g_initial_dark_mode = true;
+std::string g_active_store_uuid;
+std::string g_active_widevine_arg;
+
+scena::cef::ChannelPolicy parse_channel_policy(const std::string& cmd) {
+    scena::cef::ChannelPolicy policy;
+    policy.channel_id = scena::ipc::extract_json_string(cmd, "channelID");
+    policy.store_uuid = scena::ipc::extract_json_string(cmd, "storeUUID");
+    policy.allowed_hosts = scena::ipc::extract_json_string_array(cmd, "allowedHosts");
+    policy.auth_hosts = scena::ipc::extract_json_string_array(cmd, "authHosts");
+    policy.extra_allowed_hosts = scena::ipc::extract_json_string_array(cmd, "extraAllowedHosts");
+    policy.title_selectors = scena::ipc::extract_json_string_array(cmd, "titleSelectors");
+    policy.sub_selectors = scena::ipc::extract_json_string_array(cmd, "subSelectors");
+    policy.cover_selectors = scena::ipc::extract_json_string_array(cmd, "coverSelectors");
+    policy.user_agent = scena::ipc::extract_json_string(cmd, "userAgent");
+    policy.dark_theme_scheme = scena::ipc::extract_json_string(cmd, "darkThemeScheme");
+    policy.dark_theme_storage_js = scena::ipc::extract_json_string(cmd, "darkThemeStorageJS");
+    policy.cover_templates_json = scena::ipc::extract_json_string(cmd, "coverTemplatesJSON");
+    policy.user_script = scena::ipc::extract_json_string(cmd, "userScript");
+    policy.custom_css = scena::ipc::extract_json_string(cmd, "customCSS");
+    return policy;
+}
 
 void close_server_fd() {
     std::lock_guard<std::mutex> lock(g_server_mu);
@@ -72,21 +93,7 @@ void handle_command_on_ui(CefRefPtr<scena::cef::ScenaClient> client, const std::
             emit_event("{\"type\":\"error\",\"error\":\"Helper already bound to a channel context; restart helper to switch channels\"}");
             return;
         }
-        scena::cef::ChannelPolicy policy;
-        policy.channel_id = scena::ipc::extract_json_string(cmd, "channelID");
-        policy.store_uuid = scena::ipc::extract_json_string(cmd, "storeUUID");
-        policy.allowed_hosts = scena::ipc::extract_json_string_array(cmd, "allowedHosts");
-        policy.auth_hosts = scena::ipc::extract_json_string_array(cmd, "authHosts");
-        policy.extra_allowed_hosts = scena::ipc::extract_json_string_array(cmd, "extraAllowedHosts");
-        policy.title_selectors = scena::ipc::extract_json_string_array(cmd, "titleSelectors");
-        policy.sub_selectors = scena::ipc::extract_json_string_array(cmd, "subSelectors");
-        policy.cover_selectors = scena::ipc::extract_json_string_array(cmd, "coverSelectors");
-        policy.user_agent = scena::ipc::extract_json_string(cmd, "userAgent");
-        policy.dark_theme_scheme = scena::ipc::extract_json_string(cmd, "darkThemeScheme");
-        policy.dark_theme_storage_js = scena::ipc::extract_json_string(cmd, "darkThemeStorageJS");
-        policy.cover_templates_json = scena::ipc::extract_json_string(cmd, "coverTemplatesJSON");
-        policy.user_script = scena::ipc::extract_json_string(cmd, "userScript");
-        policy.custom_css = scena::ipc::extract_json_string(cmd, "customCSS");
+        scena::cef::ChannelPolicy policy = parse_channel_policy(cmd);
         int w = scena::ipc::extract_json_int(cmd, "width", 1024);
         int h = scena::ipc::extract_json_int(cmd, "height", 640);
         float scale = scena::policy::clamp_scale_factor(scena::ipc::extract_json_double(cmd, "scaleFactor", 1.0));
@@ -95,6 +102,7 @@ void handle_command_on_ui(CefRefPtr<scena::cef::ScenaClient> client, const std::
         bool dark = g_initial_dark_mode;
         (void)scena::ipc::has_json_bool(cmd, "darkMode", dark);
 
+        g_active_store_uuid = policy.store_uuid;
         client->SetPolicy(std::move(policy));
         client->SetColorScheme(dark);
         client->Resize(w, h, scale);
@@ -117,6 +125,46 @@ void handle_command_on_ui(CefRefPtr<scena::cef::ScenaClient> client, const std::
         CefBrowserSettings browser_settings;
         browser_settings.windowless_frame_rate = 30;
         CefBrowserHost::CreateBrowser(win_info, client, url, browser_settings, nullptr, req_ctx);
+        return;
+    }
+
+    if (type == "switch_channel") {
+        auto browser = client->GetBrowser();
+        if (!browser || !browser->GetMainFrame()) {
+            emit_event("{\"type\":\"error\",\"error\":\"No live browser to switch channel\"}");
+            return;
+        }
+        scena::cef::ChannelPolicy policy = parse_channel_policy(cmd);
+        std::string req_wv = scena::ipc::extract_json_string(cmd, "widevinePath");
+        std::string url = scena::ipc::extract_json_string(cmd, "url");
+        if (!scena::policy::can_switch_channel_in_place(
+                g_active_store_uuid,
+                g_active_widevine_arg,
+                policy.store_uuid,
+                req_wv,
+                url,
+                policy.allowed_hosts,
+                policy.auth_hosts,
+                policy.extra_allowed_hosts,
+                policy.channel_id)) {
+            emit_event("{\"type\":\"error\",\"error\":\"Incompatible profile/Widevine or disallowed URL for warm channel switch\"}");
+            return;
+        }
+        int w = scena::ipc::extract_json_int(cmd, "width", 0);
+        int h = scena::ipc::extract_json_int(cmd, "height", 0);
+        float scale = static_cast<float>(scena::ipc::extract_json_double(cmd, "scaleFactor", 0.0));
+        bool dark = g_initial_dark_mode;
+        (void)scena::ipc::has_json_bool(cmd, "darkMode", dark);
+        std::string ch_id = policy.channel_id;
+        client->SetPolicy(std::move(policy));
+        client->SetColorScheme(dark);
+        if (w >= 128 && h >= 128) {
+            client->Resize(w, h, scale);
+        }
+        browser->GetMainFrame()->LoadURL(url);
+        emit_event("{\"type\":\"channel_switched\",\"channelID\":\"" +
+                   scena::ipc::json_escape(ch_id) + "\",\"url\":\"" +
+                   scena::ipc::json_escape(url) + "\"}");
         return;
     }
 
@@ -320,6 +368,7 @@ int main(int argc, char* argv[]) {
 
     const char* home = std::getenv("HOME");
     auto wv = scena::widevine::discover_cdm(widevine_arg, home ? home : "");
+    g_active_widevine_arg = widevine_arg;
 
     CefMainArgs main_args(argc, argv);
     CefRefPtr<scena::cef::ScenaApp> app(new scena::cef::ScenaApp(wv.found ? wv.dir_path : "", g_initial_dark_mode));

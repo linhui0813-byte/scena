@@ -335,6 +335,26 @@ inline bool should_emit_main_nav(bool is_main_browser, bool is_main_frame) {
     return is_main_browser && is_main_frame;
 }
 
+// Allows warm CEF helper reuse across channels strictly when profile store UUID and Widevine CDM
+// configuration match AND the target URL passes the destination channel's navigation allowlist.
+inline bool can_switch_channel_in_place(const std::string& active_store_uuid,
+                                        const std::string& active_widevine_dir,
+                                        const std::string& req_store_uuid,
+                                        const std::string& req_widevine_dir,
+                                        const std::string& req_url,
+                                        const std::vector<std::string>& allowed_hosts,
+                                        const std::vector<std::string>& auth_hosts,
+                                        const std::vector<std::string>& extra_allowed_hosts,
+                                        const std::string& channel_id = "") {
+    if (active_store_uuid.empty() || req_store_uuid.empty()) {
+        return false;
+    }
+    if (active_store_uuid != req_store_uuid || active_widevine_dir != req_widevine_dir) {
+        return false;
+    }
+    return is_host_allowed(req_url, true, allowed_hosts, auth_hosts, extra_allowed_hosts, channel_id);
+}
+
 // Clamps requested HiDPI device scale factor into a safe [1.0, 4.0] range.
 inline float clamp_scale_factor(double raw) {
     if (!(raw >= 1.0)) return 1.0f;

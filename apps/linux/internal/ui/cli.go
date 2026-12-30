@@ -1,12 +1,16 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/xiaolai/scena/apps/linux/internal/cefclient"
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
@@ -53,6 +57,14 @@ func HandleHeadlessCLI(args []string) (bool, int) {
 		return true, 0
 	case "--doctor", "doctor":
 		return true, runDoctor(asJSON)
+	case "--ratings":
+		return true, runRatingsCLI(filtered[1:], asJSON)
+	case "--library-scan":
+		return true, runLibraryScanCLI(filtered[1:], asJSON)
+	case "--podcasts-list":
+		return true, runPodcastsListCLI(asJSON)
+	case "--add-channel":
+		return true, runAddChannelCLI(filtered[1:], asJSON)
 	case "plugin", "plugins":
 		return true, runPluginCLI(filtered[1:], asJSON)
 	case "channel", "channels":
@@ -324,6 +336,158 @@ func printCLIError(msg string, asJSON bool) {
 	} else {
 		fmt.Fprintln(os.Stderr, "error:", msg)
 	}
+}
+
+var reChannelSlugChars = regexp.MustCompile(`[^a-z0-9]+`)
+
+func runRatingsCLI(args []string, asJSON bool) int {
+	if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
+		printCLIError(fmt.Sprintf("usage: %s --ratings <title> [--json]", cliBinaryName()), asJSON)
+		return 2
+	}
+	title := strings.TrimSpace(strings.Join(args, " "))
+	cfgDir, dataDir := state.XDGDirs()
+	prefs := state.NewPreferencesStore(cfgDir, dataDir)
+	k, _ := coreabi.Open("", `{"platform":"linux"}`)
+	var cacheHandle string
+	if k != nil {
+		defer k.Close()
+		cacheDB := filepath.Join(dataDir, "ratings-cache.sqlite")
+		if res, err := k.OpenRatingsCache(cacheDB); err == nil && res.HandleID != nil && *res.HandleID != "" {
+			cacheHandle = *res.HandleID
+			defer func() { _ = k.CloseRatingsCache(cacheHandle) }()
+		}
+	}
+	svc := state.NewRatingsService(k, prefs, cacheHandle)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	imdbHits, tmdbHits, _ := svc.SearchMatchCandidates(ctx, title, "")
+	knownIMDb := ""
+	if len(imdbHits) > 0 {
+		knownIMDb = imdbHits[0].IMDbID
+	}
+	res := svc.LookupTitle(ctx, title, "", "movie", nil, knownIMDb, "", nil, nil, nil)
+	if asJSON {
+		printJSON(map[string]any{
+			"ok":          true,
+			"result":      res,
+			"suggestions": append(imdbHits, tmdbHits...),
+		})
+	} else {
+		score := "n/a"
+		if res.IMDbScore != nil {
+			score = fmt.Sprintf("%.1f", *res.IMDbScore)
+		}
+		fmt.Printf("%s | IMDb: %s (%s) | Douban: %s\n", res.Title, res.IMDbID, score, res.DoubanSearchURL)
+	}
+	return 0
+}
+
+func runLibraryScanCLI(args []string, asJSON bool) int {
+	if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
+		printCLIError(fmt.Sprintf("usage: %s --library-scan <dir> [--json]", cliBinaryName()), asJSON)
+		return 2
+	}
+	dir := strings.TrimSpace(args[0])
+	st, err := os.Stat(dir)
+	if err != nil || !st.IsDir() {
+		printCLIError("directory not found or not a directory: "+dir, asJSON)
+		return 1
+	}
+	cfgDir, dataDir := state.XDGDirs()
+	prefs := state.NewPreferencesStore(cfgDir, dataDir)
+	k, _ := coreabi.Open("", `{"platform":"linux"}`)
+	if k != nil {
+		defer k.Close()
+	}
+	items := state.ScanLibraryFolders(k, []string{dir}, nil, prefs.Snapshot().ImdbDatabasePath)
+	if asJSON {
+		printJSON(map[string]any{"ok": true, "dir": dir, "count": len(items), "items": items})
+	} else {
+		fmt.Printf("Scanned %s: %d item(s)\n", dir, len(items))
+		for _, it := range items {
+			fmt.Printf("  [%s] %s (%s)\n", it.Kind, it.Title, it.Path)
+		}
+	}
+	return 0
+}
+
+func runPodcastsListCLI(asJSON bool) int {
+	cfgDir, dataDir := state.XDGDirs()
+	prefs := state.NewPreferencesStore(cfgDir, dataDir)
+	store := state.NewPodcastStore(nil, prefs.PodcastsPath())
+	shows := store.Shows()
+	rows := make([]map[string]any, 0, len(shows))
+	for _, sh := range shows {
+		rows = append(rows, map[string]any{
+			"id":           sh.ID,
+			"title":        sh.Title,
+			"author":       sh.Author,
+			"feedURL":      sh.FeedURL,
+			"episodeCount": len(sh.Episodes),
+		})
+	}
+	if asJSON {
+		printJSON(map[string]any{"ok": true, "count": len(rows), "shows": rows})
+	} else {
+		fmt.Printf("%d subscribed podcast(s)\n", len(rows))
+		for _, r := range rows {
+			fmt.Printf("  %-24s %-32s %v ep(s)\n", r["title"], r["feedURL"], r["episodeCount"])
+		}
+	}
+	return 0
+}
+
+func runAddChannelCLI(args []string, asJSON bool) int {
+	if len(args) < 2 || strings.TrimSpace(args[0]) == "" || strings.TrimSpace(args[1]) == "" {
+		printCLIError(fmt.Sprintf("usage: %s --add-channel <name> <url> [--json]", cliBinaryName()), asJSON)
+		return 2
+	}
+	name := strings.TrimSpace(args[0])
+	rawURL := strings.TrimSpace(args[1])
+	parsed, err := url.Parse(rawURL)
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Hostname() == "" {
+		printCLIError("channel URL must be a valid https:// URL", asJSON)
+		return 1
+	}
+	host := strings.ToLower(parsed.Hostname())
+	slug := strings.Trim(reChannelSlugChars.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if slug == "" {
+		slug = strings.Trim(reChannelSlugChars.ReplaceAllString(host, "-"), "-")
+	}
+	if slug == "" {
+		slug = "custom"
+	}
+	pluginID := "com.scenaplayer.custom." + slug
+
+	cfgDir, dataDir := state.XDGDirs()
+	prefs := state.NewPreferencesStore(cfgDir, dataDir)
+	k, err := coreabi.Open("", `{"platform":"linux"}`)
+	if err != nil {
+		printCLIError("Rust core unavailable: "+err.Error(), asJSON)
+		return 1
+	}
+	defer k.Close()
+	cat := state.LoadChannelCatalog(k, "")
+	cs := state.NewChannelsStateStore(k, cfgDir, prefs, cat.AllIDs())
+	desc := coreabi.WebChannelDescriptor{
+		ID:           pluginID,
+		Name:         name,
+		HomeURL:      parsed.String(),
+		AllowedHosts: []string{host},
+		Category:     "custom",
+	}
+	validated, err := cs.AddCustomChannel(desc, cat.AllIDs(), nil, nil)
+	if err != nil {
+		printCLIError(err.Error(), asJSON)
+		return 1
+	}
+	if asJSON {
+		printJSON(map[string]any{"ok": true, "channel": validated})
+	} else {
+		fmt.Printf("Added %s (%s) -> %s\n", validated.Name, validated.ID, validated.HomeURL)
+	}
+	return 0
 }
 
 func errStr(err error) string {

@@ -42,6 +42,8 @@ type CinemaView struct {
 	bufferLbl          *gtk.Label
 	posterRev          *gtk.Revealer
 	posterPic          *gtk.Picture
+	audioStage         *CinemaAudioStage
+	scrub              *ScrubPreview
 	hasShownFirstFrame bool
 	lastPreconnectKey  string
 	onPreconnect       func(string)
@@ -71,6 +73,7 @@ type CinemaView struct {
 	trackCountSeen  int64
 	suppressTracks  bool
 	activeTitle       string
+	activeSubtitle    string
 	activeURI         string
 	activeEntryID     string
 	activePodcastEpID string
@@ -247,8 +250,11 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	emptyBox.Append(&emptyDesc.Widget)
 	emptyBox.Append(&openCTA.Widget)
 
+	audioStage := NewCinemaAudioStage(v)
+	v.audioStage = audioStage
 	stageStack.AddNamed(&emptyBox.Widget, "empty")
 	stageStack.AddNamed(&surface.Stack.Widget, "video")
+	stageStack.AddNamed(&audioStage.Root.Widget, "audio")
 	stageStack.SetVisibleChildName("empty")
 	overlay.SetChild(&stageStack.Widget)
 
@@ -466,6 +472,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	seek.SetHexpand(true)
 	setA11yLabel(seek, state.Tr("a11y.playbackSeekBar", "Playback seek bar"))
 	v.seekScale = seek
+	v.scrub = NewScrubPreview(v, seek)
 	seekStack.AddOverlay(&seek.Widget)
 
 	seekClick := gtk.NewGestureClick()
