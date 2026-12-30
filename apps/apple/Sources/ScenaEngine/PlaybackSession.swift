@@ -306,9 +306,6 @@ public final class PlaybackSession {
             httpHeaders: httpHeaders,
             startAt: effectiveStartAt
         )
-        if targetBackend == .libmpv {
-            didFinishTrackInspection = true
-        }
         if url.isFileURL {
             startSidecarDiscovery(for: url, generation: generation)
             if !preserveExplicitQueue {
@@ -451,6 +448,14 @@ public final class PlaybackSession {
         return track
     }
 
+    private func selectActiveEmbeddedSubtitle(id: String?) {
+        if backendKind == .libmpv {
+            mpvBackend.selectEmbeddedSubtitle(id: id)
+        } else {
+            avBackend.selectEmbeddedSubtitle(id: id)
+        }
+    }
+
     public func selectSubtitle(_ selection: SubtitleSelection, markUserChoice: Bool = true) {
         if markUserChoice {
             userDidSelectSubtitle = true
@@ -459,38 +464,26 @@ public final class PlaybackSession {
         switch selection {
         case .off:
             subtitleLoadGeneration += 1
-            if backendKind == .libmpv {
-                mpvBackend.selectEmbeddedSubtitle(id: nil)
-            } else {
-                avBackend.selectEmbeddedSubtitle(id: nil)
-            }
+            selectActiveEmbeddedSubtitle(id: nil)
             subtitleSelection = .off
             setActiveSubtitleTextIfChanged(nil)
         case .embedded(let id):
             subtitleLoadGeneration += 1
             guard embeddedSubtitles.contains(where: { $0.id == id }) else {
-                if backendKind == .libmpv {
-                    mpvBackend.selectEmbeddedSubtitle(id: nil)
-                } else {
-                    avBackend.selectEmbeddedSubtitle(id: nil)
-                }
+                selectActiveEmbeddedSubtitle(id: nil)
                 subtitleSelection = .off
                 setActiveSubtitleTextIfChanged(nil)
                 return
             }
-            // Mutual exclusion & AVFoundation single-embedded honesty guard.
+            // Mutual exclusion & single-embedded honesty guard.
             if case .embedded(let secID) = secondarySubtitleSelection {
                 secondarySubtitleSelection = .off
                 setActiveSecondaryCueTextIfChanged(nil)
                 if secID != id {
-                    secondarySubtitleWarning = "Two embedded tracks require libmpv (M3)"
+                    secondarySubtitleWarning = "Two embedded subtitle tracks cannot be shown simultaneously."
                 }
             }
-            if backendKind == .libmpv {
-                mpvBackend.selectEmbeddedSubtitle(id: id)
-            } else {
-                avBackend.selectEmbeddedSubtitle(id: id)
-            }
+            selectActiveEmbeddedSubtitle(id: id)
             subtitleSelection = .embedded(id)
             lastActiveSubtitleSelection = .embedded(id)
             setActiveSubtitleTextIfChanged(nil)
@@ -514,7 +507,7 @@ public final class PlaybackSession {
         case .off:
             secondarySubtitleLoadGeneration += 1
             if case .embedded = secondarySubtitleSelection {
-                avBackend.selectEmbeddedSubtitle(id: nil)
+                selectActiveEmbeddedSubtitle(id: nil)
             }
             secondarySubtitleSelection = .off
             setActiveSecondaryCueTextIfChanged(nil)
@@ -532,11 +525,11 @@ public final class PlaybackSession {
             if case .embedded = subtitleSelection {
                 secondarySubtitleSelection = .off
                 setActiveSecondaryCueTextIfChanged(nil)
-                secondarySubtitleWarning = "Two embedded tracks require libmpv (M3)"
+                secondarySubtitleWarning = "Two embedded subtitle tracks cannot be shown simultaneously."
                 syncSubtitleTrackingFlag()
                 return
             }
-            avBackend.selectEmbeddedSubtitle(id: id)
+            selectActiveEmbeddedSubtitle(id: id)
             secondarySubtitleSelection = .embedded(id)
             setActiveSecondaryCueTextIfChanged(nil)
         case .external(let id):
@@ -561,11 +554,7 @@ public final class PlaybackSession {
         if case .embedded = secondarySubtitleSelection {
             // Preserve active embedded secondary track when external primary finishes loading asynchronously.
         } else {
-            if backendKind == .libmpv {
-                mpvBackend.selectEmbeddedSubtitle(id: nil)
-            } else {
-                avBackend.selectEmbeddedSubtitle(id: nil)
-            }
+            selectActiveEmbeddedSubtitle(id: nil)
         }
         subtitleSelection = .external(id)
         lastActiveSubtitleSelection = .external(id)
@@ -579,7 +568,7 @@ public final class PlaybackSession {
             return
         }
         if case .embedded = secondarySubtitleSelection {
-            avBackend.selectEmbeddedSubtitle(id: nil)
+            selectActiveEmbeddedSubtitle(id: nil)
         }
         secondarySubtitleSelection = .external(id)
         refreshActiveSubtitleText()
@@ -1219,7 +1208,11 @@ extension PlaybackSession: MediaEngineDelegate {
         statusError = nil
         backendKind = .libmpv
         activeBackend = mpvBackend
-        didFinishTrackInspection = true
+        didFinishTrackInspection = false
+        initialActiveEmbeddedSubtitleID = nil
+        if !userDidSelectSubtitle, case .embedded = subtitleSelection {
+            subtitleSelection = .off
+        }
         mpvBackend.applyAudioDSPSettings(audioDSPSettings)
         mpvBackend.setAudioOutputDevice(uid: selectedAudioOutputDeviceUID)
         mpvBackend.setFadeGain(fadeGain)

@@ -1105,6 +1105,17 @@ public struct MainShellView: View {
             if identifier.contains("mini-player") || window.title == ScenaLocalized.navMiniPlayer {
                 return .miniPlayer
             }
+            let lowerID = identifier.lowercased()
+            let mainWin = ScenaIconPresenceController.preferredMainWindow(in: NSApp?.windows ?? [])
+            let isMainWindow = (mainWin != nil && window === mainWin)
+                || lowerID.contains("main")
+            guard isMainWindow,
+                  !lowerID.contains("settings"),
+                  !lowerID.contains("keyboard-shortcuts"),
+                  !lowerID.contains("web-auth-popup"),
+                  !lowerID.contains("tray-popover-preview") else {
+                return .none
+            }
         }
         if app.workspaceMode == .cinema && app.session.currentURL != nil {
             return .cinema
@@ -1123,7 +1134,9 @@ public struct MainShellView: View {
     private func handleKeyboardAction(_ action: TheaterKeyboardMonitor.TheaterKeyAction, window: NSWindow?) -> Bool {
         switch action {
         case .togglePlayPause:
-            if app.workspaceMode == .stage(pluginID: TubeWallPlugin.pluginID) {
+            if resolveKeyScope(for: window) == .miniPlayer {
+                app.togglePlayPauseWithOSD()
+            } else if app.workspaceMode == .stage(pluginID: TubeWallPlugin.pluginID) {
                 app.tubeWallPlugin.controller.toggleHeroPlayPause()
             } else {
                 app.togglePlayPauseWithOSD()

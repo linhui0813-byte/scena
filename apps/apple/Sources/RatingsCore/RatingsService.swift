@@ -14,6 +14,7 @@ public actor RatingsService {
     public nonisolated let tmdbClient: TMDbClient?
 
     private var inFlight: [String: Task<RatingDisplayPayload, Never>] = [:]
+    private var resolvedTMDbIDCache: [String: Int] = [:]
 
     public init(
         imdbDB: IMDbRatingsDatabase,
@@ -100,13 +101,18 @@ public actor RatingsService {
         guard let tmdbClient, tmdbClient.isConfigured else { return nil }
         let tmdbType: TMDbMediaType = mediaType == .tv ? .tv : .movie
         let normKey = MediaIdentityNormalizer.normalizedKey(kind: mediaType.rawValue, title: title, year: year)
-        var resolvedTMDbID = tmdbID ?? cacheStore.getIDMap(normKey: normKey)?.tmdbID
+        var resolvedTMDbID = tmdbID
+            ?? resolvedTMDbIDCache[normKey]
+            ?? cacheStore.getIDMap(normKey: normKey)?.tmdbID
         if resolvedTMDbID == nil,
            let candidates = try? await tmdbClient.search(query: title, year: year, type: tmdbType) {
             let query = RatingsQuery(title: title, originalTitle: originalTitle, year: year, mediaType: mediaType)
             if let best = Self.selectExactTMDbCandidate(candidates, query: query) {
                 resolvedTMDbID = best.id
+                resolvedTMDbIDCache[normKey] = best.id
                 let now = Date()
+                // Track TMDb-only mappings separately (`source: "tmdb_only"`) so resolveWatchAvailability
+                // never poisons performResolve's 24h negative IMDb cache while preserving TMDb ID + TTL.
                 let cached = cacheStore.getIDMap(normKey: normKey, now: now)
                 let ttl: TimeInterval
                 if cached?.imdbID != nil {
@@ -120,7 +126,7 @@ public actor RatingsService {
                     normKey: normKey,
                     imdbID: cached?.imdbID,
                     tmdbID: best.id,
-                    source: cached?.source ?? "tmdb",
+                    source: cached?.source ?? "tmdb_only",
                     confidence: cached?.confidence ?? 0.95,
                     ttlSeconds: ttl,
                     now: now,
@@ -196,7 +202,8 @@ public actor RatingsService {
         } else if let nfoIMDb = query.nfoIMDbID.flatMap({ MediaIdentityNormalizer.extractIMDbID(from: $0) }) {
             imdbID = nfoIMDb
             imdbSource = "nfo"
-        } else if let cached = cacheStore.getIDMap(normKey: normKey, now: now) {
+        } else if let cached = cacheStore.getIDMap(normKey: normKey, now: now),
+                  (cached.imdbID != nil || cached.source == "imdb_suggest") {
             if let mapped = cached.imdbID.flatMap({ MediaIdentityNormalizer.extractIMDbID(from: $0) }) {
                 imdbID = mapped
                 imdbSource = "cache:\(cached.source)"

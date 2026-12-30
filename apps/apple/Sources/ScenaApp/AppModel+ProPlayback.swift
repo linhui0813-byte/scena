@@ -177,16 +177,33 @@ extension AppModel {
             }
         }
         let appearanceSnapshot = subtitleAppearance
+        let isMPV = (session.activeBackendKind == .libmpv)
+        let capturedMPVFrame: CGImage? = isMPV ? session.mpvBackend.captureCurrentFrame() : nil
         Task { @MainActor [weak self] in
             do {
-                let result = try await FrameScreenshotExporter.capture(
-                    url: url,
-                    title: title,
-                    at: timestamp,
-                    saveToDisk: !copyToClipboard,
-                    subtitleLines: subtitleLines,
-                    appearance: appearanceSnapshot
-                )
+                let result: FrameScreenshotResult
+                if isMPV {
+                    guard let capturedMPVFrame else {
+                        throw FrameScreenshotError.frameDecodeFailed("libmpv did not return a video frame.")
+                    }
+                    result = try FrameScreenshotExporter.capture(
+                        image: capturedMPVFrame,
+                        title: title,
+                        at: timestamp,
+                        saveToDisk: !copyToClipboard,
+                        subtitleLines: subtitleLines,
+                        appearance: appearanceSnapshot
+                    )
+                } else {
+                    result = try await FrameScreenshotExporter.capture(
+                        url: url,
+                        title: title,
+                        at: timestamp,
+                        saveToDisk: !copyToClipboard,
+                        subtitleLines: subtitleLines,
+                        appearance: appearanceSnapshot
+                    )
+                }
                 guard let self else { return }
                 if copyToClipboard {
                     let pb = NSPasteboard.general

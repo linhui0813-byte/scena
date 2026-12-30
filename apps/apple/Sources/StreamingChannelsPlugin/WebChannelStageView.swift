@@ -315,7 +315,7 @@ private struct WebChannelWebViewHost: NSViewRepresentable {
         let webView = pool.webView(for: descriptor, pluginDirectoryURL: pluginDirectoryURL)
         WebChannelSessionPool.configureBackground(
             for: webView,
-            isDark: pool.preferDarkThemeOnWebChannels && colorScheme == .dark
+            isDark: pool.preferDarkThemeOnWebChannels
         )
         guard webView.superview !== container else { return }
         for existing in container.subviews where existing !== webView {

@@ -62,6 +62,7 @@ private struct PluginsStateFile: Codable {
 public final class PluginManager {
     public let appSupportDir: URL
     public let pluginsDir: URL
+    public let bundledPluginsDir: URL?
     public let settingsDir: URL
     public let stateFileURL: URL
 
@@ -93,13 +94,19 @@ public final class PluginManager {
         return base.appendingPathComponent("Scena", isDirectory: true)
     }
 
+    public static func defaultBundledPluginsDirectory() -> URL? {
+        Bundle.main.resourceURL?.appendingPathComponent("Plugins", isDirectory: true)
+    }
+
     public init(
         appSupportDir: URL = PluginManager.defaultAppSupportDirectory(),
+        bundledPluginsDir: URL? = PluginManager.defaultBundledPluginsDirectory(),
         snapshotProvider: @escaping @MainActor () -> PlaybackSnapshot = { PlaybackSnapshot() },
         actions: PluginHostActions = PluginHostActions()
     ) {
         self.appSupportDir = appSupportDir
         self.pluginsDir = appSupportDir.appendingPathComponent("Plugins", isDirectory: true)
+        self.bundledPluginsDir = bundledPluginsDir
         self.settingsDir = appSupportDir.appendingPathComponent("plugin-settings", isDirectory: true)
         self.stateFileURL = appSupportDir.appendingPathComponent("plugins-state.json")
         self.snapshotProvider = snapshotProvider
@@ -155,15 +162,41 @@ public final class PluginManager {
     @discardableResult
     private func discoverExternalPlugins(refreshChangedExternal: Bool) -> [String: String] {
         var pathToID: [String: String] = [:]
+        var seenExternalIDsLower: [String: String] = [:]
+        scanExternalPluginsDirectory(
+            pluginsDir,
+            isBundledFallback: false,
+            refreshChangedExternal: refreshChangedExternal,
+            pathToID: &pathToID,
+            seenExternalIDsLower: &seenExternalIDsLower
+        )
+        if let bundledPluginsDir {
+            scanExternalPluginsDirectory(
+                bundledPluginsDir,
+                isBundledFallback: true,
+                refreshChangedExternal: refreshChangedExternal,
+                pathToID: &pathToID,
+                seenExternalIDsLower: &seenExternalIDsLower
+            )
+        }
+        return pathToID
+    }
+
+    private func scanExternalPluginsDirectory(
+        _ rootDir: URL,
+        isBundledFallback: Bool,
+        refreshChangedExternal: Bool,
+        pathToID: inout [String: String],
+        seenExternalIDsLower: inout [String: String]
+    ) {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: pluginsDir.path) else { return pathToID }
+        guard fm.fileExists(atPath: rootDir.path) else { return }
         guard let entries = try? fm.contentsOfDirectory(
-            at: pluginsDir,
+            at: rootDir,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
-        ) else { return pathToID }
+        ) else { return }
 
-        var seenExternalIDsLower: [String: String] = [:]
         for dir in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             let manifestURL = manifestNamesCandidate(in: dir)
             guard let manifestURL else { continue }
@@ -180,12 +213,17 @@ public final class PluginManager {
                 }
                 let lowerID = manifest.id.lowercased()
                 if let firstPath = seenExternalIDsLower[lowerID] {
-                    pluginErrors[fallbackID] = "Duplicate external plugin ID '\(manifest.id)' conflicts with '\(firstPath)'."
+                    if !isBundledFallback {
+                        pluginErrors[fallbackID] = "Duplicate external plugin ID '\(manifest.id)' conflicts with '\(firstPath)'."
+                    }
                     continue
                 }
                 if let existingEntry = pluginsByID.first(where: { $0.key.lowercased() == lowerID }) {
                     let existingID = existingEntry.key
                     let existing = existingEntry.value
+                    if isBundledFallback {
+                        continue
+                    }
                     if existing.manifest.kind == .inProcess {
                         pluginErrors[fallbackID] = "External plugin conflicts with built-in plugin '\(existingID)'."
                         continue
@@ -224,7 +262,6 @@ public final class PluginManager {
                 pluginErrors[fallbackID] = "Invalid plugin.json: \(error.localizedDescription)"
             }
         }
-        return pathToID
     }
 
     public func isRemovableExternalPlugin(_ id: String) -> Bool {

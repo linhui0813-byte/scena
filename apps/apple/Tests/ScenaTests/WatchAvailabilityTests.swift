@@ -311,4 +311,54 @@ struct WatchAvailabilityTests {
         #expect(imdb.resolvedSymbolKey == "imdb")
         #expect(douban.resolvedSymbolKey == "douban")
     }
+
+    @Test("Track B audit: resolveWatchAvailability does not poison 24h IMDb negative cache")
+    func watchAvailabilityDoesNotPoisonIMDbNegativeCache() async throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scena-wp-race-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        final class RaceURLProtocol: URLProtocol, @unchecked Sendable {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                let path = request.url?.path ?? ""
+                let body: String
+                if path.contains("/search/movie") {
+                    body = #"{"results":[{"id":603,"title":"The Matrix","original_title":"The Matrix","release_date":"1999-03-31"}]}"#
+                } else if path.contains("/watch/providers") {
+                    body = #"{"id":603,"results":{"US":{"link":"https://www.themoviedb.org/movie/603/watch","flatrate":[{"provider_id":8,"provider_name":"Netflix","logo_path":"/n.png"}]}}}"#
+                } else if path.contains("/movie/603") {
+                    body = #"{"id":603,"title":"The Matrix","external_ids":{"imdb_id":"tt0133093"}}"#
+                } else {
+                    body = #"{}"#
+                }
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(body.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            override func stopLoading() {}
+        }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RaceURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let cache = RatingsCacheStore(directory: tmp.appendingPathComponent("ratings", isDirectory: true))
+        let tmdb = TMDbClient(appSupportDir: tmp, secretStore: InMemorySecretStore("test-key"), session: session, ratingsCacheStore: cache)
+        let imdbDB = IMDbRatingsDatabase(directory: tmp.appendingPathComponent("ratings", isDirectory: true))
+        let service = RatingsService(imdbDB: imdbDB, cacheStore: cache, tmdbClient: tmdb)
+
+        let availability = await service.resolveWatchAvailability(title: "The Matrix", year: 1999, mediaType: .movie, region: "US")
+        #expect(availability != nil)
+
+        let normKey = MediaIdentityNormalizer.normalizedKey(kind: RatingMediaType.movie.rawValue, title: "The Matrix", year: 1999)
+        let cachedAfterAvail = cache.getIDMap(normKey: normKey)
+        #expect(cachedAfterAvail?.tmdbID == 603)
+        #expect(cachedAfterAvail?.source == "tmdb_only")
+
+        let resolved = await service.resolve(RatingsQuery(title: "The Matrix", year: 1999, mediaType: .movie))
+        #expect(resolved.imdbID == "tt0133093")
+    }
 }

@@ -126,6 +126,8 @@ public final class MPVRenderBridge: @unchecked Sendable {
         var swHeight: Int = 0
         var swStride: Int = 0
         var didScheduleUpdate: Bool = false
+        var pendingOpenGLFrame: Bool = false
+        var pendingOpenGLRedraw: Bool = false
     }
 
     private let lock = NSRecursiveLock()
@@ -200,12 +202,20 @@ public final class MPVRenderBridge: @unchecked Sendable {
         guard state.backendKind == .openGL, let ctx = state.renderContext, let loader = state.loader else {
             return false
         }
-        if state.callbackBox?.consumePendingFrame() == true {
-            _ = loader.renderContextUpdateFn(ctx)
+        if state.pendingOpenGLFrame {
             return true
         }
+        let callbackPending = state.callbackBox?.consumePendingFrame() == true
         let flags = loader.renderContextUpdateFn(ctx)
-        return (flags & MPVRenderUpdateFlag.frame) != 0
+        if (flags & MPVRenderUpdateFlag.frame) != 0 {
+            state.pendingOpenGLFrame = true
+            return true
+        }
+        if callbackPending {
+            state.pendingOpenGLRedraw = true
+            return true
+        }
+        return state.pendingOpenGLRedraw
     }
 
     public func markNeedsRedraw() {
@@ -242,7 +252,10 @@ public final class MPVRenderBridge: @unchecked Sendable {
         }
 
         let updateFlags = loader.renderContextUpdateFn(renderCtx)
-        let hasNewFrame = (updateFlags & MPVRenderUpdateFlag.frame) != 0
+        let latchedFrame = state.pendingOpenGLFrame
+        state.pendingOpenGLFrame = false
+        state.pendingOpenGLRedraw = false
+        let hasNewFrame = latchedFrame || (updateFlags & MPVRenderUpdateFlag.frame) != 0
         let currentFBO = MPVGLProcLoader.currentDrawFramebuffer()
         let vp = MPVGLProcLoader.currentViewportSize()
         let width = vp.width > 0 ? vp.width : max(1, fallbackWidth)
@@ -327,6 +340,16 @@ public final class MPVRenderBridge: @unchecked Sendable {
             createdCB()
         }
         return true
+    }
+
+    /// Pure state transition helper used by unit tests to verify the `canDraw` -> `drawOpenGL` frame latch.
+    static func latchOpenGLFrameFlag(currentLatched: Bool, updateFlags: UInt64) -> Bool {
+        currentLatched || (updateFlags & MPVRenderUpdateFlag.frame) != 0
+    }
+
+    static func consumeOpenGLFrameFlag(currentLatched: Bool, updateFlags: UInt64) -> (hasNewFrame: Bool, nextLatched: Bool) {
+        let hasNew = currentLatched || (updateFlags & MPVRenderUpdateFlag.frame) != 0
+        return (hasNew, false)
     }
 
     /// Creates the `MPV_RENDER_API_TYPE_SW` context if no render context exists yet.
@@ -525,6 +548,8 @@ public final class MPVRenderBridge: @unchecked Sendable {
         state.cglContext = nil
         state.callbackBox = nil
         state.callbackOpaque = nil
+        state.pendingOpenGLFrame = false
+        state.pendingOpenGLRedraw = false
 
         box?.deactivate()
 

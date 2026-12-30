@@ -604,6 +604,7 @@ public final class WallStageController {
         panel.allowsMultipleSelection = false
         panel.prompt = ScenaLocalized.wallOpenFolderPrompt
         if let window = NSApp?.keyWindow ?? NSApp?.mainWindow {
+            guard window.attachedSheet == nil else { return }
             panel.beginSheetModal(for: window) { [weak self] response in
                 guard response == .OK, let url = panel.url else { return }
                 Task { @MainActor [weak self] in
@@ -625,6 +626,7 @@ public final class WallStageController {
         panel.allowsMultipleSelection = false
         panel.prompt = ScenaLocalized.wallSelectFavoritesPrompt
         if let window = NSApp?.keyWindow ?? NSApp?.mainWindow {
+            guard window.attachedSheet == nil else { return }
             panel.beginSheetModal(for: window) { [weak self] response in
                 guard response == .OK, let url = panel.url else { return }
                 Task { @MainActor [weak self] in
@@ -1736,9 +1738,9 @@ public final class WallStageController {
         syncPlayingTileState()
     }
 
-    nonisolated private static func scanFavoriteVideoURLsOffMain(in favoritesDir: URL) -> [URL] {
+    nonisolated static func scanFavoriteVideoURLsOffMain(in favoritesDir: URL) -> [URL] {
         let fm = FileManager.default
-        let exts: Set<String> = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "flv", "ts", "m2ts"]
+        let exts = Self.supportedExtensions
         guard let urls = try? fm.contentsOfDirectory(
             at: favoritesDir,
             includingPropertiesForKeys: [.isRegularFileKey],

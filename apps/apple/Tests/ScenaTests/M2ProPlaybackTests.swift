@@ -143,7 +143,7 @@ struct M2ProPlaybackTests {
             secondary: .embedded("e2")
         )
         #expect(session.secondarySubtitleSelection == .off)
-        #expect(session.secondarySubtitleWarning == "Two embedded tracks require libmpv (M3)")
+        #expect(session.secondarySubtitleWarning == "Two embedded subtitle tracks cannot be shown simultaneously.")
     }
 
     @Test("A-B Loop enforces minimum span and VideoTransform clamps geometry")

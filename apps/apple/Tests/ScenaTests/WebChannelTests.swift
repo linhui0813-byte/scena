@@ -621,4 +621,49 @@ struct WebChannelTests {
         #expect(js.contains("mediaSession"))
         #expect(js.contains("videoRect"))
     }
+
+    @Test("Track B audit: subframe pause ignored, selector safety, and idle eviction")
+    @MainActor
+    func webChannelAuditRegressions() {
+        let pool = WebChannelSessionPool(observeSystemLifecycle: false)
+        let desc = WebChannelCatalog.netflix
+        let _ = pool.webView(for: desc, pluginDirectoryURL: nil)
+        defer { pool.releaseAllSessions() }
+        pool.markChannelActive(desc.id)
+
+        // Main frame starts playing.
+        pool.handleMediaScriptMessage(["event": "playing", "playing": true, "audible": true], for: desc.id, isMainFrame: true)
+        #expect(pool.playingChannelIDs.contains(desc.id))
+
+        // Subframe pause/ended (e.g. ad iframe) must NOT clear main-frame playing state.
+        pool.handleMediaScriptMessage(["event": "pause", "playing": false], for: desc.id, isMainFrame: false)
+        #expect(pool.playingChannelIDs.contains(desc.id))
+        pool.handleMediaScriptMessage(["event": "ended", "playing": false], for: desc.id, isMainFrame: false)
+        #expect(pool.playingChannelIDs.contains(desc.id))
+
+        // In-page unmute clears mutedChannelIDs cleanly.
+        pool.setChannelMuted(true, for: desc.id)
+        #expect(pool.isChannelMuted(desc.id))
+        pool.handleMediaScriptMessage([
+            "event": "playing",
+            "playing": true,
+            "audible": true,
+            "volumeChanged": true,
+            "anyUnmuted": true
+        ], for: desc.id, isMainFrame: true)
+        #expect(!pool.isChannelMuted(desc.id))
+
+        // Selector safety: includes Netflix data-uia exact selectors and rejects loose Play substring selector.
+        let script = WebChannelSessionPool.mediaBridgeUserScript
+        #expect(script.contains(#"button[data-uia="control-play-pause-play"]"#))
+        #expect(script.contains(#"button[data-uia="control-play-pause-pause"]"#))
+        #expect(!script.contains(#"aria-label*="Play" i"#))
+        #expect(script.contains("autoplay|playlist|airplay|display|replay"))
+
+        // Idle eviction evicts inactive, non-playing tabs older than 600s while keeping playing/active ones.
+        pool.markChannelInactive(desc.id)
+        pool.handleMediaScriptMessage(["event": "pause", "playing": false], for: desc.id, isMainFrame: true)
+        pool.setLastActivatedAtForTesting(Date(timeIntervalSinceNow: -601), for: desc.id)
+        #expect(pool.evictIdleSessions(olderThan: 600) == 1)
+    }
 }

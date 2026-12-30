@@ -39,6 +39,9 @@ public final class PodcastStore: NSObject {
     private var previewShowIDs: Set<String> = []
     @ObservationIgnored
     private var searchGeneration: Int = 0
+    @ObservationIgnored
+    private var lastProgressSyncAtByEpisode: [String: Date] = [:]
+    public static let progressSyncIntervalSeconds: TimeInterval = 5.0
 
     public static func defaultDirectory(appSupportDir: URL) -> URL {
         appSupportDir.appendingPathComponent("podcasts", isDirectory: true)
@@ -328,26 +331,35 @@ public final class PodcastStore: NSObject {
         saveToDisk()
     }
 
-    public func updateEpisodeProgress(episodeID: String, seconds: Double, duration: Double?, forceSyncHistory: Bool = false) {
+    public func updateEpisodeProgress(episodeID: String, seconds: Double, duration: Double?, forceSyncHistory: Bool = false, now: Date = Date()) {
         guard seconds.isFinite else { return }
         var matchedEpisode: PodcastEpisode?
         var matchedShow: PodcastShow?
+        var becamePlayed = false
         mutateEpisode(id: episodeID) { ep, show in
+            let wasPlayed = ep.isPlayed
             let safeDur = duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? ep.duration
             ep.duration = safeDur
             if let safeDur, seconds >= safeDur * 0.95 {
                 ep.isPlayed = true
                 ep.resumeSeconds = 0
+                if !wasPlayed { becamePlayed = true }
             } else if seconds >= 0 {
                 ep.resumeSeconds = seconds
             }
             matchedEpisode = ep
             matchedShow = show
         }
-        if let ep = matchedEpisode, let show = matchedShow {
-            onSyncEpisodeHistory?(ep, show, seconds, duration, forceSyncHistory)
+        let shouldForce = forceSyncHistory || becamePlayed
+        let lastSyncAt = lastProgressSyncAtByEpisode[episodeID]
+        let intervalElapsed = lastSyncAt.map { now.timeIntervalSince($0) >= Self.progressSyncIntervalSeconds } ?? true
+        if shouldForce || intervalElapsed {
+            lastProgressSyncAtByEpisode[episodeID] = now
+            if let ep = matchedEpisode, let show = matchedShow {
+                onSyncEpisodeHistory?(ep, show, seconds, duration, shouldForce)
+            }
         }
-        if forceSyncHistory {
+        if shouldForce {
             saveToDisk()
         }
     }
@@ -459,7 +471,7 @@ public final class PodcastStore: NSObject {
                 existing.episodes.map { ($0.guid, $0) },
                 uniquingKeysWith: { first, _ in first }
             )
-            let mergedEpisodes = uniqueIncomingEpisodes.map { ep -> PodcastEpisode in
+            var mergedEpisodes = uniqueIncomingEpisodes.map { ep -> PodcastEpisode in
                 guard let prev = existingByGUID[ep.guid] else { return ep }
                 var copy = ep
                 copy.localFilePath = prev.localFilePath
@@ -468,6 +480,7 @@ public final class PodcastStore: NSObject {
                 copy.isPlayed = prev.isPlayed
                 return copy
             }
+            mergedEpisodes.append(contentsOf: existing.episodes.filter { !seenIncoming.contains($0.guid) && ($0.isDownloadedLocally || $0.localFilePath != nil) })
             var updated = incoming
             updated.episodes = mergedEpisodes
             updated.preferredPlaybackRate = incoming.preferredPlaybackRate ?? existing.preferredPlaybackRate

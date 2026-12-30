@@ -623,4 +623,64 @@ struct LibMPVBackendTests {
         #expect(rendered != nil)
         backend.stop()
     }
+
+    @Test("Track B audit: OpenGL frame latch, occluded pendingLoad policy, secondary sub routing, and clean warning")
+    @MainActor
+    func trackBAuditRegressions() {
+        // 1. OpenGL frame flag latched in canDraw is preserved until drawOpenGL consumes it.
+        let latched = MPVRenderBridge.latchOpenGLFrameFlag(currentLatched: false, updateFlags: MPVRenderUpdateFlag.frame)
+        #expect(latched)
+        let stillLatched = MPVRenderBridge.latchOpenGLFrameFlag(currentLatched: latched, updateFlags: 0)
+        #expect(stillLatched)
+        let consumed = MPVRenderBridge.consumeOpenGLFrameFlag(currentLatched: stillLatched, updateFlags: 0)
+        #expect(consumed.hasNewFrame)
+        #expect(!consumed.nextLatched)
+        let nextDraw = MPVRenderBridge.consumeOpenGLFrameFlag(currentLatched: consumed.nextLatched, updateFlags: 0)
+        #expect(!nextDraw.hasNewFrame)
+
+        // 2. Occluded / minimized / hidden window or 3s timeout flushes deferred pendingLoad.
+        #expect(LibMPVBackend.shouldFlushPendingLoadWithoutOpenGLContext(hasAttachedOwner: false, isWindowVisible: false, isAppHidden: false, elapsedSeconds: 1.0))
+        #expect(LibMPVBackend.shouldFlushPendingLoadWithoutOpenGLContext(hasAttachedOwner: true, isWindowVisible: false, isAppHidden: false, elapsedSeconds: 1.0))
+        #expect(LibMPVBackend.shouldFlushPendingLoadWithoutOpenGLContext(hasAttachedOwner: true, isWindowVisible: true, isAppHidden: true, elapsedSeconds: 1.0))
+        #expect(!LibMPVBackend.shouldFlushPendingLoadWithoutOpenGLContext(hasAttachedOwner: true, isWindowVisible: true, isAppHidden: false, elapsedSeconds: 1.0))
+        #expect(LibMPVBackend.shouldFlushPendingLoadWithoutOpenGLContext(hasAttachedOwner: true, isWindowVisible: true, isAppHidden: false, elapsedSeconds: 3.0))
+
+        // 3. No internal '(M3)' string leak in secondary subtitle warning, and secondary sub routes cleanly.
+        let session = PlaybackSession(mpvSearchPaths: ["/nonexistent/libmpv.2.dylib"])
+        session.setSecondaryEmbeddedSubtitleForTesting(
+            embedded: [
+                EmbeddedSubtitleOption(id: "1", displayName: "English", languageCode: "en"),
+                EmbeddedSubtitleOption(id: "2", displayName: "Chinese", languageCode: "zh")
+            ],
+            primary: .embedded("1"),
+            secondary: .embedded("2")
+        )
+        #expect(session.secondarySubtitleWarning != nil)
+        #expect(session.secondarySubtitleWarning?.contains("(M3)") == false)
+        #expect(session.secondarySubtitleWarning?.contains("M3") == false)
+
+        // 4. Mini-Player detach posts surfaceDetachedNotification for Cinema reclaim.
+        let backend = LibMPVBackend()
+        let gl = MPVVideoLayer()
+        let sw = CALayer()
+        final class StubOwner {}
+        let owner = StubOwner()
+        var didNotify = false
+        let token = NotificationCenter.default.addObserver(
+            forName: LibMPVBackend.surfaceDetachedNotification,
+            object: backend,
+            queue: nil
+        ) { _ in
+            MainActor.assumeIsolated {
+                didNotify = true
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        let ownership = backend.attachSurface(glLayer: gl, softwareLayer: sw, owner: owner)
+        #expect(backend.hasActiveSurfaceOwner())
+        backend.detachSurface(owner: owner, token: ownership)
+        #expect(!backend.hasActiveSurfaceOwner())
+        #expect(didNotify)
+        session.close()
+    }
 }

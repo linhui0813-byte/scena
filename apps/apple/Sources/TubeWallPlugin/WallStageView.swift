@@ -70,6 +70,22 @@ public struct WallStageView: View {
         .onDisappear {
             controller.setStageActive(false)
         }
+        .onKeyPress(.escape) {
+            if controller.isShortcutsPopoverPresented {
+                controller.isShortcutsPopoverPresented = false
+                return .handled
+            }
+            if controller.dualHeroWindow.isPresenting {
+                controller.dualHeroWindow.close()
+                controller.applyLayoutStyle(.grid)
+                return .handled
+            }
+            if controller.layoutStyle == .dualHero || controller.layoutStyle == .spotlight {
+                controller.applyLayoutStyle(.grid)
+                return .handled
+            }
+            return .ignored
+        }
         .sheet(isPresented: $controller.isStreamSheetPresented, onDismiss: {
             controller.handleStreamSheetDismissed()
         }) {

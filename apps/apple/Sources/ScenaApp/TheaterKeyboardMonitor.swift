@@ -156,7 +156,7 @@ final class TheaterKeyboardMonitor {
                 }
             }
             if scope == .tubeWall {
-                if event.keyCode == 6 { return .wallUndoTrash } // Cmd+Z
+                if event.charactersIgnoringModifiers?.lowercased() == "z" { return .wallUndoTrash } // Cmd+Z
                 return nil
             }
             return nil

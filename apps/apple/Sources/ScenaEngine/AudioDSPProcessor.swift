@@ -330,6 +330,7 @@ private func scenaTapProcess(
 public final class AudioDSPProcessor {
     private var state: AudioDSPState?
     private weak var attachedItem: AVPlayerItem?
+    private var attachedTrackID: CMPersistentTrackID?
     private var settings: AudioDSPSettings
 
     public init(initialSettings: AudioDSPSettings = AudioDSPSettings()) {
@@ -344,7 +345,17 @@ public final class AudioDSPProcessor {
     public func detach() {
         attachedItem?.audioMix = nil
         attachedItem = nil
+        attachedTrackID = nil
         state = nil
+    }
+
+    public func rebind(to item: AVPlayerItem, audioTrack: AVAssetTrack) {
+        if attachedItem === item && attachedTrackID == audioTrack.trackID, let state {
+            state.applySettings(settings)
+            return
+        }
+        detach()
+        _ = attachIfNeeded(to: item, audioTrack: audioTrack)
     }
 
     public func flushDelayBuffer() {
@@ -365,7 +376,7 @@ public final class AudioDSPProcessor {
     /// Lazily attaches `MTAudioProcessingTap` only when DSP is active (0% tap overhead in bypassed playback).
     @discardableResult
     public func attachIfNeeded(to item: AVPlayerItem, audioTrack: AVAssetTrack) -> Bool {
-        if attachedItem === item, let state {
+        if attachedItem === item, attachedTrackID == audioTrack.trackID, let state {
             state.applySettings(settings)
             return true
         }
@@ -400,6 +411,7 @@ public final class AudioDSPProcessor {
         mix.inputParameters = [params]
         item.audioMix = mix
         self.attachedItem = item
+        self.attachedTrackID = audioTrack.trackID
         self.state = dspState
         return true
     }

@@ -285,6 +285,15 @@ public final class WebChannelSessionPool {
     @ObservationIgnored
     private var memoryPressureSource: (any DispatchSourceMemoryPressure)?
     @ObservationIgnored
+    private var idleEvictionTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var recentLeaveGraceTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var recentLeaveGraceUntil: Date?
+    public static let idleSessionEvictionSeconds: TimeInterval = 600
+    var idleEvictionCheckInterval: Duration = .seconds(60)
+    var leavePollGraceSeconds: TimeInterval = 15.0
+    @ObservationIgnored
     private var pendingPreconnectTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored
     private var inFlightPreconnectHosts: Set<String> = []
@@ -350,7 +359,8 @@ public final class WebChannelSessionPool {
     }
 
     var isPollingSuspended: Bool {
-        isAppHidden || isScreenSleeping || isSessionInactive || (activeChannelID == nil && playingChannelIDs.isEmpty)
+        let inLeaveGrace = recentLeaveGraceUntil.map { Date() < $0 } ?? false
+        return isAppHidden || isScreenSleeping || isSessionInactive || (activeChannelID == nil && playingChannelIDs.isEmpty && !inLeaveGrace)
     }
 
     public init(
@@ -368,6 +378,8 @@ public final class WebChannelSessionPool {
 
     isolated deinit {
         playbackPollTask?.cancel()
+        idleEvictionTask?.cancel()
+        recentLeaveGraceTask?.cancel()
         memoryPressureSource?.cancel()
         memoryPressureSource = nil
         for task in pendingPreconnectTasks.values {
@@ -564,7 +576,25 @@ public final class WebChannelSessionPool {
         if activeChannelID == channelID {
             activeChannelID = nil
         }
+        scheduleLeavePollGrace()
         reconcilePlaybackPolling()
+    }
+
+    private func scheduleLeavePollGrace() {
+        guard leavePollGraceSeconds > 0, !sessionsByID.isEmpty else { return }
+        let grace = leavePollGraceSeconds
+        recentLeaveGraceUntil = Date().addingTimeInterval(grace)
+        recentLeaveGraceTask?.cancel()
+        recentLeaveGraceTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(max(1, Int((grace * 1000).rounded()))))
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.recentLeaveGraceUntil = nil
+            self.reconcilePlaybackPolling()
+        }
     }
 
     private func pauseHiddenVideoChannelIfNotPiPOrExternal(_ channelID: String, session: CachedWebChannelSession) {
@@ -572,10 +602,14 @@ public final class WebChannelSessionPool {
         remaining.remove(channelID)
         setPlayingChannelIDs(remaining)
         let webView = session.webView
-        webView.evaluateJavaScript(Self.pauseIfNotPiPOrExternalJS) { [weak self] result, error in
+        webView.evaluateJavaScript(Self.pauseIfNotPiPOrExternalJS) { [weak self] result, _ in
             let keptPlaying = (result as? Bool) == false
             Task { @MainActor [weak self] in
-                guard let self, self.sessionsByID[channelID]?.webView === webView else { return }
+                guard let self,
+                      self.sessionsByID[channelID]?.webView === webView,
+                      self.activeChannelID != channelID else {
+                    return
+                }
                 if keptPlaying {
                     self.pipOrExternalPlaybackChannelIDs.insert(channelID)
                     var restored = self.playingChannelIDs
@@ -583,9 +617,7 @@ public final class WebChannelSessionPool {
                     self.setPlayingChannelIDs(restored)
                     return
                 }
-                if error == nil {
-                    webView.pauseAllMediaPlayback()
-                }
+                webView.pauseAllMediaPlayback()
             }
         }
     }
@@ -751,11 +783,12 @@ public final class WebChannelSessionPool {
         const trackedMedia = new WeakSet();
         const mediaRefs = [];
         const audioCtxRefs = [];
-        const trackedCtx = new WeakSet();
+        let trackedCtx = new WeakSet();
         let pendingTimer = null;
         let lastEvent = 'init';
         let lastPlaying = false;
         let lastAudible = false;
+        let enforcedMuted = false;
 
         function isElementAudible(el) {
             return !!el && !el.paused && !el.ended && !el.muted && el.volume > 0;
@@ -763,7 +796,11 @@ public final class WebChannelSessionPool {
 
         function recordMedia(el) {
             try {
-                if (!el || trackedMedia.has(el)) { return; }
+                if (!el) { return; }
+                if (enforcedMuted && (el.tagName === 'VIDEO' || el.tagName === 'AUDIO')) {
+                    try { el.muted = true; } catch (e) {}
+                }
+                if (trackedMedia.has(el)) { return; }
                 trackedMedia.add(el);
                 if (typeof WeakRef === 'function') {
                     mediaRefs.push(new WeakRef(el));
@@ -954,6 +991,7 @@ public final class WebChannelSessionPool {
                 }
             } catch (e) {}
             let pipOrExternal = false;
+            let anyUnmuted = false;
             try {
                 const mediaList = Array.from(allMediaSet(false));
                 const playingEls = mediaList.filter(el => !el.paused && !el.ended);
@@ -967,8 +1005,10 @@ public final class WebChannelSessionPool {
                 }
                 if (playingEls.length > 0) {
                     audible = playingEls.some(el => isElementAudible(el));
+                    anyUnmuted = playingEls.some(el => !el.muted && el.volume > 0);
                 } else if (sourceEl) {
                     audible = isElementAudible(sourceEl);
+                    anyUnmuted = !sourceEl.muted && sourceEl.volume > 0;
                 } else {
                     // Never infer audible=true from navigator.mediaSession.playbackState alone when no media element is playing.
                     audible = false;
@@ -976,7 +1016,7 @@ public final class WebChannelSessionPool {
                 pipOrExternal = isPiPOrExternalActive(mediaList);
             } catch (e) {}
             lastAudible = audible;
-            return { event: eventHint, playing, audible, pipOrExternal, title, artist, artwork, duration, currentTime };
+            return { event: eventHint, playing, audible, anyUnmuted, pipOrExternal, title, artist, artwork, duration, currentTime };
         }
 
         function postNow(payload) {
@@ -1025,11 +1065,20 @@ public final class WebChannelSessionPool {
             document.addEventListener('volumechange', e => {
                 const target = e && e.target;
                 if (!target || (target.tagName !== 'VIDEO' && target.tagName !== 'AUDIO')) { return; }
-                if (target.paused || target.ended) { return; }
+                const targetUnmuted = !target.muted && target.volume > 0;
+                if (targetUnmuted && enforcedMuted) {
+                    enforcedMuted = false;
+                }
+                if (target.paused || target.ended) {
+                    if (targetUnmuted) {
+                        postNow(Object.assign(readSnapshot('unmute', lastPlaying, target), { volumeChanged: true, anyUnmuted: true }));
+                    }
+                    return;
+                }
                 const playingEls = Array.from(allMediaSet()).filter(el => !el.paused && !el.ended);
                 const nowAudible = playingEls.some(el => isElementAudible(el));
                 if (nowAudible !== lastAudible) {
-                    schedulePost(nowAudible ? 'playing' : 'mute', playingEls.length > 0, target);
+                    postNow(Object.assign(readSnapshot(nowAudible ? 'playing' : 'mute', playingEls.length > 0, target), { volumeChanged: true, anyUnmuted: nowAudible }));
                 }
             }, true);
         } catch (e) {}
@@ -1114,25 +1163,26 @@ public final class WebChannelSessionPool {
             },
             setMuted(muted) {
                 const flag = !!muted;
+                enforcedMuted = flag;
                 try {
                     allMediaSet(true).forEach(el => { try { el.muted = flag; } catch (e) {} });
                 } catch (e) {}
                 return true;
             },
             togglePlayPause() {
-                const selectors = [
+                const exactSelectors = [
+                    'button[data-uia="control-play-pause-play"]',
+                    'button[data-uia="control-play-pause-pause"]',
                     '[data-testid="control-button-playpause"]',
                     '[data-testid="play-pause-button"]',
                     '.ytp-play-button',
                     'button.playback-play__pause',
                     '.btn-play',
-                    '.play-button',
-                    'button[aria-label*="Pause" i]',
-                    'button[aria-label*="Play" i]'
+                    '.play-button'
                 ];
                 const list = Array.from(allMediaSet(true));
                 const wasPlaying = list.some(el => !el.paused && !el.ended);
-                if (clickFirst(selectors)) {
+                if (clickFirst(exactSelectors)) {
                     if (!wasPlaying) { resumeAudioContexts(); }
                     return true;
                 }
@@ -1148,6 +1198,19 @@ public final class WebChannelSessionPool {
                         return true;
                     } catch (e) {}
                 }
+                try {
+                    const buttons = Array.from(document.querySelectorAll('button[aria-label]'));
+                    const safeBtn = buttons.find(btn => {
+                        const label = String(btn.getAttribute('aria-label') || '').trim();
+                        if (/autoplay|playlist|airplay|display|replay/i.test(label)) { return false; }
+                        return /^(play|pause)(\\s|$)/i.test(label);
+                    });
+                    if (safeBtn && typeof safeBtn.click === 'function') {
+                        safeBtn.click();
+                        if (!wasPlaying) { resumeAudioContexts(); }
+                        return true;
+                    }
+                } catch (e) {}
                 return false;
             },
             hasAudibleMedia() {
@@ -1160,33 +1223,51 @@ public final class WebChannelSessionPool {
                 return null;
             },
             nextTrack() {
-                const selectors = [
+                const exactSelectors = [
+                    'button[data-uia="control-next"]',
+                    'button[data-uia="control-nav-next-episode"]',
                     '[data-testid="control-button-skip-forward"]',
                     '.ytp-next-button',
-                    'button[aria-label*="Next" i]',
                     '.btn_big_next',
                     '.nxt'
                 ];
-                if (clickFirst(selectors)) { return true; }
+                if (clickFirst(exactSelectors)) { return true; }
                 const primary = Array.from(allMediaSet(true)).find(el => !el.ended);
                 if (primary && Number.isFinite(primary.currentTime)) {
                     try { primary.currentTime = primary.currentTime + 10; return true; } catch (e) {}
                 }
+                try {
+                    const buttons = Array.from(document.querySelectorAll('button[aria-label]'));
+                    const safeBtn = buttons.find(btn => /^(next)(\\s|$)/i.test(String(btn.getAttribute('aria-label') || '').trim()));
+                    if (safeBtn && typeof safeBtn.click === 'function') {
+                        safeBtn.click();
+                        return true;
+                    }
+                } catch (e) {}
                 return false;
             },
             previousTrack() {
-                const selectors = [
+                const exactSelectors = [
+                    'button[data-uia="control-previous"]',
+                    'button[data-uia="control-nav-previous-episode"]',
                     '[data-testid="control-button-skip-back"]',
                     '.ytp-prev-button',
-                    'button[aria-label*="Previous" i]',
                     '.btn_big_prev',
                     '.prv'
                 ];
-                if (clickFirst(selectors)) { return true; }
+                if (clickFirst(exactSelectors)) { return true; }
                 const primary = Array.from(allMediaSet(true)).find(el => !el.ended);
                 if (primary && Number.isFinite(primary.currentTime)) {
                     try { primary.currentTime = Math.max(0, primary.currentTime - 10); return true; } catch (e) {}
                 }
+                try {
+                    const buttons = Array.from(document.querySelectorAll('button[aria-label]'));
+                    const safeBtn = buttons.find(btn => /^(previous|prev)(\\s|$)/i.test(String(btn.getAttribute('aria-label') || '').trim()));
+                    if (safeBtn && typeof safeBtn.click === 'function') {
+                        safeBtn.click();
+                        return true;
+                    }
+                } catch (e) {}
                 return false;
             },
             snapshot() {
@@ -1241,7 +1322,19 @@ public final class WebChannelSessionPool {
                 || (prevArtwork != state.nowPlayingArtworkURL)
         }
 
-        if let pipOrExternal = dict["pipOrExternal"] as? Bool {
+        if isMainFrame, dict["volumeChanged"] as? Bool == true,
+           let anyUnmuted = dict["anyUnmuted"] as? Bool,
+           anyUnmuted,
+           mutedChannelIDs.contains(channelID) {
+            mutedChannelIDs.remove(channelID)
+            recomputeAudiblePlayingChannels()
+        }
+
+        if event == "unmute" {
+            return
+        }
+
+        if isMainFrame, let pipOrExternal = dict["pipOrExternal"] as? Bool {
             if pipOrExternal {
                 pipOrExternalPlaybackChannelIDs.insert(channelID)
             } else {
@@ -1282,7 +1375,7 @@ public final class WebChannelSessionPool {
                     await self?.probeWatchHistoryIfNeeded(channelID: channelID, webView: webView, force: shouldForce)
                 }
             }
-        } else if event == "pause" || event == "ended" || explicitPlaying == false {
+        } else if isMainFrame, (event == "pause" || event == "ended" || explicitPlaying == false) {
             silentPlaybackChannelIDs.remove(channelID)
             if playingChannelIDs.contains(channelID) {
                 var remaining = playingChannelIDs
@@ -1574,7 +1667,7 @@ public final class WebChannelSessionPool {
         if persist {
             preferencesStore.preferDarkThemeOnWebChannels = enabled
         }
-        let isDark = enabled && preferredIsDarkProvider()
+        let isDark = enabled
         for session in sessionsByID.values {
             let applyColorScheme = (session.descriptor.darkTheme?.colorScheme ?? "dark") == "dark"
             let sessionIsDark = isDark && applyColorScheme
@@ -1613,7 +1706,7 @@ public final class WebChannelSessionPool {
             )
         )
         if darkThemeEnabled,
-           let script = Self.darkThemeBootstrapScript(for: session.descriptor, isDark: preferredIsDarkProvider()) {
+           let script = Self.darkThemeBootstrapScript(for: session.descriptor, isDark: true) {
             controller.addUserScript(
                 WKUserScript(
                     source: script,
@@ -1744,7 +1837,7 @@ public final class WebChannelSessionPool {
                 forMainFrameOnly: false
             )
         )
-        let effectiveDark = preferencesStore.preferDarkThemeOnWebChannels && preferredIsDarkProvider()
+        let effectiveDark = preferencesStore.preferDarkThemeOnWebChannels
         if let darkScript = Self.darkThemeBootstrapScript(for: descriptor, isDark: effectiveDark) {
             config.userContentController.addUserScript(
                 WKUserScript(
@@ -1789,9 +1882,23 @@ public final class WebChannelSessionPool {
             onNotice: { [weak self] message in
                 self?.showTransientNotice(message, for: descriptor.id)
             },
+            onDidCommit: { [weak self] _ in
+                guard let self else { return }
+                self.silentPlaybackChannelIDs.remove(descriptor.id)
+                self.pipOrExternalPlaybackChannelIDs.remove(descriptor.id)
+                if self.playingChannelIDs.contains(descriptor.id) {
+                    var remaining = self.playingChannelIDs
+                    remaining.remove(descriptor.id)
+                    self.setPlayingChannelIDs(remaining)
+                }
+            },
             onDidFinish: { [weak self] finishedWebView in
                 Task { @MainActor [weak self] in
-                    await self?.probeMediaIdentityIfNeeded(channelID: descriptor.id, webView: finishedWebView)
+                    guard let self else { return }
+                    if self.mutedChannelIDs.contains(descriptor.id) {
+                        _ = try? await finishedWebView.evaluateJavaScript(Self.setMutedMediaJS(muted: true))
+                    }
+                    await self.probeMediaIdentityIfNeeded(channelID: descriptor.id, webView: finishedWebView)
                 }
             },
             onRouteExternalURL: { [weak self] url, sourceID in
@@ -1819,6 +1926,7 @@ public final class WebChannelSessionPool {
         )
         attachObservers(to: cached)
         sessionsByID[descriptor.id] = cached
+        ensureIdleEvictionLoop()
         noteChannelActivity()
 
         let initialURL = pendingLaunchURLByID.removeValue(forKey: descriptor.id)
@@ -2227,6 +2335,7 @@ public final class WebChannelSessionPool {
         session.state.canGoForward = false
         if sessionsByID.isEmpty {
             stopPlaybackPolling()
+            stopIdleEvictionLoop()
         } else {
             reconcilePlaybackPolling()
         }
@@ -2238,6 +2347,59 @@ public final class WebChannelSessionPool {
             releaseSession(for: id)
         }
         stopPlaybackPolling()
+        stopIdleEvictionLoop()
+    }
+
+    private func ensureIdleEvictionLoop() {
+        guard idleEvictionTask == nil, !sessionsByID.isEmpty else { return }
+        let checkInterval = idleEvictionCheckInterval
+        idleEvictionTask = Task { @MainActor [weak self] in
+            defer { self?.idleEvictionTask = nil }
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: checkInterval)
+                } catch {
+                    return
+                }
+                guard let self, !Task.isCancelled else { return }
+                if self.sessionsByID.isEmpty { return }
+                _ = self.evictIdleSessions()
+            }
+        }
+    }
+
+    private func stopIdleEvictionLoop() {
+        idleEvictionTask?.cancel()
+        idleEvictionTask = nil
+    }
+
+    @discardableResult
+    public func evictIdleSessions(
+        olderThan maxIdleSeconds: TimeInterval = WebChannelSessionPool.idleSessionEvictionSeconds,
+        now: Date = Date()
+    ) -> Int {
+        let victims = sessionsByID.compactMap { id, session -> (String, CachedWebChannelSession)? in
+            guard id != activeChannelID,
+                  !playingChannelIDs.contains(id),
+                  (authPopupIDsByChannel[id]?.isEmpty ?? true),
+                  now.timeIntervalSince(session.lastActivatedAt) >= maxIdleSeconds else {
+                return nil
+            }
+            return (id, session)
+        }
+        for (id, victim) in victims {
+            let liveURL = victim.webView.url.flatMap { $0.absoluteString == "about:blank" ? nil : $0 }
+            if let snapshotURL = liveURL ?? victim.state.currentURL {
+                victim.state.currentURL = snapshotURL
+                pendingLaunchURLByID[id] = snapshotURL
+            }
+            if let y = victim.state.savedScrollY, y > 0 {
+                victim.state.pendingRestoreScrollY = y
+            }
+            webChannelLogger.info("Idle-evicting inactive web channel \(id, privacy: .public)")
+            releaseSession(for: id)
+        }
+        return victims.count
     }
 
     private func currentEffectivePollInterval() -> Duration {
@@ -3706,6 +3868,7 @@ final class WebChannelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate 
     let isVisibleProvider: @MainActor () -> Bool
     let isPlayingProvider: @MainActor () -> Bool
     let onNotice: @MainActor (String) -> Void
+    let onDidCommit: (@MainActor (WKWebView) -> Void)?
     let onDidFinish: (@MainActor (WKWebView) -> Void)?
     let onRouteExternalURL: (@MainActor (_ url: URL, _ sourceChannelID: String) -> String?)?
     let onCreateAuthPopup: (@MainActor (WKWebViewConfiguration, WebChannelDescriptor, String?) -> WKWebView?)?
@@ -3719,6 +3882,7 @@ final class WebChannelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate 
         isVisibleProvider: @escaping @MainActor () -> Bool = { true },
         isPlayingProvider: @escaping @MainActor () -> Bool = { false },
         onNotice: @escaping @MainActor (String) -> Void,
+        onDidCommit: (@MainActor (WKWebView) -> Void)? = nil,
         onDidFinish: (@MainActor (WKWebView) -> Void)? = nil,
         onRouteExternalURL: (@MainActor (_ url: URL, _ sourceChannelID: String) -> String?)? = nil,
         onCreateAuthPopup: (@MainActor (WKWebViewConfiguration, WebChannelDescriptor, String?) -> WKWebView?)? = nil
@@ -3729,6 +3893,7 @@ final class WebChannelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate 
         self.isVisibleProvider = isVisibleProvider
         self.isPlayingProvider = isPlayingProvider
         self.onNotice = onNotice
+        self.onDidCommit = onDidCommit
         self.onDidFinish = onDidFinish
         self.onRouteExternalURL = onRouteExternalURL
         self.onCreateAuthPopup = onCreateAuthPopup
@@ -3896,6 +4061,7 @@ final class WebChannelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate 
         state.nowPlayingArtworkURL = nil
         state.mediaCurrentTime = 0
         state.mediaDuration = 0
+        onDidCommit?(webView)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

@@ -25,7 +25,9 @@ public final class WatchHistoryStore {
     var canonicalHiddenFolders: [String] = []
     var canonicalPathCache: [String: String] = [:]
     static let maxCanonicalPathCacheEntries = 512
+    static let asyncSaveDebounceSeconds: TimeInterval = 1.0
     private let ioQueue = DispatchQueue(label: "com.scenaplayer.watchhistory.io", qos: .utility)
+    private var pendingAsyncSaveWorkItem: DispatchWorkItem?
 
     public init(
         appSupportDir: URL = WatchHistoryStore.defaultAppSupportDirectory(),
@@ -372,11 +374,18 @@ public final class WatchHistoryStore {
             entries: entries
         )
         let targetURL = fileURL
+        pendingAsyncSaveWorkItem?.cancel()
+        pendingAsyncSaveWorkItem = nil
         if async {
-            ioQueue.async { [weak self] in
+            let work = DispatchWorkItem { [weak self] in
                 let errMsg = Self.writeDocumentOffMain(doc, to: targetURL)
-                Task { @MainActor [weak self] in self?.lastSaveError = errMsg }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.lastSaveError = errMsg
+                }
             }
+            pendingAsyncSaveWorkItem = work
+            ioQueue.asyncAfter(deadline: .now() + Self.asyncSaveDebounceSeconds, execute: work)
         } else {
             lastSaveError = ioQueue.sync { Self.writeDocumentOffMain(doc, to: targetURL) }
         }

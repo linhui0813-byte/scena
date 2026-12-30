@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LibraryPlugin
 import PodcastsPlugin
@@ -615,5 +616,25 @@ struct TheaterChromeTests {
         model.session.open(url: URL(fileURLWithPath: "/tmp/does-not-exist-sample.mp4"), autoPlay: false)
         let after = model.visibleSidebarShortcuts.map(\.sidebarID)
         #expect(after == before)
+    }
+
+    @Test("Track B audit: TheaterKeyboardMonitor matches Cmd+Z by layout-independent character")
+    @MainActor
+    func layoutIndependentCmdZ() throws {
+        // keyCode 16 (Y on QWERTY, Z on QWERTZ) with character "z" must trigger .wallUndoTrash.
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "z",
+            charactersIgnoringModifiers: "z",
+            isARepeat: false,
+            keyCode: 16
+        ))
+        #expect(TheaterKeyboardMonitor.mapEvent(event, scope: .tubeWall) == .wallUndoTrash)
+        #expect(TheaterKeyboardMonitor.mapEvent(event, scope: .cinema) == nil)
     }
 }

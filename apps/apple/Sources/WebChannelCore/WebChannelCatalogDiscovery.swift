@@ -7,10 +7,15 @@ enum WebChannelCatalogDiscovery {
         let errors: [String: String]
     }
 
+    static func defaultBundledChannelsDirectory() -> URL? {
+        Bundle.main.resourceURL?.appendingPathComponent("Plugins/streaming/channels", isDirectory: true)
+    }
+
     static func discoverAll(
         channelsDir: URL,
         legacyPluginsDir: URL,
-        reservedPluginIDs: Set<String>
+        reservedPluginIDs: Set<String>,
+        bundledChannelsDir: URL? = WebChannelCatalogDiscovery.defaultBundledChannelsDirectory()
     ) -> ScanResult {
         var nextErrors: [String: String] = [:]
         var nextList: [DiscoveredWebChannel] = []
@@ -70,6 +75,7 @@ enum WebChannelCatalogDiscovery {
             legacyPluginsDir,
             manifestNames: ["plugin.json"],
             isLegacyFallback: true,
+            isBundledFallback: false,
             reservedPluginIDs: reservedPluginIDs,
             intoList: &nextList,
             map: &nextMap,
@@ -78,6 +84,22 @@ enum WebChannelCatalogDiscovery {
             errors: &nextErrors
         )
 
+        // Read-only app bundle fallback: Resources/Plugins/streaming/channels/*/{channel,plugin}.json.
+        if let bundledChannelsDir {
+            scanDirectory(
+                bundledChannelsDir,
+                manifestNames: ["channel.json", "plugin.json"],
+                isLegacyFallback: true,
+                isBundledFallback: true,
+                reservedPluginIDs: reservedPluginIDs,
+                intoList: &nextList,
+                map: &nextMap,
+                seenIDsLower: &seenIDsLower,
+                seenStores: &seenStores,
+                errors: &nextErrors
+            )
+        }
+
         return ScanResult(channels: nextList, byID: nextMap, errors: nextErrors)
     }
 
@@ -85,6 +107,7 @@ enum WebChannelCatalogDiscovery {
         _ root: URL,
         manifestNames: [String],
         isLegacyFallback: Bool,
+        isBundledFallback: Bool = false,
         reservedPluginIDs: Set<String>,
         intoList list: inout [DiscoveredWebChannel],
         map: inout [String: DiscoveredWebChannel],
@@ -129,6 +152,10 @@ enum WebChannelCatalogDiscovery {
                     continue
                 }
                 if seenIDsLower.contains(lowerID) || (lowerDescID != lowerID && seenIDsLower.contains(lowerDescID)) {
+                    // User Channels/ (and built-ins / legacy user overrides) always win silently over bundled fallback.
+                    if isBundledFallback {
+                        continue
+                    }
                     // On ID clash between Channels/ and legacy Plugins/, Channels/ wins silently.
                     if isLegacyFallback,
                        let winner = map.first(where: { $0.key.lowercased() == lowerID })?.value,
@@ -139,6 +166,9 @@ enum WebChannelCatalogDiscovery {
                     continue
                 }
                 if let storeConflict = seenStores[channel.descriptor.isolatedDataStoreID] {
+                    if isBundledFallback {
+                        continue
+                    }
                     errors[errorKey] = "isolatedDataStoreID '\(channel.descriptor.isolatedDataStoreID.uuidString)' conflicts with '\(storeConflict)'."
                     continue
                 }

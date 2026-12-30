@@ -309,11 +309,11 @@ struct ScenaTests {
         manager.register(lib)
 
         lib.store.addFolder(mediaDir)
-        for _ in 0..<20 where lib.store.items.count < 2 {
+        for _ in 0..<20 where lib.store.items.count < 3 {
             try await Task.sleep(for: .milliseconds(50))
         }
 
-        #expect(lib.store.items.count == 2)
+        #expect(lib.store.items.count == 3)
         lib.store.searchQuery = "alpha"
         #expect(lib.store.filteredItems.count == 1)
         #expect(lib.store.filteredItems.first?.title == "Alpha_Talk")
@@ -329,14 +329,14 @@ struct ScenaTests {
         #expect(sections[0].title == "Watch")
         #expect(sections[0].items.map(\.id) == [LibraryPlugin.allVideosSidebarID])
         #expect(sections[0].items[0].title == "Library")
-        #expect(sections[0].items[0].badgeCount == 2)
+        #expect(sections[0].items[0].badgeCount == 3)
 
         // Filter Continue Watching and folder source directly on store.
         lib.store.selectedFilter = .continueWatching
         #expect(lib.store.filteredItems.count == 1)
         lib.store.selectedFilter = .allVideos
         lib.store.selectedFolderPath = mediaDir.standardizedFileURL.path
-        #expect(lib.store.filteredItems.count == 2)
+        #expect(lib.store.filteredItems.count == 3)
 
         // Remove source; badge hides (nil) when count is 0.
         lib.store.removeFolder(mediaDir.standardizedFileURL)

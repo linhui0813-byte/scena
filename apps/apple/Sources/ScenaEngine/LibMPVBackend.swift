@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ImageIO
 import os
 import QuartzCore
 
@@ -56,6 +57,7 @@ private let mpvWakeupThunk: LibMPVLoader.WakeupCallbackFn = { rawCtx in
 @MainActor
 public final class LibMPVBackend: MediaEngine {
     nonisolated public static let supportsVideoRendering = true
+    nonisolated public static let surfaceDetachedNotification = Notification.Name("ScenaLibMPVSurfaceDetached")
     public let backendKind: BackendKind = .libmpv
     public weak var delegate: MediaEngineDelegate?
     public var estimatedBitrateProvider: ((URL) -> Double?)?
@@ -120,6 +122,7 @@ public final class LibMPVBackend: MediaEngine {
     private var currentTracks: [MediaTrack] = []
     private var audioTrackOptions: [AudioTrackOption] = []
     private var embeddedSubtitleOptions: [EmbeddedSubtitleOption] = []
+    private var activeEmbeddedSubtitleID: String?
     private var currentAudioSampleRate: Double?
     private var currentAudioChannels: Int?
     private var currentAudioCodec: String?
@@ -318,6 +321,7 @@ public final class LibMPVBackend: MediaEngine {
         activeSurfaceToken = 0
         videoRestoreAttempts = 0
         renderBridge.detachRenderContext()
+        NotificationCenter.default.post(name: Self.surfaceDetachedNotification, object: self)
     }
 
     public func updateSurfaceAspectFill(_ aspectFill: Bool) {
@@ -427,6 +431,44 @@ public final class LibMPVBackend: MediaEngine {
         swLayer.contentsGravity = lastVideoAspectFitMode ? .resizeAspect : .resizeAspectFill
         swLayer.contents = image
         CATransaction.commit()
+    }
+
+    private func isAttachedWindowVisibleToCompositor() -> Bool {
+        guard let view = attachedOwner as? NSView else {
+            return attachedOwner != nil
+        }
+        guard let window = view.window else {
+            return false
+        }
+        return window.isVisible
+            && !window.isMiniaturized
+            && window.occlusionState.contains(.visible)
+    }
+
+    nonisolated static func shouldFlushPendingLoadWithoutOpenGLContext(
+        hasAttachedOwner: Bool,
+        isWindowVisible: Bool,
+        isAppHidden: Bool,
+        elapsedSeconds: Double
+    ) -> Bool {
+        if !hasAttachedOwner { return true }
+        if isAppHidden || !isWindowVisible { return true }
+        return elapsedSeconds >= 3.0
+    }
+
+    /// Captures the current clean video frame (without subtitles) from libmpv via `screenshot-to-file`.
+    public func captureCurrentFrame() -> CGImage? {
+        guard let loader, let handle = mpvHandle, hasFileLoaded else { return nil }
+        let tmpURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scena-mpv-shot-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: tmpURL) }
+        let rc = loader.command(handle, ["screenshot-to-file", tmpURL.path, "video"])
+        guard rc >= 0,
+              let src = CGImageSourceCreateWithURL(tmpURL as CFURL, nil),
+              let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+            return nil
+        }
+        return cg
     }
 
     /// Headless software frame capture helper (used by automated tests & offscreen fallback).
@@ -599,6 +641,7 @@ public final class LibMPVBackend: MediaEngine {
         currentAudioCodec = nil
         audioTrackOptions = []
         embeddedSubtitleOptions = []
+        activeEmbeddedSubtitleID = nil
         currentTracks = []
 
         let info = MediaInfo(
@@ -676,33 +719,42 @@ public final class LibMPVBackend: MediaEngine {
         } else {
             pendingLoadFallbackTask?.cancel()
             pendingLoadFallbackTask = Task { @MainActor [weak self] in
-                do {
-                    try await Task.sleep(for: .seconds(1.0))
-                } catch {
-                    return
-                }
-                guard let self,
-                      !Task.isCancelled,
-                      self.loadGeneration == activeGen,
-                      self.pendingLoad != nil else {
-                    return
-                }
-                // Headless caller with no surface owner after 1s: transition explicitly to SW so
-                // any later surface attach keeps layer visibility consistent with the SW context.
-                if !self.renderBridge.isRenderReady {
-                    guard self.attachedOwner == nil else {
-                        // An OpenGL surface owner IS attached but has not drawn yet — wait for context
-                        // creation (or explicit GL failure fallback) instead of racing loadfile blind.
+                // Recheck occlusion/hidden state quickly at 1s; if visible GL still hasn't drawn by 3s,
+                // transition explicitly to SW so pendingLoad never stalls forever.
+                for step in 1...3 {
+                    do {
+                        try await Task.sleep(for: .seconds(1.0))
+                    } catch {
                         return
                     }
+                    guard let self,
+                          !Task.isCancelled,
+                          self.loadGeneration == activeGen,
+                          self.pendingLoad != nil else {
+                        return
+                    }
+                    if self.renderBridge.isRenderReady {
+                        self.syncSWFallbackFlagWithRenderBridge()
+                        self.flushPendingLoadIfNeeded()
+                        return
+                    }
+                    let isVisible = self.isAttachedWindowVisibleToCompositor()
+                    let isHidden = NSApp?.isHidden ?? false
+                    let shouldFlush = Self.shouldFlushPendingLoadWithoutOpenGLContext(
+                        hasAttachedOwner: self.attachedOwner != nil,
+                        isWindowVisible: isVisible,
+                        isAppHidden: isHidden,
+                        elapsedSeconds: Double(step)
+                    )
+                    guard shouldFlush else { continue }
                     self.isSWFallbackActive = true
                     guard self.renderBridge.ensureSoftwareContext() else { return }
                     self.syncSWFallbackFlagWithRenderBridge()
+                    self.syncLayerVisibilityAndGravity()
                     self.logActiveRenderBackend(.software)
-                } else {
-                    self.syncSWFallbackFlagWithRenderBridge()
+                    self.flushPendingLoadIfNeeded()
+                    return
                 }
-                self.flushPendingLoadIfNeeded()
             }
         }
 
@@ -867,11 +919,12 @@ public final class LibMPVBackend: MediaEngine {
         delegate?.engineDidUpdateTrackOptions(
             audio: audioTrackOptions,
             embeddedSubtitles: embeddedSubtitleOptions,
-            activeEmbeddedSubtitleID: nil
+            activeEmbeddedSubtitleID: activeEmbeddedSubtitleID
         )
     }
 
     public func selectEmbeddedSubtitle(id: String?) {
+        activeEmbeddedSubtitleID = id
         guard let loader, let handle = mpvHandle else { return }
         _ = loader.setPropertyString(handle, name: "sid", value: id ?? "no")
     }
@@ -936,6 +989,7 @@ public final class LibMPVBackend: MediaEngine {
         currentTracks = []
         audioTrackOptions = []
         embeddedSubtitleOptions = []
+        activeEmbeddedSubtitleID = nil
         currentMediaInfo = nil
         hasObservedBufferState = false
         lastObservedBufferPercent = 0
@@ -1424,6 +1478,7 @@ public final class LibMPVBackend: MediaEngine {
         currentTracks = parsedTracks
         audioTrackOptions = audioOpts
         embeddedSubtitleOptions = subOpts
+        activeEmbeddedSubtitleID = activeSubID
         emitCurrentMetadata()
 
         if hasFileLoaded || !rawTracks.isEmpty {

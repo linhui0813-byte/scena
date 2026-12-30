@@ -107,6 +107,26 @@ public enum FrameScreenshotExporter {
             throw FrameScreenshotError.frameDecodeFailed(error.localizedDescription)
         }
 
+        return try capture(
+            image: rawImage,
+            title: title,
+            at: seconds,
+            saveToDisk: saveToDisk,
+            outputDirectory: outputDirectory,
+            subtitleLines: subtitleLines,
+            appearance: appearance
+        )
+    }
+
+    public static func capture(
+        image rawImage: CGImage,
+        title: String,
+        at seconds: Double,
+        saveToDisk: Bool = true,
+        outputDirectory: URL? = nil,
+        subtitleLines: [String] = [],
+        appearance: SubtitleAppearance? = nil
+    ) throws -> FrameScreenshotResult {
         let finalImage: CGImage
         if subtitleLines.isEmpty {
             finalImage = rawImage

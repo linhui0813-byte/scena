@@ -1103,12 +1103,13 @@ public final class AppModel {
 
     public func syncPowerAssertion() {
         let playingWebIsAudio: Bool?
-        if let firstPlaying = webChannelPool.playingChannelIDs.first {
-            let desc = webChannelsPlugin.catalogStore.descriptor(for: firstPlaying)
-            let cat = desc?.resolvedCategory
-            playingWebIsAudio = (cat == .music || cat == .reading)
-        } else {
+        if webChannelPool.playingChannelIDs.isEmpty {
             playingWebIsAudio = nil
+        } else {
+            playingWebIsAudio = webChannelPool.playingChannelIDs.allSatisfy { id in
+                let cat = webChannelsPlugin.catalogStore.descriptor(for: id)?.resolvedCategory
+                return cat == .music || cat == .reading
+            }
         }
         let level = PlaybackPowerAssertionController.resolveLevel(
             cinemaPlaying: session.isPlaying,
@@ -1760,7 +1761,7 @@ public final class AppModel {
 
     static func supportedOpenContentTypes() -> [UTType] {
         var types: [UTType] = [.movie, .audiovisualContent, .audio, .mpeg4Movie, .quickTimeMovie, .mp3, .mpeg4Audio, .wav, .aiff]
-        for ext in ["flac", "m4b", "caf", "alac"] {
+        for ext in ["flac", "m4b", "caf", "alac", "mkv", "webm", "avi", "flv", "wmv", "ogv", "m2ts", "ts"] {
             if let utType = UTType(filenameExtension: ext), !types.contains(utType) {
                 types.append(utType)
             }
@@ -2879,7 +2880,22 @@ public final class AppModel {
         let sharedSession = preconnectSession
         Task.detached(priority: .utility) {
             // Warms OS DNS + URLSession/AVFoundation TLS session tickets; libmpv uses FFmpeg sockets.
-            _ = try? await sharedSession.data(for: request)
+            if let (bytes, response) = try? await sharedSession.bytes(for: request) {
+                if let http = response as? HTTPURLResponse,
+                   let lenStr = http.value(forHTTPHeaderField: "Content-Length"),
+                   let len = Int64(lenStr), len > 0 {
+                    bytes.task.cancel()
+                    return
+                }
+                do {
+                    for try await _ in bytes {
+                        bytes.task.cancel()
+                        break
+                    }
+                } catch {
+                    bytes.task.cancel()
+                }
+            }
         }
     }
 

@@ -163,7 +163,7 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func hideStandardWindow(_ window: NSWindow, hideAppWhenDone: Bool) {
+    private func hideStandardWindow(_ window: NSWindow) {
         let winID = ObjectIdentifier(window)
         if window.styleMask.contains(.fullScreen) {
             pendingFullScreenHideIDs.insert(winID)
@@ -237,7 +237,7 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
             // 1. Hide all visible standard Scena windows (never touching menu bar or HUD panels).
             let windowsToHide = visibleStandardWindows()
             for win in windowsToHide {
-                hideStandardWindow(win, hideAppWhenDone: false)
+                hideStandardWindow(win)
             }
             // 2. Pause video while allowing audio/music/podcasts to keep playing in the tray.
             Self.boundModel?.handleMainWindowWillClose(hasVisibleMiniPlayer: false)
@@ -281,7 +281,7 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
             }
             let wasFullScreen = keyWindow.styleMask.contains(.fullScreen)
             let hasOtherVisible = sharedDelegate?.visibleStandardWindows(excluding: keyWindow).isEmpty == false
-            sharedDelegate?.hideStandardWindow(keyWindow, hideAppWhenDone: !hasOtherVisible)
+            sharedDelegate?.hideStandardWindow(keyWindow)
             boundModel?.handleMainWindowWillClose(hasVisibleMiniPlayer: hasVisibleMiniPlayer)
             if !wasFullScreen && !hasOtherVisible {
                 NSApp?.hide(nil)
@@ -423,6 +423,7 @@ struct ScenaSwiftUIApp: App {
             height: ScenaTokens.Space.settingsMinHeight
         )
         .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         MenuBarExtra(isInserted: $appModel.showMenuBarIcon) {
             TrayPopoverView(app: appModel, updater: appDelegate.updater)

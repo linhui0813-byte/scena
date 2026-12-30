@@ -282,15 +282,24 @@ extension LibraryStore {
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: ArtworkRole.frame.maxPixelSize, height: 270)
         let cmTime = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
-        return await withCheckedContinuation { continuation in
-            generator.generateCGImageAsynchronously(for: cmTime) { cgImage, _, _ in
-                if let cgImage {
-                    let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
-                    continuation.resume(returning: image)
-                } else {
-                    continuation.resume(returning: nil)
+        final class GeneratorBox: @unchecked Sendable {
+            let generator: AVAssetImageGenerator
+            init(_ generator: AVAssetImageGenerator) { self.generator = generator }
+        }
+        let box = GeneratorBox(generator)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                box.generator.generateCGImageAsynchronously(for: cmTime) { cgImage, _, _ in
+                    if let cgImage {
+                        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+                        continuation.resume(returning: image)
+                    } else {
+                        continuation.resume(returning: nil)
+                    }
                 }
             }
+        } onCancel: {
+            box.generator.cancelAllCGImageGeneration()
         }
     }
 

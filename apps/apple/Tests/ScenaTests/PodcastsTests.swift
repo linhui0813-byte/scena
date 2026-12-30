@@ -168,4 +168,63 @@ struct PodcastsTests {
         let listExit = CLIRunner.runIfRequested(arguments: ["scena", "--podcasts-list", "--json"])
         #expect(listExit == 0)
     }
+
+    @Test("Track B audit: PodcastStore throttles progress sync and retains downloaded rolled-off episodes")
+    @MainActor
+    func progressThrottleAndDownloadedRetention() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scena-pod-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let store = PodcastStore(storageDirectory: tmp)
+        let feedV1 = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>Audit Pod</title><link>https://example.com</link>
+        <item><title>Old Downloaded Ep</title><guid>ep-old</guid><enclosure url="https://example.com/old.mp3" type="audio/mpeg"/></item>
+        <item><title>Current Ep</title><guid>ep-cur</guid><enclosure url="https://example.com/cur.mp3" type="audio/mpeg"/></item>
+        </channel></rss>
+        """
+        let feedURL = tmp.appendingPathComponent("feed.xml")
+        try Data(feedV1.utf8).write(to: feedURL)
+        let show = try store.loadFixtureFeed(from: feedURL)
+        let oldEp = try #require(show.episodes.first(where: { $0.guid == "ep-old" }))
+        let curEp = try #require(show.episodes.first(where: { $0.guid == "ep-cur" }))
+
+        // Mark ep-old as downloaded locally.
+        let localFile = tmp.appendingPathComponent("old.mp3")
+        try Data("audio".utf8).write(to: localFile)
+        store.mutateEpisode(id: oldEp.id) { ep, _ in
+            ep.localFilePath = localFile.path
+            ep.downloadState = .downloaded
+        }
+
+        // Feed rolls off ep-old; retention keeps it.
+        let feedV2 = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>Audit Pod</title><link>https://example.com</link>
+        <item><title>Current Ep</title><guid>ep-cur</guid><enclosure url="https://example.com/cur.mp3" type="audio/mpeg"/></item>
+        <item><title>New Ep</title><guid>ep-new</guid><enclosure url="https://example.com/new.mp3" type="audio/mpeg"/></item>
+        </channel></rss>
+        """
+        try Data(feedV2.utf8).write(to: feedURL)
+        let parsedV2 = try PodcastFeedParser.parseLocalFixture(fileURL: feedURL)
+        try store.addAndRefreshParsedShow(parsedV2)
+        let updated = try #require(store.shows.first(where: { $0.id == show.id }))
+        #expect(updated.episodes.contains(where: { $0.guid == "ep-old" && $0.localFilePath == localFile.path }))
+        #expect(updated.episodes.contains(where: { $0.guid == "ep-new" }))
+
+        // Throttle progress sync to >= 5s intervals; forceSyncHistory bypasses throttle.
+        var syncCalls = 0
+        store.onSyncEpisodeHistory = { _, _, _, _, _ in syncCalls += 1 }
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        store.updateEpisodeProgress(episodeID: curEp.id, seconds: 10, duration: 1000, now: t0)
+        store.updateEpisodeProgress(episodeID: curEp.id, seconds: 11, duration: 1000, now: t0.addingTimeInterval(0.25))
+        store.updateEpisodeProgress(episodeID: curEp.id, seconds: 12, duration: 1000, now: t0.addingTimeInterval(4.5))
+        #expect(syncCalls == 1)
+        store.updateEpisodeProgress(episodeID: curEp.id, seconds: 15, duration: 1000, now: t0.addingTimeInterval(5.1))
+        #expect(syncCalls == 2)
+        store.updateEpisodeProgress(episodeID: curEp.id, seconds: 16, duration: 1000, forceSyncHistory: true, now: t0.addingTimeInterval(5.5))
+        #expect(syncCalls == 3)
+    }
 }

@@ -33,6 +33,7 @@ public final class AVFoundationBackend: MediaEngine {
     private var legibleGroup: AVMediaSelectionGroup?
     private var legibleOptionMap: [String: AVMediaSelectionOption] = [:]
     private var audioTrackOptions: [AudioTrackOption] = []
+    private var audioAssetTracksByOptionID: [String: AVAssetTrack] = [:]
     private var embeddedSubtitleOptions: [EmbeddedSubtitleOption] = []
     public private(set) var lastRequestedEmbeddedSubtitleID: String?
     public private(set) var embeddedSubtitleSelectCallCount: Int = 0
@@ -148,13 +149,13 @@ public final class AVFoundationBackend: MediaEngine {
             NotificationCenter.default.removeObserver(endToken)
             endObserverToken = nil
         }
-        if let token = timeObserverToken {
-            player.removeTimeObserver(token)
-            timeObserverToken = nil
-        }
         if let failedToken = failedObserverToken {
             NotificationCenter.default.removeObserver(failedToken)
             failedObserverToken = nil
+        }
+        if let token = timeObserverToken {
+            player.removeTimeObserver(token)
+            timeObserverToken = nil
         }
 
         let safeRate = PlaybackRatePreset.clamp(rate)
@@ -456,6 +457,14 @@ public final class AVFoundationBackend: MediaEngine {
             return
         }
         item.select(option, in: group)
+        if audioDSPAvailable {
+            let matchedTrack = audioAssetTracksByOptionID[id]
+                ?? item.tracks.first(where: { $0.isEnabled && $0.assetTrack?.mediaType == .audio })?.assetTrack
+            if let matchedTrack {
+                primaryAudioTrack = matchedTrack
+                audioDSPProcessor.rebind(to: item, audioTrack: matchedTrack)
+            }
+        }
         audioTrackOptions = audioTrackOptions.map { existing in
             AudioTrackOption(
                 id: existing.id,
@@ -503,6 +512,7 @@ public final class AVFoundationBackend: MediaEngine {
     private func clearSelectionCaches() {
         audibleGroup = nil
         audibleOptionMap.removeAll()
+        audioAssetTracksByOptionID.removeAll()
         legibleGroup = nil
         legibleOptionMap.removeAll()
         audioTrackOptions.removeAll()
@@ -533,6 +543,10 @@ public final class AVFoundationBackend: MediaEngine {
         if let endToken = endObserverToken {
             NotificationCenter.default.removeObserver(endToken)
             endObserverToken = nil
+        }
+        if let failedToken = failedObserverToken {
+            NotificationCenter.default.removeObserver(failedToken)
+            failedObserverToken = nil
         }
         if let token = timeObserverToken {
             player.removeTimeObserver(token)
@@ -782,7 +796,8 @@ public final class AVFoundationBackend: MediaEngine {
                 audible: loadedAudibleGroup,
                 legible: loadedLegibleGroup,
                 currentItem: player.currentItem,
-                defaultAudioCodecLabel: firstAudioCodecLabel
+                defaultAudioCodecLabel: firstAudioCodecLabel,
+                assetAudioTracks: avTracks.filter { $0.mediaType == .audio }
             )
 
             delegate?.engineDidUpdateDuration(durationSeconds)
@@ -813,7 +828,8 @@ public final class AVFoundationBackend: MediaEngine {
         audible: AVMediaSelectionGroup?,
         legible: AVMediaSelectionGroup?,
         currentItem: AVPlayerItem?,
-        defaultAudioCodecLabel: String? = nil
+        defaultAudioCodecLabel: String? = nil,
+        assetAudioTracks: [AVAssetTrack] = []
     ) {
         clearSelectionCaches()
         audibleGroup = audible
@@ -832,6 +848,9 @@ public final class AVFoundationBackend: MediaEngine {
                 )
                 let id = "\(index):\(rawTag ?? "und"):\(displayName)"
                 audibleOptionMap[id] = option
+                if index < assetAudioTracks.count {
+                    audioAssetTracksByOptionID[id] = assetAudioTracks[index]
+                }
                 audioTrackOptions.append(
                     AudioTrackOption(
                         id: id,

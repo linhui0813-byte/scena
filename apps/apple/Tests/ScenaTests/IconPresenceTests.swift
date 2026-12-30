@@ -622,5 +622,25 @@ struct IconPresenceTests {
         if !systemSuppressed {
             #expect(controller.isAnimating)
         }
+
+        // Auxiliary window closing mid-fullscreen-transition must NOT clear fullscreen suspension.
+        let mainWin = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        let auxWin = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        let mainID = ObjectIdentifier(mainWin)
+        let auxID = ObjectIdentifier(auxWin)
+        controller.handleWillEnterFullScreen(windowID: mainID)
+        #expect(controller.currentPolicy.motionSuppressed)
+        controller.handleWindowWillClose(windowID: auxID, hadFullScreenStyle: false, windows: [mainWin, auxWin])
+        #expect(controller.currentPolicy.motionSuppressed)
+
+        // Failed fullscreen entry clears fullscreen suspension cleanly.
+        controller.handleDidFailToEnterFullScreen(windowID: mainID, windows: [mainWin])
+        #expect(controller.currentPolicy.motionSuppressed == systemSuppressed)
+
+        // Closing the window that was entering fullscreen clears fullscreen suspension.
+        controller.handleWillEnterFullScreen(windowID: mainID)
+        #expect(controller.currentPolicy.motionSuppressed)
+        controller.handleWindowWillClose(windowID: mainID, hadFullScreenStyle: false, windows: [mainWin])
+        #expect(controller.currentPolicy.motionSuppressed == systemSuppressed)
     }
 }

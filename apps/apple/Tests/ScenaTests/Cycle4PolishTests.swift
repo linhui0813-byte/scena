@@ -6,6 +6,7 @@ import ImageIO
 @testable import PodcastsPlugin
 @testable import ScenaApp
 import ScenaDesignSystem
+import ScenaEngine
 @testable import StreamingChannelsPlugin
 import Testing
 import TubeWallPlugin
@@ -144,7 +145,7 @@ struct Cycle4PolishTests {
         let expectedAudio: Set<String> = ["mp3", "m4a", "flac", "wav", "aiff", "m4b", "caf", "alac"]
         #expect(expectedAudio.isSubset(of: LibraryStore.audioExtensions))
         #expect(expectedAudio.isSubset(of: LibraryStore.supportedExtensions))
-        #expect(!LibraryStore.supportedExtensions.contains("mkv"))
+        #expect(LibraryStore.supportedExtensions.contains("mkv") == LibMPVBackend.supportsVideoRendering)
         #expect(LibraryStore.mediaKind(forExtension: "FLAC") == .audio)
         #expect(LibraryStore.mediaKind(forExtension: "mp4") == .video)
 

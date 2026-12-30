@@ -110,6 +110,9 @@ public final class PlayerLayerContainerView: NSView {
 
     private var pendingSingleClickTask: Task<Void, Never>?
     private var readyForDisplayObservation: NSKeyValueObservation?
+    private var currentItemStatusObservation: NSKeyValueObservation?
+    private nonisolated(unsafe) var mpvSurfaceDetachedObserver: NSObjectProtocol?
+    private var isDetachingMPV: Bool = false
     private weak var lastObservedItem: AVPlayerItem?
     private let displayReadyGenerationLock = OSAllocatedUnfairLock<UInt64>(initialState: 0)
     private var lastTransform: VideoTransform = .identity
@@ -149,11 +152,17 @@ public final class PlayerLayerContainerView: NSView {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let currentGeneration = self.displayReadyGenerationLock.withLock { $0 }
-                let currentItemID = self.playerLayer.player?.currentItem.map(ObjectIdentifier.init)
-                guard self.playerLayer.isReadyForDisplay,
-                      self.activeBackendKind == .avFoundation,
-                      currentGeneration == observedGeneration,
-                      currentItemID == observedItemID else {
+                let currentItem = self.playerLayer.player?.currentItem
+                let currentItemID = currentItem.map(ObjectIdentifier.init)
+                guard Self.shouldNotifyFirstVideoFrame(
+                    isReadyForDisplay: self.playerLayer.isReadyForDisplay,
+                    itemStatus: currentItem?.status ?? .unknown,
+                    backendKind: self.activeBackendKind,
+                    expectedItemID: observedItemID,
+                    currentItemID: currentItemID,
+                    expectedGeneration: observedGeneration,
+                    currentGeneration: currentGeneration
+                ) else {
                     return
                 }
                 self.onFirstVideoFrameReady?()
@@ -169,10 +178,31 @@ public final class PlayerLayerContainerView: NSView {
         expectedGeneration: UInt64,
         currentGeneration: UInt64
     ) -> Bool {
+        shouldNotifyFirstVideoFrame(
+            isReadyForDisplay: isReadyForDisplay,
+            itemStatus: .readyToPlay,
+            backendKind: backendKind,
+            expectedItemID: expectedItem.map(ObjectIdentifier.init),
+            currentItemID: currentItem.map(ObjectIdentifier.init),
+            expectedGeneration: expectedGeneration,
+            currentGeneration: currentGeneration
+        )
+    }
+
+    public static func shouldNotifyFirstVideoFrame(
+        isReadyForDisplay: Bool,
+        itemStatus: AVPlayerItem.Status,
+        backendKind: BackendKind,
+        expectedItemID: ObjectIdentifier?,
+        currentItemID: ObjectIdentifier?,
+        expectedGeneration: UInt64,
+        currentGeneration: UInt64
+    ) -> Bool {
         guard isReadyForDisplay,
+              itemStatus == .readyToPlay,
               backendKind == .avFoundation,
               expectedGeneration == currentGeneration,
-              expectedItem === currentItem else {
+              expectedItemID == currentItemID else {
             return false
         }
         return true
@@ -190,6 +220,10 @@ public final class PlayerLayerContainerView: NSView {
     deinit {
         pendingSingleClickTask?.cancel()
         readyForDisplayObservation?.invalidate()
+        currentItemStatusObservation?.invalidate()
+        if let token = mpvSurfaceDetachedObserver {
+            NotificationCenter.default.removeObserver(token)
+        }
     }
 
     func observeCurrentItemChange(_ item: AVPlayerItem?) -> Bool {
@@ -197,6 +231,33 @@ public final class PlayerLayerContainerView: NSView {
         if changed {
             lastObservedItem = item
             bumpDisplayReadyGeneration()
+            currentItemStatusObservation?.invalidate()
+            if let item {
+                let observedGeneration = displayReadyGenerationLock.withLock { $0 }
+                let observedItemID = ObjectIdentifier(item)
+                currentItemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
+                    guard observedItem.status == .readyToPlay else { return }
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        let currentGeneration = self.displayReadyGenerationLock.withLock { $0 }
+                        let currentItem = self.playerLayer.player?.currentItem
+                        guard Self.shouldNotifyFirstVideoFrame(
+                            isReadyForDisplay: self.playerLayer.isReadyForDisplay,
+                            itemStatus: currentItem?.status ?? .unknown,
+                            backendKind: self.activeBackendKind,
+                            expectedItemID: observedItemID,
+                            currentItemID: currentItem.map(ObjectIdentifier.init),
+                            expectedGeneration: observedGeneration,
+                            currentGeneration: currentGeneration
+                        ) else {
+                            return
+                        }
+                        self.onFirstVideoFrameReady?()
+                    }
+                }
+            } else {
+                currentItemStatusObservation = nil
+            }
         }
         return changed
     }
@@ -236,7 +297,24 @@ public final class PlayerLayerContainerView: NSView {
             boundMPVBackend?.detachSurface(owner: self)
         }
         activeBackendKind = kind
-        boundMPVBackend = mpvBackend
+        if boundMPVBackend !== mpvBackend {
+            if let token = mpvSurfaceDetachedObserver {
+                NotificationCenter.default.removeObserver(token)
+                mpvSurfaceDetachedObserver = nil
+            }
+            boundMPVBackend = mpvBackend
+            if let mpvBackend {
+                mpvSurfaceDetachedObserver = NotificationCenter.default.addObserver(
+                    forName: LibMPVBackend.surfaceDetachedNotification,
+                    object: mpvBackend,
+                    queue: .main
+                ) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        self?.reclaimMPVSurfaceIfNeeded()
+                    }
+                }
+            }
+        }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -268,7 +346,29 @@ public final class PlayerLayerContainerView: NSView {
         }
     }
 
+    public func reclaimMPVSurfaceIfNeeded() {
+        guard !isDetachingMPV,
+              window != nil,
+              activeBackendKind == .libmpv,
+              let mpv = boundMPVBackend,
+              !mpv.hasActiveSurfaceOwner() else {
+            return
+        }
+        let scale = window?.backingScaleFactor ?? 1.0
+        mpvLayer.contentsScale = scale
+        mpvSoftwareLayer.contentsScale = scale
+        ownershipToken = mpv.attachSurface(
+            glLayer: mpvLayer,
+            softwareLayer: mpvSoftwareLayer,
+            owner: self,
+            aspectFill: lastTransform.aspect == .fill
+        )
+        mpv.notifySurfaceDidResize(size: bounds.size)
+    }
+
     public func detachMPVIfNeeded() {
+        isDetachingMPV = true
+        defer { isDetachingMPV = false }
         boundMPVBackend?.detachSurface(owner: self, token: ownershipToken)
         ownershipToken = 0
     }

@@ -4,7 +4,7 @@ import Observation
 import os
 import Testing
 import TubeWallCore
-import TubeWallPlugin
+@testable import TubeWallPlugin
 import ScenaDesignSystem
 import ScenaPluginSDK
 
@@ -452,5 +452,19 @@ struct TubeWallTests {
         #expect(!wall.isAnyTilePlaying)
         #expect(controller.playingTileCount == 0)
         #expect(!controller.isStageActive)
+    }
+
+    @Test("Track B audit: TubeWall favorites scan matches supported MP4/MOV/M4V extensions")
+    func favoritesScanMatchesSupportedExtensions() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scena-wall-fav-exts-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        for name in ["a.mp4", "b.mov", "c.m4v", "d.mkv", "e.webm", "f.avi", "g.ts"] {
+            try Data("x".utf8).write(to: dir.appendingPathComponent(name))
+        }
+        let scanned = WallStageController.scanFavoriteVideoURLsOffMain(in: dir).map(\.lastPathComponent)
+        #expect(scanned == ["a.mp4", "b.mov", "c.m4v"])
     }
 }

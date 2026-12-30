@@ -3,15 +3,16 @@ import Foundation
 import Observation
 import RatingsCore
 import ScenaDesignSystem
+import ScenaEngine
 import ScenaPluginSDK
 
 @MainActor
 @Observable
 public final class LibraryStore {
-    nonisolated public static let videoExtensions: Set<String> = ["mp4", "mov", "m4v"]
-    nonisolated public static let unsupportedVideoExtensions: Set<String> = [
-        "mkv", "webm", "avi", "flv", "wmv", "ts", "mpg", "mpeg", "ogv", "3gp", "rmvb"
-    ]
+    nonisolated public static let avFoundationVideoExtensions: Set<String> = ["mp4", "mov", "m4v"]
+    nonisolated public static let libmpvVideoExtensions: Set<String> = ["mkv", "webm", "avi", "flv", "ts", "wmv", "ogv"]
+    nonisolated public static let videoExtensions: Set<String> = LibMPVBackend.supportsVideoRendering ? avFoundationVideoExtensions.union(libmpvVideoExtensions) : avFoundationVideoExtensions
+    nonisolated public static let unsupportedVideoExtensions: Set<String> = Set(["mkv", "webm", "avi", "flv", "wmv", "ts", "mpg", "mpeg", "ogv", "3gp", "rmvb"]).subtracting(videoExtensions)
     // Align with PlaybackFormatSupport.audioOnlyExtensions (adds aac; excludes ogg/opus until engine decodes them).
     nonisolated public static let audioExtensions: Set<String> = MediaFilenameParser.audioExtensions.subtracting(["ogg", "opus"])
     nonisolated public static let supportedExtensions: Set<String> = videoExtensions.union(audioExtensions)
