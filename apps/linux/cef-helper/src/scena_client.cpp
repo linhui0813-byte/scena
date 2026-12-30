@@ -17,6 +17,25 @@ namespace scena::cef {
 
 namespace {
 
+class ScenaDevToolsObserver : public CefDevToolsMessageObserver {
+public:
+    explicit ScenaDevToolsObserver(CefRefPtr<ScenaClient> owner) : owner_(std::move(owner)) {}
+
+    void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser,
+                                int message_id,
+                                bool success,
+                                const void* result,
+                                size_t result_size) override {
+        if (owner_) {
+            owner_->OnDevToolsResult(browser, message_id, success, result, result_size);
+        }
+    }
+
+private:
+    CefRefPtr<ScenaClient> owner_;
+    IMPLEMENT_REFCOUNTING(ScenaDevToolsObserver);
+};
+
 std::string json_array(const std::vector<std::string>& items) {
     std::ostringstream oss;
     oss << '[';
@@ -157,16 +176,38 @@ void ScenaClient::SetColorScheme(bool dark_mode) {
     ApplyColorScheme(b, dark_mode);
 }
 
+int ScenaClient::NextDevToolsIdLocked() {
+    if (next_devtools_id_ <= 0 || next_devtools_id_ >= 1000000000) {
+        next_devtools_id_ = 10;
+    }
+    return next_devtools_id_++;
+}
+
 void ScenaClient::ApplyColorScheme(CefRefPtr<CefBrowser> browser, bool dark_mode) {
     if (!browser || !browser->GetHost()) return;
     std::string scheme = dark_mode ? "dark" : "light";
-    if (!policy_.dark_theme_scheme.empty() && dark_mode) {
-        scheme = policy_.dark_theme_scheme;
+    std::string user_agent;
+    int media_id = 0;
+    int ua_id = 0;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!policy_.dark_theme_scheme.empty() && dark_mode) {
+            scheme = policy_.dark_theme_scheme;
+        }
+        user_agent = policy_.user_agent;
+        media_id = NextDevToolsIdLocked();
+        if (!user_agent.empty()) {
+            ua_id = NextDevToolsIdLocked();
+        }
     }
-    std::string msg = "{\"id\":1,\"method\":\"Emulation.setEmulatedMedia\",\"params\":{\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"" + scheme + "\"}]}}";
+    std::string msg = "{\"id\":" + std::to_string(media_id) +
+                      ",\"method\":\"Emulation.setEmulatedMedia\",\"params\":{\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"" +
+                      scena::ipc::json_escape(scheme) + "\"}]}}";
     browser->GetHost()->SendDevToolsMessage(msg.data(), msg.size());
-    if (!policy_.user_agent.empty()) {
-        std::string ua = "{\"id\":2,\"method\":\"Emulation.setUserAgentOverride\",\"params\":{\"userAgent\":\"" + scena::ipc::json_escape(policy_.user_agent) + "\"}}";
+    if (!user_agent.empty()) {
+        std::string ua = "{\"id\":" + std::to_string(ua_id) +
+                         ",\"method\":\"Emulation.setUserAgentOverride\",\"params\":{\"userAgent\":\"" +
+                         scena::ipc::json_escape(user_agent) + "\"}}";
         browser->GetHost()->SendDevToolsMessage(ua.data(), ua.size());
     }
     InstallDocumentStartDarkTheme(browser, dark_mode);
@@ -174,17 +215,94 @@ void ScenaClient::ApplyColorScheme(CefRefPtr<CefBrowser> browser, bool dark_mode
 
 void ScenaClient::InstallDocumentStartDarkTheme(CefRefPtr<CefBrowser> browser, bool dark_mode) {
     if (!browser || !browser->GetHost()) return;
-    std::string css_bg = dark_mode ? "color-scheme:dark;background-color:#0a0b0e;" : "color-scheme:light;";
-    std::string script = "(() => { try { document.documentElement.style.colorScheme = '" + std::string(dark_mode ? "dark" : "light") + "'; ";
-    if (dark_mode) {
-        script += "if (!document.getElementById('__scena_docstart_dark')) { const st = document.createElement('style'); st.id='__scena_docstart_dark'; st.textContent='html,body{" + css_bg + "}'; (document.head||document.documentElement).appendChild(st); } ";
-        if (!policy_.dark_theme_storage_js.empty()) {
-            script += policy_.dark_theme_storage_js + " ";
+    std::string storage_js;
+    scena::policy::DocStartPlan plan;
+    int remove_msg_id = 0;
+    int add_msg_id = 0;
+    bool is_main_browser = false;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        is_main_browser = browser_ && browser->IsSame(browser_);
+        storage_js = policy_.dark_theme_storage_js;
+        if (is_main_browser) {
+            plan = docstart_tracker_.plan(dark_mode, storage_js);
+            if (!plan.remove_id.empty()) {
+                remove_msg_id = NextDevToolsIdLocked();
+            }
+            if (plan.add_needed) {
+                add_msg_id = NextDevToolsIdLocked();
+            }
         }
     }
-    script += "} catch(_) {} })();";
-    std::string msg = "{\"id\":3,\"method\":\"Page.addScriptToEvaluateOnNewDocument\",\"params\":{\"source\":\"" + scena::ipc::json_escape(script) + "\"}}";
-    browser->GetHost()->SendDevToolsMessage(msg.data(), msg.size());
+
+    if (is_main_browser && !plan.remove_id.empty()) {
+        std::string rm = "{\"id\":" + std::to_string(remove_msg_id) +
+                         ",\"method\":\"Page.removeScriptToEvaluateOnNewDocument\",\"params\":{\"identifier\":\"" +
+                         scena::ipc::json_escape(plan.remove_id) + "\"}}";
+        browser->GetHost()->SendDevToolsMessage(rm.data(), rm.size());
+    }
+
+    std::string script;
+    if (dark_mode) {
+        script = "(() => { try { document.documentElement.style.colorScheme = 'dark'; "
+                 "if (!document.getElementById('__scena_docstart_dark')) { "
+                 "const st = document.createElement('style'); st.id='__scena_docstart_dark'; "
+                 "st.textContent='html,body{color-scheme:dark;background-color:#0a0b0e;}'; "
+                 "(document.head||document.documentElement).appendChild(st); } ";
+        if (!storage_js.empty()) {
+            script += storage_js + " ";
+        }
+        script += "} catch(_) {} })();";
+    } else {
+        script = "(() => { try { document.documentElement.style.colorScheme = 'light'; "
+                 "const st = document.getElementById('__scena_docstart_dark'); if (st) st.remove(); "
+                 "} catch(_) {} })();";
+    }
+
+    if (is_main_browser && plan.add_needed && dark_mode) {
+        std::string msg = "{\"id\":" + std::to_string(add_msg_id) +
+                          ",\"method\":\"Page.addScriptToEvaluateOnNewDocument\",\"params\":{\"source\":\"" +
+                          scena::ipc::json_escape(script) + "\"}}";
+        if (browser->GetHost()->SendDevToolsMessage(msg.data(), msg.size())) {
+            std::lock_guard<std::mutex> lock(mu_);
+            docstart_tracker_.record_add_sent(add_msg_id, storage_js);
+        }
+    }
+
+    // Apply immediately on the live main frame so dark<->light switches take effect without reload.
+    if (auto frame = browser->GetMainFrame()) {
+        frame->ExecuteJavaScript(script, frame->GetURL(), 0);
+    }
+}
+
+void ScenaClient::OnDevToolsResult(CefRefPtr<CefBrowser> browser,
+                                   int message_id,
+                                   bool success,
+                                   const void* result,
+                                   size_t result_size) {
+    std::string identifier;
+    if (success && result && result_size > 0) {
+        std::string json(static_cast<const char*>(result), result_size);
+        identifier = scena::ipc::extract_json_string(json, "identifier");
+    }
+    std::string remove_id;
+    int remove_msg_id = 0;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!docstart_tracker_.tracks_msg_id(message_id)) {
+            return;
+        }
+        remove_id = docstart_tracker_.on_add_result(message_id, identifier);
+        if (!remove_id.empty()) {
+            remove_msg_id = NextDevToolsIdLocked();
+        }
+    }
+    if (!remove_id.empty() && browser && browser->GetHost()) {
+        std::string rm = "{\"id\":" + std::to_string(remove_msg_id) +
+                         ",\"method\":\"Page.removeScriptToEvaluateOnNewDocument\",\"params\":{\"identifier\":\"" +
+                         scena::ipc::json_escape(remove_id) + "\"}}";
+        browser->GetHost()->SendDevToolsMessage(rm.data(), rm.size());
+    }
 }
 
 void ScenaClient::ApplyChannelHints(CefRefPtr<CefBrowser> browser, bool dark_mode) {
@@ -582,9 +700,15 @@ void ScenaClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
         emit_(oss.str());
     } else if (!is_popup && browser) {
         bool dark = true;
+        CefRefPtr<CefRegistration> reg;
+        if (browser->GetHost()) {
+            CefRefPtr<CefDevToolsMessageObserver> obs = new ScenaDevToolsObserver(this);
+            reg = browser->GetHost()->AddDevToolsMessageObserver(obs);
+        }
         {
             std::lock_guard<std::mutex> lock(mu_);
             dark = dark_mode_;
+            devtools_reg_ = reg;
         }
         ApplyColorScheme(browser, dark);
     }
@@ -604,6 +728,8 @@ void ScenaClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
             next_active = popup_stack_.top(browser_);
             main_ref = browser_;
         } else if (browser_ && browser && browser->IsSame(browser_)) {
+            devtools_reg_ = nullptr;
+            docstart_tracker_.reset();
             browser_ = nullptr;
             should_quit = shutting_down_ && popup_stack_.empty();
         } else if (!browser_) {

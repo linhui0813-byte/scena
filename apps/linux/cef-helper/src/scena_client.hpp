@@ -3,6 +3,7 @@
 #include "policy.hpp"
 
 #include "include/cef_client.h"
+#include "include/cef_devtools_message_observer.h"
 #include "include/cef_display_handler.h"
 #include "include/cef_life_span_handler.h"
 #include "include/cef_load_handler.h"
@@ -119,6 +120,11 @@ public:
     void ClearHostData(const std::vector<std::string>& hosts);
     void SetColorScheme(bool dark_mode);
     void InstallDocumentStartDarkTheme(CefRefPtr<CefBrowser> browser, bool dark_mode);
+    void OnDevToolsResult(CefRefPtr<CefBrowser> browser,
+                          int message_id,
+                          bool success,
+                          const void* result,
+                          size_t result_size);
     std::string BuildMediaIdentityJS() const;
 
 private:
@@ -128,6 +134,7 @@ private:
     void EmitNavState(CefRefPtr<CefBrowser> browser);
     void ApplyColorScheme(CefRefPtr<CefBrowser> browser, bool dark_mode);
     void ApplyChannelHints(CefRefPtr<CefBrowser> browser, bool dark_mode);
+    int NextDevToolsIdLocked();
 
     std::mutex mu_;
     std::string shm_path_;
@@ -140,8 +147,10 @@ private:
     float scale_factor_ = 1.0f;
     bool shutting_down_ = false;
     bool dark_mode_ = true;
+    int next_devtools_id_ = 10;
     std::atomic<uint64_t> frame_seq_{0};
     ChannelPolicy policy_;
+    scena::policy::DocStartScriptTracker docstart_tracker_;
     struct CefBrowserEq {
         bool operator()(const CefRefPtr<CefBrowser>& a, const CefRefPtr<CefBrowser>& b) const {
             return a && b && a->IsSame(b);
@@ -149,6 +158,7 @@ private:
     };
 
     CefRefPtr<CefBrowser> browser_;
+    CefRefPtr<CefRegistration> devtools_reg_;
     scena::policy::PopupStack<CefRefPtr<CefBrowser>, CefBrowserEq> popup_stack_;
     EventCallback emit_;
 

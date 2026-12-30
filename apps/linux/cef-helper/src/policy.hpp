@@ -271,4 +271,100 @@ inline std::vector<char16_t> utf8_to_utf16(const std::string& utf8) {
     return out;
 }
 
+// Tracks DevTools Page.addScriptToEvaluateOnNewDocument registration so dark-theme
+// document-start scripts are never duplicated on repeated OnLoadEnd events and are
+// always removed on dark->light switches or policy changes (even for late async replies).
+struct DocStartPlan {
+    std::string remove_id;
+    bool add_needed = false;
+};
+
+class DocStartScriptTracker {
+public:
+    DocStartPlan plan(bool dark_mode, const std::string& storage_js) {
+        DocStartPlan out;
+        desired_dark_ = dark_mode;
+        desired_storage_js_ = dark_mode ? storage_js : std::string{};
+
+        if (!dark_mode) {
+            if (!installed_id_.empty()) {
+                out.remove_id = installed_id_;
+                installed_id_.clear();
+                installed_storage_js_.clear();
+            }
+            return out;
+        }
+
+        if (!installed_id_.empty()) {
+            if (installed_storage_js_ == storage_js) {
+                return out;
+            }
+            out.remove_id = installed_id_;
+            installed_id_.clear();
+            installed_storage_js_.clear();
+        }
+        if (pending_msg_id_ != 0 && pending_storage_js_ == storage_js) {
+            return out;
+        }
+        out.add_needed = true;
+        return out;
+    }
+
+    void record_add_sent(int msg_id, const std::string& storage_js) {
+        pending_msg_id_ = msg_id;
+        pending_storage_js_ = storage_js;
+        inflight_add_ids_.push_back(msg_id);
+    }
+
+    // Returns a script identifier that must be removed immediately when the async reply
+    // arrives for a stale (light-mode or superseded) registration.
+    std::string on_add_result(int msg_id, const std::string& identifier) {
+        auto it = std::find(inflight_add_ids_.begin(), inflight_add_ids_.end(), msg_id);
+        if (it == inflight_add_ids_.end()) {
+            return {};
+        }
+        inflight_add_ids_.erase(it);
+        if (msg_id == pending_msg_id_) {
+            bool matches_desired = desired_dark_ && pending_storage_js_ == desired_storage_js_;
+            pending_msg_id_ = 0;
+            pending_storage_js_.clear();
+            if (!matches_desired || identifier.empty()) {
+                return identifier;
+            }
+            std::string displaced = installed_id_;
+            installed_id_ = identifier;
+            installed_storage_js_ = desired_storage_js_;
+            return displaced;
+        }
+        // Reply from an earlier superseded add request: remove immediately.
+        return identifier;
+    }
+
+    bool tracks_msg_id(int msg_id) const {
+        return msg_id > 0 && std::find(inflight_add_ids_.begin(), inflight_add_ids_.end(), msg_id) != inflight_add_ids_.end();
+    }
+
+    void reset() {
+        desired_dark_ = false;
+        desired_storage_js_.clear();
+        installed_id_.clear();
+        installed_storage_js_.clear();
+        pending_msg_id_ = 0;
+        pending_storage_js_.clear();
+        inflight_add_ids_.clear();
+    }
+
+    const std::string& installed_id() const { return installed_id_; }
+    int pending_msg_id() const { return pending_msg_id_; }
+
+private:
+    bool desired_dark_ = false;
+    std::string desired_storage_js_;
+    std::string installed_id_;
+    std::string installed_storage_js_;
+    int pending_msg_id_ = 0;
+    std::string pending_storage_js_;
+    std::vector<int> inflight_add_ids_;
+};
+
 }  // namespace scena::policy

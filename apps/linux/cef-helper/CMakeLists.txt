@@ -50,8 +50,9 @@ if(CEF_ROOT AND EXISTS "${CEF_ROOT}/Release/libcef.so")
             Threads::Threads
             dl
         )
+        # Load co-located libcef.so from $ORIGIN first so Chromium's DIR_MODULE finds icudtl.dat & resources.pak.
         set_target_properties(scena-cef-helper PROPERTIES
-            BUILD_RPATH "${CEF_ROOT}/Release"
+            BUILD_RPATH "$ORIGIN:${CEF_ROOT}/Release"
             INSTALL_RPATH "$ORIGIN:${CEF_ROOT}/Release"
         )
         # Copy CEF runtime files next to binary only if explicitly requested via SCENA_STAGE_CEF_RUNTIME=ON

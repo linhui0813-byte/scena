@@ -169,6 +169,58 @@ int main() {
     CHECK(scena::ipc::extract_json_double(R"({"type":"load_progress","progress":0.42})", "progress", 0.0) == 0.42);
     CHECK(scena::ipc::extract_json_string(R"({"type":"media_identity","url":"https://www.imdb.com/title/tt2543164/","payloadJSON":"{\"title\":\"Arrival\"}"})", "payloadJSON") == R"({"title":"Arrival"})");
 
-    std::cout << "OK: scena_cef_helper_tests passed (15/15 CHECK groups, NDEBUG-safe)." << std::endl;
+    // 16. DocStartScriptTracker lifecycle: initial dark install, dedup, dark->light removal,
+    // stale async reply removal, and storage JS replacement.
+    {
+        scena::policy::DocStartScriptTracker tracker;
+        auto p1 = tracker.plan(true, "localStorage.theme='dark';");
+        CHECK(p1.remove_id.empty() && p1.add_needed);
+        tracker.record_add_sent(10, "localStorage.theme='dark';");
+
+        // Repeated OnLoadEnd while pending does not queue a duplicate.
+        auto p2 = tracker.plan(true, "localStorage.theme='dark';");
+        CHECK(p2.remove_id.empty() && !p2.add_needed);
+
+        CHECK(tracker.on_add_result(10, "script-1").empty());
+        CHECK(tracker.installed_id() == "script-1");
+
+        // Repeated OnLoadEnd once installed is a no-op.
+        auto p3 = tracker.plan(true, "localStorage.theme='dark';");
+        CHECK(p3.remove_id.empty() && !p3.add_needed);
+
+        // Storage JS change replaces old ID.
+        auto p4 = tracker.plan(true, "localStorage.theme='amoled';");
+        CHECK(p4.remove_id == "script-1" && p4.add_needed);
+        tracker.record_add_sent(11, "localStorage.theme='amoled';");
+
+        // Switching to light BEFORE reply 11 arrives removes script-2 immediately upon reply.
+        auto p5 = tracker.plan(false, "localStorage.theme='amoled';");
+        CHECK(p5.remove_id.empty() && !p5.add_needed);
+        CHECK(tracker.on_add_result(11, "script-2") == "script-2");
+        CHECK(tracker.installed_id().empty());
+
+        // Switching back to dark then light removes installed ID cleanly.
+        auto p6 = tracker.plan(true, "");
+        CHECK(p6.remove_id.empty() && p6.add_needed);
+        tracker.record_add_sent(12, "");
+        CHECK(tracker.on_add_result(12, "script-3").empty());
+        auto p7 = tracker.plan(false, "");
+        CHECK(p7.remove_id == "script-3" && !p7.add_needed);
+        CHECK(tracker.installed_id().empty());
+
+        // Superseded add reply (13 replaced by 14) removes 13 immediately without overwriting 14.
+        auto p8 = tracker.plan(true, "a");
+        CHECK(p8.add_needed);
+        tracker.record_add_sent(13, "a");
+        auto p9 = tracker.plan(true, "b");
+        CHECK(p9.add_needed);
+        tracker.record_add_sent(14, "b");
+        CHECK(tracker.on_add_result(13, "script-stale") == "script-stale");
+        CHECK(tracker.pending_msg_id() == 14);
+        CHECK(tracker.on_add_result(14, "script-fresh").empty());
+        CHECK(tracker.installed_id() == "script-fresh");
+    }
+
+    std::cout << "OK: scena_cef_helper_tests passed (16/16 CHECK groups, NDEBUG-safe)." << std::endl;
     return 0;
 }
