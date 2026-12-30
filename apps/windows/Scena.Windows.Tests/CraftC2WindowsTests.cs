@@ -170,4 +170,40 @@ public sealed class CraftC2WindowsTests
         Assert.Contains("equalizer=f=31:", presetAf);
         Assert.Contains("equalizer=f=16000:", presetAf);
     }
+
+    [Fact]
+    public void WebChannelSessionPool_EnforcesCap_EvictsLeastRecentlyUsed_AndParsesDarkTheme()
+    {
+        var pool = new WebChannelSessionPool<string>(maxSessions: 3);
+        Assert.Empty(pool.Put("youtube", "s-yt"));
+        Assert.Empty(pool.Put("netflix", "s-nf"));
+        Assert.Empty(pool.Put("twitch", "s-tw"));
+        Assert.Equal(3, pool.Count);
+
+        // Touch youtube so netflix becomes LRU
+        Assert.True(pool.TryGet("youtube", out var yt));
+        Assert.Equal("s-yt", yt);
+        Assert.Equal(["youtube", "twitch", "netflix"], pool.GetKeysMostRecentFirst());
+
+        var evicted = pool.Put("bilibili", "s-bili");
+        Assert.Single(evicted);
+        Assert.Equal("netflix", evicted[0].Key);
+        Assert.Equal("s-nf", evicted[0].Session);
+        Assert.Equal(3, pool.Count);
+
+        var drained = pool.DrainAll();
+        Assert.Equal(3, drained.Count);
+        Assert.Equal(0, pool.Count);
+
+        const string manifest = """
+            {"webChannel":{"darkTheme":{"colorScheme":"dark","localStorage":{"twilight.theme":"1"},"cookies":[{"name":"PREF","value":"f6=400","mergeSeparator":"&","skipIfContains":["f6="]}]}}}
+            """;
+        var spec = WebChannelDarkThemeHelper.ParseManifestJson(manifest);
+        Assert.NotNull(spec);
+        Assert.Equal("dark", spec!.ColorScheme);
+        Assert.Equal("1", spec.LocalStorage["twilight.theme"]);
+        Assert.Single(spec.Cookies);
+        Assert.Contains("twilight.theme", WebChannelDarkThemeHelper.BuildInjectionScript(spec, isDarkTheme: true));
+        Assert.Null(WebChannelDarkThemeHelper.BuildInjectionScript(spec, isDarkTheme: false));
+    }
 }

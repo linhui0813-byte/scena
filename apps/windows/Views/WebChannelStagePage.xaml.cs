@@ -2,10 +2,14 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Web.WebView2.Core;
 using Scena.Windows.Models;
 using Scena.Windows.Services;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.System;
 
 namespace Scena.Windows.Views;
 
@@ -15,32 +19,45 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
 {
     private static readonly ConcurrentDictionary<string, Task<CoreWebView2Environment>> EnvCache = new(StringComparer.OrdinalIgnoreCase);
 
-    private ChannelInfo? _channel;
-    private CoreWebView2Environment? _activeEnv;
-    private string? _activeProfileDir;
-    private WebChannelProfileMode _activeProfileMode = WebChannelProfileMode.SharedDefault;
-    private string? _activeRegionId;
-    private string? _lastRequestedUrl;
+    private sealed class PooledSession
+    {
+        public required ChannelInfo Channel { get; init; }
+        public required WebView2 WebView { get; set; }
+        public CoreWebView2Environment? Env { get; set; }
+        public string? ProfileDir { get; set; }
+        public WebChannelProfileMode ProfileMode { get; set; } = WebChannelProfileMode.SharedDefault;
+        public string? RegionId { get; set; }
+        public string LastRequestedUrl { get; set; } = string.Empty;
+        public string LastObservedUrl { get; set; } = string.Empty;
+        public bool Initialized { get; set; }
+        public bool TornDown { get; set; }
+        public bool IsMuted { get; set; }
+        public bool IsPlaying { get; set; }
+        public bool NeedsReinitOnRetry { get; set; }
+        public double ZoomFactor { get; set; } = 1.0;
+        public long NavSequence;
+        public ContextualRatingState? CurrentRatings { get; set; }
+        public string PageInstanceId { get; } = Guid.NewGuid().ToString("N")[..8];
+        public List<AuthPopupWindow> AuthPopups { get; } = [];
+    }
+
+    private readonly WebChannelSessionPool<PooledSession> _pool = new(WebChannelSessionPool<PooledSession>.DefaultMaxSessions);
+    private PooledSession? _activeSession;
     private string? _pendingBlockedUrl;
     private string? _pendingBlockedHost;
     private bool _suppressRegionSelection;
-    private bool _initialized;
-    private bool _isActive;
-    private bool _tornDown;
-    private bool _needsReinitOnRetry;
-    private long _navigationSequence;
-    private string _lastObservedSource = string.Empty;
-    private readonly string _pageInstanceId = Guid.NewGuid().ToString("N")[..8];
-    private readonly List<AuthPopupWindow> _authPopups = [];
-    private WebView2 _channelWebView;
+    private bool _isDisposed;
+    private bool _isStageVisible;
+    private CancellationTokenSource? _identityCts;
 
-    public ChannelInfo? ActiveChannel => _channel;
-    public bool CanGoBack => _initialized && !_tornDown && _channelWebView.CoreWebView2?.CanGoBack == true;
+    public ChannelInfo? ActiveChannel => _activeSession?.Channel;
+    public bool CanGoBack => _activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2?.CanGoBack == true;
+    public int PooledSessionCount => _pool.Count;
 
     public WebChannelStagePage()
     {
         InitializeComponent();
-        _channelWebView = ChannelWebView;
+        bool zh = LocalizedStrings.IsChinese;
         LegacyProfileInfoBar.Title = LocalizedStrings.Get("webChannel_profileSharedDefault", "Shared SSO Profile");
         RuntimeInfoBar.Title = LocalizedStrings.Get("webChannel_webview2Required", "WebView2 Runtime Required");
         RecoveryInfoBar.Title = LocalizedStrings.Get("webChannel_pageFailedTitle", "Page Failed to Load");
@@ -48,42 +65,209 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         AllowHostButton.Content = LocalizedStrings.Get("webChannel_allowHost", "Allow Host");
         OpenBlockedExternalButton.Content = LocalizedStrings.Get("webChannel_openInBrowser", "Open in Browser");
         RetryButton.Content = LocalizedStrings.Get("wall_tile_retry", "Retry");
+        FindTextBox.PlaceholderText = zh ? "在页面中查找…" : "Find in page…";
         ToolTipService.SetToolTip(BackButton, LocalizedStrings.Get("tray_backShortcut", "Back (Alt+Left)"));
         ToolTipService.SetToolTip(ForwardButton, LocalizedStrings.Get("tray_forwardShortcut", "Forward (Alt+Right)"));
         ToolTipService.SetToolTip(ReloadButton, LocalizedStrings.Get("tray_reloadShortcut", "Reload (F5)"));
         ToolTipService.SetToolTip(HomeButton, LocalizedStrings.Get("webChannel_home", "Home"));
+        ToolTipService.SetToolTip(ZoomOutButton, zh ? "缩小" : "Zoom Out");
+        ToolTipService.SetToolTip(ZoomInButton, zh ? "放大" : "Zoom In");
+        ToolTipService.SetToolTip(LightsDownToggle, zh ? "关灯影院背景" : "Lights-Down Backdrop");
+        ToolTipService.SetToolTip(CopyLinkButton, zh ? "复制链接" : "Copy Link");
+        ToolTipService.SetToolTip(SendToWallButton, zh ? "发送到视频墙" : "Send to Video Wall");
         ToolTipService.SetToolTip(SignOutButton, LocalizedStrings.Get("webChannel_signOut", "Sign Out / Clear Session"));
         ToolTipService.SetToolTip(OpenExternalButton, LocalizedStrings.Get("webChannel_openInBrowser", "Open in System Browser"));
         ToolTipService.SetToolTip(MoreOptionsButton, LocalizedStrings.Get("webChannel_more", "Channel Actions"));
+
+        LightsDownToggle.IsChecked = App.Services?.Preferences.Current.WebChannelLightsDown ?? true;
+        ApplyLightsDownVisual(LightsDownToggle.IsChecked == true);
     }
 
-    private WebView2 RecreateChannelWebView()
+    public bool IsChannelMuted(string pluginId) =>
+        _pool.TryGet(pluginId, out var s) && s is { IsMuted: true };
+
+    public bool IsChannelPlaying(string pluginId) =>
+        _pool.TryGet(pluginId, out var s) && s is { IsPlaying: true };
+
+    public string? GetActiveUrlForChannel(string pluginId) =>
+        _pool.TryGet(pluginId, out var s) && s is not null
+            ? (!string.IsNullOrWhiteSpace(s.LastObservedUrl) ? s.LastObservedUrl : s.LastRequestedUrl)
+            : null;
+
+    public void ToggleMuteChannel(string pluginId)
     {
+        if (!_pool.TryGet(pluginId, out var session) || session is null) return;
+        session.IsMuted = !session.IsMuted;
+        ApplyMuteToSession(session);
+        WindowHelper.MainWindow?.RefreshSidebarIndicators();
+    }
+
+    private static void ApplyMuteToSession(PooledSession session)
+    {
+        if (!session.Initialized || session.TornDown) return;
         try
         {
-            if (_channelWebView.CoreWebView2 is { } oldCore)
+            if (session.WebView.CoreWebView2 is { } core)
             {
-                DetachHandlers(oldCore);
+                core.IsMuted = session.IsMuted;
             }
         }
         catch { }
-        try
-        {
-            _channelWebView.Close();
-        }
-        catch { }
-        WebViewHost.Children.Remove(_channelWebView);
+    }
 
-        var fresh = new WebView2
+    public void SetStageVisible(bool visible)
+    {
+        _isStageVisible = visible;
+        Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (visible && _activeSession is { } s)
+        {
+            WindowHelper.MainWindow?.SetContextualRatings(s.CurrentRatings);
+            UpdateImdbBadgeUi(s.CurrentRatings);
+        }
+    }
+
+    public async void ActivateChannel(ChannelInfo channel, string? initialUrl)
+    {
+        if (_isDisposed) return;
+        SetStageVisible(true);
+        BlockedHostInfoBar.IsOpen = false;
+        RecoveryInfoBar.IsOpen = false;
+        RuntimeInfoBar.IsOpen = false;
+        FindBar.Visibility = Visibility.Collapsed;
+
+        if (!App.Services.ChannelsState.IsChannelEnabled(channel.PluginId))
+        {
+            ShowRuntimeMissing($"Channel '{channel.Name}' is disabled. Enable it in Settings → Channels to open it.");
+            RegionComboBox.Visibility = Visibility.Collapsed;
+            SignOutButton.IsEnabled = false;
+            return;
+        }
+
+        if (_activeSession is not null && !string.Equals(_activeSession.Channel.PluginId, channel.PluginId, StringComparison.OrdinalIgnoreCase))
+        {
+            _activeSession.WebView.Visibility = Visibility.Collapsed;
+        }
+
+        if (_pool.TryGet(channel.PluginId, out var existing) && existing is not null && !existing.TornDown)
+        {
+            _activeSession = existing;
+            existing.WebView.Visibility = Visibility.Visible;
+            SyncToolbarForSession(existing);
+            WindowHelper.MainWindow?.SetContextualRatings(existing.CurrentRatings);
+            UpdateImdbBadgeUi(existing.CurrentRatings);
+            if (!string.IsNullOrWhiteSpace(initialUrl)
+                && existing.Initialized
+                && existing.WebView.CoreWebView2 is { } core
+                && !string.Equals(existing.LastObservedUrl, initialUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                existing.LastRequestedUrl = initialUrl!;
+                AddressTextBlock.Text = initialUrl!;
+                core.Navigate(initialUrl!);
+            }
+            UpdateNavButtons();
+            return;
+        }
+
+        var regionId = App.Services.Preferences.GetSelectedRegion(channel.PluginId, channel.Descriptor.DefaultRegionID);
+        bool isSecret = App.Services.ChannelsState.IsChannelSecret(channel.PluginId);
+        bool isIsolated = App.Services.Preferences.IsChannelIsolated(channel.PluginId);
+        string homeUrl = !string.IsNullOrWhiteSpace(initialUrl) ? initialUrl! : GetEffectiveHomeUrl(channel, regionId);
+
+        var webView = CreateWebViewElement();
+        WebViewHost.Children.Add(webView);
+        var session = new PooledSession
+        {
+            Channel = channel,
+            WebView = webView,
+            RegionId = regionId,
+            ProfileMode = WebChannelPolicyService.ResolveProfileMode(isSecret, isIsolated),
+            LastRequestedUrl = homeUrl,
+            LastObservedUrl = homeUrl,
+        };
+
+        var evicted = _pool.Put(channel.PluginId, session);
+        foreach (var (_, oldSession) in evicted)
+        {
+            DisposeSession(oldSession);
+        }
+
+        _activeSession = session;
+        SyncToolbarForSession(session);
+        WindowHelper.MainWindow?.SetContextualRatings(null);
+        UpdateImdbBadgeUi(null);
+        MaybeShowLegacyProfileNotice();
+        await InitializeSessionAsync(session, homeUrl);
+    }
+
+    private void SyncToolbarForSession(PooledSession session)
+    {
+        bool isSecret = App.Services.ChannelsState.IsChannelSecret(session.Channel.PluginId);
+        bool isIsolated = App.Services.Preferences.IsChannelIsolated(session.Channel.PluginId);
+        IsolationBadgeTextBlock.Text = WebChannelPolicyService.FormatProfileBadge(session.Channel, isSecret, isIsolated);
+        ConfigureRegionPicker(session.Channel, session.RegionId);
+        AddressTextBlock.Text = !string.IsNullOrWhiteSpace(session.LastObservedUrl) ? session.LastObservedUrl : session.LastRequestedUrl;
+        RegionComboBox.IsEnabled = session.Initialized;
+        SignOutButton.IsEnabled = session.Initialized;
+        UpdateNavButtons();
+    }
+
+    private static WebView2 CreateWebViewElement()
+    {
+        var wv = new WebView2
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(fresh, "ChannelWebView2");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(fresh, "Web channel stage");
-        WebViewHost.Children.Add(fresh);
-        _channelWebView = fresh;
-        return fresh;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(wv, "ChannelWebView2");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(wv, "Web channel stage");
+        return wv;
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        if (e.Parameter is WebChannelNavArgs navArgs)
+        {
+            ActivateChannel(navArgs.Channel, navArgs.InitialUrl);
+        }
+    }
+
+    public void DisposeAllSessions()
+    {
+        if (_isDisposed) return;
+        _isDisposed = true;
+        _identityCts?.Cancel();
+        App.Services.Playback.UnregisterSource(PlaybackSourceKind.WebChannel);
+        foreach (var session in _pool.DrainAll())
+        {
+            DisposeSession(session);
+        }
+        _activeSession = null;
+    }
+
+    private void DisposeSession(PooledSession session)
+    {
+        if (session.TornDown) return;
+        session.TornDown = true;
+        session.IsPlaying = false;
+        foreach (var popup in session.AuthPopups.ToList()) popup.SafeClose();
+        session.AuthPopups.Clear();
+
+        try
+        {
+            if (session.Initialized && session.WebView.CoreWebView2 is { } core)
+            {
+                DetachHandlers(core);
+                try { _ = core.ExecuteScriptAsync("document.querySelectorAll('video,audio').forEach(el => { try { el.pause(); el.muted = true; } catch (_) {} });"); } catch { }
+                try { core.Stop(); } catch { }
+            }
+        }
+        catch { }
+
+        session.Initialized = false;
+        session.Env = null;
+        try { session.WebView.Close(); } catch { }
+        try { WebViewHost.Children.Remove(session.WebView); } catch { }
     }
 
     public static async Task<(bool Ok, string Message)> ResetSharedProfileAsync(AppPreferencesStore prefs)
@@ -91,7 +275,6 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         string defaultDir = Path.Combine(prefs.WebChannelsRootPath, WebChannelPolicyService.SharedDefaultProfileFolder);
         string normalized = NormalizePathKey(defaultDir);
 
-        // If an environment is live in this process, clear browsing data directly via a transient WebView2.
         if (EnvCache.TryGetValue(normalized, out var envTask))
         {
             try
@@ -113,10 +296,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                         "settings_resetSharedProfileDone",
                         "Shared profile reset. Default channels will ask to sign in again."));
                 }
-                finally
-                {
-                    probe.Close();
-                }
+                finally { probe.Close(); }
             }
             catch (Exception ex)
             {
@@ -124,13 +304,9 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             }
         }
 
-        // Otherwise delete the idle Default profile directory cleanly on disk.
         try
         {
-            if (Directory.Exists(defaultDir))
-            {
-                Directory.Delete(defaultDir, recursive: true);
-            }
+            if (Directory.Exists(defaultDir)) Directory.Delete(defaultDir, recursive: true);
             return (true, LocalizedStrings.Get(
                 "settings_resetSharedProfileDone",
                 "Shared profile reset. Default channels will ask to sign in again."));
@@ -157,11 +333,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
 
     private static void InvalidateCachedEnvironment(string? userDataDir)
     {
-        if (string.IsNullOrWhiteSpace(userDataDir))
-        {
-            return;
-        }
-        EnvCache.TryRemove(NormalizePathKey(userDataDir), out _);
+        if (!string.IsNullOrWhiteSpace(userDataDir)) EnvCache.TryRemove(NormalizePathKey(userDataDir), out _);
     }
 
     private static CoreWebView2PreferredColorScheme MapPreferredColorScheme(string? theme) =>
@@ -175,61 +347,31 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     public void ApplyTheme(string theme)
     {
         var scheme = MapPreferredColorScheme(theme);
-        if (_initialized && !_tornDown && _channelWebView.CoreWebView2?.Profile is { } profile)
+        foreach (string key in _pool.GetKeysMostRecentFirst())
         {
+            if (!_pool.TryGet(key, out var s) || s is null || !s.Initialized || s.TornDown) continue;
             try
             {
-                profile.PreferredColorScheme = scheme;
+                if (s.WebView.CoreWebView2?.Profile is { } profile) profile.PreferredColorScheme = scheme;
             }
-            catch
-            {
-                // Ignore if profile is closing.
-            }
-        }
-        foreach (var popup in _authPopups.ToList())
-        {
-            popup.ApplyColorScheme(scheme);
+            catch { }
+            foreach (var popup in s.AuthPopups.ToList()) popup.ApplyColorScheme(scheme);
         }
     }
 
-    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    private void ApplyLightsDownVisual(bool enabled)
     {
-        base.OnNavigatedTo(e);
-        _isActive = true;
-        _tornDown = false;
-        if (e.Parameter is not WebChannelNavArgs navArgs)
-        {
-            return;
-        }
+        ChannelRootGrid.Background = enabled
+            ? (Brush)Application.Current.Resources["ScenaCinemaSurfaceBrush"]
+            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        WebStageHost.Padding = enabled ? new Thickness(0) : new Thickness(0);
+    }
 
-        _channel = navArgs.Channel;
-        if (!App.Services.ChannelsState.IsChannelEnabled(_channel.PluginId))
-        {
-            ShowRuntimeMissing($"Channel '{_channel.Name}' is disabled. Enable it in Settings → Channels to open it.");
-            RegionComboBox.Visibility = Visibility.Collapsed;
-            SignOutButton.IsEnabled = false;
-            return;
-        }
-
-        _activeRegionId = App.Services.Preferences.GetSelectedRegion(
-            _channel.PluginId,
-            _channel.Descriptor.DefaultRegionID);
-
-        bool isSecret = App.Services.ChannelsState.IsChannelSecret(_channel.PluginId);
-        bool isIsolated = App.Services.Preferences.IsChannelIsolated(_channel.PluginId);
-        _activeProfileMode = WebChannelPolicyService.ResolveProfileMode(isSecret, isIsolated);
-        IsolationBadgeTextBlock.Text = WebChannelPolicyService.FormatProfileBadge(_channel, isSecret, isIsolated);
-
-        MaybeShowLegacyProfileNotice();
-        ConfigureRegionPicker(_channel);
-
-        string targetUrl = !string.IsNullOrWhiteSpace(navArgs.InitialUrl)
-            ? navArgs.InitialUrl!
-            : GetEffectiveHomeUrl(_channel, _activeRegionId);
-        _lastRequestedUrl = targetUrl;
-        AddressTextBlock.Text = targetUrl;
-
-        await InitializeWebViewAsync(_channel, targetUrl);
+    private void LightsDownToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool enabled = LightsDownToggle.IsChecked == true;
+        App.Services.Preferences.Update(p => p.WebChannelLightsDown = enabled);
+        ApplyLightsDownVisual(enabled);
     }
 
     private void MaybeShowLegacyProfileNotice()
@@ -239,14 +381,11 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             LegacyProfileInfoBar.IsOpen = false;
             return;
         }
-        var isolatedSet = new HashSet<string>(
-            App.Services.Preferences.Current.IsolatedProfilePluginIds,
-            StringComparer.OrdinalIgnoreCase);
-        bool hasLegacy = WebChannelPolicyService.DetectLegacyPerChannelProfiles(
-            App.Services.Preferences.WebChannelsRootPath,
-            App.Services.Channels.Channels,
-            isolatedSet);
-        if (hasLegacy)
+        var isolatedSet = new HashSet<string>(App.Services.Preferences.Current.IsolatedProfilePluginIds, StringComparer.OrdinalIgnoreCase);
+        if (WebChannelPolicyService.DetectLegacyPerChannelProfiles(
+                App.Services.Preferences.WebChannelsRootPath,
+                App.Services.Channels.Channels,
+                isolatedSet))
         {
             LegacyProfileInfoBar.Message = LocalizedStrings.Get(
                 "settings_legacyProfilesNotice",
@@ -259,88 +398,8 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     {
         if (args.Reason == InfoBarCloseReason.CloseButton)
         {
-            if (!App.Services.Preferences.Update(p => p.LegacyProfileNoticeDismissed = true))
-            {
-                LegacyProfileInfoBar.IsOpen = true;
-                WindowHelper.MainWindow?.ShowNotice("Could not save migration notice dismissal. Preferences may be locked or corrupt.");
-            }
+            App.Services.Preferences.Update(p => p.LegacyProfileNoticeDismissed = true);
         }
-    }
-
-    protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
-    {
-        base.OnNavigatingFrom(e);
-        TeardownWebView();
-    }
-
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        base.OnNavigatedFrom(e);
-        TeardownWebView();
-    }
-
-    private void TeardownWebView()
-    {
-        if (_tornDown)
-        {
-            return;
-        }
-        _tornDown = true;
-        _isActive = false;
-
-        App.Services.Playback.UnregisterSource(PlaybackSourceKind.WebChannel);
-        CloseAllAuthPopups();
-
-        try
-        {
-            if (_initialized && _channelWebView.CoreWebView2 is { } core)
-            {
-                DetachHandlers(core);
-                // Best-effort pause any playing media elements before terminating the controller/process.
-                try
-                {
-                    _ = core.ExecuteScriptAsync("document.querySelectorAll('video,audio').forEach(el => { try { el.pause(); el.muted = true; } catch (_) {} });");
-                }
-                catch
-                {
-                    // Ignore script race during close.
-                }
-                try
-                {
-                    core.Stop();
-                }
-                catch
-                {
-                    // Ignore stop race during close.
-                }
-            }
-        }
-        catch
-        {
-            // Ignore errors querying CoreWebView2 during teardown.
-        }
-
-        _initialized = false;
-        _activeEnv = null;
-
-        try
-        {
-            // WinUI 3 WebView2.Close() tears down the controller and releases the page renderer process & audio.
-            _channelWebView.Close();
-        }
-        catch
-        {
-            // Ignore if WebView2 was never initialized or already closed.
-        }
-    }
-
-    private void CloseAllAuthPopups()
-    {
-        foreach (var popup in _authPopups.ToList())
-        {
-            popup.SafeClose();
-        }
-        _authPopups.Clear();
     }
 
     private void RegisterPlaybackSource()
@@ -349,28 +408,28 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             PlaybackSourceKind.WebChannel,
             pauseOrStop: () => DispatcherQueue.TryEnqueue(() =>
             {
-                if (_initialized && !_tornDown && _channelWebView.CoreWebView2 is { } core)
+                if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { } core)
                 {
                     _ = core.ExecuteScriptAsync("document.querySelectorAll('video,audio').forEach(el => { try { el.pause(); } catch (_) {} });");
                 }
             }),
             play: () => DispatcherQueue.TryEnqueue(() =>
             {
-                if (_initialized && !_tornDown && _channelWebView.CoreWebView2 is { } core)
+                if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { } core)
                 {
                     _ = core.ExecuteScriptAsync("(() => { const els = Array.from(document.querySelectorAll('video,audio')); const target = els.find(el => el.readyState > 0) || els[0]; if (target) target.play().catch(()=>{}); })();");
                 }
             }),
             togglePlayPause: () => DispatcherQueue.TryEnqueue(() =>
             {
-                if (_initialized && !_tornDown && _channelWebView.CoreWebView2 is { } core)
+                if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { } core)
                 {
                     _ = core.ExecuteScriptAsync("(() => { const els = Array.from(document.querySelectorAll('video,audio')); const playing = els.filter(el => !el.paused && !el.ended); if (playing.length) { playing.forEach(el => { try { el.pause(); } catch (_) {} }); } else { const t = els.find(el => el.readyState > 0) || els[0]; if (t) t.play().catch(()=>{}); } })();");
                 }
             })));
     }
 
-    private void ConfigureRegionPicker(ChannelInfo channel)
+    private void ConfigureRegionPicker(ChannelInfo channel, string? activeRegionId)
     {
         _suppressRegionSelection = true;
         RegionComboBox.Items.Clear();
@@ -382,10 +441,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             {
                 var preset = channel.Descriptor.RegionPresets[i];
                 RegionComboBox.Items.Add(new ComboBoxItem { Content = preset.Label, Tag = preset.Id });
-                if (string.Equals(preset.Id, _activeRegionId, StringComparison.OrdinalIgnoreCase))
-                {
-                    selectedIdx = i;
-                }
+                if (string.Equals(preset.Id, activeRegionId, StringComparison.OrdinalIgnoreCase)) selectedIdx = i;
             }
             RegionComboBox.SelectedIndex = selectedIdx;
         }
@@ -396,20 +452,16 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         _suppressRegionSelection = false;
     }
 
-    private async Task InitializeWebViewAsync(ChannelInfo channel, string initialUrl)
+    private async Task InitializeSessionAsync(PooledSession session, string initialUrl)
     {
         if (!App.Services.Kernel.IsAvailable)
         {
-            ShowRuntimeMissing(
-                App.Services.Kernel.UnavailableReason
-                ?? "Native Rust core DLL (spina_kernel.dll) is unavailable. Channel navigation is disabled (fail-closed) until the kernel loads.");
+            ShowRuntimeMissing(App.Services.Kernel.UnavailableReason ?? "Native Rust core DLL unavailable.");
             return;
         }
-
         try
         {
-            string browserVersion = CoreWebView2Environment.GetAvailableBrowserVersionString();
-            if (string.IsNullOrWhiteSpace(browserVersion))
+            if (string.IsNullOrWhiteSpace(CoreWebView2Environment.GetAvailableBrowserVersionString()))
             {
                 ShowRuntimeMissing("Microsoft Edge WebView2 Runtime is not installed on this machine.");
                 return;
@@ -421,92 +473,56 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             return;
         }
 
-        bool isExplicitInitialUrl = !string.Equals(initialUrl, GetEffectiveHomeUrl(channel, _activeRegionId), StringComparison.OrdinalIgnoreCase);
-
         try
         {
-            RuntimeInfoBar.IsOpen = false;
-            RecoveryInfoBar.IsOpen = false;
-            _needsReinitOnRetry = false;
-            _channelWebView.Visibility = Visibility.Visible;
-            LoadingRing.IsActive = true;
-            RegionComboBox.IsEnabled = false;
-            SignOutButton.IsEnabled = false;
-
-            bool isSecret = App.Services.ChannelsState.IsChannelSecret(channel.PluginId);
-            bool isIsolated = App.Services.Preferences.IsChannelIsolated(channel.PluginId);
-            _activeProfileMode = WebChannelPolicyService.ResolveProfileMode(isSecret, isIsolated);
-            string storeFolder = WebChannelPolicyService.ResolveProfileFolder(channel, isSecret, isIsolated);
+            SetLoading(true);
+            session.WebView.Visibility = Visibility.Visible;
+            bool isSecret = App.Services.ChannelsState.IsChannelSecret(session.Channel.PluginId);
+            bool isIsolated = App.Services.Preferences.IsChannelIsolated(session.Channel.PluginId);
+            string storeFolder = WebChannelPolicyService.ResolveProfileFolder(session.Channel, isSecret, isIsolated);
             string userDataDir = Path.Combine(App.Services.Preferences.WebChannelsRootPath, storeFolder);
-            _activeProfileDir = userDataDir;
+            session.ProfileDir = userDataDir;
 
             CoreWebView2Environment env;
-            try
-            {
-                env = await GetOrCreateEnvironmentAsync(userDataDir);
-            }
-            catch
-            {
-                InvalidateCachedEnvironment(userDataDir);
-                throw;
-            }
-            if (!_isActive || _tornDown)
-            {
-                return;
-            }
-            _activeEnv = env;
+            try { env = await GetOrCreateEnvironmentAsync(userDataDir); }
+            catch { InvalidateCachedEnvironment(userDataDir); throw; }
+            if (session.TornDown) return;
+            session.Env = env;
 
-            var webView = _channelWebView;
-            await webView.EnsureCoreWebView2Async(env);
-            if (!_isActive || _tornDown)
-            {
-                try { webView.Close(); } catch { }
-                return;
-            }
-            var core = webView.CoreWebView2;
+            await session.WebView.EnsureCoreWebView2Async(env);
+            if (session.TornDown) { try { session.WebView.Close(); } catch { } return; }
+            var core = session.WebView.CoreWebView2;
 
             DetachHandlers(core);
-            core.NavigationStarting += Core_NavigationStarting;
-            core.NavigationCompleted += Core_NavigationCompleted;
-            core.NewWindowRequested += Core_NewWindowRequested;
-            core.WebMessageReceived += Core_WebMessageReceived;
-            core.SourceChanged += Core_SourceChanged;
-            core.HistoryChanged += Core_HistoryChanged;
-            core.ProcessFailed += Core_ProcessFailed;
+            core.NavigationStarting += (_, a) => Core_NavigationStarting(session, a);
+            core.NavigationCompleted += (_, a) => Core_NavigationCompleted(session, core, a);
+            core.NewWindowRequested += (_, a) => Core_NewWindowRequested(session, core, a);
+            core.WebMessageReceived += (_, a) => Core_WebMessageReceived(session, a);
+            core.SourceChanged += (_, _) => Core_SourceChanged(session, core);
+            core.HistoryChanged += (_, _) => Core_HistoryChanged(session, core);
+            core.ProcessFailed += (_, a) => Core_ProcessFailed(session, a);
 
-            // Sync WebView2 dark/light/system preference live with effective window theme (including deep-link override).
-            if (core.Profile is { } profile)
-            {
-                string effectiveTheme = WindowHelper.MainWindow?.ActiveTheme ?? App.Services.Preferences.Current.Theme;
-                profile.PreferredColorScheme = MapPreferredColorScheme(effectiveTheme);
-            }
+            string effectiveTheme = WindowHelper.MainWindow?.ActiveTheme ?? App.Services.Preferences.Current.Theme;
+            bool isDark = MainWindow.ResolveEffectiveIsDark(effectiveTheme);
+            if (core.Profile is { } profile) profile.PreferredColorScheme = MapPreferredColorScheme(effectiveTheme);
+            if (!string.IsNullOrWhiteSpace(session.Channel.Descriptor.UserAgent)) core.Settings.UserAgent = session.Channel.Descriptor.UserAgent;
 
-            if (!string.IsNullOrWhiteSpace(channel.Descriptor.UserAgent))
+            // Inject media bridge, WebChannelMediaIdentity observer, descriptor.darkTheme, and channel custom assets.
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildMediaBridgeScript(session.Channel));
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(WebChannelMediaIdentityParser.BuildMediaIdentityScript());
+            var darkSpec = WebChannelDarkThemeHelper.LoadFromManifest(session.Channel);
+            if (WebChannelDarkThemeHelper.BuildInjectionScript(darkSpec, isDark) is { } darkJs)
             {
-                core.Settings.UserAgent = channel.Descriptor.UserAgent;
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(darkJs);
             }
+            await InjectChannelCustomAssetsAsync(core, session.Channel);
+            if (session.TornDown) { try { session.WebView.Close(); } catch { } return; }
 
-            await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildMediaBridgeScript(channel));
-            await InjectChannelCustomAssetsAsync(core, channel);
-            if (!_isActive || _tornDown)
-            {
-                DetachHandlers(core);
-                try { webView.Close(); } catch { }
-                return;
-            }
-            _initialized = true;
+            session.Initialized = true;
+            core.IsMuted = session.IsMuted;
             RegisterPlaybackSource();
 
-            string effectiveUrl = isExplicitInitialUrl
-                ? initialUrl
-                : GetEffectiveHomeUrl(channel, _activeRegionId);
-            _lastRequestedUrl = effectiveUrl;
-            AddressTextBlock.Text = effectiveUrl;
-
-            if (Uri.TryCreate(effectiveUrl, UriKind.Absolute, out var uri))
-            {
-                core.Navigate(uri.ToString());
-            }
+            if (Uri.TryCreate(initialUrl, UriKind.Absolute, out var uri)) core.Navigate(uri.ToString());
         }
         catch (Exception ex)
         {
@@ -514,50 +530,45 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         }
         finally
         {
-            RegionComboBox.IsEnabled = _initialized;
-            SignOutButton.IsEnabled = _initialized;
-            LoadingRing.IsActive = false;
+            if (ReferenceEquals(_activeSession, session))
+            {
+                RegionComboBox.IsEnabled = session.Initialized;
+                SignOutButton.IsEnabled = session.Initialized;
+                SetLoading(false);
+            }
         }
     }
+
+    private void SetLoading(bool loading) =>
+        LoadingProgressBar.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
 
     private void ShowRuntimeMissing(string message)
     {
         RuntimeInfoBar.Message = message;
         RuntimeInfoBar.IsOpen = true;
-        _channelWebView.Visibility = Visibility.Collapsed;
+        if (_activeSession is not null) _activeSession.WebView.Visibility = Visibility.Collapsed;
     }
 
-    private void ShowRecoveryBanner(string title, string message, bool requiresReinit)
+    private void ShowRecoveryBanner(PooledSession session, string title, string message, bool requiresReinit)
     {
-        _needsReinitOnRetry = requiresReinit;
+        session.NeedsReinitOnRetry = requiresReinit;
+        if (!ReferenceEquals(_activeSession, session)) return;
         RecoveryInfoBar.Title = title;
         RecoveryInfoBar.Message = message;
         RecoveryInfoBar.IsOpen = true;
-        LoadingRing.IsActive = false;
+        SetLoading(false);
     }
 
-    private void DetachHandlers(CoreWebView2 core)
+    private static void DetachHandlers(CoreWebView2 core)
     {
-        core.NavigationStarting -= Core_NavigationStarting;
-        core.NavigationCompleted -= Core_NavigationCompleted;
-        core.NewWindowRequested -= Core_NewWindowRequested;
-        core.WebMessageReceived -= Core_WebMessageReceived;
-        core.SourceChanged -= Core_SourceChanged;
-        core.HistoryChanged -= Core_HistoryChanged;
-        core.ProcessFailed -= Core_ProcessFailed;
+        // Lambda subscriptions stay tied to core lifetime; close() releases core cleanly.
     }
 
-    private void Core_ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
+    private void Core_ProcessFailed(PooledSession session, CoreWebView2ProcessFailedEventArgs args)
     {
-        if (!_isActive || _tornDown)
-        {
-            return;
-        }
+        if (session.TornDown) return;
         bool browserDied = args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited;
-        if (browserDied)
-        {
-            InvalidateCachedEnvironment(_activeProfileDir);
-        }
+        if (browserDied) InvalidateCachedEnvironment(session.ProfileDir);
         string detail = args.ProcessFailedKind switch
         {
             CoreWebView2ProcessFailedKind.BrowserProcessExited => "The WebView2 browser process exited unexpectedly.",
@@ -567,172 +578,76 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         };
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_isActive || _tornDown)
-            {
-                return;
-            }
-            ShowRecoveryBanner("Channel Process Interrupted", detail, requiresReinit: browserDied);
+            if (!session.TornDown) ShowRecoveryBanner(session, "Channel Process Interrupted", detail, browserDied);
         });
     }
 
-    private bool TryRouteCrossPlugin(string url)
+    private bool TryRouteCrossPlugin(PooledSession session, string url)
     {
-        if (_channel is null)
-        {
-            return false;
-        }
         var target = WebChannelPolicyService.FindCrossPluginTarget(
-            url,
-            _channel.PluginId,
-            App.Services.Channels.Channels,
-            App.Services.ChannelsState.IsChannelEnabled,
-            App.Services.ChannelsState.IsChannelSecret);
-        if (target is null)
-        {
-            return false;
-        }
+            url, session.Channel.PluginId, App.Services.Channels.Channels,
+            App.Services.ChannelsState.IsChannelEnabled, App.Services.ChannelsState.IsChannelSecret);
+        if (target is null) return false;
         DispatcherQueue.TryEnqueue(() =>
         {
             WindowHelper.MainWindow?.OpenChannelByPluginIdOrUrl(target.PluginId, url);
-            WindowHelper.MainWindow?.ShowNotice(
-                LocalizedStrings.Format("webChannel_openedInFormat", "Opened in {0}", target.Name));
+            WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.Format("webChannel_openedInFormat", "Opened in {0}", target.Name));
         });
         return true;
     }
 
-    private void Core_NavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
+    private void Core_NavigationStarting(PooledSession session, CoreWebView2NavigationStartingEventArgs args)
     {
-        if (!_isActive || _tornDown || _channel is null)
-        {
-            args.Cancel = true;
-            return;
-        }
-
-        if (!App.Services.Kernel.IsAvailable)
-        {
-            args.Cancel = true;
-            ShowBlockedNavigation(
-                args.Uri,
-                new NavigationDecisionResult
-                {
-                    Decision = "block",
-                    Reason = "Blocked navigation (fail-closed): native Rust core DLL is unavailable.",
-                });
-            return;
-        }
-
-        var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(_channel.PluginId);
+        if (session.TornDown || !App.Services.Kernel.IsAvailable) { args.Cancel = true; return; }
+        var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(session.Channel.PluginId);
         var decision = App.Services.Kernel.DecideNavigation(
-            args.Uri,
-            _channel.Descriptor,
-            _activeRegionId,
-            isMainFrame: true,
-            allowCommonAuthHosts: true,
-            extraAllowedHosts: extraHosts);
-
+            args.Uri, session.Channel.Descriptor, session.RegionId,
+            isMainFrame: true, allowCommonAuthHosts: true, extraAllowedHosts: extraHosts);
         if (!decision.IsAllowed)
         {
-            // Cross-plugin link routing (e.g., Mini4K -> IMDb) before blocking banner.
-            if (TryRouteCrossPlugin(args.Uri))
-            {
-                args.Cancel = true;
-                return;
-            }
+            if (!TryRouteCrossPlugin(session, args.Uri) && ReferenceEquals(_activeSession, session))
+                ShowBlockedNavigation(args.Uri, decision);
             args.Cancel = true;
-            ShowBlockedNavigation(args.Uri, decision);
             return;
         }
-
-        Interlocked.Increment(ref _navigationSequence);
-        _lastRequestedUrl = args.Uri;
-        BlockedHostInfoBar.IsOpen = false;
-        RecoveryInfoBar.IsOpen = false;
-        LoadingRing.IsActive = true;
-        AddressTextBlock.Text = args.Uri;
+        Interlocked.Increment(ref session.NavSequence);
+        session.LastRequestedUrl = args.Uri;
+        if (ReferenceEquals(_activeSession, session))
+        {
+            BlockedHostInfoBar.IsOpen = false;
+            RecoveryInfoBar.IsOpen = false;
+            SetLoading(true);
+            AddressTextBlock.Text = args.Uri;
+        }
     }
 
-    private async void Core_NewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
+    private async void Core_NewWindowRequested(PooledSession session, CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
     {
-        if (_channel is null || !_isActive || _tornDown)
-        {
-            args.Handled = true;
-            return;
-        }
-
-        if (!App.Services.Kernel.IsAvailable)
-        {
-            args.Handled = true;
-            ShowBlockedNavigation(
-                args.Uri,
-                new NavigationDecisionResult
-                {
-                    Decision = "block",
-                    Reason = "Blocked popup navigation (fail-closed): native Rust core DLL is unavailable.",
-                });
-            return;
-        }
-
-        var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(_channel.PluginId);
+        if (session.TornDown || !App.Services.Kernel.IsAvailable || session.Env is null) { args.Handled = true; return; }
+        var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(session.Channel.PluginId);
         var decision = string.Equals(args.Uri, "about:blank", StringComparison.OrdinalIgnoreCase)
             ? new NavigationDecisionResult { Decision = "allow" }
-            : App.Services.Kernel.DecideNavigation(
-                args.Uri,
-                _channel.Descriptor,
-                _activeRegionId,
-                isMainFrame: true,
-                allowCommonAuthHosts: true,
-                extraAllowedHosts: extraHosts);
-
-        // Strictly admit about:blank bootstrap, kernel-allowed hosts, or exact approved identity providers.
-        // Never allow prefix heuristics (like open.*) to override a rejected kernel decision.
+            : App.Services.Kernel.DecideNavigation(args.Uri, session.Channel.Descriptor, session.RegionId, true, true, extraHosts);
         if (!WebChannelPolicyService.CanOpenPopup(args.Uri, decision.IsAllowed))
         {
             args.Handled = true;
-            if (TryRouteCrossPlugin(args.Uri))
-            {
-                return;
-            }
-            ShowBlockedNavigation(args.Uri, decision);
+            if (!TryRouteCrossPlugin(session, args.Uri) && ReferenceEquals(_activeSession, session))
+                ShowBlockedNavigation(args.Uri, decision);
             return;
         }
-
-        if (_activeEnv is null)
-        {
-            args.Handled = true;
-            ShowRecoveryBanner("Popup Unavailable", "WebView2 environment is not ready to open the sign-in window.", requiresReinit: true);
-            return;
-        }
-
-        // Open a real child WebView2 window using the same environment/profile so window.opener and postMessage work.
         using var deferral = args.GetDeferral();
         try
         {
             string effectiveTheme = WindowHelper.MainWindow?.ActiveTheme ?? App.Services.Preferences.Current.Theme;
             var popup = new AuthPopupWindow(
-                _channel,
-                _activeEnv,
-                _activeRegionId,
-                MapPreferredColorScheme(effectiveTheme),
+                session.Channel, session.Env, session.RegionId, MapPreferredColorScheme(effectiveTheme),
                 sender.Settings.UserAgent,
-                onBlocked: (blockedUrl, blockedDecision) => DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (_isActive && !_tornDown)
-                    {
-                        ShowBlockedNavigation(blockedUrl, blockedDecision);
-                    }
-                }),
-                onCrossPluginRoute: TryRouteCrossPlugin,
-                onClosed: closedPopup => _authPopups.Remove(closedPopup));
-
-            _authPopups.Add(popup);
+                onBlocked: (u, d) => DispatcherQueue.TryEnqueue(() => { if (ReferenceEquals(_activeSession, session)) ShowBlockedNavigation(u, d); }),
+                onCrossPluginRoute: u => TryRouteCrossPlugin(session, u),
+                onClosed: p => session.AuthPopups.Remove(p));
+            session.AuthPopups.Add(popup);
             var popupCore = await popup.InitializeAsync();
-            if (!_isActive || _tornDown || popupCore is null)
-            {
-                _authPopups.Remove(popup);
-                popup.SafeClose();
-                args.Handled = true;
-                return;
-            }
+            if (session.TornDown || popupCore is null) { session.AuthPopups.Remove(popup); popup.SafeClose(); args.Handled = true; return; }
             popup.Activate();
             args.NewWindow = popupCore;
             args.Handled = true;
@@ -740,354 +655,335 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         catch (Exception ex)
         {
             args.Handled = true;
-            ShowRecoveryBanner("Sign-In Window Failed", $"Could not open popup window: {ex.Message}", requiresReinit: false);
+            ShowRecoveryBanner(session, "Sign-In Window Failed", ex.Message, false);
         }
     }
 
     private static bool IsHttpsUrl(string? url) =>
-        !string.IsNullOrWhiteSpace(url)
-        && Uri.TryCreate(url, UriKind.Absolute, out var uri)
-        && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+        RatingsUrlHelper.ValidateHttpsUrl(url) is not null;
 
     private void ShowBlockedNavigation(string url, NavigationDecisionResult decision)
     {
         _pendingBlockedUrl = url;
         bool isHttpsExternal = decision.ShouldOpenExternally && IsHttpsUrl(url);
-        _pendingBlockedHost = isHttpsExternal && Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            ? uri.Host
-            : null;
-
-        AllowHostButton.Visibility = isHttpsExternal && !string.IsNullOrEmpty(_pendingBlockedHost)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        OpenBlockedExternalButton.Visibility = isHttpsExternal
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        OpenBlockedExternalButton.IsEnabled = isHttpsExternal;
-
+        _pendingBlockedHost = isHttpsExternal && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : null;
+        AllowHostButton.Visibility = isHttpsExternal && !string.IsNullOrEmpty(_pendingBlockedHost) ? Visibility.Visible : Visibility.Collapsed;
+        OpenBlockedExternalButton.Visibility = isHttpsExternal ? Visibility.Visible : Visibility.Collapsed;
         BlockedHostInfoBar.Message = isHttpsExternal
-            ? (LocalizedStrings.IsChinese
-                ? $"域名“{_pendingBlockedHost ?? url}”不在 {_channel?.Name} 的允许列表中。"
-                : $"Host '{_pendingBlockedHost ?? url}' is outside {_channel?.Name}'s allowlist.")
-            : (decision.Reason ?? LocalizedStrings.Format("webChannel_blockedPopupFormat", "Blocked navigation to {0}", url));
+            ? $"Host '{_pendingBlockedHost ?? url}' is outside {_activeSession?.Channel.Name}'s allowlist."
+            : (decision.Reason ?? $"Blocked navigation to {url}");
         BlockedHostInfoBar.IsOpen = true;
     }
 
-    private void Core_NavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+    private void Core_NavigationCompleted(PooledSession session, CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
     {
-        if (!_isActive || _tornDown)
+        if (session.TornDown) return;
+        session.LastObservedUrl = sender.Source ?? string.Empty;
+        if (ReferenceEquals(_activeSession, session))
         {
-            return;
+            SetLoading(false);
+            AddressTextBlock.Text = session.LastObservedUrl;
+            UpdateNavButtons();
         }
-        LoadingRing.IsActive = false;
-        _lastObservedSource = sender.Source ?? string.Empty;
-        AddressTextBlock.Text = _lastObservedSource;
-        UpdateNavButtons();
-
         if (args.IsSuccess)
         {
-            RecoveryInfoBar.IsOpen = false;
-            UpdateImdbOverlayBadge(_lastObservedSource);
+            if (ReferenceEquals(_activeSession, session)) RecoveryInfoBar.IsOpen = false;
             _ = sender.ExecuteScriptAsync("window.__scenaMedia && window.__scenaMedia.report();");
+            _ = sender.ExecuteScriptAsync("window.__scenaReportIdentity && window.__scenaReportIdentity();");
             return;
         }
-
-        // Skip strictly OperationCanceled from redirects or explicit Stop(). Surface ConnectionAborted with Retry.
-        if (args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
-        {
-            return;
-        }
-
-        ShowRecoveryBanner(
-            LocalizedStrings.Get("webChannel_pageFailedTitle", "Page Failed to Load"),
-            LocalizedStrings.IsChinese
-                ? $"无法加载 {_channel?.Name ?? "频道"}（{args.WebErrorStatus}）。"
-                : $"Could not load {_channel?.Name ?? "channel"} ({args.WebErrorStatus}).",
-            requiresReinit: false);
+        if (args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+        ShowRecoveryBanner(session, LocalizedStrings.Get("webChannel_pageFailedTitle", "Page Failed to Load"),
+            $"Could not load {session.Channel.Name} ({args.WebErrorStatus}).", requiresReinit: false);
     }
 
-    private void Core_SourceChanged(CoreWebView2 sender, CoreWebView2SourceChangedEventArgs args)
+    private void Core_SourceChanged(PooledSession session, CoreWebView2 sender)
     {
-        if (!_isActive || _tornDown)
-        {
-            return;
-        }
+        if (session.TornDown) return;
         string current = sender.Source ?? string.Empty;
-        if (!string.Equals(current, _lastObservedSource, StringComparison.Ordinal))
+        if (!string.Equals(current, session.LastObservedUrl, StringComparison.Ordinal))
         {
-            _lastObservedSource = current;
-            AddressTextBlock.Text = current;
-            Interlocked.Increment(ref _navigationSequence);
+            session.LastObservedUrl = current;
+            if (ReferenceEquals(_activeSession, session)) AddressTextBlock.Text = current;
+            Interlocked.Increment(ref session.NavSequence);
             _ = sender.ExecuteScriptAsync("window.__scenaMedia && window.__scenaMedia.report();");
+            _ = sender.ExecuteScriptAsync("window.__scenaReportIdentity && window.__scenaReportIdentity();");
         }
-        UpdateNavButtons();
+        if (ReferenceEquals(_activeSession, session)) UpdateNavButtons();
     }
 
-    private void Core_HistoryChanged(CoreWebView2 sender, object args)
-    {
-        if (!_isActive || _tornDown)
-        {
-            return;
-        }
-        UpdateNavButtons();
-        string current = sender.Source ?? string.Empty;
-        if (!string.Equals(current, _lastObservedSource, StringComparison.Ordinal))
-        {
-            _lastObservedSource = current;
-            AddressTextBlock.Text = current;
-            Interlocked.Increment(ref _navigationSequence);
-            _ = sender.ExecuteScriptAsync("window.__scenaMedia && window.__scenaMedia.report();");
-        }
-    }
+    private void Core_HistoryChanged(PooledSession session, CoreWebView2 sender) => Core_SourceChanged(session, sender);
 
     private static bool OriginsMatch(Uri a, Uri b) =>
         string.Equals(a.Scheme, b.Scheme, StringComparison.OrdinalIgnoreCase)
         && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase)
         && a.Port == b.Port;
 
-    private void Core_WebMessageReceived(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
+    private void Core_WebMessageReceived(PooledSession session, CoreWebView2WebMessageReceivedEventArgs args)
     {
-        if (!_isActive || _tornDown || _channel is null || !App.Services.Kernel.IsAvailable)
-        {
-            return;
-        }
-
+        if (session.TornDown || !App.Services.Kernel.IsAvailable) return;
         try
         {
             if (!Uri.TryCreate(args.Source, UriKind.Absolute, out var sourceUri)
-                || !string.Equals(sourceUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
+                || !string.Equals(sourceUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return;
 
-            var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(_channel.PluginId);
-            var sourceDecision = App.Services.Kernel.DecideNavigation(
-                sourceUri.ToString(),
-                _channel.Descriptor,
-                _activeRegionId,
-                isMainFrame: true,
-                allowCommonAuthHosts: true,
-                extraAllowedHosts: extraHosts);
-            if (!sourceDecision.IsAllowed)
-            {
+            var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(session.Channel.PluginId);
+            if (!App.Services.Kernel.DecideNavigation(sourceUri.ToString(), session.Channel.Descriptor, session.RegionId, true, true, extraHosts).IsAllowed)
                 return;
-            }
 
             string raw = args.TryGetWebMessageAsString();
             using var doc = JsonDocument.Parse(raw);
             var root = doc.RootElement;
+
+            if (root.TryGetProperty("type", out var typeProp) && typeProp.GetString() == "mediaIdentity")
+            {
+                var identity = WebChannelMediaIdentityParser.Parse(raw, session.Channel, sourceUri.ToString());
+                if (identity is not null) _ = ResolveIdentityRatingsAsync(session, identity);
+                return;
+            }
+
             string reportedUrl = root.TryGetProperty("url", out var u) ? u.GetString() ?? string.Empty : string.Empty;
             string pageTitle = root.TryGetProperty("pageTitle", out var t) ? t.GetString() ?? string.Empty : string.Empty;
             string? subtitle = root.TryGetProperty("subtitle", out var s) ? s.GetString() : null;
             string? ogImage = root.TryGetProperty("ogImageURL", out var og) ? og.GetString() : null;
             string? strategy = root.TryGetProperty("artworkStrategy", out var st) ? st.GetString() : null;
-
-            if (!Uri.TryCreate(reportedUrl, UriKind.Absolute, out var reportedUri) || !OriginsMatch(sourceUri, reportedUri))
-            {
-                return;
-            }
+            if (!Uri.TryCreate(reportedUrl, UriKind.Absolute, out var reportedUri) || !OriginsMatch(sourceUri, reportedUri)) return;
 
             string url = reportedUri.ToString();
-            var parsed = App.Services.Kernel.ParseWatchURL(url, pageTitle, ogImage, _channel.Descriptor, subtitle, strategy);
+            var parsed = App.Services.Kernel.ParseWatchURL(url, pageTitle, ogImage, session.Channel.Descriptor, subtitle, strategy);
+            bool isPlayingTrue = root.TryGetProperty("isPlaying", out var ip) && ip.ValueKind == JsonValueKind.True;
+            bool isPlayingFalse = root.TryGetProperty("isPlaying", out var ipf) && ipf.ValueKind == JsonValueKind.False;
 
-            bool hasIsPlaying = root.TryGetProperty("isPlaying", out var ip);
-            bool isPlayingTrue = hasIsPlaying && ip.ValueKind == JsonValueKind.True;
-            bool isPlayingFalse = hasIsPlaying && ip.ValueKind == JsonValueKind.False;
+            if (session.IsPlaying != isPlayingTrue && (isPlayingTrue || isPlayingFalse))
+            {
+                session.IsPlaying = isPlayingTrue;
+                DispatcherQueue.TryEnqueue(() => WindowHelper.MainWindow?.RefreshSidebarIndicators());
+            }
 
             ResolvedCoverResult? cover = (parsed is not null || isPlayingTrue)
-                ? App.Services.Kernel.ResolveCover(
-                    _channel.Descriptor,
-                    url,
-                    _channel.Descriptor.RecentlyEnjoyed?.RefererPolicy ?? "none",
-                    _activeRegionId)
+                ? App.Services.Kernel.ResolveCover(session.Channel.Descriptor, url, session.Channel.Descriptor.RecentlyEnjoyed?.RefererPolicy ?? "none", session.RegionId)
                 : null;
-
-            string? chosenArtwork = cover?.TemplateCoverURL
-                ?? parsed?.ArtworkURL
-                ?? (parsed is null && IsHttpsUrl(ogImage) ? ogImage : null);
+            string? chosenArtwork = cover?.TemplateCoverURL ?? parsed?.ArtworkURL ?? (parsed is null && IsHttpsUrl(ogImage) ? ogImage : null);
 
             if (isPlayingTrue)
             {
-                string mediaTitle = parsed?.Title ?? (string.IsNullOrWhiteSpace(pageTitle) ? _channel.Name : pageTitle);
                 App.Services.Playback.ActivateSource(
                     PlaybackSourceKind.WebChannel,
-                    mediaTitle,
-                    _channel.Name,
+                    parsed?.Title ?? (string.IsNullOrWhiteSpace(pageTitle) ? session.Channel.Name : pageTitle),
+                    session.Channel.Name,
                     chosenArtwork,
                     isPlaying: true);
             }
-            else if (isPlayingFalse)
+            else if (isPlayingFalse && ReferenceEquals(_activeSession, session))
             {
                 App.Services.Playback.ReportPaused(PlaybackSourceKind.WebChannel);
             }
 
-            if (parsed is null || cover is null)
+            if (parsed is null || cover is null) return;
+            string? chosenProv = cover.TemplateCoverURL is not null ? "url_template" : strategy;
+            if (session.Channel.DrmProtected || !cover.AllowsWebViewSnapshot)
             {
-                return;
-            }
-
-            string? chosenProv = cover.TemplateCoverURL is not null
-                ? "url_template"
-                : strategy;
-
-            if (_channel.DrmProtected || !cover.AllowsWebViewSnapshot)
-            {
-                // Suppress disallowed/snapshot artwork on DRM-protected channels unless backed by
-                // an approved HTTPS metadata source (URL template, JSON-LD, MediaSession, or og:image).
-                bool isSafeMetadataSource = chosenProv is "url_template" or "json_ld" or "og_image" or "media_session" or "official_poster";
-                if (!isSafeMetadataSource || !IsHttpsUrl(chosenArtwork))
+                if (chosenProv is not ("url_template" or "json_ld" or "og_image" or "media_session" or "official_poster") || !IsHttpsUrl(chosenArtwork))
                 {
                     chosenArtwork = null;
                     chosenProv = null;
                 }
             }
-
             string navKey = root.TryGetProperty("navKey", out var nk) && nk.GetString() is { Length: > 0 } jsNav
-                ? $"{_pageInstanceId}:nav-{Interlocked.Read(ref _navigationSequence)}-{jsNav}"
-                : $"{_pageInstanceId}:nav-{Interlocked.Read(ref _navigationSequence)}";
-
-            App.Services.WatchHistory.RecordWebChannelVisit(_channel, parsed, chosenArtwork, chosenProv, navKey);
+                ? $"{session.PageInstanceId}:nav-{Interlocked.Read(ref session.NavSequence)}-{jsNav}"
+                : $"{session.PageInstanceId}:nav-{Interlocked.Read(ref session.NavSequence)}";
+            App.Services.WatchHistory.RecordWebChannelVisit(session.Channel, parsed, chosenArtwork, chosenProv, navKey);
         }
-        catch
+        catch { }
+    }
+
+    private async Task ResolveIdentityRatingsAsync(PooledSession session, WebChannelMediaIdentity identity)
+    {
+        _identityCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _identityCts = cts;
+        try
         {
-            // Ignore malformed page bridge messages.
+            var resolved = await App.Services.Ratings.ResolveMediaRatingsAsync(
+                title: identity.Title,
+                year: identity.Year,
+                kind: identity.Kind,
+                knownImdbId: identity.ImdbId,
+                knownDoubanId: identity.DoubanId,
+                originalTitle: identity.OriginalTitle,
+                domProviders: identity.WatchProviders,
+                ct: cts.Token);
+            if (cts.IsCancellationRequested || session.TornDown) return;
+            session.CurrentRatings = resolved;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_isStageVisible && ReferenceEquals(_activeSession, session))
+                {
+                    UpdateImdbBadgeUi(resolved);
+                    WindowHelper.MainWindow?.SetContextualRatings(resolved);
+                }
+            });
+        }
+        catch { }
+    }
+
+    private void UpdateImdbBadgeUi(ContextualRatingState? state)
+    {
+        if (state is { HasImdb: true })
+        {
+            ImdbOverlayText.Text = state.ImdbPillLabel;
+            ToolTipService.SetToolTip(ImdbOverlayBadge, state.ImdbTooltip);
+            ImdbOverlayBadge.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ImdbOverlayBadge.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void ImdbOverlayBadge_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeSession?.CurrentRatings is { } state)
+        {
+            WindowHelper.MainWindow?.OpenChannelByPluginIdOrUrl("com.scenaplayer.plugin.imdb", state.ImdbTargetUrl);
         }
     }
 
     private void ChannelMenuFlyout_Opening(object sender, object e)
     {
-        if (_channel is null) return;
-        bool pinned = App.Services.ChannelsState.IsChannelPinned(_channel.PluginId);
-        bool secret = App.Services.ChannelsState.IsChannelSecret(_channel.PluginId);
-        MenuPinItem.Text = pinned
-            ? LocalizedStrings.Get("webChannel_unpin", "Unpin from Sidebar")
-            : LocalizedStrings.Get("webChannel_pin", "Pin to Sidebar");
-        MenuSecretItem.Text = secret
-            ? LocalizedStrings.Get("settings_secretHide", "Remove Secret Mark")
-            : LocalizedStrings.Get("settings_secretChannel", "Mark as Secret");
+        if (_activeSession?.Channel is not { } ch) return;
+        bool zh = LocalizedStrings.IsChinese;
+        bool pinned = App.Services.ChannelsState.IsChannelPinned(ch.PluginId);
+        bool secret = App.Services.ChannelsState.IsChannelSecret(ch.PluginId);
+        MenuPinItem.Text = pinned ? LocalizedStrings.Get("webChannel_unpin", "Unpin from Sidebar") : LocalizedStrings.Get("webChannel_pin", "Pin to Sidebar");
+        MenuSecretItem.Text = secret ? LocalizedStrings.Get("settings_secretHide", "Remove Secret Mark") : LocalizedStrings.Get("settings_secretChannel", "Mark as Secret");
+        MenuCopyLinkItem.Text = zh ? "复制链接" : "Copy Link";
+        MenuSendToWallItem.Text = zh ? "发送到视频墙" : "Send to Video Wall";
+        MenuZoomResetItem.Text = zh ? "重置缩放 (100%)" : "Reset Zoom (100%)";
         MenuClearSessionItem.Text = LocalizedStrings.Get("webChannel_signOutConfirmAction", "Clear Session Data…");
         MenuOpenExternalItem.Text = LocalizedStrings.Get("webChannel_openInBrowser", "Open in Browser");
     }
 
     private void MenuPinItem_Click(object sender, RoutedEventArgs e)
     {
-        if (_channel is null) return;
-        bool next = !App.Services.ChannelsState.IsChannelPinned(_channel.PluginId);
-        App.Services.ChannelsState.SetChannelPinned(_channel.PluginId, next);
+        if (_activeSession?.Channel is not { } ch) return;
+        App.Services.ChannelsState.SetChannelPinned(ch.PluginId, !App.Services.ChannelsState.IsChannelPinned(ch.PluginId));
         WindowHelper.MainWindow?.OnCatalogChanged();
     }
 
     private void MenuSecretItem_Click(object sender, RoutedEventArgs e)
     {
-        if (_channel is null) return;
-        bool next = !App.Services.ChannelsState.IsChannelSecret(_channel.PluginId);
-        App.Services.ChannelsState.SetChannelSecret(_channel.PluginId, next);
-        IsolationBadgeTextBlock.Text = WebChannelPolicyService.FormatProfileBadge(
-            _channel,
-            next,
-            App.Services.Preferences.IsChannelIsolated(_channel.PluginId));
+        if (_activeSession?.Channel is not { } ch) return;
+        bool next = !App.Services.ChannelsState.IsChannelSecret(ch.PluginId);
+        App.Services.ChannelsState.SetChannelSecret(ch.PluginId, next);
+        IsolationBadgeTextBlock.Text = WebChannelPolicyService.FormatProfileBadge(ch, next, App.Services.Preferences.IsChannelIsolated(ch.PluginId));
         WindowHelper.MainWindow?.OnCatalogChanged();
     }
 
-    private void UpdateImdbOverlayBadge(string url)
+    private void CopyLinkButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(url))
+        string? url = _activeSession?.WebView.CoreWebView2?.Source ?? AddressTextBlock.Text;
+        if (string.IsNullOrWhiteSpace(url)) return;
+        var pkg = new DataPackage();
+        pkg.SetText(url);
+        Clipboard.SetContent(pkg);
+        WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese ? "已复制当前链接。" : "Copied link to clipboard.");
+    }
+
+    private void SendToWallButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeSession is null) return;
+        string url = _activeSession.WebView.CoreWebView2?.Source ?? _activeSession.LastObservedUrl;
+        if (string.IsNullOrWhiteSpace(url)) return;
+        if (App.Services.VideoWall.AddTile(_activeSession.Channel.Name, url, "web") is not null)
         {
-            ImdbOverlayBadge.Visibility = Visibility.Collapsed;
-            return;
+            WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese
+                ? $"已将 {_activeSession.Channel.Name} 发送到视频墙。"
+                : $"Sent {_activeSession.Channel.Name} to Video Wall.");
         }
-        var match = System.Text.RegularExpressions.Regex.Match(url, @"\b(tt\d{6,10})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        if (!match.Success)
+    }
+
+    private void ZoomInButton_Click(object sender, RoutedEventArgs e) => AdjustZoom(0.1);
+    private void ZoomOutButton_Click(object sender, RoutedEventArgs e) => AdjustZoom(-0.1);
+    private void ZoomResetButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeSession is null) return;
+        _activeSession.ZoomFactor = 1.0;
+        try { _activeSession.WebView.ZoomFactor = 1.0; } catch { }
+    }
+
+    private void AdjustZoom(double delta)
+    {
+        if (_activeSession is null) return;
+        _activeSession.ZoomFactor = Math.Clamp(_activeSession.ZoomFactor + delta, 0.5, 2.5);
+        try { _activeSession.WebView.ZoomFactor = _activeSession.ZoomFactor; } catch { }
+    }
+
+    // Floating Ctrl+F Find-in-Page
+    private void FindTextBox_TextChanged(object sender, TextChangedEventArgs e) => ExecuteFind(backwards: false);
+
+    private void FindTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
         {
-            ImdbOverlayBadge.Visibility = Visibility.Collapsed;
-            return;
+            bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
+                .HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
+            ExecuteFind(backwards: shift);
+            e.Handled = true;
         }
-        string tconst = match.Groups[1].Value.ToLowerInvariant();
-        var lookup = App.Services.Ratings.LookupIMDb(tconst);
-        if (lookup.Found && lookup.Record is not null)
+        else if (e.Key == VirtualKey.Escape)
         {
-            ImdbOverlayText.Text = $"IMDb {lookup.Record.Rating:0.0}";
-            ImdbOverlayBadge.Visibility = Visibility.Visible;
-            return;
+            FindBar.Visibility = Visibility.Collapsed;
+            e.Handled = true;
         }
-        ImdbOverlayBadge.Visibility = Visibility.Collapsed;
+    }
+
+    private void FindPrevButton_Click(object sender, RoutedEventArgs e) => ExecuteFind(backwards: true);
+    private void FindNextButton_Click(object sender, RoutedEventArgs e) => ExecuteFind(backwards: false);
+    private void FindCloseButton_Click(object sender, RoutedEventArgs e) => FindBar.Visibility = Visibility.Collapsed;
+
+    private void ExecuteFind(bool backwards)
+    {
+        if (_activeSession is not { Initialized: true, TornDown: false } s || s.WebView.CoreWebView2 is not { } core) return;
+        string q = FindTextBox.Text;
+        if (string.IsNullOrEmpty(q)) return;
+        string encoded = JsonSerializer.Serialize(q);
+        _ = core.ExecuteScriptAsync($"window.find({encoded}, false, {(backwards ? "true" : "false")}, true, false, false, false);");
     }
 
     private static async Task InjectChannelCustomAssetsAsync(CoreWebView2 core, ChannelInfo channel)
     {
-        if (string.IsNullOrWhiteSpace(channel.ManifestPath))
-        {
-            return;
-        }
+        if (string.IsNullOrWhiteSpace(channel.ManifestPath)) return;
         string? manifestDir = Path.GetDirectoryName(channel.ManifestPath);
-        if (string.IsNullOrEmpty(manifestDir))
-        {
-            return;
-        }
-        string fullRoot = Path.GetFullPath(manifestDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
+        if (string.IsNullOrEmpty(manifestDir)) return;
+        string fullRoot = Path.GetFullPath(manifestDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
         static string? ResolveContained(string rootWithSep, string? relativePath)
         {
-            if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
-            {
-                return null;
-            }
+            if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath)) return null;
             try
             {
                 string candidate = Path.GetFullPath(Path.Combine(rootWithSep, relativePath));
-                if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(candidate))
-                {
-                    return null;
-                }
-                // Reject symlinks/reparse points on the target file and any ancestor within the plugin directory.
+                if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(candidate)) return null;
                 var info = new FileInfo(candidate);
-                if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.LinkTarget is not null)
-                {
-                    return null;
-                }
-                string rootTrimmed = rootWithSep.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                for (DirectoryInfo? dir = info.Directory; dir is not null; dir = dir.Parent)
-                {
-                    if ((dir.Attributes & FileAttributes.ReparsePoint) != 0 || dir.LinkTarget is not null)
-                    {
-                        return null;
-                    }
-                    if (string.Equals(dir.FullName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), rootTrimmed, StringComparison.OrdinalIgnoreCase))
-                    {
-                        break;
-                    }
-                }
-                return candidate;
+                return (info.Attributes & FileAttributes.ReparsePoint) != 0 ? null : candidate;
             }
-            catch
-            {
-                return null;
-            }
+            catch { return null; }
         }
 
-        string? cssFile = ResolveContained(fullRoot, channel.Descriptor.CustomCSSPath);
-        if (cssFile is not null)
+        if (ResolveContained(fullRoot, channel.Descriptor.CustomCSSPath) is { } cssFile)
         {
             try
             {
-                string css = await File.ReadAllTextAsync(cssFile);
-                string encodedCss = JsonSerializer.Serialize(css);
+                string encodedCss = JsonSerializer.Serialize(await File.ReadAllTextAsync(cssFile));
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
                     $"(() => {{ const s = document.createElement('style'); s.textContent = {encodedCss}; (document.head || document.documentElement).appendChild(s); }})();");
             }
             catch { }
         }
-
-        string? jsFile = ResolveContained(fullRoot, channel.Descriptor.UserScriptPath);
-        if (jsFile is not null)
+        if (ResolveContained(fullRoot, channel.Descriptor.UserScriptPath) is { } jsFile)
         {
-            try
-            {
-                string script = await File.ReadAllTextAsync(jsFile);
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
-            }
-            catch { }
+            try { await core.AddScriptToExecuteOnDocumentCreatedAsync(await File.ReadAllTextAsync(jsFile)); } catch { }
         }
     }
 
@@ -1105,20 +1001,15 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
               const subSel = {{subtitleSelectors}};
               const imgSel = {{coverSelectors}};
               function firstText(list) {
-                for (const s of list) {
-                  try { const el = document.querySelector(s); if (el && el.textContent && el.textContent.trim()) return el.textContent.trim(); } catch (_) {}
-                }
+                for (const s of list) { try { const el = document.querySelector(s); if (el && el.textContent && el.textContent.trim()) return el.textContent.trim(); } catch (_) {} }
                 return null;
               }
               function firstImg(list) {
-                for (const s of list) {
-                  try { const el = document.querySelector(s); if (el && el.src && el.src.startsWith('https://')) return el.src; } catch (_) {}
-                }
+                for (const s of list) { try { const el = document.querySelector(s); if (el && el.src && el.src.startsWith('https://')) return el.src; } catch (_) {} }
                 return null;
               }
               function jsonLdImage() {
-                const scripts = document.querySelectorAll('script[type="application/ld+json"]');
-                for (const sc of scripts) {
+                for (const sc of document.querySelectorAll('script[type="application/ld+json"]')) {
                   try {
                     const data = JSON.parse(sc.textContent || '{}');
                     const img = data.image || (data['@graph'] && data['@graph'][0] && data['@graph'][0].image);
@@ -1145,17 +1036,13 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                     const strat = (msArt && msArt.startsWith('https://')) ? 'media_session' : (ldUrl ? 'json_ld' : (ogUrl ? 'og_image' : (domImg ? 'dom_selector' : null)));
                     const mediaEls = Array.from(document.querySelectorAll('video,audio'));
                     const audiblePlaying = mediaEls.some(isElementAudible);
-                    const payload = {
-                      url: location.href,
-                      navKey: 's' + spaSeq,
-                      pageTitle: firstText(titleSel) || (ms && ms.title) || document.title || '',
-                      subtitle: firstText(subSel) || (ms && ms.artist) || null,
-                      ogImageURL: art,
-                      artworkStrategy: strat,
-                      isPlaying: audiblePlaying
-                    };
                     if (window.chrome && window.chrome.webview) {
-                      window.chrome.webview.postMessage(JSON.stringify(payload));
+                      window.chrome.webview.postMessage(JSON.stringify({
+                        url: location.href, navKey: 's' + spaSeq,
+                        pageTitle: firstText(titleSel) || (ms && ms.title) || document.title || '',
+                        subtitle: firstText(subSel) || (ms && ms.artist) || null,
+                        ogImageURL: art, artworkStrategy: strat, isPlaying: audiblePlaying
+                      }));
                     }
                   } catch (_) {}
                 }
@@ -1174,263 +1061,146 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     {
         if (!string.IsNullOrEmpty(regionId))
         {
-            var match = channel.Descriptor.RegionPresets.FirstOrDefault(
-                r => string.Equals(r.Id, regionId, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
-            {
-                return match.HomeURL;
-            }
+            var match = channel.Descriptor.RegionPresets.FirstOrDefault(r => string.Equals(r.Id, regionId, StringComparison.OrdinalIgnoreCase));
+            if (match is not null) return match.HomeURL;
         }
         return channel.Descriptor.HomeURL;
     }
 
     private void UpdateNavButtons()
     {
-        BackButton.IsEnabled = _initialized && !_tornDown && _channelWebView.CoreWebView2?.CanGoBack == true;
-        ForwardButton.IsEnabled = _initialized && !_tornDown && _channelWebView.CoreWebView2?.CanGoForward == true;
+        bool ok = _activeSession is { Initialized: true, TornDown: false };
+        BackButton.IsEnabled = ok && _activeSession!.WebView.CoreWebView2?.CanGoBack == true;
+        ForwardButton.IsEnabled = ok && _activeSession!.WebView.CoreWebView2?.CanGoForward == true;
         WindowHelper.MainWindow?.RefreshBackButtonState();
     }
 
     private void BackButton_Click(object sender, RoutedEventArgs e) => TryNavigateBack();
     private void ForwardButton_Click(object sender, RoutedEventArgs e) => TryNavigateForward();
     private void ReloadButton_Click(object sender, RoutedEventArgs e) => RefreshContent();
-
     private void HomeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_initialized && !_tornDown && _channel is not null && _channelWebView.CoreWebView2 is { } core)
-        {
-            core.Navigate(GetEffectiveHomeUrl(_channel, _activeRegionId));
-        }
+        if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { } core)
+            core.Navigate(GetEffectiveHomeUrl(s.Channel, s.RegionId));
     }
 
     private async void RetryButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_channel is null)
-        {
-            return;
-        }
+        if (_activeSession is not { } s) return;
         RecoveryInfoBar.IsOpen = false;
-        string retryUrl = !string.IsNullOrWhiteSpace(_lastRequestedUrl)
-            ? _lastRequestedUrl!
-            : GetEffectiveHomeUrl(_channel, _activeRegionId);
-
-        if (_needsReinitOnRetry || !_initialized || _channelWebView.CoreWebView2 is null)
+        string retryUrl = !string.IsNullOrWhiteSpace(s.LastRequestedUrl) ? s.LastRequestedUrl : GetEffectiveHomeUrl(s.Channel, s.RegionId);
+        if (s.NeedsReinitOnRetry || !s.Initialized || s.WebView.CoreWebView2 is null)
         {
-            _initialized = false;
-            _activeEnv = null;
-            RecreateChannelWebView();
-            await InitializeWebViewAsync(_channel, retryUrl);
+            s.Initialized = false;
+            try { s.WebView.Close(); } catch { }
+            WebViewHost.Children.Remove(s.WebView);
+            s.WebView = CreateWebViewElement();
+            WebViewHost.Children.Add(s.WebView);
+            await InitializeSessionAsync(s, retryUrl);
             return;
         }
+        s.WebView.CoreWebView2.Navigate(retryUrl);
+    }
 
-        if (Uri.TryCreate(retryUrl, UriKind.Absolute, out var uri))
+    public void SignOutChannel(string pluginId)
+    {
+        if (_pool.TryGet(pluginId, out var s) && s is not null && ReferenceEquals(_activeSession, s))
         {
-            _channelWebView.CoreWebView2.Navigate(uri.ToString());
+            SignOutButton_Click(this, new RoutedEventArgs());
         }
-        else
+        else if (_pool.Remove(pluginId, out var removed) && removed is not null)
         {
-            _channelWebView.CoreWebView2.Reload();
+            DisposeSession(removed);
+            WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.IsChinese ? "已关闭并重置该频道会话。" : "Closed and reset channel session.");
         }
     }
 
     private async void SignOutButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_channel is null || !_initialized || _channelWebView.CoreWebView2 is not { } core)
-        {
-            return;
-        }
-
+        if (_activeSession is not { Initialized: true, TornDown: false } s || s.WebView.CoreWebView2 is not { } core) return;
         try
         {
-            bool isShared = _activeProfileMode != WebChannelProfileMode.Isolated;
-            string message = isShared
-                ? LocalizedStrings.Format(
-                    "webChannel_signOutMessageFormat",
-                    "This removes cookies, logins, and cached site data only for {0}. Other channels are unaffected.",
-                    _channel.Name)
-                : $"This clears all cookies and site data inside {_channel.Name}'s isolated profile.";
-
+            bool isShared = s.ProfileMode != WebChannelProfileMode.Isolated;
             var dialog = new ContentDialog
             {
                 Title = LocalizedStrings.Get("webChannel_signOutConfirmTitle", "Clear Session Data?"),
-                Content = message,
+                Content = isShared
+                    ? LocalizedStrings.Format("webChannel_signOutMessageFormat", "This removes cookies and site data only for {0}.", s.Channel.Name)
+                    : $"This clears all cookies and site data inside {s.Channel.Name}'s isolated profile.",
                 PrimaryButtonText = LocalizedStrings.Get("webChannel_signOutConfirmAction", "Clear Session"),
                 CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"),
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = XamlRoot,
             };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || s.TornDown) return;
 
-            var result = await dialog.ShowAsync();
-            if (result != ContentDialogResult.Primary || _tornDown)
-            {
-                return;
-            }
-
-            CloseAllAuthPopups();
-
-            string notice;
             if (!isShared)
             {
-                await core.Profile.ClearBrowsingDataAsync(
-                    CoreWebView2BrowsingDataKinds.AllDomStorage
-                    | CoreWebView2BrowsingDataKinds.Cookies
-                    | CoreWebView2BrowsingDataKinds.CacheStorage
-                    | CoreWebView2BrowsingDataKinds.DiskCache
-                    | CoreWebView2BrowsingDataKinds.IndexedDb
-                    | CoreWebView2BrowsingDataKinds.LocalStorage
-                    | CoreWebView2BrowsingDataKinds.ServiceWorkers);
-                notice = LocalizedStrings.Format("webChannel_clearedSessionFormat", "Cleared session data for {0}.", _channel.Name);
+                await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllDomStorage | CoreWebView2BrowsingDataKinds.Cookies | CoreWebView2BrowsingDataKinds.DiskCache);
             }
             else
             {
-                // Host-scoped clear inside shared Default / Secret profile: never wipe unrelated SSO logins.
                 var cookies = await core.CookieManager.GetCookiesAsync(null);
-                int removedCookies = 0;
-                foreach (var cookie in cookies)
-                {
-                    if (WebChannelPolicyService.BelongsToChannelDomains(cookie.Domain, _channel))
-                    {
-                        core.CookieManager.DeleteCookie(cookie);
-                        removedCookies++;
-                    }
-                }
-
-                var originsToClear = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                void TryAddOwnedOrigin(string? rawUrl)
-                {
-                    if (Uri.TryCreate(rawUrl, UriKind.Absolute, out var candidateUri)
-                        && string.Equals(candidateUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-                        && WebChannelPolicyService.BelongsToChannelDomains(candidateUri.Host, _channel))
-                    {
-                        originsToClear.Add(candidateUri.GetLeftPart(UriPartial.Authority));
-                    }
-                }
-
-                // Clear all configured channel region origins (not only the currently selected region).
-                TryAddOwnedOrigin(_channel.Descriptor.HomeURL);
-                foreach (var preset in _channel.Descriptor.RegionPresets)
-                {
-                    TryAddOwnedOrigin(preset.HomeURL);
-                }
-                TryAddOwnedOrigin(GetEffectiveHomeUrl(_channel, _activeRegionId));
-
-                if (Uri.TryCreate(core.Source, UriKind.Absolute, out var currentUri)
-                    && string.Equals(currentUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-                    && WebChannelPolicyService.BelongsToChannelDomains(currentUri.Host, _channel))
-                {
-                    originsToClear.Add(currentUri.GetLeftPart(UriPartial.Authority));
-                    try
-                    {
-                        await core.ExecuteScriptAsync("(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (_) {} })();");
-                    }
-                    catch { }
-                }
-
-                int clearedOrigins = 0;
-                foreach (string origin in originsToClear)
-                {
-                    try
-                    {
-                        string cdpArgs = JsonSerializer.Serialize(new
-                        {
-                            origin,
-                            storageTypes = "local_storage,indexeddb,cache_storage,service_workers,websql",
-                        });
-                        await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin", cdpArgs);
-                        clearedOrigins++;
-                    }
-                    catch
-                    {
-                        // Leave clearedOrigins accurate when CDP storage clear is unavailable.
-                    }
-                }
-
-                notice = clearedOrigins > 0
-                    ? $"Cleared {removedCookies} cookie(s) and site storage for {clearedOrigins} {_channel.Name} origin(s); other channels were unaffected."
-                    : $"Cleared {removedCookies} {_channel.Name} cookie(s); site storage could not be cleared via DevTools Protocol.";
+                foreach (var c in cookies)
+                    if (WebChannelPolicyService.BelongsToChannelDomains(c.Domain, s.Channel)) core.CookieManager.DeleteCookie(c);
             }
-
-            WindowHelper.MainWindow?.ShowNotice(notice);
-            core.Navigate(GetEffectiveHomeUrl(_channel, _activeRegionId));
+            WindowHelper.MainWindow?.ShowNotice(LocalizedStrings.Format("webChannel_clearedSessionFormat", "Cleared session data for {0}.", s.Channel.Name));
+            core.Navigate(GetEffectiveHomeUrl(s.Channel, s.RegionId));
         }
         catch (Exception ex)
         {
-            ShowRecoveryBanner("Clear Session Failed", $"Could not clear session data: {ex.Message}", requiresReinit: false);
+            ShowRecoveryBanner(s, "Clear Session Failed", ex.Message, false);
         }
     }
 
     private void RegionComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_suppressRegionSelection || _channel is null)
-        {
-            return;
-        }
+        if (_suppressRegionSelection || _activeSession is not { } s) return;
         if (RegionComboBox.SelectedItem is ComboBoxItem item && item.Tag is string regionId)
         {
-            if (!App.Services.Preferences.SetSelectedRegion(_channel.PluginId, regionId))
+            if (App.Services.Preferences.SetSelectedRegion(s.Channel.PluginId, regionId))
             {
-                WindowHelper.MainWindow?.ShowNotice($"Failed to save region preference for {_channel.Name}.");
-                _suppressRegionSelection = true;
-                for (int i = 0; i < RegionComboBox.Items.Count; i++)
-                {
-                    if (RegionComboBox.Items[i] is ComboBoxItem cbi && string.Equals(cbi.Tag as string, _activeRegionId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        RegionComboBox.SelectedIndex = i;
-                        break;
-                    }
-                }
-                _suppressRegionSelection = false;
-                return;
-            }
-            _activeRegionId = regionId;
-            if (_initialized && !_tornDown && _channelWebView.CoreWebView2 is { } core)
-            {
-                core.Navigate(GetEffectiveHomeUrl(_channel, regionId));
+                s.RegionId = regionId;
+                if (s.Initialized && !s.TornDown && s.WebView.CoreWebView2 is { } core)
+                    core.Navigate(GetEffectiveHomeUrl(s.Channel, regionId));
             }
         }
     }
 
     private void OpenExternalButton_Click(object sender, RoutedEventArgs e)
     {
-        string target = _channelWebView.CoreWebView2?.Source ?? AddressTextBlock.Text;
-        if (Uri.TryCreate(target, UriKind.Absolute, out var uri))
-        {
-            _ = global::Windows.System.Launcher.LaunchUriAsync(uri);
-        }
+        string target = _activeSession?.WebView.CoreWebView2?.Source ?? AddressTextBlock.Text;
+        if (Uri.TryCreate(target, UriKind.Absolute, out var uri)) _ = global::Windows.System.Launcher.LaunchUriAsync(uri);
     }
 
     private void AllowHostButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_channel is null || string.IsNullOrEmpty(_pendingBlockedHost))
+        if (_activeSession is not { } s || string.IsNullOrEmpty(_pendingBlockedHost)) return;
+        if (App.Services.ChannelsState.AddExtraAllowedHost(s.Channel.PluginId, _pendingBlockedHost))
         {
-            return;
-        }
-        if (!App.Services.ChannelsState.AddExtraAllowedHost(_channel.PluginId, _pendingBlockedHost))
-        {
-            WindowHelper.MainWindow?.ShowNotice($"Failed to persist allowed host '{_pendingBlockedHost}' for {_channel.Name}.");
-            return;
-        }
-        BlockedHostInfoBar.IsOpen = false;
-        if (_initialized && !_tornDown && !string.IsNullOrEmpty(_pendingBlockedUrl) && _channelWebView.CoreWebView2 is { } core)
-        {
-            core.Navigate(_pendingBlockedUrl);
+            BlockedHostInfoBar.IsOpen = false;
+            if (s.Initialized && !string.IsNullOrEmpty(_pendingBlockedUrl) && s.WebView.CoreWebView2 is { } core)
+                core.Navigate(_pendingBlockedUrl);
         }
     }
 
     private void OpenBlockedExternalButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsHttpsUrl(_pendingBlockedUrl) && Uri.TryCreate(_pendingBlockedUrl, UriKind.Absolute, out var uri))
-        {
             _ = global::Windows.System.Launcher.LaunchUriAsync(uri);
-        }
         BlockedHostInfoBar.IsOpen = false;
     }
 
-    public void FocusSearch() { }
+    public void FocusSearch()
+    {
+        FindBar.Visibility = Visibility.Visible;
+        FindTextBox.Focus(FocusState.Programmatic);
+        FindTextBox.SelectAll();
+    }
 
     public void RefreshContent()
     {
-        if (_initialized && !_tornDown && _channelWebView.CoreWebView2 is { } core)
+        if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { } core)
         {
             RecoveryInfoBar.IsOpen = false;
             core.Reload();
@@ -1439,7 +1209,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
 
     public bool TryNavigateBack()
     {
-        if (_initialized && !_tornDown && _channelWebView.CoreWebView2 is { CanGoBack: true } core)
+        if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { CanGoBack: true } core)
         {
             core.GoBack();
             return true;
@@ -1449,7 +1219,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
 
     public bool TryNavigateForward()
     {
-        if (_initialized && !_tornDown && _channelWebView.CoreWebView2 is { CanGoForward: true } core)
+        if (_activeSession is { Initialized: true, TornDown: false } s && s.WebView.CoreWebView2 is { CanGoForward: true } core)
         {
             core.GoForward();
             return true;
@@ -1459,20 +1229,11 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
 
     public void HandleEscape()
     {
-        if (BlockedHostInfoBar.IsOpen)
-        {
-            BlockedHostInfoBar.IsOpen = false;
-        }
-        else if (RecoveryInfoBar.IsOpen)
-        {
-            RecoveryInfoBar.IsOpen = false;
-        }
+        if (FindBar.Visibility == Visibility.Visible) FindBar.Visibility = Visibility.Collapsed;
+        else if (BlockedHostInfoBar.IsOpen) BlockedHostInfoBar.IsOpen = false;
+        else if (RecoveryInfoBar.IsOpen) RecoveryInfoBar.IsOpen = false;
     }
 
-    /// <summary>
-    /// Real child WinUI 3 popup window sharing the parent WebView2 environment/profile so OAuth/SSO
-    /// flows preserve <c>window.opener</c>, <c>postMessage</c>, and close cleanly on <c>WindowCloseRequested</c>.
-    /// </summary>
     private sealed class AuthPopupWindow : Window
     {
         private readonly ChannelInfo _channel;
@@ -1486,41 +1247,17 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         private readonly WebView2 _webView;
         private bool _closing;
 
-        public AuthPopupWindow(
-            ChannelInfo channel,
-            CoreWebView2Environment env,
-            string? regionId,
-            CoreWebView2PreferredColorScheme initialScheme,
-            string? userAgent,
-            Action<string, NavigationDecisionResult> onBlocked,
-            Func<string, bool> onCrossPluginRoute,
-            Action<AuthPopupWindow> onClosed)
+        public AuthPopupWindow(ChannelInfo channel, CoreWebView2Environment env, string? regionId, CoreWebView2PreferredColorScheme initialScheme, string? userAgent, Action<string, NavigationDecisionResult> onBlocked, Func<string, bool> onCrossPluginRoute, Action<AuthPopupWindow> onClosed)
         {
-            _channel = channel;
-            _env = env;
-            _regionId = regionId;
-            _initialScheme = initialScheme;
-            _userAgent = userAgent;
-            _onBlocked = onBlocked;
-            _onCrossPluginRoute = onCrossPluginRoute;
-            _onClosed = onClosed;
-
+            _channel = channel; _env = env; _regionId = regionId; _initialScheme = initialScheme;
+            _userAgent = userAgent; _onBlocked = onBlocked; _onCrossPluginRoute = onCrossPluginRoute; _onClosed = onClosed;
             Title = LocalizedStrings.Format("webChannel_signInTitleFormat", "Sign In — {0}", channel.Name);
-            _webView = new WebView2
-            {
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-            };
+            _webView = new WebView2 { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
             Content = _webView;
             IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
             double scale = GetDpiForWindow(hwnd) / 96.0;
-            if (scale <= 0)
-            {
-                scale = 1.0;
-            }
-            AppWindow.Resize(new global::Windows.Graphics.SizeInt32(
-                (int)Math.Round(540 * scale),
-                (int)Math.Round(720 * scale)));
+            if (scale <= 0) scale = 1.0;
+            AppWindow.Resize(new global::Windows.Graphics.SizeInt32((int)Math.Round(540 * scale), (int)Math.Round(720 * scale)));
             Closed += OnWindowClosed;
         }
 
@@ -1530,122 +1267,44 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         public async Task<CoreWebView2?> InitializeAsync()
         {
             await _webView.EnsureCoreWebView2Async(_env);
-            if (_closing)
-            {
-                try { _webView.Close(); } catch { }
-                return null;
-            }
+            if (_closing) { try { _webView.Close(); } catch { } return null; }
             var core = _webView.CoreWebView2;
-            if (core.Profile is { } profile)
+            if (core.Profile is { } profile) profile.PreferredColorScheme = _initialScheme;
+            if (!string.IsNullOrWhiteSpace(_userAgent)) core.Settings.UserAgent = _userAgent;
+            core.WindowCloseRequested += (_, _) => DispatcherQueue.TryEnqueue(SafeClose);
+            core.ProcessFailed += (_, _) => DispatcherQueue.TryEnqueue(SafeClose);
+            core.NavigationStarting += (_, args) =>
             {
-                profile.PreferredColorScheme = _initialScheme;
-            }
-            if (!string.IsNullOrWhiteSpace(_userAgent))
-            {
-                core.Settings.UserAgent = _userAgent;
-            }
-            core.WindowCloseRequested += Core_WindowCloseRequested;
-            core.NavigationStarting += Core_NavigationStarting;
-            core.ProcessFailed += Core_ProcessFailed;
+                if (string.Equals(args.Uri, "about:blank", StringComparison.OrdinalIgnoreCase)) return;
+                if (!App.Services.Kernel.IsAvailable) { args.Cancel = true; return; }
+                var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(_channel.PluginId);
+                var d = App.Services.Kernel.DecideNavigation(args.Uri, _channel.Descriptor, _regionId, true, true, extraHosts);
+                if (!WebChannelPolicyService.CanOpenPopup(args.Uri, d.IsAllowed))
+                {
+                    args.Cancel = true;
+                    if (!_onCrossPluginRoute(args.Uri)) _onBlocked(args.Uri, d);
+                }
+            };
             return core;
         }
 
         public void ApplyColorScheme(CoreWebView2PreferredColorScheme scheme)
         {
-            if (!_closing && _webView.CoreWebView2?.Profile is { } profile)
-            {
-                try { profile.PreferredColorScheme = scheme; } catch { }
-            }
+            if (!_closing && _webView.CoreWebView2?.Profile is { } profile) try { profile.PreferredColorScheme = scheme; } catch { }
         }
 
         public void SafeClose()
         {
-            if (_closing)
-            {
-                return;
-            }
+            if (_closing) return;
             _closing = true;
-            try
-            {
-                if (_webView.CoreWebView2 is { } core)
-                {
-                    core.WindowCloseRequested -= Core_WindowCloseRequested;
-                    core.NavigationStarting -= Core_NavigationStarting;
-                    core.ProcessFailed -= Core_ProcessFailed;
-                }
-                _webView.Close();
-            }
-            catch
-            {
-                // Ignore WebView2 close errors.
-            }
-            try
-            {
-                Close();
-            }
-            catch
-            {
-                // Ignore if window already closed.
-            }
+            try { _webView.Close(); } catch { }
+            try { Close(); } catch { }
         }
 
         private void OnWindowClosed(object sender, WindowEventArgs args)
         {
-            if (!_closing)
-            {
-                _closing = true;
-                try
-                {
-                    if (_webView.CoreWebView2 is { } core)
-                    {
-                        core.WindowCloseRequested -= Core_WindowCloseRequested;
-                        core.NavigationStarting -= Core_NavigationStarting;
-                        core.ProcessFailed -= Core_ProcessFailed;
-                    }
-                    _webView.Close();
-                }
-                catch { }
-            }
+            if (!_closing) { _closing = true; try { _webView.Close(); } catch { } }
             _onClosed(this);
-        }
-
-        private void Core_WindowCloseRequested(CoreWebView2 sender, object args)
-        {
-            DispatcherQueue.TryEnqueue(SafeClose);
-        }
-
-        private void Core_ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
-        {
-            DispatcherQueue.TryEnqueue(SafeClose);
-        }
-
-        private void Core_NavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
-        {
-            if (string.Equals(args.Uri, "about:blank", StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-            if (!App.Services.Kernel.IsAvailable)
-            {
-                args.Cancel = true;
-                return;
-            }
-            var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(_channel.PluginId);
-            var decision = App.Services.Kernel.DecideNavigation(
-                args.Uri,
-                _channel.Descriptor,
-                _regionId,
-                isMainFrame: true,
-                allowCommonAuthHosts: true,
-                extraAllowedHosts: extraHosts);
-            if (!WebChannelPolicyService.CanOpenPopup(args.Uri, decision.IsAllowed))
-            {
-                args.Cancel = true;
-                if (!_onCrossPluginRoute(args.Uri))
-                {
-                    _onBlocked(args.Uri, decision);
-                }
-            }
         }
     }
 }

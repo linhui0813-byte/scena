@@ -44,5 +44,6 @@
     <Compile Include="..\Services\LocalSecretStore.cs" Link="Services\LocalSecretStore.cs" />
     <Compile Include="..\Services\RatingsMetadataService.cs" Link="Services\RatingsMetadataService.cs" />
     <Compile Include="..\Services\WallLayoutHelper.cs" Link="Services\WallLayoutHelper.cs" />
+    <Compile Include="..\Services\WebChannelSessionPool.cs" Link="Services\WebChannelSessionPool.cs" />
   </ItemGroup>
 </Project>

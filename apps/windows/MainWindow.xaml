@@ -100,10 +100,14 @@
                         Background="Transparent"
                         AutomationProperties.AutomationId="MainNavigationView"
                         AutomationProperties.Name="Main Navigation">
-            <Frame x:Name="ContentFrame"
-                   IsNavigationStackEnabled="True"
-                   Navigated="ContentFrame_Navigated"
-                   Background="{ThemeResource LayerFillColorDefaultBrush}" />
+            <Grid>
+                <Frame x:Name="ContentFrame"
+                       IsNavigationStackEnabled="True"
+                       Navigated="ContentFrame_Navigated"
+                       Background="{ThemeResource LayerFillColorDefaultBrush}" />
+                <views:WebChannelStagePage x:Name="PersistentWebStage"
+                                           Visibility="Collapsed" />
+            </Grid>
         </NavigationView>
     </Grid>
 </Window>
