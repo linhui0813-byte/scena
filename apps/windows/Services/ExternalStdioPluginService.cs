@@ -62,11 +62,19 @@ public static class ExternalStdioPluginService
             {
                 return new YtDlpProbeResult(false, bin, null, "Failed to spawn yt-dlp process.");
             }
-            string stdout = await proc.StandardOutput.ReadToEndAsync(cts.Token);
-            await proc.WaitForExitAsync(cts.Token);
-            return proc.ExitCode == 0
-                ? new YtDlpProbeResult(true, bin, stdout.Trim(), null)
-                : new YtDlpProbeResult(false, bin, null, $"yt-dlp exited with code {proc.ExitCode}.");
+            try
+            {
+                string stdout = await proc.StandardOutput.ReadToEndAsync(cts.Token);
+                await proc.WaitForExitAsync(cts.Token);
+                return proc.ExitCode == 0
+                    ? new YtDlpProbeResult(true, bin, stdout.Trim(), null)
+                    : new YtDlpProbeResult(false, bin, null, $"yt-dlp exited with code {proc.ExitCode}.");
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                return new YtDlpProbeResult(false, bin, null, "yt-dlp --version timed out.");
+            }
         }
         catch (Exception ex)
         {
@@ -117,14 +125,22 @@ public static class ExternalStdioPluginService
             {
                 return (false, null, "Failed to start yt-dlp.");
             }
-            string stdout = await proc.StandardOutput.ReadToEndAsync(cts.Token);
-            string stderr = await proc.StandardError.ReadToEndAsync(cts.Token);
-            await proc.WaitForExitAsync(cts.Token);
-            if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+            try
             {
-                return (false, null, string.IsNullOrWhiteSpace(stderr) ? $"yt-dlp failed (exit {proc.ExitCode})." : stderr.Trim());
+                string stdout = await proc.StandardOutput.ReadToEndAsync(cts.Token);
+                string stderr = await proc.StandardError.ReadToEndAsync(cts.Token);
+                await proc.WaitForExitAsync(cts.Token);
+                if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+                {
+                    return (false, null, string.IsNullOrWhiteSpace(stderr) ? $"yt-dlp failed (exit {proc.ExitCode})." : stderr.Trim());
+                }
+                return (true, JsonDocument.Parse(stdout), null);
             }
-            return (true, JsonDocument.Parse(stdout), null);
+            catch (OperationCanceledException)
+            {
+                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                return (false, null, "yt-dlp metadata extraction timed out.");
+            }
         }
         catch (Exception ex)
         {

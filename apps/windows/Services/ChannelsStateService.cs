@@ -357,12 +357,21 @@ public sealed class ChannelsStateService
         }
     }
 
-    public bool RemoveCustomChannel(string pluginId) =>
-        ApplyDelta(new ChannelsStateDelta
+    public bool RemoveCustomChannel(string pluginId)
+    {
+        string trimmed = pluginId?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed)
+            || !State.CustomChannels.Any(c => string.Equals(c.Id, trimmed, StringComparison.OrdinalIgnoreCase)))
         {
-            RemoveCustomChannelIds = [pluginId],
-            RemoveChannelIds = [pluginId],
+            StatusMessage = $"Refusing to remove '{trimmed}': only custom channels can be removed.";
+            return false;
+        }
+        return ApplyDelta(new ChannelsStateDelta
+        {
+            RemoveCustomChannelIds = [trimmed],
+            RemoveChannelIds = [trimmed],
         });
+    }
 
     public IReadOnlyList<ChannelInfo> OrderChannels(IEnumerable<ChannelInfo> channels)
     {

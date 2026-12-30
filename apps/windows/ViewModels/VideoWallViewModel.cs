@@ -33,10 +33,12 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     public string KindLabel => Entry.Kind.ToUpperInvariant();
     public bool IsWebTile => VideoWallService.IsWebTile(Entry);
     public bool IsVideoTile => !IsWebTile;
-    public string WebNoticeText => LocalizedStrings.Get("wall_webTileNotice", "Web tile — open in channel or browser (not sent to libmpv).");
+    public string WebNoticeText => LocalizedStrings.IsChinese
+        ? "网页画面 — 请在频道或浏览器中打开（不送入 libmpv）。"
+        : "Web tile — open in channel or browser (not sent to libmpv).";
     public string OpenActionLabel => IsWebTile
-        ? LocalizedStrings.Get("wall_openWebTile", "Open Web")
-        : LocalizedStrings.Get("wall_openInCinema", "Open in Cinema");
+        ? (LocalizedStrings.IsChinese ? "打开网页" : "Open Web")
+        : LocalizedStrings.Get("cinema_playInCinema", LocalizedStrings.IsChinese ? "在影院打开" : "Open in Cinema");
 
     public WriteableBitmap? FrameBitmap
     {
@@ -62,7 +64,9 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     }
 
     public string AudioGlyph => IsAudioActive ? "\uE767" : "\uE74F";
-    public string AudioBadgeLabel => IsAudioActive ? "Audio Active" : "Muted";
+    public string AudioBadgeLabel => IsAudioActive
+        ? (LocalizedStrings.IsChinese ? "活动音频" : "Audio Active")
+        : (LocalizedStrings.IsChinese ? "已静音" : "Muted");
     public double BorderThicknessValue => IsAudioActive ? 2.0 : 1.0;
 
     public bool IsPlaying
@@ -119,7 +123,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         if (IsWebTile)
         {
             // Never pass web page URLs blindly to libmpv; fail closed with an explicit web-tile status.
-            StatusBadge = "Web Tile";
+            StatusBadge = LocalizedStrings.IsChinese ? "网页画面" : "Web Tile";
             IsPlaying = false;
             return;
         }
@@ -128,7 +132,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
             _player = new MpvPlayerService(MpvRenderMode.Video, initialWidth: 640, initialHeight: 360);
             if (!_player.IsAvailable)
             {
-                StatusBadge = "libmpv missing";
+                StatusBadge = LocalizedStrings.IsChinese ? "缺少 libmpv" : "libmpv missing";
                 return;
             }
             _player.SetMuted(!_isAudioActive);
@@ -139,11 +143,13 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
 
         if (_player.Load(Entry.SourceUri, autoPlay))
         {
-            StatusBadge = _isAudioActive ? "Live · Audio" : "Live · Muted";
+            StatusBadge = _isAudioActive
+                ? (LocalizedStrings.IsChinese ? "直播 · 音频" : "Live · Audio")
+                : (LocalizedStrings.IsChinese ? "直播 · 静音" : "Live · Muted");
         }
         else
         {
-            StatusBadge = "Unavailable";
+            StatusBadge = LocalizedStrings.IsChinese ? "不可用" : "Unavailable";
         }
     }
 
@@ -155,7 +161,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     {
         if (IsWebTile)
         {
-            StatusBadge = "Web Tile";
+            StatusBadge = LocalizedStrings.IsChinese ? "网页画面" : "Web Tile";
             return;
         }
         if (_player is null || !_player.IsAvailable)
@@ -206,8 +212,13 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
                 return;
             }
             IsPlaying = snap.IsPlaying;
-            string stateLabel = snap.IsPlaying ? "Playing" : "Paused";
-            StatusBadge = _isAudioActive ? $"{stateLabel} · Audio" : $"{stateLabel} · Muted";
+            string stateLabel = snap.IsPlaying
+                ? (LocalizedStrings.IsChinese ? "播放中" : "Playing")
+                : (LocalizedStrings.IsChinese ? "已暂停" : "Paused");
+            string audioLabel = _isAudioActive
+                ? (LocalizedStrings.IsChinese ? "音频" : "Audio")
+                : (LocalizedStrings.IsChinese ? "静音" : "Muted");
+            StatusBadge = $"{stateLabel} · {audioLabel}";
             TileStateChanged?.Invoke(this, this);
         });
     }

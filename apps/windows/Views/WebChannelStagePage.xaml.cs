@@ -1025,9 +1025,29 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             try
             {
                 string candidate = Path.GetFullPath(Path.Combine(rootWithSep, relativePath));
-                return candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) && File.Exists(candidate)
-                    ? candidate
-                    : null;
+                if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(candidate))
+                {
+                    return null;
+                }
+                // Reject symlinks/reparse points on the target file and any ancestor within the plugin directory.
+                var info = new FileInfo(candidate);
+                if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.LinkTarget is not null)
+                {
+                    return null;
+                }
+                string rootTrimmed = rootWithSep.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                for (DirectoryInfo? dir = info.Directory; dir is not null; dir = dir.Parent)
+                {
+                    if ((dir.Attributes & FileAttributes.ReparsePoint) != 0 || dir.LinkTarget is not null)
+                    {
+                        return null;
+                    }
+                    if (string.Equals(dir.FullName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), rootTrimmed, StringComparison.OrdinalIgnoreCase))
+                    {
+                        break;
+                    }
+                }
+                return candidate;
             }
             catch
             {

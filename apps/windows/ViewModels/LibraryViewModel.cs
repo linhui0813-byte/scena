@@ -68,16 +68,18 @@ public sealed class LibraryViewModel : ObservableObject
         ? string.Empty
         : SelectedItem.Kind switch
         {
-            "episode" => $"Season {SelectedItem.Season ?? 0}, Episode {SelectedItem.Episode ?? 0}" +
+            "episode" => (LocalizedStrings.IsChinese
+                ? $"第 {SelectedItem.Season ?? 0} 季 · 第 {SelectedItem.Episode ?? 0} 集"
+                : $"Season {SelectedItem.Season ?? 0}, Episode {SelectedItem.Episode ?? 0}") +
                 (string.IsNullOrWhiteSpace(SelectedItem.EpisodeTitle) ? string.Empty : $" · {SelectedItem.EpisodeTitle}"),
-            "movie" when SelectedItem.Year is > 0 => $"Movie · {SelectedItem.Year}",
-            "audio" => "Audio Track",
+            "movie" when SelectedItem.Year is > 0 => $"{(LocalizedStrings.IsChinese ? "电影" : "Movie")} · {SelectedItem.Year}",
+            "audio" => LocalizedStrings.IsChinese ? "音频轨道" : "Audio Track",
             _ => SelectedItem.FileName,
         };
 
     public string FixMatchSubjectKey => SelectedItem is null
         ? string.Empty
-        : $"file:{SelectedItem.FilePath.ToLowerInvariant()}";
+        : LocalLibraryService.BuildPinSubjectKey(SelectedItem.FilePath);
 
     public UserPinRecord? GetCurrentPin()
     {
@@ -117,6 +119,7 @@ public sealed class LibraryViewModel : ObservableObject
         if (ok)
         {
             ShowError(LocalizedStrings.Get("library_fixMatchAppliedMatch", "Match saved."));
+            _ = ReloadAsync();
         }
         return ok;
     }
@@ -125,7 +128,12 @@ public sealed class LibraryViewModel : ObservableObject
     {
         error = null;
         if (SelectedItem is null) return false;
-        return _services.Ratings.DeletePin(FixMatchSubjectKey, out error);
+        bool ok = _services.Ratings.DeletePin(FixMatchSubjectKey, out error);
+        if (ok)
+        {
+            _ = ReloadAsync();
+        }
+        return ok;
     }
 
     public string SelectedGenres => SelectedItem is { Genres.Count: > 0 }

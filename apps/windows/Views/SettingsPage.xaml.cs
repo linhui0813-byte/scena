@@ -79,11 +79,21 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         AudioDspExpander.Description = zh ? "Cinema 与播客实时 10 段均衡与音频延迟。" : "Real-time mpv 10-band EQ preset and audio delay.";
         AudioEqEnableCard.Header = LocalizedStrings.Get("audio_eqEnable", "10-Band EQ");
         AudioEqPresetCard.Header = LocalizedStrings.Get("audio_eqPreset", "Preset");
+        EqFlatItem.Content = LocalizedStrings.Get("audio_eqPreset_flat", zh ? "平坦" : "Flat");
+        EqDialogueItem.Content = LocalizedStrings.Get("audio_eqPreset_dialogue", zh ? "对白 / 人声" : "Dialogue / Voice");
+        EqBassItem.Content = LocalizedStrings.Get("audio_eqPreset_bassBoost", zh ? "重低音" : "Bass Boost");
+        EqCinemaItem.Content = LocalizedStrings.Get("audio_eqPreset_cinema", zh ? "影院" : "Cinema");
+        EqMusicItem.Content = LocalizedStrings.Get("audio_eqPreset_music", zh ? "音乐" : "Music");
+        EqLateNightItem.Content = LocalizedStrings.Get("audio_eqPreset_lateNight", zh ? "深夜模式" : "Late Night");
+        EqTrebleItem.Content = LocalizedStrings.Get("audio_eqPreset_trebleLift", zh ? "高频提升" : "Treble Lift");
         AudioDelayCard.Header = LocalizedStrings.Get("audio_delay", "Audio Delay (ms)");
         SubtitleStudioExpander.Header = LocalizedStrings.Get("subtitle_externalSection", "Subtitle Studio");
         SubtitleStudioExpander.Description = zh ? "自定义字幕字号、背景样式与位置。" : "Customize font size, backdrop style, vertical margin, and secondary position.";
         SubFontSizeCard.Header = zh ? "字幕字号" : "Subtitle Font Size";
         SubBackdropCard.Header = LocalizedStrings.Get("subtitle_backdrop", "Backdrop");
+        SubShadowItem.Content = LocalizedStrings.Get("subtitle_backdropCinemaShadow", zh ? "影院阴影" : "Cinema Shadow");
+        SubPillItem.Content = LocalizedStrings.Get("subtitle_backdropTranslucentPill", zh ? "半透明胶囊" : "Translucent Pill");
+        SubHighContrastItem.Content = LocalizedStrings.Get("subtitle_backdropHighContrastBox", zh ? "高对比度底框" : "High Contrast Box");
         SubMarginCard.Header = zh ? "垂直边距 (%)" : "Vertical Margin (%)";
         SubSecondaryTopCard.Header = zh ? "副字幕置于顶部" : "Anchor Secondary Subtitle at Top";
         ScreenshotSubsCard.Header = zh ? "截图包含字幕" : "Include Subtitles in Screenshots";
@@ -97,12 +107,27 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         ImportChannelButton.Content = zh ? "导入频道 JSON…" : "Import Channel JSON…";
         ResetSharedProfileButton.Content = LocalizedStrings.Get("settings_resetSharedProfile", zh ? "重置共享配置文件…" : "Reset Shared Profile…");
 
-        PluginsHintText.Text = LocalizedStrings.Get("settings_pluginsHint", zh
-            ? "在线切换内置模块；外部 JSON-RPC 插件（如 yt-dlp）可在下方检测。"
-            : "Toggle built-in capabilities live. External stdio JSON-RPC tools (such as yt-dlp) are probed below.");
+        string windowsScenaDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Scena");
+        string pluginsHint = LocalizedStrings.Format(
+            "settings_pluginsFooterFormat",
+            zh
+                ? "无需重启播放即可实时切换内置模块；将外部 JSON-RPC 插件放入 {0}\\Plugins。"
+                : "Toggle capabilities live without restarting playback. Drop external JSON-RPC plugins into {0}\\Plugins. Web channels are managed in the Channels tab.",
+            windowsScenaDir);
+        PluginsHintText.Text = pluginsHint
+            .Replace("Application Support/Scena/Plugins", ChannelCatalogService.DefaultUserPluginsDirectory, StringComparison.OrdinalIgnoreCase)
+            .Replace("Application Support/Scena", windowsScenaDir, StringComparison.OrdinalIgnoreCase)
+            .Replace("/Plugins", "\\Plugins", StringComparison.OrdinalIgnoreCase);
+        YtDlpPluginCard.Header = zh ? "yt-dlp（外部 JSON-RPC）" : "yt-dlp (External JSON-RPC)";
 
         WallLayoutCard.Header = LocalizedStrings.Get("wall_directorAndLayoutSection", "Default Layout");
+        WallStageRailItem.Content = LocalizedStrings.Get("wall_layout_stageRail", zh ? "主舞台 + 导轨" : "Stage + Rail");
         WallDirectorCard.Header = LocalizedStrings.Get("wall_directorMode", "Director Mode");
+        WallDirectorHeatItem.Content = LocalizedStrings.Get("wall_director_smartHeat", zh ? "智能热度" : "Smart Heat");
+        WallDirectorRandomItem.Content = LocalizedStrings.Get("wall_director_randomCruise", zh ? "随机巡航" : "Random");
+        WallDirectorOffItem.Content = LocalizedStrings.Get("wall_director_off", zh ? "关闭" : "Off");
         WallMinHoldCard.Header = LocalizedStrings.Get("wall_minHold", "Min Hold (s)");
         WallMaxHoldCard.Header = LocalizedStrings.Get("wall_maxHold", "Max Hold (s)");
         WallCooldownCard.Header = LocalizedStrings.Get("wall_cooldown", "Cooldown (s)");

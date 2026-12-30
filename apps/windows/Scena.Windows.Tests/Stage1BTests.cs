@@ -87,6 +87,90 @@ public sealed class Stage1BTests : IDisposable
     }
 
     [Fact]
+    public void RemoveCustomChannel_AndCli_RefuseBuiltInChannelAndPreserveState()
+    {
+        RequireKernel();
+        string supportDir = Path.Combine(_tempDir, "remove-builtin-guard");
+        var prefs = new AppPreferencesStore(supportDir);
+        prefs.Load();
+        var svc = new ChannelsStateService(_kernel, prefs);
+        Assert.True(svc.Load());
+        Assert.True(svc.SetChannelPinned("com.scenaplayer.plugin.netflix", true));
+        Assert.True(svc.SetChannelSecret("com.scenaplayer.plugin.netflix", true));
+
+        Assert.False(svc.RemoveCustomChannel("com.scenaplayer.plugin.netflix"));
+        Assert.Contains("only custom channels", svc.StatusMessage ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        Assert.True(svc.IsChannelPinned("com.scenaplayer.plugin.netflix"));
+        Assert.True(svc.IsChannelSecret("com.scenaplayer.plugin.netflix"));
+
+        var outErr = new StringWriter();
+        int exit = CliRunner.Execute(["channel", "remove", "com.scenaplayer.plugin.netflix", "--json"], outErr, new StringWriter(), supportDir);
+        Assert.NotEqual(0, exit);
+        using var doc = JsonDocument.Parse(outErr.ToString());
+        Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+
+        var after = new ChannelsStateService(_kernel, prefs);
+        Assert.True(after.Load());
+        Assert.True(after.IsChannelPinned("com.scenaplayer.plugin.netflix"));
+        Assert.True(after.IsChannelSecret("com.scenaplayer.plugin.netflix"));
+    }
+
+    [Fact]
+    public void LocalLibraryService_ScanFolders_AppliesFixMatchPinOverride()
+    {
+        RequireKernel();
+        string supportDir = Path.Combine(_tempDir, "pin-override-prefs");
+        string mediaRoot = Path.Combine(_tempDir, "pin-override-media");
+        Directory.CreateDirectory(mediaRoot);
+        string moviePath = Path.Combine(mediaRoot, "Mystery.2010.mkv");
+        File.WriteAllBytes(moviePath, [0, 1, 2]);
+        File.WriteAllText(Path.Combine(mediaRoot, "Mystery.2010.nfo"), """
+            <movie>
+              <title>Mystery</title>
+              <year>2010</year>
+              <uniqueid type="imdb" default="true">tt0000001</uniqueid>
+            </movie>
+            """);
+
+        // Build a minimal gzipped IMDb ratings TSV with tt0000001 (5.0) and pinned tt1375666 (8.8).
+        string gzPath = Path.Combine(_tempDir, "title.ratings.tsv.gz");
+        using (var fs = File.Create(gzPath))
+        using (var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionLevel.Fastest))
+        using (var sw = new StreamWriter(gz))
+        {
+            sw.WriteLine("tconst\taverageRating\tnumVotes");
+            sw.WriteLine("tt0000001\t5.0\t100");
+            sw.WriteLine("tt1375666\t8.8\t2500000");
+        }
+
+        var prefs = new AppPreferencesStore(supportDir);
+        prefs.Load();
+        prefs.Update(p => p.LibraryFolders.Add(mediaRoot));
+
+        var ratings = new RatingsService(_kernel, prefs);
+        var (importOk, rows, importErr) = ratings.ImportIMDbGzip(gzPath);
+        Assert.True(importOk, importErr);
+        Assert.Equal(2, rows);
+
+        Assert.True(ratings.PutPin(new UserPinRecord
+        {
+            SubjectKey = LocalLibraryService.BuildPinSubjectKey(moviePath),
+            ImdbId = "tt1375666",
+            TmdbId = 27205,
+            TmdbType = "movie",
+            LockedAtEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        }, out string? pinErr), pinErr);
+
+        var lib = new LocalLibraryService(_kernel, prefs);
+        var scanned = lib.ScanFolders();
+        var item = Assert.Single(scanned);
+        Assert.Equal("tt1375666", item.ImdbId);
+        Assert.Equal(27205, item.TmdbId);
+        Assert.Equal(8.8, item.ImdbRating);
+        Assert.Equal(2500000, item.ImdbVotes);
+    }
+
+    [Fact]
     public void RatingsCache_OpsRoundTrip_ClearExpired_AndPreservePins()
     {
         RequireKernel();

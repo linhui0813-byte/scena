@@ -258,7 +258,7 @@ public sealed partial class MainWindow : Window
             : xmlPath;
         ContentFrame.Navigate(typeof(PodcastsPage), param);
         ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
-        ViewModel.ActiveSubtitle = "RSS/Atom & OPML";
+        ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "RSS/Atom 与 OPML" : "RSS/Atom & OPML";
         UpdateBackButtonState();
     }
 
@@ -273,7 +273,7 @@ public sealed partial class MainWindow : Window
         SelectNavTag("library");
         ContentFrame.Navigate(typeof(LibraryPage), selectFilePath);
         ViewModel.ActiveTitle = LocalizedStrings.Get("nav_localMedia", "Local Media");
-        ViewModel.ActiveSubtitle = "Folders & NFO Metadata";
+        ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "文件夹与 NFO 元数据" : "Folders & NFO Metadata";
         UpdateBackButtonState();
     }
 
@@ -291,7 +291,7 @@ public sealed partial class MainWindow : Window
         ViewModel.ActiveTitle = string.IsNullOrWhiteSpace(mediaPath)
             ? "Cinema Stage"
             : Path.GetFileNameWithoutExtension(mediaPath);
-        ViewModel.ActiveSubtitle = "Native libmpv Player";
+        ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "原生 libmpv 播放器" : "Native libmpv Player";
         UpdateBackButtonState();
     }
 
@@ -334,7 +334,9 @@ public sealed partial class MainWindow : Window
             SelectNavTag($"channel/{channel.Slug}");
             ContentFrame.Navigate(typeof(WebChannelStagePage), new WebChannelNavArgs(channel, targetUrl));
             ViewModel.ActiveTitle = channel.Name;
-            ViewModel.ActiveSubtitle = channel.DrmProtected ? "DRM-Isolated Channel" : channel.Section.ToString();
+            ViewModel.ActiveSubtitle = channel.DrmProtected
+                ? (LocalizedStrings.IsChinese ? "DRM 隔离频道" : "DRM-Isolated Channel")
+                : channel.Section.ToString();
             UpdateBackButtonState();
             return;
         }
@@ -530,7 +532,7 @@ public sealed partial class MainWindow : Window
                 SelectNavTag("library");
                 ContentFrame.Navigate(typeof(LibraryPage));
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_localMedia", "Local Media");
-                ViewModel.ActiveSubtitle = "Folders & NFO Metadata";
+                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "文件夹与 NFO 元数据" : "Folders & NFO Metadata";
                 break;
             case "cinema":
                 string? mediaPath = _pendingMediaPath;
@@ -545,7 +547,7 @@ public sealed partial class MainWindow : Window
                 SelectNavTag("video-wall");
                 ContentFrame.Navigate(typeof(VideoWallPage));
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
-                ViewModel.ActiveSubtitle = "Multi-Tile Live Grid";
+                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "多画面实时网格" : "Multi-Tile Live Grid";
                 break;
             case "podcasts":
                 string? podcastXml = _pendingPodcastXmlPath;
@@ -553,13 +555,13 @@ public sealed partial class MainWindow : Window
                 SelectNavTag("podcasts");
                 ContentFrame.Navigate(typeof(PodcastsPage), podcastXml);
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
-                ViewModel.ActiveSubtitle = "RSS/Atom & OPML";
+                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "RSS/Atom 与 OPML" : "RSS/Atom & OPML";
                 break;
             default:
                 SelectNavTag("recently-enjoyed");
                 ContentFrame.Navigate(typeof(RecentlyEnjoyedPage));
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
-                ViewModel.ActiveSubtitle = "Unified History";
+                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "统一观看记录" : "Unified History";
                 break;
         }
 
@@ -631,27 +633,27 @@ public sealed partial class MainWindow : Window
             case RecentlyEnjoyedPage:
                 SelectNavTag("recently-enjoyed");
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
-                ViewModel.ActiveSubtitle = "Unified History";
+                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "统一观看记录" : "Unified History";
                 break;
             case LibraryPage:
                 SelectNavTag("library");
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_localMedia", "Local Media");
-                ViewModel.ActiveSubtitle = "Folders & NFO Metadata";
+                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "文件夹与 NFO 元数据" : "Folders & NFO Metadata";
                 break;
             case CinemaStagePage cinemaPage:
                 SelectNavTag("library");
                 ViewModel.ActiveTitle = cinemaPage.ViewModel.Title;
-                ViewModel.ActiveSubtitle = "Native libmpv Player";
+                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "原生 libmpv 播放器" : "Native libmpv Player";
                 break;
             case PodcastsPage:
                 SelectNavTag("podcasts");
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
-                ViewModel.ActiveSubtitle = "RSS/Atom & OPML";
+                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "RSS/Atom 与 OPML" : "RSS/Atom & OPML";
                 break;
             case VideoWallPage:
                 SelectNavTag("video-wall");
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
-                ViewModel.ActiveSubtitle = LocalizedStrings.Get("wall_subtitle", "Multi-Tile Live Grid");
+                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "多画面实时网格" : "Multi-Tile Live Grid";
                 break;
             case WebChannelStagePage webPage:
                 var channel = (parameter as WebChannelNavArgs)?.Channel ?? webPage.ActiveChannel;
@@ -659,7 +661,9 @@ public sealed partial class MainWindow : Window
                 {
                     SelectNavTag($"channel/{channel.Slug}");
                     ViewModel.ActiveTitle = channel.Name;
-                    ViewModel.ActiveSubtitle = channel.DrmProtected ? "DRM-Isolated Channel" : channel.Section.ToString();
+                    ViewModel.ActiveSubtitle = channel.DrmProtected
+                ? (LocalizedStrings.IsChinese ? "DRM 隔离频道" : "DRM-Isolated Channel")
+                : channel.Section.ToString();
                 }
                 break;
             case SettingsPage settingsPage:

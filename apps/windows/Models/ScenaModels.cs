@@ -550,7 +550,9 @@ public sealed class LocalMediaItem
     {
         "episode" when Season is > 0 && Episode is > 0 => $"S{Season:00}E{Episode:00}",
         "movie" when Year is > 0 => Year.Value.ToString(),
-        "audio" => "Audio",
+        "audio" => Services.LocalizedStrings.IsChinese ? "音频" : "Audio",
+        "movie" => Services.LocalizedStrings.IsChinese ? "电影" : "MOVIE",
+        "episode" => Services.LocalizedStrings.IsChinese ? "剧集" : "EPISODE",
         _ => Kind.ToUpperInvariant(),
     };
 

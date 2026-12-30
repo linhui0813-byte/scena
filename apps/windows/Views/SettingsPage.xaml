@@ -164,13 +164,13 @@
                             </ctk:SettingsCard>
                             <ctk:SettingsCard x:Name="AudioEqPresetCard" Header="">
                                 <ComboBox x:Name="AudioEqPresetCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="AudioEqPresetCombo_SelectionChanged" AutomationProperties.AutomationId="AudioEqPresetCombo" AutomationProperties.Name="Audio EQ preset">
-                                    <ComboBoxItem Content="Flat" Tag="flat" />
-                                    <ComboBoxItem Content="Dialogue / Voice" Tag="dialogue" />
-                                    <ComboBoxItem Content="Bass Boost" Tag="bassBoost" />
-                                    <ComboBoxItem Content="Cinema" Tag="cinema" />
-                                    <ComboBoxItem Content="Music" Tag="music" />
-                                    <ComboBoxItem Content="Late Night" Tag="lateNight" />
-                                    <ComboBoxItem Content="Treble Lift" Tag="trebleLift" />
+                                    <ComboBoxItem x:Name="EqFlatItem" Content="" Tag="flat" />
+                                    <ComboBoxItem x:Name="EqDialogueItem" Content="" Tag="dialogue" />
+                                    <ComboBoxItem x:Name="EqBassItem" Content="" Tag="bassBoost" />
+                                    <ComboBoxItem x:Name="EqCinemaItem" Content="" Tag="cinema" />
+                                    <ComboBoxItem x:Name="EqMusicItem" Content="" Tag="music" />
+                                    <ComboBoxItem x:Name="EqLateNightItem" Content="" Tag="lateNight" />
+                                    <ComboBoxItem x:Name="EqTrebleItem" Content="" Tag="trebleLift" />
                                 </ComboBox>
                             </ctk:SettingsCard>
                             <ctk:SettingsCard x:Name="AudioDelayCard" Header="">
@@ -193,9 +193,9 @@
                             </ctk:SettingsCard>
                             <ctk:SettingsCard x:Name="SubBackdropCard" Header="">
                                 <ComboBox x:Name="SubBackdropCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="SubBackdropCombo_SelectionChanged" AutomationProperties.AutomationId="SubBackdropCombo" AutomationProperties.Name="Subtitle backdrop style">
-                                    <ComboBoxItem Content="Cinema Shadow" Tag="cinemaShadow" />
-                                    <ComboBoxItem Content="Translucent Pill" Tag="translucentPill" />
-                                    <ComboBoxItem Content="High Contrast Box" Tag="highContrastBox" />
+                                    <ComboBoxItem x:Name="SubShadowItem" Content="" Tag="cinemaShadow" />
+                                    <ComboBoxItem x:Name="SubPillItem" Content="" Tag="translucentPill" />
+                                    <ComboBoxItem x:Name="SubHighContrastItem" Content="" Tag="highContrastBox" />
                                 </ComboBox>
                             </ctk:SettingsCard>
                             <ctk:SettingsCard x:Name="SubMarginCard" Header="">
@@ -298,8 +298,8 @@
                                         <ToggleButton Grid.Column="3" IsChecked="{x:Bind IsSecret, Mode=TwoWay}" Padding="{StaticResource ScenaPadIconButton}" ToolTipService.ToolTip="Secret (Ctrl+Alt+Shift+H)" AutomationProperties.AutomationId="ChannelSecretToggle" AutomationProperties.Name="{x:Bind SecretAutomationName}">
                                             <FontIcon Glyph="&#xE72E;" FontSize="{StaticResource ScenaDimGlyphSm}" />
                                         </ToggleButton>
-                                        <ToggleSwitch Grid.Column="4" IsOn="{x:Bind UseIsolatedProfile, Mode=TwoWay}" OnContent="Iso" OffContent="SSO" MinWidth="{StaticResource ScenaDimZero}" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind ProfileBadgeLabel, Mode=OneWay}" AutomationProperties.AutomationId="ChannelIsolateToggleSwitch" AutomationProperties.Name="{x:Bind IsolateAutomationName}" />
-                                        <ToggleSwitch Grid.Column="5" IsOn="{x:Bind IsEnabled, Mode=TwoWay}" OnContent="On" OffContent="Off" MinWidth="{StaticResource ScenaDimZero}" VerticalAlignment="Center" AutomationProperties.AutomationId="ChannelToggleSwitch" AutomationProperties.Name="{x:Bind EnableAutomationName}" />
+                                        <ToggleSwitch Grid.Column="4" IsOn="{x:Bind UseIsolatedProfile, Mode=TwoWay}" OnContent="{x:Bind ToggleIsoLabel}" OffContent="{x:Bind ToggleSsoLabel}" MinWidth="{StaticResource ScenaDimZero}" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind ProfileBadgeLabel, Mode=OneWay}" AutomationProperties.AutomationId="ChannelIsolateToggleSwitch" AutomationProperties.Name="{x:Bind IsolateAutomationName}" />
+                                        <ToggleSwitch Grid.Column="5" IsOn="{x:Bind IsEnabled, Mode=TwoWay}" OnContent="{x:Bind ToggleOnLabel}" OffContent="{x:Bind ToggleOffLabel}" MinWidth="{StaticResource ScenaDimZero}" VerticalAlignment="Center" AutomationProperties.AutomationId="ChannelToggleSwitch" AutomationProperties.Name="{x:Bind EnableAutomationName}" />
                                         <Button Grid.Column="6" Tag="{x:Bind}" Click="RemoveCustomChannelButton_Click" Visibility="{x:Bind local:SettingsPage.BoolToVis(IsCustom)}" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="RemoveCustomChannelButton" AutomationProperties.Name="{x:Bind RemoveCustomAutomationName}">
                                             <FontIcon Glyph="&#xE74D;" FontSize="{StaticResource ScenaDimGlyphSm}" />
                                         </Button>
@@ -350,7 +350,7 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
-                    <ctk:SettingsCard x:Name="YtDlpPluginCard" Header="yt-dlp (External JSON-RPC)" Description="{x:Bind ViewModel.YtDlpStatusSummary, Mode=OneWay}" AutomationProperties.AutomationId="YtDlpPluginCard">
+                    <ctk:SettingsCard x:Name="YtDlpPluginCard" Header="" Description="{x:Bind ViewModel.YtDlpStatusSummary, Mode=OneWay}" AutomationProperties.AutomationId="YtDlpPluginCard">
                         <ctk:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE756;" />
                         </ctk:SettingsCard.HeaderIcon>
@@ -363,7 +363,7 @@
                 <StackPanel Spacing="{StaticResource ScenaDimTen}">
                     <ctk:SettingsCard x:Name="WallLayoutCard" Header="">
                         <ComboBox x:Name="WallLayoutPrefCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="WallLayoutPrefCombo_SelectionChanged" AutomationProperties.AutomationId="WallLayoutPrefCombo" AutomationProperties.Name="Default video wall layout">
-                            <ComboBoxItem Content="Stage + Rail" Tag="stageRail" />
+                            <ComboBoxItem x:Name="WallStageRailItem" Content="" Tag="stageRail" />
                             <ComboBoxItem Content="1×2" Tag="1x2" />
                             <ComboBoxItem Content="2×2" Tag="2x2" />
                             <ComboBoxItem Content="2×3" Tag="2x3" />
@@ -371,9 +371,9 @@
                     </ctk:SettingsCard>
                     <ctk:SettingsCard x:Name="WallDirectorCard" Header="">
                         <ComboBox x:Name="WallDirectorCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="WallDirectorCombo_SelectionChanged" AutomationProperties.AutomationId="WallDirectorCombo" AutomationProperties.Name="Video wall director mode">
-                            <ComboBoxItem Content="Smart Heat" Tag="smartHeat" />
-                            <ComboBoxItem Content="Random" Tag="randomCruise" />
-                            <ComboBoxItem Content="Off" Tag="off" />
+                            <ComboBoxItem x:Name="WallDirectorHeatItem" Content="" Tag="smartHeat" />
+                            <ComboBoxItem x:Name="WallDirectorRandomItem" Content="" Tag="randomCruise" />
+                            <ComboBoxItem x:Name="WallDirectorOffItem" Content="" Tag="off" />
                         </ComboBox>
                     </ctk:SettingsCard>
                     <ctk:SettingsCard x:Name="WallMinHoldCard" Header="">

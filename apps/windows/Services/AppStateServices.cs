@@ -1224,6 +1224,18 @@ public sealed class LocalLibraryService
         }
     }
 
+    public static string BuildPinSubjectKey(string filePath)
+    {
+        try
+        {
+            return $"file:{Path.GetFullPath(filePath).ToLowerInvariant()}";
+        }
+        catch
+        {
+            return $"file:{filePath.Trim().ToLowerInvariant()}";
+        }
+    }
+
     public List<LocalMediaItem> ScanFolders(IReadOnlyList<string>? extraHiddenFolders = null)
     {
         var items = new List<LocalMediaItem>();
@@ -1239,98 +1251,141 @@ public sealed class LocalLibraryService
             .ToList();
 
         bool hasImdbDb = File.Exists(_prefs.ImdbDatabasePath);
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (string folder in _prefs.Current.LibraryFolders.ToList())
+        string? ratingsCacheHandle = null;
+        if (File.Exists(_prefs.RatingsCachePath))
         {
-            if (!Directory.Exists(folder))
+            try
             {
-                continue;
+                var opened = _kernel.OpenRatingsCache(_prefs.RatingsCachePath);
+                if (!string.IsNullOrWhiteSpace(opened.HandleId))
+                {
+                    ratingsCacheHandle = opened.HandleId;
+                }
             }
-
-            foreach (string file in EnumerateMediaFilesCycleSafe(folder, MaxRecursionDepth))
+            catch
             {
-                string normalizedFile;
-                try
-                {
-                    normalizedFile = Path.GetFullPath(file);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                ratingsCacheHandle = null;
+            }
+        }
+
+        try
+        {
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string folder in _prefs.Current.LibraryFolders.ToList())
+            {
+                if (!Directory.Exists(folder))
                 {
                     continue;
                 }
 
-                if (!seenPaths.Add(normalizedFile))
+                foreach (string file in EnumerateMediaFilesCycleSafe(folder, MaxRecursionDepth))
                 {
-                    continue;
-                }
-
-                if (combinedHiddenFolders.Count > 0
-                    && _kernel.IsPathHidden(normalizedFile, combinedHiddenFolders).Hidden)
-                {
-                    continue;
-                }
-
-                var parsed = _kernel.ParseMediaFilename(normalizedFile);
-                string? dir = Path.GetDirectoryName(normalizedFile);
-                string stem = Path.GetFileNameWithoutExtension(normalizedFile);
-                string? nfoPath = FindSidecarNfo(dir, stem);
-                NFOMetadata? nfo = null;
-                if (nfoPath is not null)
-                {
+                    string normalizedFile;
                     try
                     {
-                        nfo = _kernel.ParseNFO(File.ReadAllText(nfoPath));
+                        normalizedFile = Path.GetFullPath(file);
                     }
-                    catch
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
                     {
-                        nfo = null;
+                        continue;
                     }
-                }
 
-                double? imdbRating = null;
-                long? imdbVotes = null;
-                if (hasImdbDb && !string.IsNullOrWhiteSpace(nfo?.ImdbID))
-                {
-                    try
+                    if (!seenPaths.Add(normalizedFile))
                     {
-                        var lookup = _kernel.LookupIMDbRating(_prefs.ImdbDatabasePath, nfo.ImdbID);
-                        if (lookup.Found && lookup.Record is not null)
+                        continue;
+                    }
+
+                    if (combinedHiddenFolders.Count > 0
+                        && _kernel.IsPathHidden(normalizedFile, combinedHiddenFolders).Hidden)
+                    {
+                        continue;
+                    }
+
+                    var parsed = _kernel.ParseMediaFilename(normalizedFile);
+                    string? dir = Path.GetDirectoryName(normalizedFile);
+                    string stem = Path.GetFileNameWithoutExtension(normalizedFile);
+                    string? nfoPath = FindSidecarNfo(dir, stem);
+                    NFOMetadata? nfo = null;
+                    if (nfoPath is not null)
+                    {
+                        try
                         {
-                            imdbRating = lookup.Record.Rating;
-                            imdbVotes = lookup.Record.Votes;
+                            nfo = _kernel.ParseNFO(File.ReadAllText(nfoPath));
+                        }
+                        catch
+                        {
+                            nfo = null;
                         }
                     }
-                    catch
-                    {
-                        // Leave rating null if DB read fails.
-                    }
-                }
 
-                var info = new FileInfo(normalizedFile);
-                items.Add(new LocalMediaItem
-                {
-                    FilePath = normalizedFile,
-                    FileName = info.Name,
-                    DisplayTitle = !string.IsNullOrWhiteSpace(nfo?.Title) ? nfo.Title! : parsed.Title,
-                    Kind = parsed.Kind,
-                    Year = nfo?.Year ?? parsed.Year,
-                    Season = nfo?.Season ?? parsed.Season,
-                    Episode = nfo?.Episode ?? parsed.Episode,
-                    EpisodeTitle = parsed.EpisodeTitle,
-                    Plot = nfo?.Plot,
-                    ImdbId = nfo?.ImdbID,
-                    TmdbId = nfo?.TmdbID,
-                    ImdbRating = imdbRating,
-                    ImdbVotes = imdbVotes,
-                    PosterPath = FindSidecarPoster(dir, stem),
-                    NfoPath = nfoPath,
-                    Genres = nfo?.Genres ?? [],
-                    SourceTags = parsed.SourceTags,
-                    Cast = nfo?.Cast ?? [],
-                    FileSizeBytes = info.Exists ? info.Length : 0,
-                    ModifiedAt = info.Exists ? info.LastWriteTimeUtc : DateTimeOffset.UtcNow,
-                });
+                    UserPinRecord? pin = null;
+                    if (ratingsCacheHandle is not null)
+                    {
+                        try
+                        {
+                            pin = _kernel.GetPin(ratingsCacheHandle, BuildPinSubjectKey(normalizedFile));
+                        }
+                        catch
+                        {
+                            pin = null;
+                        }
+                    }
+
+                    string? effectiveImdbId = !string.IsNullOrWhiteSpace(pin?.ImdbId) ? pin!.ImdbId : nfo?.ImdbID;
+                    long? effectiveTmdbId = pin?.TmdbId ?? nfo?.TmdbID;
+
+                    double? imdbRating = null;
+                    long? imdbVotes = null;
+                    if (hasImdbDb && !string.IsNullOrWhiteSpace(effectiveImdbId))
+                    {
+                        try
+                        {
+                            var lookup = _kernel.LookupIMDbRating(_prefs.ImdbDatabasePath, effectiveImdbId);
+                            if (lookup.Found && lookup.Record is not null)
+                            {
+                                imdbRating = lookup.Record.Rating;
+                                imdbVotes = lookup.Record.Votes;
+                            }
+                        }
+                        catch
+                        {
+                            // Leave rating null if DB read fails.
+                        }
+                    }
+
+                    var info = new FileInfo(normalizedFile);
+                    items.Add(new LocalMediaItem
+                    {
+                        FilePath = normalizedFile,
+                        FileName = info.Name,
+                        DisplayTitle = !string.IsNullOrWhiteSpace(nfo?.Title) ? nfo.Title! : parsed.Title,
+                        Kind = parsed.Kind,
+                        Year = nfo?.Year ?? parsed.Year,
+                        Season = nfo?.Season ?? parsed.Season,
+                        Episode = nfo?.Episode ?? parsed.Episode,
+                        EpisodeTitle = parsed.EpisodeTitle,
+                        Plot = nfo?.Plot,
+                        ImdbId = effectiveImdbId,
+                        TmdbId = effectiveTmdbId,
+                        ImdbRating = imdbRating,
+                        ImdbVotes = imdbVotes,
+                        PosterPath = FindSidecarPoster(dir, stem),
+                        NfoPath = nfoPath,
+                        Genres = nfo?.Genres ?? [],
+                        SourceTags = parsed.SourceTags,
+                        Cast = nfo?.Cast ?? [],
+                        FileSizeBytes = info.Exists ? info.Length : 0,
+                        ModifiedAt = info.Exists ? info.LastWriteTimeUtc : DateTimeOffset.UtcNow,
+                    });
+                }
+            }
+        }
+        finally
+        {
+            if (ratingsCacheHandle is not null)
+            {
+                try { _kernel.CloseRatingsCache(ratingsCacheHandle); } catch { }
             }
         }
 

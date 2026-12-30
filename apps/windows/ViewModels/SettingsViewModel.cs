@@ -82,8 +82,18 @@ public sealed class ChannelToggleRow : ObservableObject
     public string Name => Info.Name;
     public string CategoryLabel => Info.Section.ToString();
     public string StoreUuidShort => Info.DataStoreUuid.Length >= 8 ? Info.DataStoreUuid[..8] : Info.DataStoreUuid;
-    public string DrmLabel => Info.DrmProtected ? "PlayReady / Widevine DRM" : "Standard Web";
-    public string OriginLabel => Info.IsCustom ? "Custom" : (Info.IsBuiltIn ? "Built-in" : "Plugin");
+    public string DrmLabel => Info.DrmProtected
+        ? "PlayReady / Widevine DRM"
+        : (LocalizedStrings.IsChinese ? "标准网页" : "Standard Web");
+    public string OriginLabel => Info.IsCustom
+        ? (LocalizedStrings.IsChinese ? "自定义" : "Custom")
+        : (Info.IsBuiltIn
+            ? (LocalizedStrings.IsChinese ? "内置" : "Built-in")
+            : (LocalizedStrings.IsChinese ? "插件" : "Plugin"));
+    public string ToggleOnLabel => LocalizedStrings.IsChinese ? "开" : "On";
+    public string ToggleOffLabel => LocalizedStrings.IsChinese ? "关" : "Off";
+    public string ToggleIsoLabel => LocalizedStrings.IsChinese ? "隔离" : "Iso";
+    public string ToggleSsoLabel => LocalizedStrings.IsChinese ? "共享" : "SSO";
     public bool IsCustom => Info.IsCustom;
     public bool HasExtraHosts => ExtraHosts.Count > 0;
     public string IsolateAutomationName => LocalizedStrings.Format("settings_isolateChannelA11y", "Isolate profile for {0}", Name);
@@ -872,8 +882,10 @@ public sealed class SettingsViewModel : ObservableObject
 
         string? ytdlp = FindYtDlpOnPath();
         YtDlpStatusSummary = ytdlp is not null
-            ? $"Detected: {ytdlp}"
-            : "Not installed · Optional external stdio JSON-RPC tool (install yt-dlp to enable).";
+            ? (LocalizedStrings.IsChinese ? $"已检测到：{ytdlp}" : $"Detected: {ytdlp}")
+            : (LocalizedStrings.IsChinese
+                ? "未安装 · 可选外部 stdio JSON-RPC 工具（安装 yt-dlp 后启用）。"
+                : "Not installed · Optional external stdio JSON-RPC tool (install yt-dlp to enable).");
 
         var imdb = _services.Ratings.GetIMDbStatus();
         ImdbStatusSummary = imdb.Exists && imdb.RowCount > 0
@@ -1085,21 +1097,22 @@ public sealed class SettingsViewModel : ObservableObject
 
     private void PopulateBuiltInPlugins()
     {
+        bool zh = LocalizedStrings.IsChinese;
         BuiltInPluginRows.Clear();
         BuiltInPluginRows.Add(new BuiltInPluginRow(
             "com.scenaplayer.plugin.library",
-            LocalizedStrings.Get("nav_localMedia", "Local Media"),
-            "Local folders, NFO metadata, posters, and offline IMDb lookup.",
+            LocalizedStrings.Get("nav_localMedia", zh ? "本地媒体" : "Local Media"),
+            zh ? "本地文件夹、NFO 元数据、海报与离线 IMDb 查询。" : "Local folders, NFO metadata, posters, and offline IMDb lookup.",
             _services, _onCatalogChanged, ReportError));
         BuiltInPluginRows.Add(new BuiltInPluginRow(
             "com.scenaplayer.plugin.podcasts",
-            LocalizedStrings.Get("nav_podcasts", "Podcasts"),
-            "RSS/Atom feeds, OPML sync, offline downloads, and Voice Clarity EQ.",
+            LocalizedStrings.Get("nav_podcasts", zh ? "播客" : "Podcasts"),
+            zh ? "RSS/Atom 订阅源、OPML 同步、离线下载与人声增强均衡。" : "RSS/Atom feeds, OPML sync, offline downloads, and Voice Clarity EQ.",
             _services, _onCatalogChanged, ReportError));
         BuiltInPluginRows.Add(new BuiltInPluginRow(
             "com.scenaplayer.plugin.tubewall",
-            LocalizedStrings.Get("nav_tubeWall", "Video Wall"),
-            "Multi-tile wall with Stage+Rail, Heat Director, bookmarks, and Hero window.",
+            LocalizedStrings.Get("nav_tubeWall", zh ? "视频墙" : "Video Wall"),
+            zh ? "多画面网格、Stage+Rail 布局、热度导播、书签与主屏窗口。" : "Multi-tile wall with Stage+Rail, Heat Director, bookmarks, and Hero window.",
             _services, _onCatalogChanged, ReportError));
     }
 
