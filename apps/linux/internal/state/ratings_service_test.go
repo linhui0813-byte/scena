@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -201,6 +202,84 @@ func TestDoubanTokenOriginBinding(t *testing.T) {
 	svc2.LookupDouban(context.Background(), "Arrival", "", nil)
 	if got := seenAuth.Load().(string); got != "Bearer secret-token" {
 		t.Fatalf("expected bound-origin Bearer token sent, got %q", got)
+	}
+}
+
+func TestDoubanTokenNotLeakedOnCrossOriginOrSubdomainRedirect(t *testing.T) {
+	var targetAuth atomic.Value
+	targetAuth.Store("")
+	targetSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetAuth.Store(r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer targetSrv.Close()
+
+	var redirectTo string
+	originSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/same" {
+			targetAuth.Store(r.Header.Get("Authorization"))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+		http.Redirect(w, r, redirectTo, http.StatusFound)
+	}))
+	defer originSrv.Close()
+
+	pool := x509.NewCertPool()
+	pool.AddCert(originSrv.Certificate())
+	pool.AddCert(targetSrv.Certificate())
+	tr := originSrv.Client().Transport.(*http.Transport).Clone()
+	tr.TLSClientConfig.RootCAs = pool
+	sharedClient := &http.Client{Transport: tr, Timeout: 5 * time.Second}
+
+	ep := originSrv.URL + "/j/subject_suggest"
+	prefs := NewPreferencesStore(t.TempDir(), t.TempDir())
+	_ = prefs.Update(func(p *models.Preferences) {
+		p.DoubanEnabled = true
+		p.DoubanEndpoint = ep
+		p.DoubanToken = "secret-token"
+		p.DoubanTokenOrigin = EndpointOrigin(ep)
+	})
+
+	// 1. Same-origin redirect preserves Authorization.
+	redirectTo = originSrv.URL + "/same"
+	svc := NewRatingsService(nil, prefs, "")
+	svc.SetHTTPClient(sharedClient)
+	svc.LookupDouban(context.Background(), "SameOrigin", "", nil)
+	if got := targetAuth.Load().(string); got != "Bearer secret-token" {
+		t.Fatalf("expected same-origin redirect to keep Bearer token, got %q", got)
+	}
+
+	// 2. Cross-origin (different port) redirect strips Authorization.
+	targetAuth.Store("SENTINEL")
+	redirectTo = targetSrv.URL + "/land"
+	svc2 := NewRatingsService(nil, prefs, "")
+	svc2.SetHTTPClient(sharedClient)
+	svc2.LookupDouban(context.Background(), "CrossOrigin", "", nil)
+	if got := targetAuth.Load().(string); got != "" {
+		t.Fatalf("expected cross-origin redirect to strip Authorization, got %q", got)
+	}
+
+	// 3. Subdomain redirect off the bound origin strips Authorization (and bounce back stays stripped).
+	rc := doubanRedirectClient(&http.Client{}, "https://douban.example")
+	prevReq, _ := http.NewRequest(http.MethodGet, "https://douban.example/j/subject_suggest", nil)
+	subReq, _ := http.NewRequest(http.MethodGet, "https://sub.douban.example/j/subject_suggest", nil)
+	subReq.Header.Set("Authorization", "Bearer secret-token")
+	if err := rc.CheckRedirect(subReq, []*http.Request{prevReq}); err != nil {
+		t.Fatalf("unexpected subdomain redirect error: %v", err)
+	}
+	if got := subReq.Header.Get("Authorization"); got != "" {
+		t.Fatalf("expected subdomain redirect to strip Authorization, got %q", got)
+	}
+	bounceReq, _ := http.NewRequest(http.MethodGet, "https://douban.example/final", nil)
+	bounceReq.Header.Set("Authorization", "Bearer secret-token")
+	if err := rc.CheckRedirect(bounceReq, []*http.Request{prevReq, subReq}); err != nil {
+		t.Fatalf("unexpected bounce redirect error: %v", err)
+	}
+	if got := bounceReq.Header.Get("Authorization"); got != "" {
+		t.Fatalf("expected bounce redirect through foreign subdomain to strip Authorization, got %q", got)
 	}
 }
 

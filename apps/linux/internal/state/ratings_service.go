@@ -146,6 +146,36 @@ func (s *RatingsService) SetHTTPClient(c *http.Client) {
 	}
 }
 
+// doubanRedirectClient returns a shallow client copy that strips Authorization if any redirect leaves boundTokenOrigin.
+func doubanRedirectClient(base *http.Client, boundTokenOrigin string) *http.Client {
+	cp := *base
+	origCheck := base.CheckRedirect
+	cp.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 4 || !strings.EqualFold(req.URL.Scheme, "https") {
+			return http.ErrUseLastResponse
+		}
+		if origCheck != nil {
+			if err := origCheck(req, via); err != nil {
+				return err
+			}
+		}
+		crossOrigin := boundTokenOrigin == "" || EndpointOrigin(req.URL.String()) != boundTokenOrigin
+		if !crossOrigin {
+			for _, prev := range via {
+				if EndpointOrigin(prev.URL.String()) != boundTokenOrigin {
+					crossOrigin = true
+					break
+				}
+			}
+		}
+		if crossOrigin {
+			req.Header.Del("Authorization")
+		}
+		return nil
+	}
+	return &cp
+}
+
 func (s *RatingsService) client() *http.Client {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -473,10 +503,12 @@ func (s *RatingsService) LookupDouban(ctx context.Context, title, originalTitle 
 		return nil, nil, "", false, searchURL
 	}
 	req.Header.Set("User-Agent", "Scena/1.0 (Linux)")
+	boundOrigin := ""
 	if ShouldSendDoubanToken(endpoint, snap.DoubanToken, snap.DoubanTokenOrigin) {
+		boundOrigin = EndpointOrigin(snap.DoubanTokenOrigin)
 		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(snap.DoubanToken))
 	}
-	resp, err := s.client().Do(req)
+	resp, err := doubanRedirectClient(s.client(), boundOrigin).Do(req)
 	if err != nil {
 		return nil, nil, "", false, searchURL
 	}

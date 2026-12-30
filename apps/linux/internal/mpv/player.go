@@ -60,7 +60,44 @@ type Player struct {
 	closed         bool
 	mediaURI       string
 	lastErr        string
-	eofHit         bool
+	eof            eofEdgeTracker
+}
+
+type eofEdgeTracker struct {
+	hit              bool
+	awaitingFileLoad bool
+}
+
+func (t *eofEdgeTracker) reset(awaitingLoad bool) {
+	t.hit = false
+	t.awaitingFileLoad = awaitingLoad
+}
+
+func (t *eofEdgeTracker) onFileLoaded() {
+	t.hit = false
+	t.awaitingFileLoad = false
+}
+
+func (t *eofEdgeTracker) onEndFileEOF() bool {
+	if t.hit {
+		return false
+	}
+	t.hit = true
+	t.awaitingFileLoad = false
+	return true
+}
+
+func (t *eofEdgeTracker) onEOFReachedFlag(eofReached bool) bool {
+	if !eofReached {
+		t.hit = false
+		t.awaitingFileLoad = false
+		return false
+	}
+	if t.awaitingFileLoad || t.hit {
+		return false
+	}
+	t.hit = true
+	return true
 }
 
 // NewCore initializes libmpv without creating a render context yet (caller invokes InitGL or EnsureSW).
@@ -447,7 +484,7 @@ func (p *Player) LoadAt(uriOrPath string, startSec float64) error {
 		return errors.New("player closed")
 	}
 	p.lastErr = ""
-	p.eofHit = false
+	p.eof.reset(true)
 	p.mediaURI = uriOrPath
 	args := loadFileCommandArgs(p.fn.clientAPIVersion(), uriOrPath, startSec)
 	if err := p.fn.execCommand(p.ctx, args...); err != nil {
@@ -475,6 +512,7 @@ func (p *Player) RestoreVideoTrack() error {
 		return nil
 	}
 	args := loadFileCommandArgs(p.fn.clientAPIVersion(), p.mediaURI, pos)
+	p.eof.reset(true)
 	if err := p.fn.execCommand(p.ctx, args...); err != nil {
 		return err
 	}
@@ -511,11 +549,18 @@ func (p *Player) PollEvents() EventOutcome {
 				p.lastErr = msg
 				out.ErrorMsg = msg
 			case mpvEndFileReasonEOF:
-				p.eofHit = true
-				out.EOF = true
+				if p.eof.onEndFileEOF() {
+					out.EOF = true
+				}
 			}
 		} else if ev.EventID == mpvEventFileLoad {
-			p.eofHit = false
+			p.eof.onFileLoaded()
+		}
+	}
+	// With keep-open=yes, mpv pauses and flips eof-reached=true instead of emitting END_FILE.
+	if out.ErrorMsg == "" && p.mediaURI != "" {
+		if p.eof.onEOFReachedFlag(p.getFlagLocked("eof-reached")) {
+			out.EOF = true
 		}
 	}
 	return out
@@ -528,6 +573,7 @@ func (p *Player) Stop() {
 		return
 	}
 	p.mediaURI = ""
+	p.eof.reset(false)
 	_ = p.fn.execCommand(p.ctx, "stop")
 }
 
@@ -690,7 +736,7 @@ func (p *Player) Snapshot() StateSnapshot {
 		Mute:     p.getFlagLocked("mute"),
 		MediaURI: p.mediaURI,
 		LastErr:  p.lastErr,
-		EOF:      p.eofHit,
+		EOF:      p.eof.hit,
 	}
 }
 
