@@ -25,6 +25,7 @@ type QuitProtectionPolicy struct {
 	window     time.Duration
 	armed      bool
 	armedUntil time.Time
+	keyHeld    bool
 	nowFn      func() time.Time
 }
 
@@ -62,6 +63,25 @@ func (p *QuitProtectionPolicy) HandleMenuQuit() QuitProtectionAction {
 func (p *QuitProtectionPolicy) Reset() {
 	p.armed = false
 	p.armedUntil = time.Time{}
+}
+
+// BeginQuitKeyPress returns false when Ctrl+Q is auto-repeating without a prior key release.
+func (p *QuitProtectionPolicy) BeginQuitKeyPress() bool {
+	if p.keyHeld {
+		return false
+	}
+	p.keyHeld = true
+	return true
+}
+
+// ReleaseQuitKey marks Ctrl+Q released (or window focus lost) so a subsequent press counts.
+func (p *QuitProtectionPolicy) ReleaseQuitKey() {
+	p.keyHeld = false
+}
+
+// IsKeyHeld reports whether Ctrl+Q is currently held down.
+func (p *QuitProtectionPolicy) IsKeyHeld() bool {
+	return p.keyHeld
 }
 
 // IsArmed reports whether a second Ctrl+Q press right now would quit immediately.

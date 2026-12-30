@@ -659,20 +659,10 @@ func (a *AppController) registerActions() {
 
 	quitShortcutAct := gio.NewSimpleAction("quit-shortcut", nil)
 	a.onActQuitShortcut = func(_ gio.SimpleAction, _ uintptr) {
-		if a.QuitProtection == nil {
-			a.QuitProtection = NewQuitProtectionPolicy(QuitProtectionWindow, nil)
-		}
-		if a.QuitProtection.HandleKeyboardQuit() == QuitActionQuitNow {
-			a.cancelQuitArm()
-			a.AdwApp.Quit()
+		if a.QuitProtection != nil && a.QuitProtection.IsKeyHeld() {
 			return
 		}
-		// Keep the window visible & focused during the 1.5s arm window so a second Ctrl+Q
-		// reaches Scena instead of the app underneath; hide to tray only when the timer expires.
-		if a.Window != nil {
-			a.Window.ShowToast(state.Tr("quitProtection.toastHint", "Press Ctrl+Q again to quit"))
-		}
-		a.scheduleQuitArmExpiry()
+		a.handleQuitShortcut()
 	}
 	quitShortcutAct.ConnectActivate(&a.onActQuitShortcut)
 	a.AdwApp.AddAction(quitShortcutAct)
@@ -912,40 +902,6 @@ func (a *AppController) drainUIQueue() {
 			fn()
 		}
 	}
-}
-
-func (a *AppController) cancelQuitArm() {
-	a.quitArmGen++
-	if a.quitArmTimerID != 0 {
-		glib.SourceRemove(a.quitArmTimerID)
-		a.quitArmTimerID = 0
-	}
-	if a.QuitProtection != nil {
-		a.QuitProtection.Reset()
-	}
-}
-
-func (a *AppController) scheduleQuitArmExpiry() {
-	if a.quitArmTimerID != 0 {
-		glib.SourceRemove(a.quitArmTimerID)
-		a.quitArmTimerID = 0
-	}
-	a.quitArmGen++
-	gen := a.quitArmGen
-	a.onQuitArmTimer = func(_ uintptr) bool {
-		a.quitArmTimerID = 0
-		if gen != a.quitArmGen {
-			return false
-		}
-		if a.QuitProtection != nil {
-			a.QuitProtection.Reset()
-		}
-		if a.Window != nil && a.SNI != nil && a.SNI.IsRegistered() {
-			a.Window.HideToTray()
-		}
-		return false
-	}
-	a.quitArmTimerID = glib.TimeoutAdd(uint32(QuitProtectionWindow/time.Millisecond), &a.onQuitArmTimer, 0)
 }
 
 func (a *AppController) Shutdown() {

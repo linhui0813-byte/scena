@@ -33,6 +33,7 @@ type wallSlot struct {
 	expandBtn   *gtk.Button
 	clearBtn    *gtk.Button
 	player      *mpv.Player
+	hasError    bool
 	heatCurve   []float64
 	lastHeatKey string
 	hovered     bool
@@ -685,7 +686,7 @@ func (v *VideoWallView) SetStageActive(active bool) {
 			p.SetMute(!isAudioOn)
 		}
 	}
-	v.syncSNIPlayback(!active || v.mw == nil || v.mw.activeMediaStage == "videowall")
+	v.syncSNIPlayback()
 }
 
 func (v *VideoWallView) SetPaused(paused bool) {
@@ -716,7 +717,7 @@ func (v *VideoWallView) SetPaused(paused bool) {
 	} else {
 		v.app.MPRIS.UpdateState("Playing", activeTitle, "Scena Video Wall", 0, 0, 1.0)
 	}
-	v.syncSNIPlayback(v.mw == nil || v.mw.activeMediaStage == "videowall")
+	v.syncSNIPlayback()
 	if v.mw != nil {
 		v.mw.RebuildSidebar()
 	}
@@ -739,7 +740,7 @@ func (v *VideoWallView) TogglePlayPause() {
 func (v *VideoWallView) Stop() {
 	v.SetPaused(true)
 	v.app.MPRIS.UpdateState("Stopped", "", "", 0, 0, 1.0)
-	v.app.SNI.SetPlaying(false)
+	v.app.SyncSNIPlayback()
 }
 
 func (v *VideoWallView) PromptAddTile() {
@@ -901,6 +902,7 @@ func (v *VideoWallView) SelectAudioTile(id string) {
 	if nextIdx >= 0 {
 		v.app.MPRIS.UpdateState("Playing", v.tiles[nextIdx].Title, "Scena Video Wall", 0, 0, 1.0)
 	}
+	v.syncSNIPlayback()
 	if v.mw != nil {
 		v.mw.RebuildSidebar()
 	}
@@ -931,6 +933,7 @@ func (v *VideoWallView) Refresh() {
 					p.SetMute(!t.IsAudioOn || paused)
 					p.SetPaused(paused)
 					s.player = p
+					s.hasError = false
 					if s.surface != nil {
 						s.surface.SetPlayer(p)
 						if loadErr := s.surface.LoadWhenReady(t.Source, 0); loadErr != nil {
@@ -962,7 +965,7 @@ func (v *VideoWallView) Refresh() {
 	}
 	v.applyLayout(v.layout)
 	v.updateSlotChrome()
-	v.syncSNIPlayback(v.mw == nil || v.mw.activeMediaStage == "videowall")
+	v.syncSNIPlayback()
 }
 
 func (v *VideoWallView) Close() {

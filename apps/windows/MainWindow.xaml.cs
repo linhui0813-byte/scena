@@ -1215,7 +1215,9 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            Close();
+            // Tray unavailable: minimize instead of closing so playback stays protected.
+            ShowWindow(WindowNative.GetWindowHandle(this), 6); // SW_MINIMIZE
+            ShowNotice(LocalizedStrings.Get("quitProtection_toastHint", "Press Ctrl+Q again to quit"));
         }
         args.Handled = true;
     }

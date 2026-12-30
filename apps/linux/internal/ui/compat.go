@@ -2,12 +2,14 @@ package ui
 
 import (
 	"sync"
+	"time"
 	"unsafe"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
 	"codeberg.org/puregotk/puregotk/v4/gio"
 	"codeberg.org/puregotk/puregotk/v4/glib"
 	"codeberg.org/puregotk/puregotk/v4/gobject"
+	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
 // hasAdw checks runtime Libadwaita version so 1.6+ constructors never hit nil PuregoSafeRegister traps on 1.5 hosts.
@@ -98,4 +100,72 @@ func registerAsyncCallback(fn func(resPtr uintptr)) (*gio.AsyncReadyCallback, ui
 	asyncHandlers[id] = fn
 	asyncMu.Unlock()
 	return &asyncSharedCB, id
+}
+
+// SyncSNIPlayback aggregates active playback across Cinema and Video Wall so an inactive stage
+// or failed tile load never clobbers another stage's playing tray animation.
+func (a *AppController) SyncSNIPlayback() {
+	if a == nil || a.SNI == nil {
+		return
+	}
+	playing := false
+	if a.Window != nil {
+		if a.Window.Cinema != nil && a.Window.Cinema.isPlaying {
+			playing = true
+		} else if a.Window.VideoWall != nil && a.Window.VideoWall.IsActivelyPlaying() {
+			playing = true
+		}
+	}
+	a.SNI.SetPlaying(playing)
+}
+
+func (a *AppController) handleQuitShortcut() {
+	if a.QuitProtection == nil {
+		a.QuitProtection = NewQuitProtectionPolicy(QuitProtectionWindow, nil)
+	}
+	if a.QuitProtection.HandleKeyboardQuit() == QuitActionQuitNow {
+		a.cancelQuitArm()
+		a.AdwApp.Quit()
+		return
+	}
+	// Keep the window visible & focused during the 1.5s arm window so a second Ctrl+Q
+	// reaches Scena instead of the app underneath; hide to tray only when the timer expires.
+	if a.Window != nil {
+		a.Window.ShowToast(state.Tr("quitProtection.toastHint", "Press Ctrl+Q again to quit"))
+	}
+	a.scheduleQuitArmExpiry()
+}
+
+func (a *AppController) cancelQuitArm() {
+	a.quitArmGen++
+	if a.quitArmTimerID != 0 {
+		glib.SourceRemove(a.quitArmTimerID)
+		a.quitArmTimerID = 0
+	}
+	if a.QuitProtection != nil {
+		a.QuitProtection.Reset()
+	}
+}
+
+func (a *AppController) scheduleQuitArmExpiry() {
+	if a.quitArmTimerID != 0 {
+		glib.SourceRemove(a.quitArmTimerID)
+		a.quitArmTimerID = 0
+	}
+	a.quitArmGen++
+	gen := a.quitArmGen
+	a.onQuitArmTimer = func(_ uintptr) bool {
+		a.quitArmTimerID = 0
+		if gen != a.quitArmGen {
+			return false
+		}
+		if a.QuitProtection != nil {
+			a.QuitProtection.Reset()
+		}
+		if a.Window != nil && a.SNI != nil && a.SNI.IsRegistered() {
+			a.Window.HideToTray()
+		}
+		return false
+	}
+	a.quitArmTimerID = glib.TimeoutAdd(uint32(QuitProtectionWindow/time.Millisecond), &a.onQuitArmTimer, 0)
 }

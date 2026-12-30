@@ -91,7 +91,7 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.renderOnce(true)
 	v.publishMPRIS("Playing", seekSec, 0)
 	v.app.SNI.SetStatusText(state.Tr("status.playing", "Playing") + " · " + title)
-	v.app.SNI.SetPlaying(true)
+	v.app.SyncSNIPlayback()
 	if v.mw != nil {
 		v.mw.RebuildSidebar()
 	}
@@ -282,12 +282,12 @@ func (v *CinemaView) SetPaused(paused bool) {
 		v.playBtn.SetIconName("media-playback-start-symbolic")
 		v.publishMPRIS("Paused", snap.Position, snap.Duration)
 		v.app.SNI.SetStatusText(state.Tr("status.paused", "Paused") + " · " + v.activeTitle)
-		v.app.SNI.SetPlaying(false)
+		v.app.SyncSNIPlayback()
 	} else {
 		v.playBtn.SetIconName("media-playback-pause-symbolic")
 		v.publishMPRIS("Playing", snap.Position, snap.Duration)
 		v.app.SNI.SetStatusText(state.Tr("status.playing", "Playing") + " · " + v.activeTitle)
-		v.app.SNI.SetPlaying(true)
+		v.app.SyncSNIPlayback()
 	}
 	v.syncMiniPlayer()
 }
@@ -311,7 +311,7 @@ func (v *CinemaView) Stop() {
 	v.wakeHUD()
 	v.publishMPRIS("Stopped", 0, 0)
 	v.app.SNI.SetStatusText(state.Tr("app.tagline", "Media Theater"))
-	v.app.SNI.SetPlaying(false)
+	v.app.SyncSNIPlayback()
 	v.syncMiniPlayer()
 	if v.mw != nil {
 		v.mw.RebuildSidebar()
@@ -412,7 +412,7 @@ func (v *CinemaView) tick() {
 		v.stageStack.SetVisibleChildName("empty")
 		v.mw.ShowToast("Playback failed: " + ev.ErrorMsg)
 		v.publishMPRIS("Stopped", 0, 0)
-		v.app.SNI.SetPlaying(false)
+		v.app.SyncSNIPlayback()
 		return
 	} else if ev.EOF {
 		if v.activeEntryID != "" {
@@ -445,7 +445,7 @@ func (v *CinemaView) tick() {
 		snap := v.player.Snapshot()
 		v.publishMPRIS("Stopped", snap.Duration, snap.Duration)
 		v.app.SNI.SetStatusText(state.Tr("app.tagline", "Media Theater"))
-		v.app.SNI.SetPlaying(false)
+		v.app.SyncSNIPlayback()
 		v.syncMiniPlayer()
 	}
 	snap := v.player.Snapshot()
@@ -507,8 +507,9 @@ func (v *CinemaView) tick() {
 		v.lastHistorySec = snap.Position
 		completed := snap.Duration > 0 && snap.Position >= snap.Duration*0.95
 		_ = v.app.History.UpdateProgress(v.activeEntryID, snap.Position, snap.Duration, completed)
+		v.isPlaying = !snap.Paused
 		v.publishMPRIS(status, snap.Position, snap.Duration)
-		v.app.SNI.SetPlaying(!snap.Paused)
+		v.app.SyncSNIPlayback()
 	}
 
 	off := v.app.Prefs.Snapshot().SubtitleOffsetSec

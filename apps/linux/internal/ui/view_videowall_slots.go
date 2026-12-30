@@ -299,6 +299,10 @@ func (v *VideoWallView) renderAllSlots() {
 			continue
 		}
 		if ev := s.player.PollEvents(); ev.ErrorMsg != "" {
+			if !s.hasError {
+				s.hasError = true
+				v.syncSNIPlayback()
+			}
 			s.subLbl.SetText("Load error: " + ev.ErrorMsg)
 			continue
 		}
@@ -390,21 +394,20 @@ func (v *VideoWallView) updateCrossfade() {
 
 func (v *VideoWallView) hasLoadedTilePlayer() bool {
 	for i := 0; i < len(v.tiles) && i < maxWallSlots; i++ {
-		if v.slots[i].player != nil {
+		if v.slots[i].player != nil && !v.slots[i].hasError {
 			return true
 		}
 	}
 	return false
 }
 
-func (v *VideoWallView) syncSNIPlayback(allowStop bool) {
-	if v.app == nil || v.app.SNI == nil {
-		return
-	}
-	if v.stageActive && !v.wallPaused && v.hasLoadedTilePlayer() {
-		v.app.SNI.SetPlaying(true)
-	} else if allowStop && (v.mw == nil || v.mw.Cinema == nil || !v.mw.Cinema.isPlaying) {
-		v.app.SNI.SetPlaying(false)
+func (v *VideoWallView) IsActivelyPlaying() bool {
+	return v.stageActive && !v.wallPaused && v.hasLoadedTilePlayer()
+}
+
+func (v *VideoWallView) syncSNIPlayback() {
+	if v.app != nil {
+		v.app.SyncSNIPlayback()
 	}
 }
 

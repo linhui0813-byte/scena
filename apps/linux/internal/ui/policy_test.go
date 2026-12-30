@@ -68,6 +68,32 @@ func TestQuitProtectionPolicy(t *testing.T) {
 	if p.IsArmed() {
 		t.Fatal("expected menu quit to clear arm")
 	}
+
+	// Held/repeated Ctrl+Q without key release MUST NOT trigger a second press or quit.
+	if !p.BeginQuitKeyPress() {
+		t.Fatal("initial key press must be accepted")
+	}
+	if got := p.HandleKeyboardQuit(); got != QuitActionHideAndArm {
+		t.Fatalf("initial Ctrl+Q press: want QuitActionHideAndArm, got %v", got)
+	}
+	if p.BeginQuitKeyPress() {
+		t.Fatal("auto-repeat Ctrl+Q without key release must be ignored")
+	}
+	if !p.IsKeyHeld() {
+		t.Fatal("expected keyHeld true while Ctrl+Q held")
+	}
+	// After releasing q (or Ctrl / focus loss), a second press within 1.5s quits immediately.
+	p.ReleaseQuitKey()
+	if p.IsKeyHeld() {
+		t.Fatal("expected keyHeld false after release")
+	}
+	if !p.BeginQuitKeyPress() {
+		t.Fatal("second distinct key press after release must be accepted")
+	}
+	now = now.Add(400 * time.Millisecond)
+	if got := p.HandleKeyboardQuit(); got != QuitActionQuitNow {
+		t.Fatalf("second distinct Ctrl+Q press within 1.5s: want QuitActionQuitNow, got %v", got)
+	}
 }
 
 func TestIsAudioOnlyURI(t *testing.T) {

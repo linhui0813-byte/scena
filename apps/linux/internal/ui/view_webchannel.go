@@ -638,6 +638,15 @@ func (v *WebChannelView) mapWidgetToBrowser(wx, wy float64) (int, int, bool) {
 	)
 }
 
+// SetBackgroundMuted updates browser mute state without forcing play() or pause().
+func (v *WebChannelView) SetBackgroundMuted(muted bool) {
+	v.backgroundMuted = muted
+	if v.client == nil {
+		return
+	}
+	_ = v.client.Send(cefclient.Command{Type: "mute", Muted: cefclient.BoolPtr(muted)})
+}
+
 // SetBackgroundPaused mutes/pauses on stage switch AND unmutes/resumes cleanly on return (P0-2, P1-7).
 func (v *WebChannelView) SetBackgroundPaused(paused, muted bool) {
 	v.backgroundMuted = muted

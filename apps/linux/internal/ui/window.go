@@ -49,7 +49,7 @@ type MainWindow struct {
 	activeMediaStage  string
 	narrowMode        bool
 	sidebarHiddenWide bool
-	hiddenPausedWeb   bool
+	hiddenMutedWeb    bool
 
 	// Keep signal callbacks alive for the window lifetime (purego maxCB safety).
 	onBreakpointApply   func(adw.Breakpoint)
@@ -59,6 +59,9 @@ type MainWindow struct {
 	onOpenFile          func(gtk.Button)
 	onMigDismiss        func(adw.Banner)
 	onKeyPressed        func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType) bool
+	onQuitKeyPressed    func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType) bool
+	onQuitKeyReleased   func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType)
+	onQuitFocusLeave    func(gtk.EventControllerFocus)
 }
 
 func NewMainWindow(appCtrl *AppController) *MainWindow {
@@ -346,6 +349,46 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	keyCtrl.ConnectKeyPressed(&mw.onKeyPressed)
 	win.AddController(&keyCtrl.EventController)
 
+	// Capture-phase Ctrl+Q guard blocks key auto-repeat from counting as a second press.
+	quitKeyCtrl := gtk.NewEventControllerKey()
+	quitKeyCtrl.SetPropagationPhase(gtk.PhaseCaptureValue)
+	mw.onQuitKeyPressed = func(_ gtk.EventControllerKey, keyval uint32, _ uint32, mods gdk.ModifierType) bool {
+		if (mods&gdk.ControlMaskValue) == 0 || (keyval != 'q' && keyval != 'Q') {
+			return false
+		}
+		if mw.App == nil {
+			return false
+		}
+		if mw.App.QuitProtection == nil {
+			mw.App.QuitProtection = NewQuitProtectionPolicy(QuitProtectionWindow, nil)
+		}
+		if !mw.App.QuitProtection.BeginQuitKeyPress() {
+			return true
+		}
+		mw.App.handleQuitShortcut()
+		return true
+	}
+	mw.onQuitKeyReleased = func(_ gtk.EventControllerKey, keyval uint32, _ uint32, _ gdk.ModifierType) {
+		if mw.App == nil || mw.App.QuitProtection == nil {
+			return
+		}
+		if keyval == 'q' || keyval == 'Q' || keyval == uint32(gdk.KEY_Control_L) || keyval == uint32(gdk.KEY_Control_R) {
+			mw.App.QuitProtection.ReleaseQuitKey()
+		}
+	}
+	quitKeyCtrl.ConnectKeyPressed(&mw.onQuitKeyPressed)
+	quitKeyCtrl.ConnectKeyReleased(&mw.onQuitKeyReleased)
+	win.AddController(&quitKeyCtrl.EventController)
+
+	quitFocusCtrl := gtk.NewEventControllerFocus()
+	mw.onQuitFocusLeave = func(_ gtk.EventControllerFocus) {
+		if mw.App != nil && mw.App.QuitProtection != nil {
+			mw.App.QuitProtection.ReleaseQuitKey()
+		}
+	}
+	quitFocusCtrl.ConnectLeave(&mw.onQuitFocusLeave)
+	win.AddController(&quitFocusCtrl.EventController)
+
 	mw.Sidebar.SelectRoute(mw.activeRoute)
 	mw.ContentStack.SetVisibleChildName("recently-enjoyed")
 	return mw
@@ -357,17 +400,20 @@ func (mw *MainWindow) ShowToast(msg string) {
 	mw.ToastOverlay.AddToast(t)
 }
 
-// PresentMain clears any armed quit-protection state, restores muted web audio hidden to tray,
-// and brings the main window to the foreground.
+// PresentMain clears any armed quit-protection state, restores muted web audio without forcing
+// playback resume, and brings the main window to the foreground.
 func (mw *MainWindow) PresentMain() {
 	if mw.App != nil {
 		mw.App.cancelQuitArm()
+		if mw.App.QuitProtection != nil {
+			mw.App.QuitProtection.ReleaseQuitKey()
+		}
 	}
-	if mw.hiddenPausedWeb {
-		mw.hiddenPausedWeb = false
+	if mw.hiddenMutedWeb {
+		mw.hiddenMutedWeb = false
 		if mw.WebChannel != nil && mw.WebChannel.activeChannel != nil {
 			muted := mw.isChannelMuted(mw.WebChannel.activeChannel.PluginID())
-			mw.WebChannel.SetBackgroundPaused(false, muted)
+			mw.WebChannel.SetBackgroundMuted(muted)
 		}
 	}
 	mw.Win.Present()
@@ -386,7 +432,7 @@ func (mw *MainWindow) HideToTray() {
 	if mw.activeMediaStage == "videowall" && mw.VideoWall != nil {
 		mw.VideoWall.SetPaused(true)
 	} else if mw.activeMediaStage == "webchannel" && mw.WebChannel != nil {
-		mw.hiddenPausedWeb = true
+		mw.hiddenMutedWeb = true
 		mw.WebChannel.SetBackgroundPaused(true, true)
 	} else if mw.Cinema != nil && !isAudioOnlyURI(mw.Cinema.activeURI) {
 		mw.Cinema.SetPaused(true)
