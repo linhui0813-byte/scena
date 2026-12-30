@@ -297,6 +297,9 @@ func (v *VideoWallView) loadHeatCurveAsync(idx int, source string) {
 		return
 	}
 	go func() {
+		if !v.app.Prefs.IsPluginEnabled("com.scenaplayer.plugin.ytdlp") {
+			return
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		res, err := extplugin.InspectSidecar(ctx, exe, source, 0)
@@ -557,7 +560,7 @@ func (v *VideoWallView) PromptAddTile() {
 		return
 	}
 	dlg := gtk.NewFileDialog()
-	dlg.SetTitle(state.Tr("wall.openFolderPrompt", "Add Video Wall Tile"))
+	dlg.SetTitle(state.Tr("wall.tile.addLocal", "Add Local Video Tile"))
 	cb, token := registerAsyncCallback(func(resPtr uintptr) {
 		f, err := dlg.OpenFinish(wrapAsyncResult(resPtr))
 		if err != nil || f == nil {

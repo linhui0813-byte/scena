@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/xiaolai/scena/apps/linux/generated"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
@@ -165,19 +166,61 @@ func (s *PreferencesStore) Snapshot() models.Preferences {
 	return clonePrefs(s.current)
 }
 
+func (s *PreferencesStore) withFileLock(fn func() error) error {
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	return fn()
+}
+
+func (s *PreferencesStore) readDiskDisabledPluginIDs() ([]string, bool, error) {
+	raw, err := os.ReadFile(s.path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	var partial struct {
+		DisabledPluginIDs []string `json:"disabledPluginIDs"`
+	}
+	if err := json.Unmarshal(raw, &partial); err != nil {
+		return nil, false, err
+	}
+	return partial.DisabledPluginIDs, true, nil
+}
+
 func (s *PreferencesStore) Update(mutator func(p *models.Preferences)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.paused {
 		return fmt.Errorf("preferences writes refused (fail-closed): %s", s.corruptError)
 	}
-	next := clonePrefs(s.current)
-	mutator(&next)
-	if err := writeJSONAtomic(s.path, next); err != nil {
-		return err
-	}
-	s.current = next
-	return nil
+	return s.withFileLock(func() error {
+		next := clonePrefs(s.current)
+		// Preserve CLI plugin enable/disable updates written since this store loaded.
+		if diskDisabled, exists, err := s.readDiskDisabledPluginIDs(); err != nil {
+			return fmt.Errorf("preferences writes refused (fail-closed): %w", err)
+		} else if exists {
+			next.DisabledPluginIDs = slices.Clone(diskDisabled)
+		}
+		mutator(&next)
+		if err := writeJSONAtomic(s.path, next); err != nil {
+			return err
+		}
+		s.current = next
+		return nil
+	})
 }
 
 func clonePrefs(src models.Preferences) models.Preferences {
@@ -217,9 +260,16 @@ func (s *PreferencesStore) SetChannelEnabled(pluginID string, enabled bool) erro
 }
 
 func (s *PreferencesStore) IsPluginEnabled(pluginID string) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return !slices.ContainsFunc(s.current.DisabledPluginIDs, func(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	disabled := s.current.DisabledPluginIDs
+	if diskDisabled, exists, err := s.readDiskDisabledPluginIDs(); err != nil {
+		return false
+	} else if exists {
+		disabled = diskDisabled
+		s.current.DisabledPluginIDs = slices.Clone(diskDisabled)
+	}
+	return !slices.ContainsFunc(disabled, func(id string) bool {
 		return strings.EqualFold(id, pluginID)
 	})
 }

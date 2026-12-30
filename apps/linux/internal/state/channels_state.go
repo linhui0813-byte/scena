@@ -52,37 +52,43 @@ func (s *ChannelsStateStore) load(prefs *PreferencesStore, knownIDs []string) {
 	if s.kernel == nil {
 		return
 	}
-	res, err := s.kernel.LoadChannelsState(s.path, "", knownIDs, true)
-	if err != nil {
+	if err := s.withFileLock(func() error {
+		res, err := s.kernel.LoadChannelsState(s.path, "", knownIDs, true)
+		if err != nil {
+			s.corrupt = err.Error()
+			s.paused = true
+			return nil
+		}
+		if res.Corrupt || res.UnsupportedFutureSchema {
+			msg := "channels-state.json is unreadable or from a newer schema (writes paused)."
+			if res.Error != nil && *res.Error != "" {
+				msg = *res.Error
+			}
+			s.corrupt = msg
+			s.paused = true
+			s.state = res.State
+			return nil
+		}
+		s.state = normalizeChannelsState(res.State)
+		// Migrate flat legacy channel flags from preferences.json once when channels-state.json does not yet exist.
+		if !res.Exists && prefs != nil {
+			snap := prefs.Snapshot()
+			if len(snap.DisabledChannelIDs) > 0 || len(snap.SecretChannelIDs) > 0 || len(snap.ExtraAllowedHosts) > 0 {
+				delta := coreabi.ChannelsStateDelta{
+					DisableIDs:           slices.Clone(snap.DisabledChannelIDs),
+					AddSecretIDs:         slices.Clone(snap.SecretChannelIDs),
+					AddExtraAllowedHosts: snap.ExtraAllowedHosts,
+				}
+				if merged, changed, mErr := s.kernel.MergeChannelsStateDelta(s.state, delta); mErr == nil && changed {
+					s.state = normalizeChannelsState(merged)
+					_ = s.kernel.SaveChannelsStateAtomic(s.path, s.state, false)
+				}
+			}
+		}
+		return nil
+	}); err != nil {
 		s.corrupt = err.Error()
 		s.paused = true
-		return
-	}
-	if res.Corrupt || res.UnsupportedFutureSchema {
-		msg := "channels-state.json is unreadable or from a newer schema (writes paused)."
-		if res.Error != nil && *res.Error != "" {
-			msg = *res.Error
-		}
-		s.corrupt = msg
-		s.paused = true
-		s.state = res.State
-		return
-	}
-	s.state = normalizeChannelsState(res.State)
-	// Migrate flat legacy channel flags from preferences.json once when channels-state.json does not yet exist.
-	if !res.Exists && prefs != nil {
-		snap := prefs.Snapshot()
-		if len(snap.DisabledChannelIDs) > 0 || len(snap.SecretChannelIDs) > 0 || len(snap.ExtraAllowedHosts) > 0 {
-			delta := coreabi.ChannelsStateDelta{
-				DisableIDs:           slices.Clone(snap.DisabledChannelIDs),
-				AddSecretIDs:         slices.Clone(snap.SecretChannelIDs),
-				AddExtraAllowedHosts: snap.ExtraAllowedHosts,
-			}
-			if merged, changed, mErr := s.kernel.MergeChannelsStateDelta(s.state, delta); mErr == nil && changed {
-				s.state = normalizeChannelsState(merged)
-				_ = s.kernel.SaveChannelsStateAtomic(s.path, s.state, false)
-			}
-		}
 	}
 }
 

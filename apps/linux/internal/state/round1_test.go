@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
+	"github.com/xiaolai/scena/apps/linux/internal/models"
 )
 
 func openTestKernel(t *testing.T) *coreabi.Kernel {
@@ -164,5 +165,62 @@ func TestPreferencesPluginEnableDisablePersists(t *testing.T) {
 	}
 	if !reloaded.IsPluginEnabled("com.scenaplayer.plugin.ytdlp") {
 		t.Fatal("expected yt-dlp re-enabled")
+	}
+}
+
+func TestPreferencesFreshCLIDisableHonoredAndPreservedAcrossGUISave(t *testing.T) {
+	dir := t.TempDir()
+	const ytdlpID = "com.scenaplayer.plugin.ytdlp"
+
+	guiPrefs := NewPreferencesStore(dir, dir)
+	guiPrefsStale := NewPreferencesStore(dir, dir)
+	cliPrefs := NewPreferencesStore(dir, dir)
+	if !guiPrefs.IsPluginEnabled(ytdlpID) {
+		t.Fatal("expected yt-dlp enabled initially")
+	}
+
+	// CLI disables yt-dlp after both GUI stores already initialized in memory.
+	if err := cliPrefs.SetPluginEnabled(ytdlpID, false); err != nil {
+		t.Fatalf("cli SetPluginEnabled(false): %v", err)
+	}
+	// GUI store must observe the fresh disk disable without restarting.
+	if guiPrefs.IsPluginEnabled(ytdlpID) {
+		t.Fatal("expected GUI store to honor fresh CLI yt-dlp disable from disk")
+	}
+
+	// A completely stale GUI store saving unrelated prefs (without reading first) must preserve the CLI disable.
+	if err := guiPrefsStale.Update(func(p *models.Preferences) {
+		p.Volume = 0.5
+	}); err != nil {
+		t.Fatalf("guiPrefsStale Update: %v", err)
+	}
+	reloaded := NewPreferencesStore(dir, dir)
+	if reloaded.IsPluginEnabled(ytdlpID) {
+		t.Fatal("GUI save overwrote CLI yt-dlp disable")
+	}
+	if reloaded.Snapshot().Volume != 0.5 {
+		t.Fatalf("expected Volume=0.5 persisted, got %v", reloaded.Snapshot().Volume)
+	}
+}
+
+func TestChannelsStateInitialMigrationUnderLockPreservesExistingState(t *testing.T) {
+	k := openTestKernel(t)
+	dir := t.TempDir()
+	prefs := NewPreferencesStore(dir, dir)
+	if err := prefs.SetChannelEnabled(NetflixPluginID, false); err != nil {
+		t.Fatalf("SetChannelEnabled legacy: %v", err)
+	}
+	// Simulate another process already having committed channels-state.json with Netflix enabled + pinned.
+	existing := NewChannelsStateStore(k, dir, nil, []string{NetflixPluginID})
+	if err := existing.SetChannelPinned(NetflixPluginID, true); err != nil {
+		t.Fatalf("existing SetChannelPinned: %v", err)
+	}
+	// Fresh GUI store opening with legacy prefs must not overwrite existing committed state.
+	reopened := NewChannelsStateStore(k, dir, prefs, []string{NetflixPluginID})
+	if !reopened.IsChannelEnabled(NetflixPluginID) {
+		t.Fatal("initial migration overwrote already-committed channels-state.json")
+	}
+	if !slices.Contains(reopened.Snapshot().PinnedIDs, NetflixPluginID) {
+		t.Fatal("expected committed pin preserved on reopen")
 	}
 }
