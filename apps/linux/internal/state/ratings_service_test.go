@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -153,5 +155,128 @@ func TestDoubanCircuitBreakerTripsOnCaptcha(t *testing.T) {
 	}
 	if until := prefs.Snapshot().DoubanBreakerUntilUnix; until <= time.Now().Add(5*time.Hour).Unix() {
 		t.Fatalf("expected 6h circuit breaker persisted, got until=%d", until)
+	}
+}
+
+func TestDoubanTokenOriginBinding(t *testing.T) {
+	var seenAuth atomic.Value
+	seenAuth.Store("")
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenAuth.Store(r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+
+	ep := srv.URL + "/j/subject_suggest"
+	if ShouldSendDoubanToken(DoubanDefaultSuggestURL, "tok", EndpointOrigin(ep)) {
+		t.Fatal("must NOT send custom endpoint token to default movie.douban.com")
+	}
+	if ShouldSendDoubanToken(ep, "tok", "") {
+		t.Fatal("must NOT send token without bound origin")
+	}
+	if !ShouldSendDoubanToken(ep, "tok", EndpointOrigin(ep)) {
+		t.Fatal("expected token allowed when endpoint origin matches bound origin")
+	}
+
+	prefs := NewPreferencesStore(t.TempDir(), t.TempDir())
+	_ = prefs.Update(func(p *models.Preferences) {
+		p.DoubanEnabled = true
+		p.DoubanEndpoint = ep
+		p.DoubanToken = "secret-token"
+		p.DoubanTokenOrigin = "https://other.example.com"
+	})
+	svc := NewRatingsService(nil, prefs, "")
+	svc.SetHTTPClient(srv.Client())
+	svc.LookupDouban(context.Background(), "Dune", "", nil)
+	if got := seenAuth.Load().(string); got != "" {
+		t.Fatalf("expected mismatched-origin token suppressed, got %q", got)
+	}
+
+	_ = prefs.Update(func(p *models.Preferences) {
+		p.DoubanTokenOrigin = EndpointOrigin(ep)
+	})
+	svc2 := NewRatingsService(nil, prefs, "")
+	svc2.SetHTTPClient(srv.Client())
+	svc2.LookupDouban(context.Background(), "Arrival", "", nil)
+	if got := seenAuth.Load().(string); got != "Bearer secret-token" {
+		t.Fatalf("expected bound-origin Bearer token sent, got %q", got)
+	}
+}
+
+func TestDoubanConcurrentAdmissionRespectsBreaker(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		time.Sleep(40 * time.Millisecond)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	prefs := NewPreferencesStore(t.TempDir(), t.TempDir())
+	_ = prefs.Update(func(p *models.Preferences) {
+		p.DoubanEnabled = true
+		p.DoubanEndpoint = srv.URL + "/j/subject_suggest"
+	})
+	svc := NewRatingsService(nil, prefs, "")
+	svc.SetHTTPClient(srv.Client())
+
+	var wg sync.WaitGroup
+	var blockedCount atomic.Int32
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			_, _, _, blocked, _ := svc.LookupDouban(context.Background(), "Title", "", &idx)
+			if blocked {
+				blockedCount.Add(1)
+			}
+		}(2020 + i)
+	}
+	wg.Wait()
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 HTTP request before breaker tripped, got %d", got)
+	}
+	if got := blockedCount.Load(); got != 3 {
+		t.Fatalf("expected all 3 concurrent callers blocked, got %d", got)
+	}
+}
+
+func TestResolveProviderRoutesRecomputesVisibility(t *testing.T) {
+	cat := &ChannelCatalog{
+		Channels: []models.ChannelInfo{
+			{Slug: "netflix", Section: models.SectionWatching, Descriptor: buildNetflixDescriptor()},
+		},
+	}
+	cached := []AvailableOnProvider{
+		{Name: "Netflix", Offer: "subscription", SymbolSlug: "netflix", ChannelSlug: "netflix", OpensInScena: true},
+		{Name: "Local Media", Offer: "local", URL: "/media/x.mkv", OpensInScena: true},
+	}
+	hidden := ResolveProviderRoutes(cached, cat, func(string) bool { return false })
+	if hidden[0].OpensInScena {
+		t.Fatal("expected disabled/hidden channel route recomputed to OpensInScena=false")
+	}
+	if !hidden[1].OpensInScena {
+		t.Fatal("expected local media route preserved")
+	}
+}
+
+func TestPreferencesVolumeRange200Percent(t *testing.T) {
+	cfgDir := t.TempDir()
+	dataDir := t.TempDir()
+	store := NewPreferencesStore(cfgDir, dataDir)
+	if err := store.Update(func(p *models.Preferences) { p.Volume = 2.0 }); err != nil {
+		t.Fatalf("Update volume=2.0: %v", err)
+	}
+	reloaded := NewPreferencesStore(cfgDir, dataDir)
+	if got := reloaded.Snapshot().Volume; got != 2.0 {
+		t.Fatalf("expected persisted Volume 2.0, got %v", got)
+	}
+	if err := reloaded.Update(func(p *models.Preferences) { p.Volume = 2.5 }); err != nil {
+		t.Fatalf("Update volume=2.5: %v", err)
+	}
+	clamped := NewPreferencesStore(cfgDir, dataDir)
+	if got := clamped.Snapshot().Volume; got != 0.85 {
+		t.Fatalf("expected invalid Volume 2.5 reset to 0.85, got %v", got)
 	}
 }

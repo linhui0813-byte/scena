@@ -110,7 +110,7 @@ func (s *PreferencesStore) load() {
 	if loaded.Theme != "light" && loaded.Theme != "dark" && loaded.Theme != "system" {
 		loaded.Theme = "dark"
 	}
-	if loaded.Volume < 0 || loaded.Volume > 1.5 {
+	if loaded.Volume < 0 || loaded.Volume > 2.0 {
 		loaded.Volume = 0.85
 	}
 	if loaded.PlaybackSpeed < 0.25 || loaded.PlaybackSpeed > 4.0 {

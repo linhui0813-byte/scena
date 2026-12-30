@@ -741,7 +741,14 @@ func (a *AppController) startDBusServices() {
 		OnSetLoopStatus: func(status string) {
 			a.dispatchUI(func() {
 				if a.Window != nil {
-					a.Window.Cinema.SetLoop(status == "Track" || status == "Playlist")
+					a.Window.Cinema.SetLoopStatus(status)
+				}
+			})
+		},
+		OnSetShuffle: func(shuffle bool) {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.Cinema.SetShuffle(shuffle)
 				}
 			})
 		},

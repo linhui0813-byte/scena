@@ -445,6 +445,8 @@ func (v *VideoWallView) jumpToBookmark(bm models.WallBookmark) {
 }
 
 func (v *VideoWallView) loadCollection(coll models.WallCollection) {
+	heroOpen := v.heroWin != nil && v.heroWin.IsVisible()
+	v.restoreHeroPlayerToWall()
 	for i := 0; i < maxWallSlots; i++ {
 		if v.slots[i].player != nil {
 			if v.slots[i].surface != nil {
@@ -454,6 +456,12 @@ func (v *VideoWallView) loadCollection(coll models.WallCollection) {
 			v.slots[i].player = nil
 		}
 	}
+	v.fadeActive = false
+	v.fadeFromIdx = -1
+	v.fadeToIdx = -1
+	v.activeTileID = ""
+	v.lastActiveTileID = ""
+	v.preCueTileID = ""
 	var next []models.TubeWallTile
 	for _, src := range coll.Sources {
 		if len(next) >= maxWallSlots {
@@ -468,6 +476,9 @@ func (v *VideoWallView) loadCollection(coll models.WallCollection) {
 	v.tiles = next
 	_ = v.app.Prefs.Update(func(p *models.Preferences) { p.VideoWallTiles = next })
 	v.Refresh()
+	if heroOpen && len(v.tiles) > 0 {
+		v.attachActiveToHeroWindow()
+	}
 	v.mw.ShowToast(fmt.Sprintf("Loaded collection %q (%d tiles)", coll.Name, len(next)))
 }
 

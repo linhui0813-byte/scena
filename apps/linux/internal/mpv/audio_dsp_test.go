@@ -9,6 +9,12 @@ func TestBuildLavfiEQFilter(t *testing.T) {
 	if got := BuildLavfiEQFilter([10]float64{}, 100, false); got != "" {
 		t.Fatalf("expected empty filter for flat 100%%, got %q", got)
 	}
+	if got := BuildLavfiEQFilter([10]float64{}, 0, false); got != "" {
+		t.Fatalf("expected empty filter for unset 0%%, got %q", got)
+	}
+	if got := BuildLavfiEQFilter([10]float64{}, 50, false); got != "lavfi=[volume=0.50]" {
+		t.Fatalf("expected attenuation filter for 50%%, got %q", got)
+	}
 	bands := EQPresetBands("dialogue")
 	got := BuildLavfiEQFilter(bands, 125, true)
 	if !strings.HasPrefix(got, "lavfi=[") || !strings.HasSuffix(got, "]") {

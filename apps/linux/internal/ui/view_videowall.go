@@ -493,19 +493,33 @@ func (v *VideoWallView) SetHeatDirector(on bool) {
 	_ = v.app.Prefs.Update(func(p *models.Preferences) { p.HeatDirectorEnabled = on })
 }
 
-func (v *VideoWallView) PromoteNextToStage() {
-	if len(v.tiles) < 2 {
-		return
+func nextStageTileID(tiles []models.TubeWallTile, activeID, preCueID string) string {
+	if len(tiles) < 2 {
+		return ""
+	}
+	if preCueID != "" && preCueID != activeID {
+		for _, t := range tiles {
+			if t.ID == preCueID {
+				return t.ID
+			}
+		}
 	}
 	cur := 0
-	for i, t := range v.tiles {
-		if t.ID == v.activeTileID {
+	for i, t := range tiles {
+		if t.ID == activeID {
 			cur = i
 			break
 		}
 	}
-	next := (cur + 1) % len(v.tiles)
-	v.SelectAudioTile(v.tiles[next].ID)
+	return tiles[(cur+1)%len(tiles)].ID
+}
+
+func (v *VideoWallView) PromoteNextToStage() {
+	nextID := nextStageTileID(v.tiles, v.activeTileID, v.preCueTileID)
+	if nextID == "" {
+		return
+	}
+	v.SelectAudioTile(nextID)
 }
 
 func (v *VideoWallView) JumpActiveToPeak(random bool) {
@@ -787,6 +801,9 @@ func (v *VideoWallView) RemoveTile(idx int) {
 			v.slots[i].player = nil
 		}
 	}
+	v.fadeActive = false
+	v.fadeFromIdx = -1
+	v.fadeToIdx = -1
 	v.tiles = next
 	v.Refresh()
 }
@@ -804,6 +821,32 @@ func (v *VideoWallView) MuteAll() {
 	v.updateSlotChrome()
 }
 
+// fadeParticipantActions returns which slot indices must be muted & reset when starting a new transition.
+func fadeParticipantActions(fadeActive bool, oldFrom, oldTo, nextFrom, nextTo int) (muteIndices []int) {
+	if !fadeActive {
+		return nil
+	}
+	if oldFrom >= 0 && oldFrom != nextFrom && oldFrom != nextTo {
+		muteIndices = append(muteIndices, oldFrom)
+	}
+	if oldTo >= 0 && oldTo != oldFrom && oldTo != nextFrom && oldTo != nextTo {
+		muteIndices = append(muteIndices, oldTo)
+	}
+	return muteIndices
+}
+
+func (v *VideoWallView) abortAbandonedFade(nextFrom, nextTo int) {
+	for _, idx := range fadeParticipantActions(v.fadeActive, v.fadeFromIdx, v.fadeToIdx, nextFrom, nextTo) {
+		if idx < maxWallSlots && v.slots[idx].player != nil {
+			v.slots[idx].player.SetMute(true)
+			v.slots[idx].player.SetVolume(100)
+		}
+	}
+	v.fadeActive = false
+	v.fadeFromIdx = -1
+	v.fadeToIdx = -1
+}
+
 func (v *VideoWallView) SelectAudioTile(id string) {
 	prevIdx := -1
 	nextIdx := -1
@@ -815,6 +858,8 @@ func (v *VideoWallView) SelectAudioTile(id string) {
 			nextIdx = i
 		}
 	}
+	// Mute & reset any unfinished prior fade participants (e.g. A->B->C within 400ms).
+	v.abortAbandonedFade(prevIdx, nextIdx)
 	v.mw.Cinema.PauseForOtherStage()
 	v.mw.WebChannel.SetBackgroundPaused(true, true)
 	v.wallPaused = false

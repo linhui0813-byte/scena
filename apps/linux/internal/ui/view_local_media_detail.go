@@ -284,9 +284,11 @@ func newLibraryDetailDialog(v *LocalMediaView) *libraryDetailDialog {
 				d.view.playItem(t, -1)
 				return
 			}
-			if p.OpensInScena && p.ChannelSlug != "" {
+			// Recompute visibility/routing at click time instead of trusting cached route state.
+			_, slug, _, opensInScena := state.MatchProviderToChannel(p.Name, d.view.app.Catalog, d.view.app.IsChannelVisible)
+			if opensInScena && slug != "" {
 				d.dlg.Close()
-				d.view.mw.OpenChannelAtURL(p.ChannelSlug, p.URL)
+				d.view.mw.OpenChannelAtURL(slug, p.URL)
 				return
 			}
 			if p.URL != "" {
@@ -397,7 +399,7 @@ func (d *libraryDetailDialog) populate(item models.LocalMediaItem) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
-			res := d.view.app.Ratings.LookupTitle(ctx, item.Title, "", item.Kind, item.Year, item.IMDbID, item.Path, nil, d.view.app.Catalog, d.view.app.IsChannelVisible)
+			res := d.view.app.Ratings.LookupTitle(ctx, item.Title, "", item.Kind, item.Year, item.IMDbID, item.Path, nil, nil, nil)
 			d.view.app.dispatchUI(func() {
 				if d.reqSeq != seq {
 					return
@@ -417,7 +419,7 @@ func (d *libraryDetailDialog) populate(item models.LocalMediaItem) {
 					d.plotLbl.SetText(res.Overview)
 					d.plotLbl.RemoveCssClass("dim-label")
 				}
-				d.availList = res.Providers
+				d.availList = state.ResolveProviderRoutes(res.Providers, d.view.app.Catalog, d.view.app.IsChannelVisible)
 				buildAvailableOnChips(d.availFlow, d.availList)
 				if res.Attribution != "" {
 					d.availGrp.SetDescription(res.Attribution + " · " + res.Region)

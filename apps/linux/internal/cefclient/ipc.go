@@ -59,7 +59,7 @@ type Command struct {
 	UserScript         string   `json:"userScript,omitempty"`
 	CustomCSS          string   `json:"customCSS,omitempty"`
 	Query              string   `json:"query,omitempty"`
-	Forward            bool     `json:"forward,omitempty"`
+	Forward            *bool    `json:"forward,omitempty"`
 	MatchCase          bool     `json:"matchCase,omitempty"`
 	FindNext           bool     `json:"findNext,omitempty"`
 	ZoomLevel          *float64 `json:"zoomLevel,omitempty"`

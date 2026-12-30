@@ -44,6 +44,7 @@ type Preferences struct {
 	ShowDoubanInToolbar             bool                `json:"showDoubanInToolbar,omitempty"`
 	DoubanEndpoint                  string              `json:"doubanEndpoint,omitempty"`
 	DoubanToken                     string              `json:"doubanToken,omitempty"`
+	DoubanTokenOrigin               string              `json:"doubanTokenOrigin,omitempty"`
 	DoubanBreakerUntilUnix          int64               `json:"doubanBreakerUntilUnix,omitempty"`
 	TMDBAPIKey                      string              `json:"tmdbAPIKey,omitempty"`
 	TMDBLanguage                    string              `json:"tmdbLanguage,omitempty"`

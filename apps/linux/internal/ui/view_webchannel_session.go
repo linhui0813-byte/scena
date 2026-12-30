@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,7 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 	// Unified Shared Profile (§6): normal channels share Default, secret channels share Secret,
 	// opt-in per-channel isolated toggle uses ch.DataStoreUUID.
 	isSecret := v.app.IsChannelSecret(ch.PluginID())
+	v.backgroundMuted = slices.Contains(v.app.Prefs.Snapshot().MutedChannelIDs, ch.PluginID())
 	useIsolated := v.app.Prefs.IsChannelIsolated(ch.PluginID())
 	profileUUID, mode, badgeLabel := state.EffectiveProfileUUID(
 		ch, isSecret, useIsolated,
@@ -307,6 +309,12 @@ func (v *WebChannelView) handleMediaIdentityEvent(ev cefclient.Event) {
 	if v.activeChannel == nil || v.app.Ratings == nil {
 		return
 	}
+	// Secret channels must never trigger external TMDb/Douban lookups or shared ratings caching.
+	if v.app.IsChannelSecret(v.activeChannel.PluginID()) {
+		v.lastIdentityKey = ""
+		v.mw.UpdateHeaderRatings(nil)
+		return
+	}
 	id := state.ParseMediaIdentityJSON(ev.PayloadJSON, *v.activeChannel, ev.URL)
 	if id == nil {
 		v.lastIdentityKey = ""
@@ -321,9 +329,15 @@ func (v *WebChannelView) handleMediaIdentityEvent(ev cefclient.Event) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		res := v.app.Ratings.LookupTitle(ctx, id.Title, id.OriginalTitle, id.Kind, id.Year, id.IMDbID, "", id.WatchProviders, v.app.Catalog, v.app.IsChannelVisible)
+		// Do not read live Catalog or SecretRevealed off the GTK thread; resolve routes on dispatchUI.
+		res := v.app.Ratings.LookupTitle(ctx, id.Title, id.OriginalTitle, id.Kind, id.Year, id.IMDbID, "", id.WatchProviders, nil, nil)
 		v.app.dispatchUI(func() {
 			if v.lastIdentityKey == key && v.mw != nil {
+				if v.activeChannel != nil && v.app.IsChannelSecret(v.activeChannel.PluginID()) {
+					v.mw.UpdateHeaderRatings(nil)
+					return
+				}
+				res.Providers = state.ResolveProviderRoutes(res.Providers, v.app.Catalog, v.app.IsChannelVisible)
 				v.mw.UpdateHeaderRatings(&res)
 			}
 		})

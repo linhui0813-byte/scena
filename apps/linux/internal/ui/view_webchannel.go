@@ -825,7 +825,7 @@ func (v *WebChannelView) runFindInPage(query string, forward, findNext bool) {
 	_ = v.client.Send(cefclient.Command{
 		Type:      "find_in_page",
 		Query:     query,
-		Forward:   forward,
+		Forward:   cefclient.BoolPtr(forward),
 		MatchCase: matchCase,
 		FindNext:  findNext,
 	})

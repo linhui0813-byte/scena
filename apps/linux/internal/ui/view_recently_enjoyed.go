@@ -565,7 +565,7 @@ func (v *RecentlyEnjoyedView) appendCard(entry coreabi.WatchHistoryEntry, idx in
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			res := v.app.Ratings.LookupTitle(ctx, entCopy.Title, "", "movie", nil, "", "", nil, v.app.Catalog, v.app.IsChannelVisible)
+			res := v.app.Ratings.LookupTitle(ctx, entCopy.Title, "", "movie", nil, "", "", nil, nil, nil)
 			v.app.dispatchUI(func() {
 				defer rLblRef.Unref()
 				defer dLblRef.Unref()

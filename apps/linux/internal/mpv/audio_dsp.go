@@ -46,7 +46,8 @@ func ClampEQGain(db float64) float64 {
 	return db
 }
 
-// BuildLavfiEQFilter compiles 10-band gains, optional boost (%), and late-night compression into an mpv af string.
+// BuildLavfiEQFilter compiles 10-band gains, optional gain/boost (%), and late-night compression into an mpv af string.
+// boostPct == 0 is treated as unset (unity 100%); values in (0, 99.5) attenuate and >100.5 boost (clamped to 200%).
 func BuildLavfiEQFilter(bands [10]float64, boostPct float64, lateNight bool) string {
 	var parts []string
 	for i, raw := range bands {
@@ -55,7 +56,7 @@ func BuildLavfiEQFilter(bands [10]float64, boostPct float64, lateNight bool) str
 			parts = append(parts, fmt.Sprintf("equalizer=f=%d:t=q:w=1.41:g=%.1f", EQBandsHz[i], g))
 		}
 	}
-	if boostPct > 100.5 {
+	if boostPct > 0 && (boostPct < 99.5 || boostPct > 100.5) {
 		if boostPct > 200 {
 			boostPct = 200
 		}

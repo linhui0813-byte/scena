@@ -249,8 +249,8 @@ func StartMPRIS2(cb MPRISCallbacks) (*MPRISService, error) {
 						if v < 0 {
 							v = 0
 						}
-						if v > 1.5 {
-							v = 1.5
+						if v > 2.0 {
+							v = 2.0
 						}
 						s.cb.OnSetVolume(v)
 					}
@@ -315,6 +315,18 @@ func (s *MPRISService) SetLoopStatus(status string) {
 		status = "None"
 	}
 	s.safeSetProp("org.mpris.MediaPlayer2.Player", "LoopStatus", status)
+}
+
+func (s *MPRISService) SetShuffle(shuffle bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.props == nil {
+		return
+	}
+	s.safeSetProp("org.mpris.MediaPlayer2.Player", "Shuffle", shuffle)
 }
 
 func (s *MPRISService) SetRate(rate float64) {

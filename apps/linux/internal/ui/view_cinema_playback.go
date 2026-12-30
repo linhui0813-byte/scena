@@ -321,12 +321,29 @@ func (v *CinemaView) SeekRelative(delta float64) {
 }
 
 func (v *CinemaView) SetSpeed(speed float64) {
+	if math.IsNaN(speed) || math.IsInf(speed, 0) {
+		speed = 1.0
+	}
+	if speed < 0.25 {
+		speed = 0.25
+	}
+	if speed > 4.0 {
+		speed = 4.0
+	}
+	v.activeSpeed = speed
 	if v.player != nil {
 		v.player.SetSpeed(speed)
 	}
 	if v.speedDrop != nil {
 		vals := []float64{0.75, 1.0, 1.25, 1.5, 2.0}
-		v.speedDrop.SetSelected(speedIndex(speed, vals))
+		if idx, ok := matchPresetSpeedIndex(speed, vals); ok {
+			v.suppressSpeedSync = true
+			v.speedDrop.SetSelected(idx)
+			v.suppressSpeedSync = false
+		}
+	}
+	if v.app.MPRIS != nil {
+		v.app.MPRIS.SetRate(speed)
 	}
 	if !v.suppressPersist {
 		_ = v.app.Prefs.Update(func(p *models.Preferences) { p.PlaybackSpeed = speed })
@@ -334,15 +351,44 @@ func (v *CinemaView) SetSpeed(speed float64) {
 }
 
 func (v *CinemaView) SetLoop(loop bool) {
-	if v.player != nil {
-		v.player.SetLoop(loop)
+	if loop {
+		v.SetLoopStatus("Track")
+		return
 	}
-	if v.loopBtn != nil && v.loopBtn.GetActive() != loop {
-		v.loopBtn.SetActive(loop)
+	v.SetLoopStatus("None")
+}
+
+func (v *CinemaView) SetLoopStatus(status string) {
+	if status != "None" && status != "Track" && status != "Playlist" {
+		status = "None"
+	}
+	v.loopStatus = status
+	if v.player != nil {
+		v.player.SetLoop(status == "Track")
+	}
+	if v.loopBtn != nil {
+		want := status != "None"
+		if v.loopBtn.GetActive() != want {
+			v.suppressLoopSync = true
+			v.loopBtn.SetActive(want)
+			v.suppressLoopSync = false
+		}
+	}
+	if v.app.MPRIS != nil {
+		v.app.MPRIS.SetLoopStatus(status)
 	}
 	if !v.suppressPersist {
-		_ = v.app.Prefs.Update(func(p *models.Preferences) { p.LoopEnabled = loop })
+		_ = v.app.Prefs.Update(func(p *models.Preferences) { p.LoopEnabled = (status == "Track") })
 	}
+	v.updateQueueNavState()
+}
+
+func (v *CinemaView) SetShuffle(on bool) {
+	v.shuffle = on
+	if v.app.MPRIS != nil {
+		v.app.MPRIS.SetShuffle(on)
+	}
+	v.updateQueueNavState()
 }
 
 func (v *CinemaView) tick() {
@@ -375,7 +421,17 @@ func (v *CinemaView) tick() {
 			v.mw.ShowToast(state.Tr("sleepTimer.triggered", "Sleep timer paused playback."))
 			return
 		}
-		if v.app.Prefs.Snapshot().AutoNextEpisode && len(v.queue) > 0 && v.queueIdx+1 < len(v.queue) {
+		if v.loopStatus == "Playlist" {
+			if len(v.queue) > 0 {
+				v.NextTrackInQueue()
+				return
+			}
+			if v.activeURI != "" {
+				v.OpenMediaWithArtwork(v.activeURI, v.activeTitle, "", v.activeArtwork, 0)
+				return
+			}
+		}
+		if v.app.Prefs.Snapshot().AutoNextEpisode && len(v.queue) > 0 && (v.queueIdx+1 < len(v.queue) || (v.shuffle && len(v.queue) > 1)) {
 			v.NextTrackInQueue()
 			return
 		}

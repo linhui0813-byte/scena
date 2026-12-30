@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xiaolai/scena/apps/linux/internal/models"
 	"github.com/xiaolai/scena/apps/linux/internal/mpv"
 )
 
@@ -95,5 +96,78 @@ func TestVotesTooltipFormatting(t *testing.T) {
 	}
 	if got := formatCompactCount(1_460_000); got != "1.5M" {
 		t.Fatalf("expected 1.5M, got %q", got)
+	}
+}
+
+func TestNextStageTileIDPrefersPreCue(t *testing.T) {
+	tiles := []models.TubeWallTile{{ID: "a"}, {ID: "b"}, {ID: "c"}}
+	if got := nextStageTileID(tiles, "a", "c"); got != "c" {
+		t.Fatalf("expected pre-cued tile c, got %q", got)
+	}
+	if got := nextStageTileID(tiles, "a", "missing"); got != "b" {
+		t.Fatalf("expected round-robin fallback b, got %q", got)
+	}
+	if got := nextStageTileID(tiles, "a", "a"); got != "b" {
+		t.Fatalf("expected round-robin fallback b when pre-cue matches active, got %q", got)
+	}
+}
+
+func TestFadeParticipantActions(t *testing.T) {
+	// A(0)->B(1) interrupted by B(1)->C(2) must mute & reset A(0).
+	mutes := fadeParticipantActions(true, 0, 1, 1, 2)
+	if len(mutes) != 1 || mutes[0] != 0 {
+		t.Fatalf("expected slot 0 muted, got %v", mutes)
+	}
+	// A(0)->B(1) interrupted by X(2)->C(3) must mute both A(0) and B(1).
+	both := fadeParticipantActions(true, 0, 1, 2, 3)
+	if len(both) != 2 || both[0] != 0 || both[1] != 1 {
+		t.Fatalf("expected slots 0 and 1 muted, got %v", both)
+	}
+}
+
+func TestResolveAudioDSPConfigGatesEQOnEnabled(t *testing.T) {
+	bands, boost, lateNight := resolveAudioDSPConfig(models.Preferences{
+		AudioEQEnabled: false,
+		AudioEQPreset:  "lateNight",
+		AudioEQBands:   [10]float64{5, 5, 5, 5, 5, 5, 5, 5, 5, 5},
+		AudioBoostPct:  150,
+	})
+	if bands != ([10]float64{}) || lateNight || boost != 150 {
+		t.Fatalf("expected EQ & compressor disabled while boost=150 kept, got bands=%v boost=%v lateNight=%v", bands, boost, lateNight)
+	}
+	af := mpv.BuildLavfiEQFilter(bands, boost, lateNight)
+	if af != "lavfi=[volume=1.50]" {
+		t.Fatalf("expected boost-only filter, got %q", af)
+	}
+}
+
+func TestMatchPresetSpeedIndexAndQueueNext(t *testing.T) {
+	presets := []float64{0.75, 1.0, 1.25, 1.5, 2.0}
+	if idx, ok := matchPresetSpeedIndex(1.5, presets); !ok || idx != 3 {
+		t.Fatalf("expected preset index 3 for 1.5x, got idx=%d ok=%v", idx, ok)
+	}
+	if _, ok := matchPresetSpeedIndex(3.0, presets); ok {
+		t.Fatal("unlisted rate 3.0x must NOT map to a preset dropdown entry")
+	}
+	if got := nextQueueIndex(3, 2, "None", false, nil); got != -1 {
+		t.Fatalf("expected stop at end for LoopStatus=None, got %d", got)
+	}
+	if got := nextQueueIndex(3, 2, "Playlist", false, nil); got != 0 {
+		t.Fatalf("expected wrap to 0 for LoopStatus=Playlist, got %d", got)
+	}
+	if got := nextQueueIndex(3, 1, "None", true, func(n int) int { return 0 }); got == 1 || got < 0 || got >= 3 {
+		t.Fatalf("expected shuffled index != current (1), got %d", got)
+	}
+}
+
+func TestFormatAudioDelayLabel(t *testing.T) {
+	if got := formatAudioDelayLabel(0); got != "0ms" {
+		t.Fatalf("expected 0ms, got %q", got)
+	}
+	if got := formatAudioDelayLabel(50); got != "+50ms" {
+		t.Fatalf("expected +50ms, got %q", got)
+	}
+	if got := formatAudioDelayLabel(-50); got != "-50ms" {
+		t.Fatalf("expected -50ms, got %q", got)
 	}
 }

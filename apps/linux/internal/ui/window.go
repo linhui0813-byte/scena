@@ -356,7 +356,18 @@ func (mw *MainWindow) ShowToast(msg string) {
 	mw.ToastOverlay.AddToast(t)
 }
 
+func (mw *MainWindow) isChannelMuted(pluginID string) bool {
+	if pluginID == "" || mw.App == nil || mw.App.Prefs == nil {
+		return false
+	}
+	return slices.Contains(mw.App.Prefs.Snapshot().MutedChannelIDs, pluginID)
+}
+
 func (mw *MainWindow) applyAudioExclusion(destKind string) {
+	mw.applyAudioExclusionForChannel(destKind, "")
+}
+
+func (mw *MainWindow) applyAudioExclusionForChannel(destKind, pluginID string) {
 	plan := PlanStageAudio(destKind)
 	mw.activeMediaStage = plan.ActiveStage
 	if plan.PauseCinema {
@@ -370,7 +381,8 @@ func (mw *MainWindow) applyAudioExclusion(destKind string) {
 	if plan.PauseWebChannel || plan.MuteWebChannel {
 		mw.WebChannel.SetBackgroundPaused(plan.PauseWebChannel, plan.MuteWebChannel)
 	} else {
-		mw.WebChannel.SetBackgroundPaused(false, false)
+		muted := destKind == "channel" && mw.isChannelMuted(pluginID)
+		mw.WebChannel.SetBackgroundPaused(false, muted)
 	}
 }
 
@@ -461,7 +473,7 @@ func (mw *MainWindow) Navigate(route models.Route) {
 			mw.ShowToast(ch.Name() + " — " + state.Tr("settings.webChannelsDisabledBanner", "disabled in Preferences"))
 			return
 		}
-		mw.applyAudioExclusion("channel")
+		mw.applyAudioExclusionForChannel("channel", ch.PluginID())
 		mw.ContentTitle.SetTitle(ch.Name())
 		mw.ContentTitle.SetSubtitle(primaryChannelHost(*ch))
 		mw.WebChannel.OpenChannel(*ch, "")
@@ -482,7 +494,11 @@ func (mw *MainWindow) OpenChannelAtURL(slugOrID, targetURL string) {
 		mw.ShowToast(state.Tr("webChannel.notFound", "Channel not found: ") + slugOrID)
 		return
 	}
-	mw.applyAudioExclusion("channel")
+	if !mw.App.IsChannelVisible(ch.PluginID()) {
+		mw.ShowToast(ch.Name() + " — " + state.Tr("settings.webChannelsDisabledBanner", "disabled or hidden"))
+		return
+	}
+	mw.applyAudioExclusionForChannel("channel", ch.PluginID())
 	mw.activeRoute = models.Route{Kind: "channel", ChannelID: ch.Slug}
 	mw.ContentTitle.SetTitle(ch.Name())
 	mw.ContentTitle.SetSubtitle(primaryChannelHost(*ch))
@@ -745,7 +761,15 @@ func (mw *MainWindow) OpenActiveIMDb() {
 	if target == "" {
 		target = state.IMDbSearchURL(mw.activeRatings.Title)
 	}
-	mw.OpenChannelAtURL("imdb", target)
+	if ch := mw.App.Catalog.FindBySlug("imdb"); ch != nil && mw.App.IsChannelVisible(ch.PluginID()) {
+		mw.OpenChannelAtURL("imdb", target)
+		return
+	}
+	launcher := gtk.NewUriLauncher(target)
+	cb, token := registerAsyncCallback(func(resPtr uintptr) {
+		_, _ = launcher.LaunchFinish(wrapAsyncResult(resPtr))
+	})
+	launcher.Launch(&mw.Win.Window, nil, cb, token)
 }
 
 func (mw *MainWindow) OpenActiveDouban() {

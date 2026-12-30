@@ -74,7 +74,6 @@ type CinemaInspector struct {
 	onBoost        func(gtk.Range)
 	onDelayMinus   func(gtk.Button)
 	onDelayPlus    func(gtk.Button)
-	onDelayReset   func(gtk.Button)
 	onEQReset      func(gtk.Button)
 	onZoom         func(gtk.Range)
 	onRotate       func(gtk.Button)
@@ -302,7 +301,7 @@ func (ins *CinemaInspector) buildAudioTab() *gtk.Box {
 	ins.boostLbl = bLbl
 	bRow.Append(&bTitle.Widget)
 	bRow.Append(&bLbl.Widget)
-	bScl := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 0, 200, 5)
+	bScl := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 100, 200, 5)
 	bScl.SetDrawValue(false)
 	bScl.SetValue(100)
 	ins.boostScale = bScl
@@ -331,25 +330,14 @@ func (ins *CinemaInspector) buildAudioTab() *gtk.Box {
 	ins.delayLbl = dLbl
 	dPlus := gtk.NewButtonWithLabel("+50ms")
 	dPlus.AddCssClass("flat")
-	dReset := gtk.NewButtonWithLabel("0")
-	dReset.AddCssClass("flat")
 	ins.onDelayMinus = func(_ gtk.Button) { ins.adjustAudioDelay(-50) }
 	ins.onDelayPlus = func(_ gtk.Button) { ins.adjustAudioDelay(50) }
-	ins.onDelayReset = func(_ gtk.Button) {
-		_ = ins.cinema.app.Prefs.Update(func(p *models.Preferences) { p.AudioDelayMS = 0 })
-		if ins.cinema.player != nil {
-			ins.cinema.player.SetAudioDelay(0)
-		}
-		ins.delayLbl.SetText("0ms")
-	}
 	dMinus.ConnectClicked(&ins.onDelayMinus)
 	dPlus.ConnectClicked(&ins.onDelayPlus)
-	dReset.ConnectClicked(&ins.onDelayReset)
 	dRow.Append(&dTitle.Widget)
 	dRow.Append(&dMinus.Widget)
 	dRow.Append(&dLbl.Widget)
 	dRow.Append(&dPlus.Widget)
-	dRow.Append(&dReset.Widget)
 	boostCard.Append(&dRow.Widget)
 
 	devLbl := gtk.NewLabel("Output Device")
@@ -374,6 +362,13 @@ func (ins *CinemaInspector) buildAudioTab() *gtk.Box {
 	return box
 }
 
+func formatAudioDelayLabel(ms int) string {
+	if ms == 0 {
+		return "0ms"
+	}
+	return fmt.Sprintf("%+dms", ms)
+}
+
 func (ins *CinemaInspector) adjustAudioDelay(deltaMS int) {
 	next := 0
 	_ = ins.cinema.app.Prefs.Update(func(p *models.Preferences) {
@@ -389,8 +384,9 @@ func (ins *CinemaInspector) adjustAudioDelay(deltaMS int) {
 	if ins.cinema.player != nil {
 		ins.cinema.player.SetAudioDelay(float64(next) / 1000.0)
 	}
-	ins.delayLbl.SetText(fmt.Sprintf("%+dms", next))
-	ins.cinema.ShowOSD(fmt.Sprintf("Audio Delay %+dms", next))
+	lbl := formatAudioDelayLabel(next)
+	ins.delayLbl.SetText(lbl)
+	ins.cinema.ShowOSD("Audio Delay " + lbl)
 }
 
 func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
@@ -865,7 +861,7 @@ func (ins *CinemaInspector) Refresh() {
 		ins.boostLbl.SetText(fmt.Sprintf("%.0f%%", boost))
 	}
 	if ins.delayLbl != nil {
-		ins.delayLbl.SetText(fmt.Sprintf("%+dms", snap.AudioDelayMS))
+		ins.delayLbl.SetText(formatAudioDelayLabel(snap.AudioDelayMS))
 	}
 	if ins.cinema.player != nil && ins.devDrop != nil {
 		devs := ins.cinema.player.AudioDevices()

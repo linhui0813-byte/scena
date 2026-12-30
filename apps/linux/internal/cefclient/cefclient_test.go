@@ -88,4 +88,25 @@ func TestExplicitFalseSerializedOnWire(t *testing.T) {
 	if out.DarkMode == nil || *out.DarkMode != false {
 		t.Fatalf("expected DarkMode=false pointer decoded, got %+v", out.DarkMode)
 	}
+
+	var findBuf bytes.Buffer
+	findCmd := Command{
+		Type:     "find_in_page",
+		Query:    "scena",
+		Forward:  BoolPtr(false),
+		FindNext: true,
+	}
+	if err := WriteMessage(&findBuf, findCmd); err != nil {
+		t.Fatalf("WriteMessage find_in_page: %v", err)
+	}
+	if !strings.Contains(findBuf.String(), `"forward":false`) {
+		t.Fatalf("expected explicit forward:false on wire, got %q", findBuf.String())
+	}
+	var findOut Command
+	if err := ReadMessage(&findBuf, &findOut); err != nil {
+		t.Fatalf("ReadMessage find_in_page: %v", err)
+	}
+	if findOut.Forward == nil || *findOut.Forward != false {
+		t.Fatalf("expected Forward=false pointer decoded, got %+v", findOut.Forward)
+	}
 }

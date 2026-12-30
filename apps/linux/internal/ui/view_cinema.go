@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"math/rand"
 	"time"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
@@ -59,16 +60,21 @@ type CinemaView struct {
 	subTrackIDs     []int64
 	trackCountSeen  int64
 	suppressTracks  bool
-	activeTitle     string
-	activeURI       string
-	activeEntryID   string
-	activeArtwork   string
-	queue           []string
-	queueIdx        int
-	timerID         uint32
-	ignoreSeek      bool
-	suppressPersist bool
-	isSeeking       bool
+	activeTitle       string
+	activeURI         string
+	activeEntryID     string
+	activeArtwork     string
+	activeSpeed       float64
+	loopStatus        string
+	shuffle           bool
+	queue             []string
+	queueIdx          int
+	timerID           uint32
+	ignoreSeek        bool
+	suppressPersist   bool
+	suppressSpeedSync bool
+	suppressLoopSync  bool
+	isSeeking         bool
 	lastUserSeekAt  time.Time
 	isPlaying       bool
 	lastHistorySec  float64
@@ -116,11 +122,21 @@ type CinemaView struct {
 }
 
 func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
+	initLoop := "None"
+	if app.Prefs.Snapshot().LoopEnabled {
+		initLoop = "Track"
+	}
+	initSpeed := app.Prefs.Snapshot().PlaybackSpeed
+	if initSpeed < 0.25 || initSpeed > 4.0 {
+		initSpeed = 1.0
+	}
 	v := &CinemaView{
 		app:           app,
 		mw:            mw,
 		abLoopA:       -1,
 		abLoopB:       -1,
+		activeSpeed:   initSpeed,
+		loopStatus:    initLoop,
 		lastHUDWakeAt: time.Now(),
 	}
 
@@ -483,15 +499,31 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	loopBtn.SetIconName("media-playlist-repeat-symbolic")
 	loopBtn.AddCssClass("flat")
 	v.suppressPersist = true
+	v.suppressLoopSync = true
 	loopBtn.SetActive(app.Prefs.Snapshot().LoopEnabled)
+	v.suppressLoopSync = false
 	v.loopBtn = loopBtn
-	v.onLoop = func(b gtk.ToggleButton) { v.SetLoop(b.GetActive()) }
+	v.onLoop = func(b gtk.ToggleButton) {
+		if v.suppressLoopSync {
+			return
+		}
+		v.SetLoop(b.GetActive())
+	}
 	loopBtn.ConnectToggled(&v.onLoop)
 
 	speedVals := []float64{0.75, 1.0, 1.25, 1.5, 2.0}
 	speedDrop := gtk.NewDropDown(gtk.NewStringList([]string{"0.75x", "1.0x", "1.25x", "1.5x", "2.0x"}), nil)
-	speedDrop.SetSelected(speedIndex(app.Prefs.Snapshot().PlaybackSpeed, speedVals))
+	v.suppressSpeedSync = true
+	if idx, ok := matchPresetSpeedIndex(app.Prefs.Snapshot().PlaybackSpeed, speedVals); ok {
+		speedDrop.SetSelected(idx)
+	} else {
+		speedDrop.SetSelected(1)
+	}
+	v.suppressSpeedSync = false
 	v.speedNotify.watchUint(&speedDrop.Object, speedDrop.GetSelected, func(sel uint32) {
+		if v.suppressSpeedSync || v.suppressPersist {
+			return
+		}
 		if int(sel) >= 0 && int(sel) < len(speedVals) {
 			v.SetSpeed(speedVals[sel])
 		}
@@ -750,30 +782,65 @@ func (v *CinemaView) HandleKey(keyval uint32, mods gdk.ModifierType) bool {
 	return false
 }
 
+// resolveAudioDSPConfig gates EQ bands and late-night compression strictly on AudioEQEnabled.
+func resolveAudioDSPConfig(snap models.Preferences) (bands [10]float64, boostPct float64, lateNight bool) {
+	boostPct = snap.AudioBoostPct
+	if boostPct <= 0 {
+		boostPct = 100
+	}
+	if !snap.AudioEQEnabled {
+		return [10]float64{}, boostPct, false
+	}
+	bands = snap.AudioEQBands
+	if snap.AudioEQPreset != "custom" && snap.AudioEQPreset != "" {
+		bands = mpv.EQPresetBands(snap.AudioEQPreset)
+	}
+	return bands, boostPct, snap.AudioEQPreset == "lateNight"
+}
+
 func (v *CinemaView) ApplyAudioDSP() {
 	if v.player == nil {
 		return
 	}
-	snap := v.app.Prefs.Snapshot()
-	if !snap.AudioEQEnabled && snap.AudioBoostPct <= 100.5 {
-		v.player.SetAudioFilter("")
-		return
-	}
-	bands := snap.AudioEQBands
-	if snap.AudioEQPreset != "custom" && snap.AudioEQPreset != "" {
-		bands = mpv.EQPresetBands(snap.AudioEQPreset)
-	}
-	af := mpv.BuildLavfiEQFilter(bands, snap.AudioBoostPct, snap.AudioEQPreset == "lateNight")
+	bands, boostPct, lateNight := resolveAudioDSPConfig(v.app.Prefs.Snapshot())
+	af := mpv.BuildLavfiEQFilter(bands, boostPct, lateNight)
 	v.player.SetAudioFilter(af)
 }
 
-func speedIndex(val float64, vals []float64) uint32 {
+func matchPresetSpeedIndex(val float64, vals []float64) (uint32, bool) {
 	for i, s := range vals {
-		if s == val {
-			return uint32(i)
+		if math.Abs(s-val) < 1e-3 {
+			return uint32(i), true
 		}
 	}
-	return 1
+	return 0, false
+}
+
+func nextQueueIndex(length, curIdx int, loopStatus string, shuffle bool, pick func(int) int) int {
+	if length <= 0 {
+		return -1
+	}
+	if shuffle && length > 1 {
+		n := 0
+		if pick != nil {
+			n = pick(length - 1)
+			if n < 0 {
+				n = -n
+			}
+			n %= length - 1
+		}
+		if n >= curIdx {
+			n++
+		}
+		return n
+	}
+	if curIdx+1 < length {
+		return curIdx + 1
+	}
+	if loopStatus == "Playlist" {
+		return 0
+	}
+	return -1
 }
 
 func (v *CinemaView) SetQueue(paths []string, idx int) {
@@ -783,8 +850,8 @@ func (v *CinemaView) SetQueue(paths []string, idx int) {
 }
 
 func (v *CinemaView) updateQueueNavState() {
-	canPrev := len(v.queue) > 0 && v.queueIdx > 0
-	canNext := len(v.queue) > 0 && v.queueIdx+1 < len(v.queue)
+	canPrev := len(v.queue) > 0 && (v.queueIdx > 0 || v.loopStatus == "Playlist")
+	canNext := len(v.queue) > 0 && (v.queueIdx+1 < len(v.queue) || v.loopStatus == "Playlist" || (v.shuffle && len(v.queue) > 1))
 	if v.prevBtn != nil {
 		v.prevBtn.SetSensitive(canPrev)
 	}
@@ -797,19 +864,29 @@ func (v *CinemaView) updateQueueNavState() {
 }
 
 func (v *CinemaView) NextTrackInQueue() {
-	if len(v.queue) == 0 || v.queueIdx+1 >= len(v.queue) {
+	if len(v.queue) == 0 {
 		return
 	}
-	v.queueIdx++
+	next := nextQueueIndex(len(v.queue), v.queueIdx, v.loopStatus, v.shuffle, rand.Intn)
+	if next < 0 {
+		return
+	}
+	v.queueIdx = next
 	v.updateQueueNavState()
 	v.OpenMedia(v.queue[v.queueIdx], "", "", 0)
 }
 
 func (v *CinemaView) PrevTrackInQueue() {
-	if len(v.queue) == 0 || v.queueIdx <= 0 {
+	if len(v.queue) == 0 {
 		return
 	}
-	v.queueIdx--
+	if v.queueIdx > 0 {
+		v.queueIdx--
+	} else if v.loopStatus == "Playlist" {
+		v.queueIdx = len(v.queue) - 1
+	} else {
+		return
+	}
 	v.updateQueueNavState()
 	v.OpenMedia(v.queue[v.queueIdx], "", "", 0)
 }

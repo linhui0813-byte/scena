@@ -110,6 +110,7 @@ type RatingsService struct {
 	httpClient  *http.Client
 
 	mu               sync.Mutex
+	doubanMu         sync.Mutex
 	lastDoubanCallAt time.Time
 }
 
@@ -183,6 +184,32 @@ func ValidatedHTTPSURL(raw string) string {
 		return ""
 	}
 	return u.String()
+}
+
+// EndpointOrigin returns the canonical lowercase "https://host[:port]" origin of a valid HTTPS URL.
+func EndpointOrigin(raw string) string {
+	valid := ValidatedHTTPSURL(raw)
+	if valid == "" {
+		return ""
+	}
+	u, err := url.Parse(valid)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
+}
+
+// ShouldSendDoubanToken permits sending a Bearer token only when bound to the exact validated endpoint origin.
+func ShouldSendDoubanToken(endpointURL, token, tokenOrigin string) bool {
+	if strings.TrimSpace(token) == "" {
+		return false
+	}
+	epOrigin := EndpointOrigin(endpointURL)
+	boundOrigin := EndpointOrigin(tokenOrigin)
+	if epOrigin == "" || boundOrigin == "" {
+		return false
+	}
+	return epOrigin == boundOrigin
 }
 
 // DoubanSearchURL constructs a guaranteed 1-click Douban subject search fallback URL.
@@ -330,44 +357,29 @@ func MatchProviderToChannel(name string, catalog *ChannelCatalog, isVisible func
 	return "", "", "", false
 }
 
-// LookupDouban performs a polite, zero-retry, circuit-breaker-guarded Douban rating lookup.
+// ResolveProviderRoutes recomputes Scena channel routing against current catalog & visibility state.
+func ResolveProviderRoutes(providers []AvailableOnProvider, catalog *ChannelCatalog, isVisible func(string) bool) []AvailableOnProvider {
+	out := make([]AvailableOnProvider, len(providers))
+	for i, p := range providers {
+		if p.Offer == "local" {
+			out[i] = p
+			continue
+		}
+		sym, slug, pid, inScena := MatchProviderToChannel(p.Name, catalog, isVisible)
+		p.SymbolSlug = sym
+		p.ChannelSlug = slug
+		p.PluginID = pid
+		p.OpensInScena = inScena
+		out[i] = p
+	}
+	return out
+}
+
+// LookupDouban performs a polite, serialized, zero-retry, circuit-breaker-guarded Douban rating lookup.
 func (s *RatingsService) LookupDouban(ctx context.Context, title, originalTitle string, year *int) (score *float64, votes *int, doubanID string, blocked bool, searchURL string) {
 	searchURL = DoubanSearchURL(title, originalTitle)
 	if s.prefs == nil {
 		return nil, nil, "", false, searchURL
-	}
-	snap := s.prefs.Snapshot()
-	if !snap.DoubanEnabled {
-		return nil, nil, "", false, searchURL
-	}
-	now := time.Now()
-	if snap.DoubanBreakerUntilUnix > now.Unix() {
-		return nil, nil, "", true, searchURL
-	}
-	normKey := strings.ToLower(strings.TrimSpace(title))
-	if year != nil {
-		normKey = fmt.Sprintf("%s_%d", normKey, *year)
-	}
-	if s.kernel != nil && s.cacheHandle != "" {
-		if cached, err := s.kernel.GetRatingsDouban(s.cacheHandle, normKey); err == nil && cached != nil {
-			switch cached.Status {
-			case "hit":
-				var votes *int
-				if cached.Votes != nil {
-					vi := int(*cached.Votes)
-					votes = &vi
-				}
-				return cached.Rating, votes, safeStrPtr(cached.DoubanID), false, searchURL
-			case "blocked":
-				return nil, nil, "", true, searchURL
-			case "miss":
-				return nil, nil, "", false, searchURL
-			}
-		}
-	}
-	endpoint := DoubanDefaultSuggestURL
-	if custom := ValidatedHTTPSURL(snap.DoubanEndpoint); custom != "" {
-		endpoint = custom
 	}
 	query := strings.TrimSpace(title)
 	if originalTitle != "" && hasCJK(originalTitle) {
@@ -376,19 +388,84 @@ func (s *RatingsService) LookupDouban(ctx context.Context, title, originalTitle 
 	if query == "" {
 		return nil, nil, "", false, searchURL
 	}
+	normKey := strings.ToLower(strings.TrimSpace(title))
+	if year != nil {
+		normKey = fmt.Sprintf("%s_%d", normKey, *year)
+	}
 
-	s.mu.Lock()
-	if wait := 2500*time.Millisecond - time.Since(s.lastDoubanCallAt); wait > 0 {
-		s.mu.Unlock()
-		select {
-		case <-time.After(wait):
-		case <-ctx.Done():
-			return nil, nil, "", false, searchURL
+	// Serialize Douban admission, spacing sleep, post-wait breaker/cache recheck, and HTTP call.
+	s.doubanMu.Lock()
+	defer s.doubanMu.Unlock()
+
+	checkState := func() (snap models.Preferences, cachedScore *float64, cachedVotes *int, cachedID string, hit, isBlocked bool) {
+		snap = s.prefs.Snapshot()
+		if !snap.DoubanEnabled {
+			return snap, nil, nil, "", false, false
+		}
+		if snap.DoubanBreakerUntilUnix > time.Now().Unix() {
+			return snap, nil, nil, "", false, true
 		}
 		s.mu.Lock()
+		handle := s.cacheHandle
+		s.mu.Unlock()
+		if s.kernel != nil && handle != "" {
+			if cached, err := s.kernel.GetRatingsDouban(handle, normKey); err == nil && cached != nil {
+				switch cached.Status {
+				case "hit":
+					var votes *int
+					if cached.Votes != nil {
+						vi := int(*cached.Votes)
+						votes = &vi
+					}
+					return snap, cached.Rating, votes, safeStrPtr(cached.DoubanID), true, false
+				case "blocked":
+					return snap, nil, nil, "", true, true
+				case "miss":
+					return snap, nil, nil, "", true, false
+				}
+			}
+		}
+		return snap, nil, nil, "", false, false
 	}
-	s.lastDoubanCallAt = time.Now()
-	s.mu.Unlock()
+
+	snap, cs, cv, cid, hit, isBlocked := checkState()
+	if !snap.DoubanEnabled {
+		return nil, nil, "", false, searchURL
+	}
+	if isBlocked {
+		return nil, nil, "", true, searchURL
+	}
+	if hit {
+		return cs, cv, cid, false, searchURL
+	}
+
+	if wait := 2500*time.Millisecond - time.Since(s.lastDoubanCallAt); wait > 0 {
+		timer := time.NewTimer(wait)
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, nil, "", false, searchURL
+		}
+		// Recheck enabled flag, circuit breaker, and cache after waiting.
+		snap, cs, cv, cid, hit, isBlocked = checkState()
+		if !snap.DoubanEnabled {
+			return nil, nil, "", false, searchURL
+		}
+		if isBlocked {
+			return nil, nil, "", true, searchURL
+		}
+		if hit {
+			return cs, cv, cid, false, searchURL
+		}
+	}
+
+	endpoint := DoubanDefaultSuggestURL
+	if custom := ValidatedHTTPSURL(snap.DoubanEndpoint); custom != "" {
+		endpoint = custom
+	}
+	now := time.Now()
+	s.lastDoubanCallAt = now
 
 	reqURL := endpoint + "?q=" + url.QueryEscape(query)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
@@ -396,8 +473,8 @@ func (s *RatingsService) LookupDouban(ctx context.Context, title, originalTitle 
 		return nil, nil, "", false, searchURL
 	}
 	req.Header.Set("User-Agent", "Scena/1.0 (Linux)")
-	if tok := strings.TrimSpace(snap.DoubanToken); tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
+	if ShouldSendDoubanToken(endpoint, snap.DoubanToken, snap.DoubanTokenOrigin) {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(snap.DoubanToken))
 	}
 	resp, err := s.client().Do(req)
 	if err != nil {

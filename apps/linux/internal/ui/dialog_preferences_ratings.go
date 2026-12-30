@@ -159,7 +159,25 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 			return
 		}
 		val := strings.TrimSpace(raw)
-		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.DoubanEndpoint = val })
+		clearedToken := false
+		_ = h.app.Prefs.Update(func(p *models.Preferences) {
+			nextOrigin := state.EndpointOrigin(val)
+			prevOrigin := state.EndpointOrigin(p.DoubanEndpoint)
+			p.DoubanEndpoint = val
+			// Clear bound credentials whenever endpoint is cleared, invalidated, or changes origin.
+			if nextOrigin == "" || nextOrigin != prevOrigin || (p.DoubanTokenOrigin != "" && nextOrigin != state.EndpointOrigin(p.DoubanTokenOrigin)) {
+				if p.DoubanToken != "" || p.DoubanTokenOrigin != "" {
+					clearedToken = true
+				}
+				p.DoubanToken = ""
+				p.DoubanTokenOrigin = ""
+			}
+		})
+		if clearedToken && h.doubanTokenRow != nil {
+			h.suppressEvents = true
+			h.doubanTokenRow.SetText("")
+			h.suppressEvents = false
+		}
 	})
 	doubanGrp.Add(&doubanEP.Widget)
 
@@ -172,7 +190,22 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 			return
 		}
 		val := strings.TrimSpace(raw)
-		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.DoubanToken = val })
+		_ = h.app.Prefs.Update(func(p *models.Preferences) {
+			if val == "" {
+				p.DoubanToken = ""
+				p.DoubanTokenOrigin = ""
+				return
+			}
+			// Bind token strictly to the current validated custom HTTPS endpoint origin.
+			origin := state.EndpointOrigin(p.DoubanEndpoint)
+			if origin == "" {
+				p.DoubanToken = ""
+				p.DoubanTokenOrigin = ""
+				return
+			}
+			p.DoubanToken = val
+			p.DoubanTokenOrigin = origin
+		})
 	})
 	doubanGrp.Add(&doubanTok.Widget)
 
