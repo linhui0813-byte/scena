@@ -264,6 +264,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
             {
                 ViewModel.AddTile(Path.GetFileNameWithoutExtension(file.Path), file.Path, "local");
                 UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
+                SyncHeroSurface();
             }
         }
         catch (Exception ex)
@@ -277,6 +278,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         if (ViewModel.AddTileFromInput())
         {
             UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
+            SyncHeroSurface();
         }
     }
 
@@ -293,7 +295,11 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         }
     }
 
-    private void MuteAllButton_Click(object sender, RoutedEventArgs e) => ViewModel.MuteAll();
+    private void MuteAllButton_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.MuteAll();
+        SyncHeroSurface();
+    }
 
     private void TileSwapChainPanel_Loaded(object sender, RoutedEventArgs e)
     {
@@ -408,7 +414,14 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     }
 
     public void FocusSearch() => StreamUrlBox.Focus(FocusState.Programmatic);
-    public void RefreshContent() => ViewModel.LoadTiles();
+    public void RefreshContent()
+    {
+        _heroTile?.DetachHeroSurface();
+        _heroTile = null;
+        ViewModel.LoadTiles();
+        UpdateTileSizes(WallGridView.ActualWidth, WallGridView.ActualHeight);
+        SyncHeroSurface();
+    }
     public bool TryNavigateBack() => false;
     public bool TryNavigateForward() => false;
     public void HandleEscape()
