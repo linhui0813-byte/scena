@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "UI-LIB-01",
+  "scope": "cross_platform",
+  "branch": "LIBRARY",
+  "tier": "P0-MVP",
+  "title": "Local Media Library scanning, metadata/NFO parsing, sidecars, and TV/movie grouping",
+  "applicable_platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "token_groups": [],
+  "i18n_prefixes": [
+    "library."
+  ],
+  "routes": [
+    "library"
+  ],
+  "files": {
+    "macos": [
+      "apps/apple/Sources/LibraryPlugin/EmbeddedMetadataReader.swift",
+      "apps/apple/Sources/LibraryPlugin/FixMatchSheetView.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryCardViews.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryDetailView.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryGrouping.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryModels.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryPlugin.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryStore.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryStoreEnrichment.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryStoreScanner.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryTVShowViews.swift",
+      "apps/apple/Sources/LibraryPlugin/LibraryViews.swift",
+      "apps/apple/Sources/LibraryPlugin/MediaFilenameCleanup.swift",
+      "apps/apple/Sources/LibraryPlugin/MediaFilenameParser.swift",
+      "apps/apple/Sources/LibraryPlugin/NFOMetadataParser.swift",
+      "apps/apple/Sources/LibraryPlugin/SidecarArtworkResolver.swift"
+    ],
+    "windows": [
+      "apps/windows/ViewModels/LibraryViewModel.cs",
+      "apps/windows/Views/LibraryPage.xaml",
+      "apps/windows/Views/LibraryPage.xaml.cs"
+    ],
+    "linux": [
+      "apps/linux/internal/state/library.go",
+      "apps/linux/internal/ui/view_local_media.go"
+    ]
+  }
+}

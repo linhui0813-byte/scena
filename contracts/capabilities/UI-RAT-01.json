@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "UI-RAT-01",
+  "scope": "cross_platform",
+  "branch": "RATINGS",
+  "tier": "P1-Consumer",
+  "title": "Ratings enrichment (IMDb, TMDb, Douban), SQLite cache store, and watch availability",
+  "applicable_platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "token_groups": [],
+  "i18n_prefixes": [
+    "availability.",
+    "ratings."
+  ],
+  "routes": [],
+  "files": {
+    "macos": [
+      "apps/apple/Sources/RatingsCore/DoubanRatingsClient.swift",
+      "apps/apple/Sources/RatingsCore/IMDbRatingsDatabase.swift",
+      "apps/apple/Sources/RatingsCore/IMDbRatingsImporter.swift",
+      "apps/apple/Sources/RatingsCore/IMDbSuggestionClient.swift",
+      "apps/apple/Sources/RatingsCore/KeychainSecretStore.swift",
+      "apps/apple/Sources/RatingsCore/MediaIdentityNormalizer.swift",
+      "apps/apple/Sources/RatingsCore/RatingsCacheStore.swift",
+      "apps/apple/Sources/RatingsCore/RatingsCacheStoreMaintenance.swift",
+      "apps/apple/Sources/RatingsCore/RatingsModels.swift",
+      "apps/apple/Sources/RatingsCore/RatingsService.swift",
+      "apps/apple/Sources/RatingsCore/RatingsValidation.swift",
+      "apps/apple/Sources/RatingsCore/ScenaCoreBridge.swift",
+      "apps/apple/Sources/RatingsCore/TMDbClient.swift",
+      "apps/apple/Sources/RatingsCore/TMDbModels.swift",
+      "apps/apple/Sources/RatingsCore/WatchAvailability.swift",
+      "apps/apple/Sources/ScenaApp/AppModel+Ratings.swift",
+      "apps/apple/Sources/ScenaApp/AvailableOnSectionView.swift",
+      "apps/apple/Sources/ScenaApp/CLIRatingsRunner.swift"
+    ]
+  }
+}

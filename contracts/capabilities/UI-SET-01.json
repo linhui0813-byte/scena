@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "UI-SET-01",
+  "scope": "cross_platform",
+  "branch": "SETTINGS",
+  "tier": "P0-MVP",
+  "title": "Application settings and cross-platform preference dialogs",
+  "applicable_platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "token_groups": [],
+  "i18n_prefixes": [
+    "settings."
+  ],
+  "routes": [
+    "settings"
+  ],
+  "files": {
+    "macos": [
+      "apps/apple/Sources/ScenaApp/LibraryRatingsSettingsSection.swift",
+      "apps/apple/Sources/ScenaApp/SettingsView.swift"
+    ],
+    "windows": [
+      "apps/windows/ViewModels/SettingsViewModel.cs",
+      "apps/windows/Views/SettingsPage.xaml",
+      "apps/windows/Views/SettingsPage.xaml.cs"
+    ],
+    "linux": [
+      "apps/linux/internal/state/preferences.go",
+      "apps/linux/internal/ui/dialog_preferences.go",
+      "apps/linux/internal/ui/dialog_preferences_channels.go"
+    ]
+  }
+}

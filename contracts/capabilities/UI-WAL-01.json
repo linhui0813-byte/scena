@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "UI-WAL-01",
+  "scope": "cross_platform",
+  "branch": "VIDEO_WALL",
+  "tier": "P1-Consumer",
+  "title": "Video Wall multi-tile stage, Director scheduler, collections, favorites, and Hero display",
+  "applicable_platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "token_groups": [],
+  "i18n_prefixes": [
+    "tubeWall.",
+    "wall."
+  ],
+  "routes": [
+    "video_wall"
+  ],
+  "files": {
+    "macos": [
+      "apps/apple/Sources/TubeWallCore/DirectorScheduler.swift",
+      "apps/apple/Sources/TubeWallCore/FavoritesModels.swift",
+      "apps/apple/Sources/TubeWallCore/FavoritesStore.swift",
+      "apps/apple/Sources/TubeWallCore/FavoritesStoreIndexing.swift",
+      "apps/apple/Sources/TubeWallCore/FeedConfigStore.swift",
+      "apps/apple/Sources/TubeWallCore/SidecarMetadata.swift",
+      "apps/apple/Sources/TubeWallCore/TasteProfileStore.swift",
+      "apps/apple/Sources/TubeWallCore/TubeWallWatchTracker.swift",
+      "apps/apple/Sources/TubeWallCore/WallGeometry.swift",
+      "apps/apple/Sources/TubeWallPlugin/DualHeroWindowController.swift",
+      "apps/apple/Sources/TubeWallPlugin/TubeWallPlugin.swift",
+      "apps/apple/Sources/TubeWallPlugin/TubeWallSettingsView.swift",
+      "apps/apple/Sources/TubeWallPlugin/WallStageController.swift",
+      "apps/apple/Sources/TubeWallPlugin/WallStageView.swift",
+      "apps/apple/Sources/TubeWallPlugin/WallTileController.swift",
+      "apps/apple/Sources/TubeWallPlugin/WallTileView.swift"
+    ],
+    "windows": [
+      "apps/windows/Services/VideoWallService.cs",
+      "apps/windows/ViewModels/VideoWallViewModel.cs",
+      "apps/windows/Views/VideoWallPage.xaml",
+      "apps/windows/Views/VideoWallPage.xaml.cs"
+    ],
+    "linux": [
+      "apps/linux/internal/ui/view_videowall.go"
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "UI-POD-01",
+  "scope": "cross_platform",
+  "branch": "PODCASTS",
+  "tier": "P1-Consumer",
+  "title": "Podcast feed discovery, RSS/OPML parsing, subscriptions, and offline downloads",
+  "applicable_platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "token_groups": [],
+  "i18n_prefixes": [
+    "podcasts."
+  ],
+  "routes": [
+    "podcasts"
+  ],
+  "files": {
+    "macos": [
+      "apps/apple/Sources/PodcastsPlugin/PodcastFeedParser.swift",
+      "apps/apple/Sources/PodcastsPlugin/PodcastHTTPClient.swift",
+      "apps/apple/Sources/PodcastsPlugin/PodcastModels.swift",
+      "apps/apple/Sources/PodcastsPlugin/PodcastOPMLCodec.swift",
+      "apps/apple/Sources/PodcastsPlugin/PodcastStore.swift",
+      "apps/apple/Sources/PodcastsPlugin/PodcastStoreDownloads.swift",
+      "apps/apple/Sources/PodcastsPlugin/PodcastsPlugin.swift",
+      "apps/apple/Sources/PodcastsPlugin/PodcastsStageView.swift",
+      "apps/apple/Sources/ScenaEngine/XiaoyuzhouEpisodeResolver.swift"
+    ],
+    "windows": [
+      "apps/windows/Services/PodcastService.cs",
+      "apps/windows/ViewModels/PodcastsViewModel.cs",
+      "apps/windows/Views/PodcastsPage.xaml",
+      "apps/windows/Views/PodcastsPage.xaml.cs"
+    ],
+    "linux": [
+      "apps/linux/internal/state/podcasts.go",
+      "apps/linux/internal/ui/view_podcasts.go"
+    ]
+  }
+}

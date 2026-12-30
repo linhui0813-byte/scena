@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "UI-REC-01",
+  "scope": "cross_platform",
+  "branch": "HISTORY",
+  "tier": "P0-MVP",
+  "title": "Recently Enjoyed watch history list, resume state, and thumbnail validation",
+  "applicable_platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "token_groups": [],
+  "i18n_prefixes": [
+    "history."
+  ],
+  "routes": [
+    "recently_enjoyed"
+  ],
+  "files": {
+    "macos": [
+      "apps/apple/Sources/ScenaApp/WatchHistoryViews.swift",
+      "apps/apple/Sources/ScenaEngine/WatchHistoryModels.swift",
+      "apps/apple/Sources/ScenaEngine/WatchHistoryStore.swift",
+      "apps/apple/Sources/ScenaEngine/WatchHistoryStoreMigration.swift",
+      "apps/apple/Sources/ScenaEngine/WatchHistoryStorePersistence.swift",
+      "apps/apple/Sources/ScenaEngine/WatchHistoryStoreThumbnails.swift",
+      "apps/apple/Sources/ScenaEngine/WebHistoryThumbnailValidator.swift"
+    ],
+    "windows": [
+      "apps/windows/ViewModels/RecentlyEnjoyedViewModel.cs",
+      "apps/windows/Views/RecentlyEnjoyedPage.xaml",
+      "apps/windows/Views/RecentlyEnjoyedPage.xaml.cs"
+    ],
+    "linux": [
+      "apps/linux/internal/state/history.go",
+      "apps/linux/internal/ui/view_recently_enjoyed.go"
+    ]
+  }
+}

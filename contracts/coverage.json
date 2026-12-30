@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "strict": false,
+  "capabilities": [
+    {
+      "id": "core.kernel.dispatch",
+      "surface": "core",
+      "description": "Shared Rust core C-ABI kernel contract, defaults, and domain parsers across macOS, Windows, and Linux",
+      "required": true,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_core_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": true,
+          "evidence_level": "fixture",
+          "targets": [
+            "windows_xunit_tests"
+          ]
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": true,
+          "targets": [
+            "linux_core_tests",
+            "linux_go_tests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "playback.cinema",
+      "surface": "cinema",
+      "description": "Single-item media playback, GPU render path, subtitles, audio DSP, queue, and transport controls",
+      "required": true,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_swift_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": true,
+          "targets": [
+            "windows_native_build",
+            "windows_xunit_tests"
+          ]
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": true,
+          "targets": [
+            "linux_go_tests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "playback.video_wall",
+      "surface": "video_wall",
+      "description": "Multi-tile Video Wall grid, GPU tile playback, Director pacing, favorites, and Hero stage",
+      "required": true,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_swift_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": true,
+          "targets": [
+            "windows_native_build",
+            "windows_xunit_tests"
+          ]
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": true,
+          "targets": [
+            "linux_go_tests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "library.local_media",
+      "surface": "library",
+      "description": "Local media library scanning, filename/NFO parsing, artwork sidecars, and filtering",
+      "required": true,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_swift_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": true,
+          "evidence_level": "fixture",
+          "targets": [
+            "windows_xunit_tests"
+          ]
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": true,
+          "targets": [
+            "linux_go_tests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "history.recently_enjoyed",
+      "surface": "recently_enjoyed",
+      "description": "Recently Enjoyed watch history persistence, resume tracking, and hidden-folder filtering",
+      "required": true,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_swift_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": true,
+          "evidence_level": "fixture",
+          "targets": [
+            "windows_xunit_tests"
+          ]
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": true,
+          "targets": [
+            "linux_go_tests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "podcasts.feeds",
+      "surface": "podcasts",
+      "description": "Podcast RSS/OPML subscription management, playback resume, and offline downloads",
+      "required": true,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_swift_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": true,
+          "evidence_level": "fixture",
+          "targets": [
+            "windows_xunit_tests"
+          ]
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": true,
+          "targets": [
+            "linux_go_tests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "channels.web_streaming",
+      "surface": "web_channels",
+      "description": "Streaming web channels catalog, shared channels-state persistence, navigation policy, and embedded browser stages",
+      "required": true,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_swift_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": true,
+          "evidence_level": "fixture",
+          "targets": [
+            "windows_xunit_tests"
+          ]
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": true,
+          "targets": [
+            "linux_go_tests",
+            "linux_cef_tests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings.preferences",
+      "surface": "settings",
+      "description": "Cross-platform preferences, appearance mode, channel governance, and defaults backed by SpinaDefaults",
+      "required": true,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_swift_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": true,
+          "evidence_level": "fixture",
+          "targets": [
+            "windows_xunit_tests"
+          ]
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": true,
+          "targets": [
+            "linux_go_tests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratings.metadata_enrichment",
+      "surface": "library",
+      "description": "IMDb, TMDb, and Douban ratings enrichment UI with persistent SQLite cache",
+      "required": false,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_swift_tests",
+            "macos_core_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": false,
+          "reason": "Dedicated Windows ratings enrichment UI is not implemented yet; only core ratings_imdb wrapper exists."
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": false,
+          "reason": "Dedicated Linux ratings enrichment UI is not implemented yet; only core ratings_imdb.lookup wrapper exists."
+        }
+      ]
+    },
+    {
+      "id": "playback.airplay",
+      "surface": "cinema",
+      "description": "AirPlay wireless video/audio output picker and route indicator",
+      "required": false,
+      "implemented": true,
+      "evidence_level": "native",
+      "require_abi": false,
+      "scopes": [
+        {
+          "platform": "macos",
+          "variant": "appkit-swiftui",
+          "supported": true,
+          "targets": [
+            "macos_swift_tests"
+          ]
+        },
+        {
+          "platform": "windows",
+          "variant": "winui3",
+          "supported": false,
+          "reason": "AirPlay is Apple-ecosystem only; Windows integrates with native SMTC media transport."
+        },
+        {
+          "platform": "linux",
+          "variant": "gtk4-go",
+          "supported": false,
+          "reason": "AirPlay is Apple-ecosystem only; Linux integrates with MPRIS2 media transport."
+        }
+      ]
+    }
+  ]
+}

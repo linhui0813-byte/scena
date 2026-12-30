@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "routes": [
+    {
+      "id": "recently_enjoyed"
+    },
+    {
+      "id": "library"
+    },
+    {
+      "id": "cinema"
+    },
+    {
+      "id": "video_wall"
+    },
+    {
+      "id": "podcasts"
+    },
+    {
+      "id": "web_channels"
+    },
+    {
+      "id": "settings"
+    },
+    {
+      "id": "mini_player"
+    },
+    {
+      "id": "tray"
+    }
+  ]
+}

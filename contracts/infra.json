@@ -1,0 +1,535 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "path": "apps/apple/Package.swift",
+      "kind": "build_tooling",
+      "reason": "Swift Package Manager build manifest for Scena Apple targets."
+    },
+    {
+      "path": "apps/apple/Resources/Scena.entitlements",
+      "kind": "config",
+      "reason": "macOS app sandbox and runtime entitlements plist."
+    },
+    {
+      "path": "apps/apple/Resources/Scena.icon/Assets/bg-midnight-indigo.png",
+      "kind": "asset_bundle",
+      "reason": "macOS app icon and Dock reel animation raster asset."
+    },
+    {
+      "path": "apps/apple/Resources/Scena.icon/Assets/reel-3spoke-play-white.png",
+      "kind": "asset_bundle",
+      "reason": "macOS app icon and Dock reel animation raster asset."
+    },
+    {
+      "path": "apps/apple/Resources/Scena.icon/icon.json",
+      "kind": "asset_bundle",
+      "reason": "macOS app icon and Dock reel animation raster asset."
+    },
+    {
+      "path": "apps/apple/Resources/ScenaReelFrames.png",
+      "kind": "asset_bundle",
+      "reason": "macOS app icon and Dock reel animation raster asset."
+    },
+    {
+      "path": "apps/apple/Sources/CSpinaKernel/include/spina_kernel_shim.h",
+      "kind": "native_glue",
+      "reason": "C header shim bridging Rust C-ABI kernel symbols into SwiftPM."
+    },
+    {
+      "path": "apps/apple/Sources/CSpinaKernel/shim.c",
+      "kind": "native_glue",
+      "reason": "C trampoline shim forwarding Swift calls to the Rust C-ABI library."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/apple-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/apple-podcasts.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/appletv.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/audible.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/bilibili.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/crunchyroll.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/disneyplus.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/douban.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/douyin.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/hulu.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/imdb.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/iqiyi.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/kindle.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/max.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/mgtv.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/migu.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/mini4k.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/netease-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/netflix.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/paramountplus.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/primevideo.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/qq-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/soundcloud.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/spotify.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/tencent-video.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/twitch.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/weread.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/xigua.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/ximalaya.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/youku.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/youtube-music.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/apple/Sources/ScenaDesignSystem/Resources/ChannelSymbols/youtube.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/linux/assets/embed.go",
+      "kind": "asset_bundle",
+      "reason": "Go go:embed wrapper bundling Linux hicolor application and tray icons."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/128x128/apps/scena.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/16x16/apps/scena.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/16x16/status/scena-attention-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/16x16/status/scena-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/22x22/status/scena-attention-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/22x22/status/scena-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/24x24/apps/scena.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/24x24/status/scena-attention-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/24x24/status/scena-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/256x256/apps/scena.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/32x32/apps/scena.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/32x32/status/scena-attention-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/32x32/status/scena-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/44x44/status/scena-attention-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/44x44/status/scena-symbolic.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/48x48/apps/scena.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/512x512/apps/scena.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/64x64/apps/scena.png",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/scalable/status/scena-symbolic.svg",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/cef-helper/CMakeLists.txt",
+      "kind": "config",
+      "reason": "CMake build configuration for the Linux CEF subprocess helper."
+    },
+    {
+      "path": "apps/linux/cmd/scena-gtk/main.go",
+      "kind": "bootstrap",
+      "reason": "Linux GTK application executable entry point."
+    },
+    {
+      "path": "apps/linux/embed_po.go",
+      "kind": "native_glue",
+      "reason": "Go go:embed wrapper exposing Spina-generated PO catalogs and GTK CSS."
+    },
+    {
+      "path": "apps/linux/go.mod",
+      "kind": "config",
+      "reason": "Go module manifest for the Linux PureGoTK client."
+    },
+    {
+      "path": "apps/linux/internal/coreabi/buffree_amd64.go",
+      "kind": "native_glue",
+      "reason": "Purego C-ABI buffer free trampoline for Linux amd64."
+    },
+    {
+      "path": "apps/linux/internal/coreabi/buffree_other.go",
+      "kind": "native_glue",
+      "reason": "Purego C-ABI buffer free fallback stub for non-amd64 builds."
+    },
+    {
+      "path": "apps/linux/internal/coreabi/kernel.go",
+      "kind": "native_glue",
+      "reason": "Purego runtime loader and dispatcher for libscena_core.so."
+    },
+    {
+      "path": "apps/linux/internal/coreabi/types.go",
+      "kind": "native_glue",
+      "reason": "Go wire DTOs for Rust C-ABI kernel requests and responses."
+    },
+    {
+      "path": "apps/linux/packaging/com.scenaplayer.app.desktop",
+      "kind": "config",
+      "reason": "Freedesktop desktop entry manifest for Linux packaging."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/BadgeLogo.scale-100.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/BadgeLogo.scale-125.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/BadgeLogo.scale-150.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/BadgeLogo.scale-200.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/BadgeLogo.scale-400.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square150x150Logo.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-16.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-16_altform-lightunplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-16_altform-unplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-24.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-24_altform-lightunplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-24_altform-unplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-256.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-256_altform-lightunplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-256_altform-unplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-32.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-32_altform-lightunplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-32_altform-unplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-48.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-48_altform-lightunplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/Square44x44Logo.targetsize-48_altform-unplated.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/StoreLogo.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/app.ico",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/tray-16.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/tray-24.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/tray-32.png",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/tray-dark.ico",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/tray-light.ico",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/tray.ico",
+      "kind": "asset_bundle",
+      "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Package.appxmanifest",
+      "kind": "config",
+      "reason": "Windows MSIX application packaging manifest."
+    },
+    {
+      "path": "apps/windows/Program.cs",
+      "kind": "bootstrap",
+      "reason": "Windows WinUI 3 executable entry point and CLI dispatch bootstrap."
+    },
+    {
+      "path": "apps/windows/Scena.Windows.Tests/Scena.Windows.Tests.csproj",
+      "kind": "tooling",
+      "reason": "MSBuild project configuration for the Windows xUnit test suite."
+    },
+    {
+      "path": "apps/windows/Scena.Windows.csproj",
+      "kind": "config",
+      "reason": "MSBuild project configuration for the Windows WinUI 3 client."
+    },
+    {
+      "path": "apps/windows/app.manifest",
+      "kind": "config",
+      "reason": "Windows Win32 side-by-side compatibility and DPI manifest."
+    },
+    {
+      "path": "apps/windows/scripts/build-windows.ps1",
+      "kind": "tooling",
+      "reason": "PowerShell build script for the Windows WinUI 3 application."
+    },
+    {
+      "path": "apps/windows/scripts/register-protocol.ps1",
+      "kind": "tooling",
+      "reason": "PowerShell script registering the scena:// custom URI protocol."
+    }
+  ]
+}

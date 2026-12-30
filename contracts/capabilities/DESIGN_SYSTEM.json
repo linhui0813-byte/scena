@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "DESIGN_SYSTEM",
+  "scope": "shared_design_system",
+  "branch": "DESIGN_SYSTEM",
+  "tier": "P1-Consumer",
+  "title": "Shared design tokens, localization helpers, and core styling primitives",
+  "applicable_platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "token_groups": [
+    "space",
+    "radius",
+    "shadow",
+    "fontSize",
+    "motion",
+    "color"
+  ],
+  "i18n_prefixes": [
+    "a11y.",
+    "action.",
+    "alert.",
+    "app.",
+    "empty.",
+    "menu.",
+    "nav.",
+    "panel.",
+    "status.",
+    "toolbar.",
+    "window."
+  ],
+  "routes": [],
+  "files": {
+    "macos": [
+      "apps/apple/Sources/ScenaDesignSystem/AdaptiveGlass.swift",
+      "apps/apple/Sources/ScenaDesignSystem/ChannelIconBadge.swift",
+      "apps/apple/Sources/ScenaDesignSystem/ChannelSymbolRenderer.swift",
+      "apps/apple/Sources/ScenaDesignSystem/RatingPillView.swift",
+      "apps/apple/Sources/ScenaDesignSystem/ScenaIconPresence.swift",
+      "apps/apple/Sources/ScenaDesignSystem/ScenaLocalized.swift",
+      "apps/apple/Sources/ScenaDesignSystem/ScenaTokens.swift",
+      "apps/apple/Sources/ScenaDesignSystem/TheaterChromePolicy.swift"
+    ],
+    "windows": [
+      "apps/windows/Resources/ScenaLayoutTokens.xaml",
+      "apps/windows/Services/LocalizedStrings.cs"
+    ],
+    "linux": [
+      "apps/linux/internal/state/i18n.go",
+      "apps/linux/internal/ui/a11y.go",
+      "apps/linux/internal/ui/app.css",
+      "apps/linux/internal/ui/cover_loader.go",
+      "apps/linux/internal/ui/tokens.go"
+    ]
+  }
+}

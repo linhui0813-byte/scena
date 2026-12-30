@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "id": "UI-SYS-01",
+  "scope": "cross_platform",
+  "branch": "SHELL",
+  "tier": "P0-MVP",
+  "title": "App shell, navigation, CLI runner, plugin host, mini-player, and OS tray/media integrations",
+  "applicable_platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "token_groups": [],
+  "i18n_prefixes": [
+    "plugin.",
+    "plugins.",
+    "shortcuts.",
+    "tray."
+  ],
+  "routes": [
+    "mini_player",
+    "tray"
+  ],
+  "files": {
+    "macos": [
+      "apps/apple/Sources/ScenaApp/AppModel+ProPlayback.swift",
+      "apps/apple/Sources/ScenaApp/AppModel.swift",
+      "apps/apple/Sources/ScenaApp/CLIRunner.swift",
+      "apps/apple/Sources/ScenaApp/InspectorContainerView.swift",
+      "apps/apple/Sources/ScenaApp/InspectorProSections.swift",
+      "apps/apple/Sources/ScenaApp/KeyboardShortcutsSheetView.swift",
+      "apps/apple/Sources/ScenaApp/MainShellView.swift",
+      "apps/apple/Sources/ScenaApp/MiniPlayerView.swift",
+      "apps/apple/Sources/ScenaApp/NavigationHistoryStack.swift",
+      "apps/apple/Sources/ScenaApp/NowPlayingController.swift",
+      "apps/apple/Sources/ScenaApp/PlaybackPowerAssertionController.swift",
+      "apps/apple/Sources/ScenaApp/ScenaApp.swift",
+      "apps/apple/Sources/ScenaApp/ScenaIconPresenceController.swift",
+      "apps/apple/Sources/ScenaApp/SidebarMediaGrouping.swift",
+      "apps/apple/Sources/ScenaApp/TrayPopoverView.swift",
+      "apps/apple/Sources/ScenaApp/WindowClosePolicy.swift",
+      "apps/apple/Sources/ScenaApp/WindowGeometryStore.swift",
+      "apps/apple/Sources/ScenaPluginSDK/ChildProcessRegistry.swift",
+      "apps/apple/Sources/ScenaPluginSDK/ExternalStdioPlugin.swift",
+      "apps/apple/Sources/ScenaPluginSDK/PluginHostContext.swift",
+      "apps/apple/Sources/ScenaPluginSDK/PluginManager.swift",
+      "apps/apple/Sources/ScenaPluginSDK/PluginManifest.swift",
+      "apps/apple/Sources/ScenaPluginSDK/ScenaPlugin.swift"
+    ],
+    "windows": [
+      "apps/windows/App.xaml",
+      "apps/windows/App.xaml.cs",
+      "apps/windows/MainWindow.xaml",
+      "apps/windows/MainWindow.xaml.cs",
+      "apps/windows/Models/ScenaModels.cs",
+      "apps/windows/Services/AppStateServices.cs",
+      "apps/windows/Services/CliRunner.cs",
+      "apps/windows/Services/CoreKernelService.cs",
+      "apps/windows/Services/DeepLinkRouter.cs",
+      "apps/windows/Services/ExternalStdioPluginService.cs",
+      "apps/windows/Services/ProtocolRegistration.cs",
+      "apps/windows/Services/SmtcService.cs",
+      "apps/windows/Services/TrayIconService.cs",
+      "apps/windows/ViewModels/MainViewModel.cs",
+      "apps/windows/Views/WindowHelper.cs"
+    ],
+    "linux": [
+      "apps/linux/internal/dbus/mpris2.go",
+      "apps/linux/internal/dbus/sni.go",
+      "apps/linux/internal/extplugin/stdio.go",
+      "apps/linux/internal/models/models.go",
+      "apps/linux/internal/state/deeplink.go",
+      "apps/linux/internal/state/profile.go",
+      "apps/linux/internal/ui/app.go",
+      "apps/linux/internal/ui/cli.go",
+      "apps/linux/internal/ui/compat.go",
+      "apps/linux/internal/ui/keymap.go",
+      "apps/linux/internal/ui/policy.go",
+      "apps/linux/internal/ui/sidebar.go",
+      "apps/linux/internal/ui/window.go"
+    ]
+  }
+}
