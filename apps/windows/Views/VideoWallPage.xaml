@@ -157,7 +157,8 @@
                                               FontSize="{StaticResource ScenaDimGlyphHero}"
                                               Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
                                               HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
+                                              VerticalAlignment="Center"
+                                              Visibility="{x:Bind local:VideoWallPage.BoolToVis(IsVideoTile)}" />
                                     <Image Stretch="UniformToFill"
                                            Source="{x:Bind FrameBitmap, Mode=OneWay}"
                                            Visibility="{x:Bind local:VideoWallPage.BoolToVis(IsVideoTile)}" />

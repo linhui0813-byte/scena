@@ -27,17 +27,24 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
     {
         ViewModel = new PodcastsViewModel(App.Services);
         InitializeComponent();
-        string pageTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
+        bool zh = LocalizedStrings.IsChinese;
+        string pageTitle = LocalizedStrings.Get("nav_podcasts", zh ? "播客" : "Podcasts");
         PageTitleText.Text = pageTitle;
         StatusInfoBar.Title = pageTitle;
-        PageSubtitleText.Text = LocalizedStrings.Get("podcasts_emptySubtitle", "RSS/Atom & OPML parsed locally via Rust core with libmpv audio playback.");
-        FeedUrlBox.PlaceholderText = LocalizedStrings.Get("podcasts_feedUrlPlaceholder", "https:// feed URL or .xml");
-        SubscribeLabel.Text = LocalizedStrings.Get("podcasts_addFeed", "Subscribe");
-        ImportLabel.Text = LocalizedStrings.Get("podcasts_importOpml", "Import");
-        ExportLabel.Text = LocalizedStrings.Get("podcasts_exportOpml", "Export");
-        ShowsHeaderText.Text = LocalizedStrings.Get("podcasts_shows", "Shows");
-        EmptyShowsText.Text = LocalizedStrings.Get("podcasts_emptyShowsSubtitle", "Subscribe to an HTTPS feed, import an OPML file, or open a local RSS XML fixture.");
-        SelectShowHintText.Text = LocalizedStrings.Get("podcasts_emptyEpisodesSubtitle", "Select or add a podcast show to browse episodes.");
+        PageSubtitleText.Text = zh
+            ? "通过 Rust 核心本地解析 RSS/Atom 与 OPML，并使用 libmpv 播放音频。"
+            : "RSS/Atom & OPML parsed locally via Rust core with libmpv audio playback.";
+        FeedUrlBox.PlaceholderText = zh ? "https:// 订阅源 URL 或 .xml" : "https:// feed URL or .xml";
+        SubscribeLabel.Text = LocalizedStrings.Get("podcasts_addFeed", zh ? "订阅" : "Subscribe");
+        ImportLabel.Text = LocalizedStrings.Get("podcasts_importOpml", zh ? "导入" : "Import");
+        ExportLabel.Text = LocalizedStrings.Get("podcasts_exportOpml", zh ? "导出" : "Export");
+        ShowsHeaderText.Text = zh ? "节目" : "Shows";
+        EmptyShowsText.Text = zh
+            ? "订阅 HTTPS 源、导入 OPML 文件或打开本地 RSS XML 文件。"
+            : "Subscribe to an HTTPS feed, import an OPML file, or open a local RSS XML fixture.";
+        SelectShowHintText.Text = zh
+            ? "请选择或添加播客节目以浏览剧集。"
+            : "Select or add a podcast show to browse episodes.";
         ToolTipService.SetToolTip(ImportOpmlButton, LocalizedStrings.Get("podcasts_importOpml", "Import OPML subscriptions"));
         ToolTipService.SetToolTip(ExportOpmlButton, LocalizedStrings.Get("podcasts_exportOpml", "Export OPML subscriptions"));
         PodcastSeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(PodcastSeekSlider_PointerPressed), handledEventsToo: true);

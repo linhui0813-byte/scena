@@ -37,9 +37,9 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     {
         bool zh = LocalizedStrings.IsChinese;
         PageTitleText.Text = LocalizedStrings.SettingsTitle;
-        PageSubtitleText.Text = LocalizedStrings.Get("settings_ratingsPolicyNote", zh
-            ? "管理外观、播放、共享频道、插件、电视墙与本地评分。"
-            : "Manage appearance, playback, channels, plugins, video wall, and local ratings.");
+        PageSubtitleText.Text = zh
+            ? "管理外观、播放、共享频道、插件、视频墙与本地评分。"
+            : "Manage appearance, playback, channels, plugins, video wall, and local ratings.";
         SettingsStatusInfoBar.Title = LocalizedStrings.SettingsTitle;
 
         TabGeneral.Text = LocalizedStrings.Get("settings_tab_general", zh ? "通用" : "General");
@@ -113,7 +113,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         ImdbIndexCard.Header = LocalizedStrings.Get("settings_ratingsImdbSection", "IMDb Ratings Index");
         ImdbPathCard.Header = zh ? "IMDb 数据库路径" : "IMDb Database Path";
         ImportImdbButton.Content = zh ? "导入 IMDb .gz…" : "Import IMDb .gz…";
-        DoubanPillCard.Header = LocalizedStrings.Get("settings_ratings_douban_showInToolbar", zh ? "在标题栏显示豆瓣快捷按钮" : "Show Douban Shortcut Pill");
+        DoubanPillCard.Header = zh ? "在标题栏显示豆瓣按钮" : "Show Douban Shortcut Pill";
         DoubanPillCard.Description = LocalizedStrings.Get("settings_ratingsDoubanFooter", "Hidden by default. No anti-bot bypass or cookie forging.");
         DoubanLookupCard.Header = LocalizedStrings.Get("settings_ratingsDoubanEnable", "Enable Polite Lookup (Opt-in)");
         DoubanLookupCard.Description = LocalizedStrings.Get("settings_ratingsPolicyNote", "Disabled by default. Offline IMDb stays strictly local.");

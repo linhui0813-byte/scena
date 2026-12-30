@@ -19,8 +19,10 @@
                         <Setter Target="LibraryInspectorBorder.(Grid.Row)" Value="1" />
                         <Setter Target="LibraryInspectorBorder.(Grid.Column)" Value="0" />
                         <Setter Target="LibraryInspectorBorder.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="LibraryInspectorBorder.MaxHeight" Value="220" />
+                        <Setter Target="LibraryInspectorBorder.MaxHeight" Value="210" />
                         <Setter Target="LibraryInspectorBorder.Margin" Value="0,12,0,0" />
+                        <Setter Target="DetailPosterBorder.Height" Value="0" />
+                        <Setter Target="DetailPosterBorder.Visibility" Value="Collapsed" />
                         <Setter Target="SearchBox.Width" Value="180" />
                     </VisualState.Setters>
                 </VisualState>
@@ -30,6 +32,8 @@
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="InspectorCol.Width" Value="280" />
+                        <Setter Target="DetailPosterBorder.Height" Value="150" />
+                        <Setter Target="DetailPosterBorder.Visibility" Value="Visible" />
                         <Setter Target="SearchBox.Width" Value="220" />
                     </VisualState.Setters>
                 </VisualState>
@@ -39,6 +43,8 @@
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="InspectorCol.Width" Value="320" />
+                        <Setter Target="DetailPosterBorder.Height" Value="180" />
+                        <Setter Target="DetailPosterBorder.Visibility" Value="Visible" />
                         <Setter Target="SearchBox.Width" Value="240" />
                     </VisualState.Setters>
                 </VisualState>
@@ -238,7 +244,8 @@
                                   Visibility="{x:Bind BoolToVisibility(ViewModel.HasSelectedItem), Mode=OneWay}">
                         <StackPanel Spacing="{StaticResource ScenaDimTen}">
                             <TextBlock x:Name="DetailsHeaderText" Text="" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <Border Height="{StaticResource ScenaDimDetailPosterHeight}"
+                            <Border x:Name="DetailPosterBorder"
+                                    Height="{StaticResource ScenaDimDetailPosterHeight}"
                                     CornerRadius="{StaticResource ControlCornerRadius}"
                                     Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                                 <Grid>

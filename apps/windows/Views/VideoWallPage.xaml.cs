@@ -23,16 +23,21 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         ViewModel = new VideoWallViewModel(App.Services, DispatcherQueue);
         ViewModel.OpenInCinemaHandler = path => WindowHelper.MainWindow?.OpenCinema(path);
         InitializeComponent();
-        string pageTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
+        bool zh = LocalizedStrings.IsChinese;
+        string pageTitle = LocalizedStrings.Get("nav_tubeWall", zh ? "视频墙" : "Video Wall");
         PageTitleText.Text = pageTitle;
         StatusInfoBar.Title = pageTitle;
-        PageSubtitleText.Text = LocalizedStrings.Get("wall_subtitle", "Multi-tile native playback grid with single active-audio switching.");
-        StreamUrlBox.PlaceholderText = LocalizedStrings.Get("wall_a11y_streamInput", "Stream URL or local path");
-        AddUrlLabel.Text = LocalizedStrings.Get("wall_addFeedBucket", "Add URL");
-        AddTileLabel.Text = LocalizedStrings.Get("wall_addCollection", "Add Tile");
-        EmptyWallTitleText.Text = LocalizedStrings.Get("nav_tubeWall", "Build Your Video Wall");
-        EmptyWallSubtitleText.Text = LocalizedStrings.Get("wall_emptySubtitle", "Add local video clips or live stream URLs. Strictly one tile carries active audio at a time while every other tile stays muted.");
-        EmptyWallAddLabel.Text = LocalizedStrings.Get("cinema_openVideoFile", "Add Local Video Tile");
+        PageSubtitleText.Text = zh
+            ? "多画面原生播放网格，严格保持单一路活动音频。"
+            : "Multi-tile native playback grid with single active-audio switching.";
+        StreamUrlBox.PlaceholderText = LocalizedStrings.Get("wall_a11y_streamInput", zh ? "流地址或本地路径" : "Stream URL or local path");
+        AddUrlLabel.Text = zh ? "添加 URL" : "Add URL";
+        AddTileLabel.Text = zh ? "添加画面" : "Add Tile";
+        EmptyWallTitleText.Text = LocalizedStrings.Get("nav_tubeWall", zh ? "构建视频墙" : "Build Your Video Wall");
+        EmptyWallSubtitleText.Text = zh
+            ? "添加本地视频或直播流地址；同一时间仅一个画面输出音频。"
+            : "Add local video clips or live stream URLs. Strictly one tile carries active audio at a time while every other tile stays muted.";
+        EmptyWallAddLabel.Text = LocalizedStrings.Get("cinema_openVideoFile", zh ? "添加本地视频画面" : "Add Local Video Tile");
 
         SyncLayoutSelector(ViewModel.Layout);
     }

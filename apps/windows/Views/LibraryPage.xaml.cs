@@ -16,8 +16,11 @@ public sealed partial class LibraryPage : Page, IStagePageActions
     {
         ViewModel = new LibraryViewModel(App.Services);
         InitializeComponent();
-        PageTitleText.Text = LocalizedStrings.Get("nav_localMedia", "Local Media");
-        PageSubtitleText.Text = LocalizedStrings.Get("library_emptyFolderHint", "Parsed by Rust core filename & NFO engine with sidecar posters and offline IMDb lookups.");
+        bool zh = LocalizedStrings.IsChinese;
+        PageTitleText.Text = LocalizedStrings.Get("nav_localMedia", zh ? "本地媒体" : "Local Media");
+        PageSubtitleText.Text = zh
+            ? "通过 Rust 核心解析文件名与 NFO 元数据，支持本地海报与离线 IMDb 评分。"
+            : "Parsed by Rust core filename & NFO engine with sidecar posters and offline IMDb lookups.";
         SearchBox.PlaceholderText = LocalizedStrings.Get("library_searchVideos", "Search library");
         AddFolderLabel.Text = LocalizedStrings.Get("settings_addLibraryFolder", "Add Folder");
         FilterAllItem.Text = LocalizedStrings.Get("library_filterAllMedia", "All");
