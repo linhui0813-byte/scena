@@ -1,9 +1,13 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
+	"codeberg.org/puregotk/puregotk/v4/gdk"
+	"codeberg.org/puregotk/puregotk/v4/gio"
+	"codeberg.org/puregotk/puregotk/v4/glib"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
@@ -11,9 +15,15 @@ import (
 )
 
 type sidebarItem struct {
-	route models.Route
-	label string
-	icon  string
+	route    models.Route
+	label    string
+	icon     string
+	pluginID string
+	homeURL  string
+	isCustom bool
+	isPinned bool
+	isMuted  bool
+	isLive   bool
 }
 
 type SidebarView struct {
@@ -21,23 +31,48 @@ type SidebarView struct {
 	ListBox      *gtk.ListBox
 	items        []sidebarItem
 	onSelect     func(models.Route)
-	rowSelected  func(gtk.ListBox, uintptr)
+	onCtxAction  func(action string, item sidebarItem)
+	onInlineMute func(item sidebarItem)
+	ctxTarget    *sidebarItem
+	ctxPopover   *gtk.PopoverMenu
+	lastOpts     SidebarFilterOptions
 	suppressEmit bool
+
+	rowSelected  func(gtk.ListBox, uintptr)
+	onRightClick func(gtk.GestureClick, int32, float64, float64)
+	onActPin     func(gio.SimpleAction, uintptr)
+	onActBrowser func(gio.SimpleAction, uintptr)
+	onActCopy    func(gio.SimpleAction, uintptr)
+	onActMute    func(gio.SimpleAction, uintptr)
+	onActWall    func(gio.SimpleAction, uintptr)
+	onActSignOut func(gio.SimpleAction, uintptr)
+	onActRowMute func(gio.SimpleAction, uintptr)
 }
 
-// SidebarFilterOptions configures pinned, secret, and master visibility in the sidebar.
+// SidebarFilterOptions configures pinned, secret, badges, live-playing indicator, and master visibility.
 type SidebarFilterOptions struct {
-	MasterEnabled  bool
-	PinnedIDs      []string
-	IsVisible      func(string) bool
-	IsSecret       func(string) bool
-	SecretRevealed bool
+	MasterEnabled        bool
+	PinnedIDs            []string
+	MutedIDs             []string
+	IsVisible            func(string) bool
+	IsSecret             func(string) bool
+	SecretRevealed       bool
+	RecentlyCount        int
+	LocalMediaCount      int
+	UnplayedPodcasts     int
+	NowPlayingActive     bool
+	NowPlayingTitle      string
+	NowPlayingMuted      bool
+	ActiveAudioKind      string // "cinema" | "videowall" | "channel"
+	ActiveAudioChannelID string
 }
 
 func NewSidebarView(channels []models.ChannelInfo, isEnabled func(string) bool, onSelect func(models.Route)) *SidebarView {
 	sv := &SidebarView{onSelect: onSelect}
 	root := gtk.NewBox(gtk.OrientationVerticalValue, 0)
 	sv.Root = root
+
+	sv.setupActions()
 
 	scroller := gtk.NewScrolledWindow()
 	scroller.SetVexpand(true)
@@ -76,9 +111,138 @@ func NewSidebarView(channels []models.ChannelInfo, isEnabled func(string) bool, 
 	}
 	list.ConnectRowSelected(&sv.rowSelected)
 
+	rclick := gtk.NewGestureClick()
+	rclick.SetButton(3)
+	sv.onRightClick = func(_ gtk.GestureClick, _ int32, x, y float64) {
+		row := sv.ListBox.GetRowAtY(int32(y))
+		if row == nil {
+			return
+		}
+		idx := int(row.GetIndex())
+		if idx < 0 || idx >= len(sv.items) {
+			return
+		}
+		it := sv.items[idx]
+		if it.route.Kind == "" {
+			return
+		}
+		cp := it
+		sv.ctxTarget = &cp
+		sv.showContextMenu(cp, int32(x), int32(y))
+	}
+	rclick.ConnectPressed(&sv.onRightClick)
+	list.AddController(&rclick.EventController)
+
 	scroller.SetChild(&list.Widget)
 	root.Append(&scroller.Widget)
 	return sv
+}
+
+func (sv *SidebarView) SetCallbacks(onCtxAction func(action string, item sidebarItem), onInlineMute func(item sidebarItem)) {
+	sv.onCtxAction = onCtxAction
+	sv.onInlineMute = onInlineMute
+}
+
+func (sv *SidebarView) setupActions() {
+	grp := gio.NewSimpleActionGroup()
+
+	add := func(name string, cb *func(gio.SimpleAction, uintptr)) {
+		act := gio.NewSimpleAction(name, nil)
+		act.ConnectActivate(cb)
+		grp.AddAction(act)
+	}
+	sv.onActPin = func(_ gio.SimpleAction, _ uintptr) {
+		if sv.ctxTarget != nil && sv.onCtxAction != nil {
+			sv.onCtxAction("pin", *sv.ctxTarget)
+		}
+	}
+	sv.onActBrowser = func(_ gio.SimpleAction, _ uintptr) {
+		if sv.ctxTarget != nil && sv.onCtxAction != nil {
+			sv.onCtxAction("open-browser", *sv.ctxTarget)
+		}
+	}
+	sv.onActCopy = func(_ gio.SimpleAction, _ uintptr) {
+		if sv.ctxTarget != nil && sv.onCtxAction != nil {
+			sv.onCtxAction("copy-link", *sv.ctxTarget)
+		}
+	}
+	sv.onActMute = func(_ gio.SimpleAction, _ uintptr) {
+		if sv.ctxTarget != nil && sv.onCtxAction != nil {
+			sv.onCtxAction("mute", *sv.ctxTarget)
+		}
+	}
+	sv.onActWall = func(_ gio.SimpleAction, _ uintptr) {
+		if sv.ctxTarget != nil && sv.onCtxAction != nil {
+			sv.onCtxAction("send-wall", *sv.ctxTarget)
+		}
+	}
+	sv.onActSignOut = func(_ gio.SimpleAction, _ uintptr) {
+		if sv.ctxTarget != nil && sv.onCtxAction != nil {
+			sv.onCtxAction("sign-out", *sv.ctxTarget)
+		}
+	}
+
+	add("pin", &sv.onActPin)
+	add("open-browser", &sv.onActBrowser)
+	add("copy-link", &sv.onActCopy)
+	add("mute", &sv.onActMute)
+	add("send-wall", &sv.onActWall)
+	add("sign-out", &sv.onActSignOut)
+
+	vt := glib.NewVariantType("i")
+	muteIdxAct := gio.NewSimpleAction("rowmute", vt)
+	vt.Free()
+	sv.onActRowMute = func(_ gio.SimpleAction, paramPtr uintptr) {
+		idx, ok := variantInt32FromPtr(paramPtr)
+		if !ok {
+			return
+		}
+		if idx >= 0 && idx < len(sv.items) && sv.onInlineMute != nil {
+			sv.onInlineMute(sv.items[idx])
+		}
+	}
+	muteIdxAct.ConnectActivate(&sv.onActRowMute)
+	grp.AddAction(muteIdxAct)
+
+	sv.Root.InsertActionGroup("sb", grp)
+}
+
+func (sv *SidebarView) showContextMenu(it sidebarItem, x, y int32) {
+	menu := gio.NewMenu()
+	if it.route.Kind == "channel" {
+		if it.isPinned {
+			menu.Append(state.Tr("nav.unpin", "Unpin"), "sb.pin")
+		} else {
+			menu.Append(state.Tr("nav.pin", "Pin to Top"), "sb.pin")
+		}
+		menu.Append(state.Tr("webChannel.openInBrowser", "Open in Browser"), "sb.open-browser")
+		menu.Append(state.Tr("action.copyLink", "Copy Link"), "sb.copy-link")
+		if it.isMuted {
+			menu.Append(state.Tr("nav.unmuteSource", "Unmute"), "sb.mute")
+		} else {
+			menu.Append(state.Tr("nav.muteSource", "Mute"), "sb.mute")
+		}
+		menu.Append("Send to Video Wall", "sb.send-wall")
+		menu.Append(state.Tr("webChannel.signOutShort", "Sign Out"), "sb.sign-out")
+	} else {
+		if it.isMuted {
+			menu.Append(state.Tr("nav.unmuteSource", "Unmute"), "sb.mute")
+		} else {
+			menu.Append(state.Tr("nav.muteSource", "Mute"), "sb.mute")
+		}
+	}
+	if sv.ctxPopover == nil {
+		pop := gtk.NewPopoverMenuFromModel(&menu.MenuModel)
+		pop.SetHasArrow(false)
+		pop.SetParent(&sv.ListBox.Widget)
+		sv.ctxPopover = pop
+	} else {
+		sv.ctxPopover.SetMenuModel(&menu.MenuModel)
+	}
+	rect := gdk.Rectangle{X: x, Y: y, Width: 1, Height: 1}
+	sv.ctxPopover.SetPointingTo(&rect)
+	sv.ctxPopover.Popup()
+	menu.Unref()
 }
 
 func (sv *SidebarView) Rebuild(channels []models.ChannelInfo, isEnabled func(string) bool) {
@@ -90,23 +254,47 @@ func (sv *SidebarView) Rebuild(channels []models.ChannelInfo, isEnabled func(str
 
 func (sv *SidebarView) RebuildWithOptions(channels []models.ChannelInfo, opts SidebarFilterOptions) {
 	sv.suppressEmit = true
+	sv.lastOpts = opts
 	defer func() { sv.suppressEmit = false }()
 
-	for {
-		child := sv.ListBox.GetFirstChild()
-		if child == nil {
-			break
-		}
-		sv.ListBox.Remove(child)
-	}
+	clearListBoxChildren(sv.ListBox)
 	sv.items = nil
 
 	sv.appendHeader(strings.ToUpper(state.Tr("nav.library", "LIBRARY")))
-	sv.appendNavRow(state.Tr("nav.recentlyWatched", "Recently Enjoyed"), "document-open-recent-symbolic", models.Route{Kind: "recently-enjoyed"})
-	sv.appendNavRow(state.Tr("nav.nowPlaying", "Cinema Player"), "media-playback-start-symbolic", models.Route{Kind: "cinema"})
-	sv.appendNavRow(state.Tr("nav.localMedia", "Local Media"), "folder-videos-symbolic", models.Route{Kind: "local-media"})
+	sv.appendNavRowRich(sidebarItem{
+		route: models.Route{Kind: "recently-enjoyed"},
+		label: state.Tr("nav.recentlyWatched", "Recently Enjoyed"),
+		icon:  "document-open-recent-symbolic",
+	}, opts.RecentlyCount, false)
 
-	// Pinned channels section (when MasterEnabled and pins exist).
+	// Dynamic Now Playing row only when media is active (replaces permanent idle Cinema Player).
+	if opts.NowPlayingActive {
+		lbl := state.Tr("nav.nowPlaying", "Now Playing")
+		if strings.TrimSpace(opts.NowPlayingTitle) != "" {
+			lbl = opts.NowPlayingTitle
+		}
+		npRoute := models.Route{Kind: "cinema"}
+		if opts.ActiveAudioKind == "videowall" {
+			npRoute = models.Route{Kind: "videowall"}
+		} else if opts.ActiveAudioKind == "channel" && opts.ActiveAudioChannelID != "" {
+			npRoute = models.Route{Kind: "channel", ChannelID: opts.ActiveAudioChannelID}
+		}
+		sv.appendNavRowRich(sidebarItem{
+			route:   npRoute,
+			label:   lbl,
+			icon:    "media-playback-start-symbolic",
+			isLive:  true,
+			isMuted: opts.NowPlayingMuted,
+		}, 0, false)
+	}
+
+	sv.appendNavRowRich(sidebarItem{
+		route: models.Route{Kind: "local-media"},
+		label: state.Tr("nav.localMedia", "Local Media"),
+		icon:  "folder-videos-symbolic",
+	}, opts.LocalMediaCount, false)
+
+	// Pinned channels section.
 	if opts.MasterEnabled && len(opts.PinnedIDs) > 0 {
 		shown := 0
 		for _, pid := range opts.PinnedIDs {
@@ -120,13 +308,13 @@ func (sv *SidebarView) RebuildWithOptions(channels []models.ChannelInfo, opts Si
 				if shown == 0 {
 					sv.appendHeader(strings.ToUpper(state.Tr("nav.pinned", "PINNED")))
 				}
-				sv.appendNavRow(ch.Name(), channelSymbolIconName(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
+				sv.appendChannelRow(ch, opts, true)
 				shown++
 			}
 		}
 	}
 
-	// SECRET section (visible ONLY when revealed via Ctrl+Alt+Shift+H; placed right below Pinned for immediate access).
+	// SECRET section (revealed via Ctrl+Alt+Shift+H).
 	if opts.MasterEnabled && opts.SecretRevealed {
 		shown := 0
 		for _, ch := range channels {
@@ -139,42 +327,76 @@ func (sv *SidebarView) RebuildWithOptions(channels []models.ChannelInfo, opts Si
 			if shown == 0 {
 				sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionSecret", "SECRET")))
 			}
-			sv.appendNavRow(ch.Name(), channelSymbolIconName(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
+			sv.appendChannelRow(ch, opts, false)
 			shown++
 		}
 	}
 
-	// WATCHING: Video Wall + watching channels.
+	// WATCHING: Video Wall + built-in watching channels.
 	sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionVideo", "WATCHING")))
-	sv.appendNavRow(state.Tr("nav.tubeWall", "Video Wall"), "view-grid-symbolic", models.Route{Kind: "videowall"})
+	sv.appendNavRowRich(sidebarItem{
+		route:   models.Route{Kind: "videowall"},
+		label:   state.Tr("nav.tubeWall", "Video Wall"),
+		icon:    "view-grid-symbolic",
+		isLive:  opts.ActiveAudioKind == "videowall" && opts.NowPlayingActive,
+		isMuted: opts.ActiveAudioKind == "videowall" && opts.NowPlayingMuted,
+	}, 0, false)
 	if opts.MasterEnabled {
-		sv.appendFilteredChannels(channels, models.SectionWatching, opts, false)
+		sv.appendFilteredChannels(channels, models.SectionWatching, opts, false, false)
 	}
 
-	// LISTENING: Podcasts + listening channels.
+	// LISTENING: Podcasts (with unplayed badge) + built-in listening channels.
 	sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionAudio", "LISTENING")))
-	sv.appendNavRow(state.Tr("nav.podcasts", "Podcasts"), "audio-input-microphone-symbolic", models.Route{Kind: "podcasts"})
+	sv.appendNavRowRich(sidebarItem{
+		route: models.Route{Kind: "podcasts"},
+		label: state.Tr("nav.podcasts", "Podcasts"),
+		icon:  "audio-input-microphone-symbolic",
+	}, opts.UnplayedPodcasts, opts.UnplayedPodcasts > 0)
 	if opts.MasterEnabled {
-		sv.appendFilteredChannels(channels, models.SectionListening, opts, false)
+		sv.appendFilteredChannels(channels, models.SectionListening, opts, false, false)
 	}
 
-	// READING: reading channels (only if any visible).
-	if opts.MasterEnabled {
-		if sv.countFilteredChannels(channels, models.SectionReading, opts, false) > 0 {
-			sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionReading", "READING")))
-			sv.appendFilteredChannels(channels, models.SectionReading, opts, false)
-		}
+	// READING: built-in reading channels.
+	if opts.MasterEnabled && sv.countFilteredChannels(channels, models.SectionReading, opts, false, false) > 0 {
+		sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionReading", "READING")))
+		sv.appendFilteredChannels(channels, models.SectionReading, opts, false, false)
 	}
+
+	// OTHER: custom user-added channels.
+	if opts.MasterEnabled && sv.countFilteredChannels(channels, "", opts, false, true) > 0 {
+		sv.appendHeader(strings.ToUpper(state.Tr("nav.sectionOther", "OTHER")))
+		sv.appendFilteredChannels(channels, "", opts, false, true)
+	}
+}
+
+func (sv *SidebarView) appendChannelRow(ch models.ChannelInfo, opts SidebarFilterOptions, isPinned bool) {
+	isLive := opts.ActiveAudioKind == "channel" && (opts.ActiveAudioChannelID == ch.Slug || opts.ActiveAudioChannelID == ch.PluginID())
+	isMuted := slices.Contains(opts.MutedIDs, ch.PluginID()) || (isLive && opts.NowPlayingMuted)
+	sv.appendNavRowRich(sidebarItem{
+		route:    models.Route{Kind: "channel", ChannelID: ch.Slug},
+		label:    ch.Name(),
+		icon:     channelSymbolIconName(ch),
+		pluginID: ch.PluginID(),
+		homeURL:  ch.Descriptor.HomeURL,
+		isCustom: ch.IsCustom,
+		isPinned: isPinned,
+		isMuted:  isMuted,
+		isLive:   isLive,
+	}, 0, false)
 }
 
 func channelIcon(ch models.ChannelInfo) string {
 	return channelSymbolIconName(ch)
 }
 
-func (sv *SidebarView) countFilteredChannels(channels []models.ChannelInfo, sec models.ChannelSection, opts SidebarFilterOptions, onlySecret bool) int {
+func (sv *SidebarView) countFilteredChannels(channels []models.ChannelInfo, sec models.ChannelSection, opts SidebarFilterOptions, onlySecret, onlyCustom bool) int {
 	n := 0
 	for _, ch := range channels {
-		if ch.Section != sec {
+		if onlyCustom {
+			if !ch.IsCustom {
+				continue
+			}
+		} else if ch.IsCustom || ch.Section != sec {
 			continue
 		}
 		if opts.IsVisible != nil && !opts.IsVisible(ch.PluginID()) {
@@ -192,9 +414,13 @@ func (sv *SidebarView) countFilteredChannels(channels []models.ChannelInfo, sec 
 	return n
 }
 
-func (sv *SidebarView) appendFilteredChannels(channels []models.ChannelInfo, sec models.ChannelSection, opts SidebarFilterOptions, onlySecret bool) {
+func (sv *SidebarView) appendFilteredChannels(channels []models.ChannelInfo, sec models.ChannelSection, opts SidebarFilterOptions, onlySecret, onlyCustom bool) {
 	for _, ch := range channels {
-		if ch.Section != sec {
+		if onlyCustom {
+			if !ch.IsCustom {
+				continue
+			}
+		} else if ch.IsCustom || ch.Section != sec {
 			continue
 		}
 		if opts.IsVisible != nil && !opts.IsVisible(ch.PluginID()) {
@@ -207,7 +433,7 @@ func (sv *SidebarView) appendFilteredChannels(channels []models.ChannelInfo, sec
 		if !onlySecret && slices.Contains(opts.PinnedIDs, ch.PluginID()) {
 			continue
 		}
-		sv.appendNavRow(ch.Name(), channelIcon(ch), models.Route{Kind: "channel", ChannelID: ch.Slug})
+		sv.appendChannelRow(ch, opts, false)
 	}
 }
 
@@ -223,21 +449,52 @@ func (sv *SidebarView) appendHeader(label string) {
 	sv.items = append(sv.items, sidebarItem{label: label})
 }
 
-func (sv *SidebarView) appendNavRow(label, iconName string, route models.Route) {
+func (sv *SidebarView) appendNavRowRich(it sidebarItem, countBadge int, accentBadge bool) {
+	rowIdx := len(sv.items)
 	row := gtk.NewListBoxRow()
-	setA11yLabel(row, label)
+	setA11yLabel(row, it.label)
 	box := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
 	box.AddCssClass("scena-sidebar-row")
-	img := gtk.NewImageFromIconName(iconName)
-	lbl := gtk.NewLabel(label)
+
+	img := gtk.NewImageFromIconName(it.icon)
+	if it.isLive {
+		img.AddCssClass("scena-live-dot")
+	}
+	lbl := gtk.NewLabel(it.label)
 	lbl.SetXalign(0)
 	lbl.SetEllipsize(pango.EllipsizeEndValue)
 	lbl.SetHexpand(true)
 	box.Append(&img.Widget)
 	box.Append(&lbl.Widget)
+
+	if it.isLive || it.isMuted {
+		mBtn := gtk.NewButtonFromIconName("audio-volume-high-symbolic")
+		if it.isMuted {
+			mBtn.SetIconName("audio-volume-muted-symbolic")
+		}
+		mBtn.AddCssClass("flat")
+		mBtn.AddCssClass("scena-sidebar-mute")
+		mBtn.SetTooltipText(state.Tr("a11y.toggleMute", "Mute / Unmute"))
+		setA11yLabel(mBtn, state.Tr("a11y.toggleMute", "Mute / Unmute"))
+		mBtn.SetActionName("sb.rowmute")
+		tv := glib.NewVariantInt32(int32(rowIdx))
+		mBtn.SetActionTargetValue(tv)
+		box.Append(&mBtn.Widget)
+	} else if countBadge > 0 {
+		badge := gtk.NewLabel(fmt.Sprintf("%d", countBadge))
+		badge.AddCssClass("numeric")
+		if accentBadge {
+			badge.AddCssClass("scena-count-badge-accent")
+		} else {
+			badge.AddCssClass("scena-count-badge")
+		}
+		badge.SetValign(gtk.AlignCenterValue)
+		box.Append(&badge.Widget)
+	}
+
 	row.SetChild(&box.Widget)
 	sv.ListBox.Append(&row.Widget)
-	sv.items = append(sv.items, sidebarItem{route: route, label: label, icon: iconName})
+	sv.items = append(sv.items, it)
 }
 
 func (sv *SidebarView) SelectRoute(route models.Route) {
