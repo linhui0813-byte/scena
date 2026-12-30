@@ -19549,6 +19549,96 @@
         }
       }
     },
+    "webChannel.netflixPosterRatings": {
+      "comment": "Netflix channel setting for poster ratings",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show IMDb Ratings on Posters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在海报上显示 IMDb 评分"
+          }
+        }
+      }
+    },
+    "webChannel.netflixPosterRatingsHint": {
+      "comment": "Poster rating prerequisites and online title matching",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires the IMDb ratings index in General. Scena may send titles to IMDb Search and check public Netflix details to match translated titles."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需在“通用”中下载 IMDb 评分索引。Scena 可能会将片名发送至 IMDb 进行搜索，并查询 Netflix 的公开资料来匹配译名。"
+          }
+        }
+      }
+    },
+    "webChannel.netflixPosterRatingsSecretHint": {
+      "comment": "Reason the Netflix poster rating toggle is disabled",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poster ratings are paused while Netflix is in Secret mode."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netflix 处于私密模式时，海报评分会暂停显示。"
+          }
+        }
+      }
+    },
+    "webChannel.netflixPosterUnverifiedFormat": {
+      "comment": "Accessible label and tooltip for an unconfirmed poster match with score and vote count",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb %@/10 · %@ votes · Unconfirmed match"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb %@/10 · %@ 人评分 · 匹配待确认"
+          }
+        }
+      }
+    },
+    "webChannel.netflixPosterVerifiedFormat": {
+      "comment": "Accessible label and tooltip for a verified poster match with score and vote count",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb %@/10 · %@ votes · Verified match"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb %@/10 · %@ 人评分 · 匹配已核实"
+          }
+        }
+      }
+    },
     "webChannel.notFound": {
       "comment": "Toast prefix shown when a requested web channel ID is not found",
       "extractionState": "manual",

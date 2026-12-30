@@ -217,6 +217,7 @@ extension AppModel {
                 imdbRefreshFeedback = ScenaLocalized.settingsRatingsIMDbUpToDate
             } else {
                 imdbRefreshFeedback = ScenaLocalized.settingsRatingsIMDbUpdated(result.rowCount)
+                await webChannelPool.refreshNetflixPosterRatings()
                 // Re-resolve active channel rating immediately after index swap.
                 if case .webChannel(let channelID) = workspaceMode,
                    let identity = activeWebChannelState?.mediaIdentity {
@@ -235,6 +236,7 @@ extension AppModel {
         guard let result = try? await ratingsService.refreshIMDbIfAutoDue(enabled: true) else { return }
         await refreshRatingsStatus()
         if result.status == .updated {
+            await webChannelPool.refreshNetflixPosterRatings()
             libraryPlugin.store.ratingsRevision += 1
         }
     }

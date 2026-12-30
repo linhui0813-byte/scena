@@ -630,6 +630,16 @@ public enum ScenaLocalized {
     public static func webChannelSignOutSettingsMessage(_ name: String) -> String { format("webChannel.signOutSettingsMessageFormat", fallback: "This removes cookies, logins, and cached site data only for %@.", name) }
     public static func webChannelAllowBlockedHost(_ host: String) -> String { format("webChannel.allowBlockedHostFormat", fallback: "Allow %@ & Reload", host) }
     public static let webChannelChannelSection = string("webChannel.channelSection", fallback: "Channel")
+    public static let netflixPosterRatings = string("webChannel.netflixPosterRatings", fallback: "Show IMDb Ratings on Posters")
+    public static let netflixPosterRatingsHint = string("webChannel.netflixPosterRatingsHint", fallback: "Requires the IMDb ratings index in General. Scena may send titles to IMDb Search and check public Netflix details to match translated titles.")
+    public static let netflixPosterRatingsSecretHint = string("webChannel.netflixPosterRatingsSecretHint", fallback: "Poster ratings are paused while Netflix is in Secret mode.")
+    public static func netflixPosterRating(score: Double, votes: Int, verified: Bool) -> String {
+        let value = score.formatted(.number.precision(.fractionLength(1)))
+        if verified {
+            return format("webChannel.netflixPosterVerifiedFormat", fallback: "IMDb %@/10 · %@ votes · Verified match", value, votes.formatted())
+        }
+        return format("webChannel.netflixPosterUnverifiedFormat", fallback: "IMDb %@/10 · %@ votes · Unconfirmed match", value, votes.formatted())
+    }
     public static let webChannelService = string("webChannel.service", fallback: "Service")
     public static let webChannelHomeURL = string("webChannel.homeURL", fallback: "Home URL")
     public static let webChannelIsolatedStoreID = string("webChannel.isolatedStoreID", fallback: "Isolated Store ID")

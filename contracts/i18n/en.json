@@ -2283,6 +2283,26 @@
     "value": "Channel",
     "description": "Web channel settings section"
   },
+  "webChannel.netflixPosterRatings": {
+    "value": "Show IMDb Ratings on Posters",
+    "description": "Netflix channel setting for poster ratings"
+  },
+  "webChannel.netflixPosterRatingsHint": {
+    "value": "Requires the IMDb ratings index in General. Scena may send titles to IMDb Search and check public Netflix details to match translated titles.",
+    "description": "Poster rating prerequisites and online title matching"
+  },
+  "webChannel.netflixPosterRatingsSecretHint": {
+    "value": "Poster ratings are paused while Netflix is in Secret mode.",
+    "description": "Reason the Netflix poster rating toggle is disabled"
+  },
+  "webChannel.netflixPosterVerifiedFormat": {
+    "value": "IMDb %@/10 · %@ votes · Verified match",
+    "description": "Accessible label and tooltip for a verified poster match with score and vote count"
+  },
+  "webChannel.netflixPosterUnverifiedFormat": {
+    "value": "IMDb %@/10 · %@ votes · Unconfirmed match",
+    "description": "Accessible label and tooltip for an unconfirmed poster match with score and vote count"
+  },
   "webChannel.service": {
     "value": "Service",
     "description": "Web channel service name label"

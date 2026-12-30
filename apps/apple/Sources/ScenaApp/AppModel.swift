@@ -779,7 +779,9 @@ public final class AppModel {
         let channelPool = WebChannelSessionPool(
             preferencesStore: WebChannelPreferencesStore(
                 fileURL: supportDir.appendingPathComponent("web-channels.json")
-            )
+            ),
+            userDefaults: userDefaults,
+            posterRatings: NetflixPosterRatings(service: ratingsService, metadata: NetflixPosterMetadata.fetch)
         )
         self.webChannelPool = channelPool
         self.preferDarkThemeOnWebChannels = channelPool.preferencesStore.preferDarkThemeOnWebChannels

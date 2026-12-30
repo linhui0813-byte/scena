@@ -2283,6 +2283,26 @@
     "value": "频道",
     "description": "Web channel settings section"
   },
+  "webChannel.netflixPosterRatings": {
+    "value": "在海报上显示 IMDb 评分",
+    "description": "Netflix channel setting for poster ratings"
+  },
+  "webChannel.netflixPosterRatingsHint": {
+    "value": "需在“通用”中下载 IMDb 评分索引。Scena 可能会将片名发送至 IMDb 进行搜索，并查询 Netflix 的公开资料来匹配译名。",
+    "description": "Poster rating prerequisites and online title matching"
+  },
+  "webChannel.netflixPosterRatingsSecretHint": {
+    "value": "Netflix 处于私密模式时，海报评分会暂停显示。",
+    "description": "Reason the Netflix poster rating toggle is disabled"
+  },
+  "webChannel.netflixPosterVerifiedFormat": {
+    "value": "IMDb %@/10 · %@ 人评分 · 匹配已核实",
+    "description": "Accessible label and tooltip for a verified poster match with score and vote count"
+  },
+  "webChannel.netflixPosterUnverifiedFormat": {
+    "value": "IMDb %@/10 · %@ 人评分 · 匹配待确认",
+    "description": "Accessible label and tooltip for an unconfirmed poster match with score and vote count"
+  },
   "webChannel.service": {
     "value": "服务",
     "description": "Web channel service name label"
