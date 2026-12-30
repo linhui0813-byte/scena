@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xiaolai/scena/apps/linux/assets"
 )
@@ -126,17 +127,48 @@ func TestSliceSNIReelFrames(t *testing.T) {
 
 func TestSNIAnimationToggleAndClose(t *testing.T) {
 	s := &SNIService{
-		animEnabled: true,
-		done:        make(chan struct{}),
+		animEnabled:  true,
+		animInterval: 10 * time.Millisecond,
+		done:         make(chan struct{}),
+	}
+	if s.IsRegistered() {
+		t.Fatal("expected unregistered SNIService to report IsRegistered() == false")
 	}
 	s.SetPlaying(true)
 	if !s.IsAnimating() {
 		t.Fatal("expected SNI animation active when playing && enabled")
 	}
+	// Verify animation ticker actually advances frames beyond frame 0.
+	deadline := time.Now().Add(400 * time.Millisecond)
+	advanced := false
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		f := s.animFrame
+		pm := s.iconPixmap
+		s.mu.Unlock()
+		if f > 0 && len(pm) == 1 && !bytes.Equal(pm[0].Pixels, s.reelFrames[0][0].Pixels) {
+			advanced = true
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !advanced {
+		t.Fatal("expected SNI animation loop to advance frameIndex and IconPixmap past frame 0")
+	}
+
 	s.SetAnimationEnabled(false)
 	if s.IsAnimating() {
 		t.Fatal("expected SNI animation stopped when disabled")
 	}
+	// Stopping must restore static defaultSNIPixmaps().
+	wantStatic := defaultSNIPixmaps()
+	s.mu.Lock()
+	gotStatic := s.iconPixmap
+	s.mu.Unlock()
+	if len(gotStatic) != len(wantStatic) || !bytes.Equal(gotStatic[0].Pixels, wantStatic[0].Pixels) {
+		t.Fatal("expected stopping SNI animation to restore defaultSNIPixmaps()")
+	}
+
 	s.SetAnimationEnabled(true)
 	if !s.IsAnimating() {
 		t.Fatal("expected SNI animation restarted when re-enabled while playing")

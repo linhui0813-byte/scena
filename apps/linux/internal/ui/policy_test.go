@@ -29,15 +29,22 @@ func TestQuitProtectionPolicy(t *testing.T) {
 		t.Fatal("expected policy disarmed after quit")
 	}
 
-	// Press at boundary (1.5s inclusive) quits; after 1.5s re-arms.
+	// Press at exact 1.5s boundary quits immediately; press after 1.5s re-arms.
 	if got := p.HandleKeyboardQuit(); got != QuitActionHideAndArm {
 		t.Fatalf("re-arm Ctrl+Q: want QuitActionHideAndArm, got %v", got)
 	}
 	now = now.Add(1500 * time.Millisecond)
-	if !p.IsArmed() {
-		t.Fatal("expected policy still armed at exact 1.5s boundary")
+	if got := p.HandleKeyboardQuit(); got != QuitActionQuitNow {
+		t.Fatalf("Ctrl+Q at exact 1.5s boundary: want QuitActionQuitNow, got %v", got)
 	}
-	now = now.Add(time.Millisecond)
+	if p.IsArmed() {
+		t.Fatal("expected boundary quit to clear arm")
+	}
+
+	if got := p.HandleKeyboardQuit(); got != QuitActionHideAndArm {
+		t.Fatalf("re-arm after boundary quit: want QuitActionHideAndArm, got %v", got)
+	}
+	now = now.Add(1501 * time.Millisecond)
 	if p.IsArmed() {
 		t.Fatal("expected policy expired after 1.5s")
 	}

@@ -627,6 +627,14 @@
     "value": "Animate Dock & menu bar icon while playing",
     "description": "Toggle animated reel Dock & menu bar icon during playback"
   },
+  "settings.taskbarAnimationEnabled": {
+    "value": "Animate taskbar & system tray icon while playing",
+    "description": "Toggle animated reel taskbar & system tray icon during playback on Windows"
+  },
+  "settings.taskbarAnimationEnabledDesc": {
+    "value": "Spin the Scena reel icon on the taskbar and tray during playback, even when hidden to tray.",
+    "description": "Description for Windows taskbar and system tray animation toggle"
+  },
   "action.enterFullScreen": {
     "value": "Enter Full Screen",
     "description": "Enter fullscreen button label"
@@ -1942,6 +1950,10 @@
   "quitProtection.hudHint": {
     "value": "Hidden to menu bar — press ⌘Q again to quit",
     "description": "Non-activating HUD pill shown after first Cmd+Q hides Scena to the menu bar"
+  },
+  "quitProtection.hudHintNoTray": {
+    "value": "Hidden — press ⌘Q again to quit",
+    "description": "Non-activating HUD pill shown after first Cmd+Q when menu bar icon is disabled"
   },
   "quitProtection.toastHint": {
     "value": "Press Ctrl+Q again to quit",

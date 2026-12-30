@@ -81,6 +81,24 @@ public struct QuitProtectionPolicy: Sendable {
         guard relevant == .command else { return false }
         return charactersIgnoringModifiers?.lowercased() == key.lowercased()
     }
+
+    /// Safely checks whether an `NSEvent` is a non-modified `⌘<key>` keyDown event without
+    /// touching `charactersIgnoringModifiers` on mouse or system events (which throws in AppKit).
+    public static func isKeyboardShortcutEvent(_ event: NSEvent?, key: String) -> Bool {
+        guard let event, event.type == .keyDown else { return false }
+        return isKeyboardShortcutEvent(
+            type: event.type,
+            modifiers: event.modifierFlags,
+            charactersIgnoringModifiers: event.charactersIgnoringModifiers,
+            key: key
+        )
+    }
+
+    /// Safely checks whether an `NSEvent` is an auto-repeated keyDown event.
+    public static func isKeyboardRepeatEvent(_ event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown else { return false }
+        return event.isARepeat
+    }
 }
 
 /// Pure helper computing active-source Playback menu labels and enablement consistently.

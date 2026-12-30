@@ -9811,6 +9811,24 @@
         }
       }
     },
+    "quitProtection.hudHintNoTray": {
+      "comment": "Non-activating HUD pill shown after first Cmd+Q when menu bar icon is disabled",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden — press ⌘Q again to quit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隐藏 — 再按一次 ⌘Q 退出"
+          }
+        }
+      }
+    },
     "quitProtection.toastHint": {
       "comment": "Toast hint shown after first Ctrl+Q when system tray is unavailable",
       "extractionState": "manual",
@@ -13173,6 +13191,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频墙"
+          }
+        }
+      }
+    },
+    "settings.taskbarAnimationEnabled": {
+      "comment": "Toggle animated reel taskbar & system tray icon during playback on Windows",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animate taskbar & system tray icon while playing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放时开启动态任务栏和系统托盘图标"
+          }
+        }
+      }
+    },
+    "settings.taskbarAnimationEnabledDesc": {
+      "comment": "Description for Windows taskbar and system tray animation toggle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spin the Scena reel icon on the taskbar and tray during playback, even when hidden to tray."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放时旋转任务栏和系统托盘中的 Scena 卷盘图标，即使已隐藏至托盘也会保持动画。"
           }
         }
       }

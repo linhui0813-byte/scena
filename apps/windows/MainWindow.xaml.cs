@@ -36,6 +36,8 @@ public sealed partial class MainWindow : Window
     private bool _suppressNavSelection;
     private bool _forceQuit;
     private readonly QuitProtectionPolicy _quitProtection = new();
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _quitArmTimer;
+    private uint _quitArmGeneration;
     private SmtcService? _smtc;
     private TrayIconService? _trayIcon;
 
@@ -93,6 +95,7 @@ public sealed partial class MainWindow : Window
             onShowWindow: () => DispatcherQueue.TryEnqueue(RestoreWindowFromTray),
             onQuit: () => DispatcherQueue.TryEnqueue(() =>
             {
+                CancelQuitArm(hideBanner: false);
                 _ = _quitProtection.HandleMenuQuit();
                 _forceQuit = true;
                 Close();
@@ -146,6 +149,7 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            CancelQuitArm(hideBanner: false);
             PersistentWebStage.DisposeAllSessions();
             _smtc?.Dispose();
             _smtc = null;
@@ -196,9 +200,50 @@ public sealed partial class MainWindow : Window
         _ = Task.Run(() => _services.Ratings.MaybeAutoRefreshImdbWeeklyAsync());
     }
 
+    private void CancelQuitArm(bool hideBanner)
+    {
+        _quitArmGeneration++;
+        _quitArmTimer?.Stop();
+        _quitProtection.Reset();
+        if (hideBanner)
+        {
+            string hint = LocalizedStrings.Get("quitProtection_toastHint", "Press Ctrl+Q again to quit");
+            if (ViewModel.IsBannerOpen && string.Equals(ViewModel.BannerMessage, hint, StringComparison.Ordinal))
+            {
+                ViewModel.IsBannerOpen = false;
+            }
+        }
+    }
+
+    private void ScheduleQuitArmExpiry()
+    {
+        if (_quitArmTimer is null)
+        {
+            _quitArmTimer = DispatcherQueue.CreateTimer();
+            _quitArmTimer.Interval = QuitProtectionPolicy.DefaultDoublePressWindow;
+            _quitArmTimer.IsRepeating = false;
+            _quitArmTimer.Tick += (_, _) =>
+            {
+                _quitProtection.Reset();
+                string hint = LocalizedStrings.Get("quitProtection_toastHint", "Press Ctrl+Q again to quit");
+                if (ViewModel.IsBannerOpen && string.Equals(ViewModel.BannerMessage, hint, StringComparison.Ordinal))
+                {
+                    ViewModel.IsBannerOpen = false;
+                }
+                if (_trayIcon?.IsRegistered == true)
+                {
+                    ShowWindow(WindowNative.GetWindowHandle(this), 0); // SW_HIDE
+                }
+            };
+        }
+        _quitArmTimer.Stop();
+        _quitArmGeneration++;
+        _quitArmTimer.Start();
+    }
+
     private void RestoreWindowFromTray()
     {
-        _quitProtection.Reset();
+        CancelQuitArm(hideBanner: true);
         IntPtr hwnd = WindowNative.GetWindowHandle(this);
         ShowWindow(hwnd, 9); // SW_RESTORE
         SetForegroundWindow(hwnd);
@@ -1163,9 +1208,14 @@ public sealed partial class MainWindow : Window
 
     private void HideToTrayAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        CancelQuitArm(hideBanner: true);
         if (_trayIcon?.IsRegistered == true)
         {
             ShowWindow(WindowNative.GetWindowHandle(this), 0); // SW_HIDE
+        }
+        else
+        {
+            Close();
         }
         args.Handled = true;
     }
@@ -1174,16 +1224,16 @@ public sealed partial class MainWindow : Window
     {
         if (_quitProtection.HandleKeyboardQuit() == QuitProtectionAction.QuitNow)
         {
+            CancelQuitArm(hideBanner: true);
             _forceQuit = true;
             Close();
         }
-        else if (_trayIcon?.IsRegistered == true)
-        {
-            ShowWindow(WindowNative.GetWindowHandle(this), 0); // SW_HIDE
-        }
         else
         {
+            // Keep the window visible and focused during the 1.5s arm window so a second Ctrl+Q
+            // reaches Scena instead of the window underneath; hide to tray only on timer expiry.
             ShowNotice(LocalizedStrings.Get("quitProtection_toastHint", "Press Ctrl+Q again to quit"));
+            ScheduleQuitArmExpiry();
         }
         args.Handled = true;
     }

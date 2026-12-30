@@ -49,6 +49,7 @@ type MainWindow struct {
 	activeMediaStage  string
 	narrowMode        bool
 	sidebarHiddenWide bool
+	hiddenPausedWeb   bool
 
 	// Keep signal callbacks alive for the window lifetime (purego maxCB safety).
 	onBreakpointApply   func(adw.Breakpoint)
@@ -356,26 +357,41 @@ func (mw *MainWindow) ShowToast(msg string) {
 	mw.ToastOverlay.AddToast(t)
 }
 
-// PresentMain clears any armed quit-protection state and brings the main window to the foreground.
+// PresentMain clears any armed quit-protection state, restores muted web audio hidden to tray,
+// and brings the main window to the foreground.
 func (mw *MainWindow) PresentMain() {
-	if mw.App != nil && mw.App.QuitProtection != nil {
-		mw.App.QuitProtection.Reset()
+	if mw.App != nil {
+		mw.App.cancelQuitArm()
+	}
+	if mw.hiddenPausedWeb {
+		mw.hiddenPausedWeb = false
+		if mw.WebChannel != nil && mw.WebChannel.activeChannel != nil {
+			muted := mw.isChannelMuted(mw.WebChannel.activeChannel.PluginID())
+			mw.WebChannel.SetBackgroundPaused(false, muted)
+		}
 	}
 	mw.Win.Present()
 }
 
-// HideToTray pauses non-audio video stages and hides the main window when the SNI tray icon is active.
+// HideToTray pauses non-audio video stages and hides the main window when the SNI tray icon is
+// registered. If no tray watcher is available, it closes the window instead of stranding audio.
 func (mw *MainWindow) HideToTray() {
+	if mw.App != nil {
+		mw.App.cancelQuitArm()
+	}
+	if mw.App == nil || mw.App.SNI == nil || !mw.App.SNI.IsRegistered() {
+		mw.Win.Close()
+		return
+	}
 	if mw.activeMediaStage == "videowall" && mw.VideoWall != nil {
 		mw.VideoWall.SetPaused(true)
 	} else if mw.activeMediaStage == "webchannel" && mw.WebChannel != nil {
+		mw.hiddenPausedWeb = true
 		mw.WebChannel.SetBackgroundPaused(true, true)
 	} else if mw.Cinema != nil && !isAudioOnlyURI(mw.Cinema.activeURI) {
 		mw.Cinema.SetPaused(true)
 	}
-	if mw.App != nil && mw.App.SNI != nil {
-		mw.Win.SetVisible(false)
-	}
+	mw.Win.SetVisible(false)
 }
 
 func (mw *MainWindow) isChannelMuted(pluginID string) bool {

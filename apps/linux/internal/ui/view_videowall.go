@@ -685,6 +685,7 @@ func (v *VideoWallView) SetStageActive(active bool) {
 			p.SetMute(!isAudioOn)
 		}
 	}
+	v.syncSNIPlayback(!active || v.mw == nil || v.mw.activeMediaStage == "videowall")
 }
 
 func (v *VideoWallView) SetPaused(paused bool) {
@@ -712,15 +713,10 @@ func (v *VideoWallView) SetPaused(paused bool) {
 	v.updateSlotChrome()
 	if paused {
 		v.app.MPRIS.UpdateState("Paused", activeTitle, "Scena Video Wall", 0, 0, 1.0)
-		if v.mw == nil || v.mw.activeMediaStage == "videowall" {
-			v.app.SNI.SetPlaying(false)
-		}
 	} else {
 		v.app.MPRIS.UpdateState("Playing", activeTitle, "Scena Video Wall", 0, 0, 1.0)
-		if v.stageActive && len(v.tiles) > 0 {
-			v.app.SNI.SetPlaying(true)
-		}
 	}
+	v.syncSNIPlayback(v.mw == nil || v.mw.activeMediaStage == "videowall")
 	if v.mw != nil {
 		v.mw.RebuildSidebar()
 	}
@@ -966,6 +962,7 @@ func (v *VideoWallView) Refresh() {
 	}
 	v.applyLayout(v.layout)
 	v.updateSlotChrome()
+	v.syncSNIPlayback(v.mw == nil || v.mw.activeMediaStage == "videowall")
 }
 
 func (v *VideoWallView) Close() {

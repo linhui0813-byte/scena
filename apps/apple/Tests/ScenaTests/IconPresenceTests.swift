@@ -4,7 +4,9 @@ import Foundation
 import os
 @testable import ScenaApp
 import ScenaDesignSystem
+@testable import StreamingChannelsPlugin
 import Testing
+import WebChannelCore
 
 private func repoResourcesURL(filePath: String = #filePath) -> URL {
     URL(fileURLWithPath: filePath)
@@ -471,14 +473,30 @@ struct IconPresenceTests {
         #expect(idleCG.width == 36 && idleCG.height == 36)
         #expect(rgbaBytes(of: idleCG) == rgbaBytes(of: expectedFrame0))
 
-        // Start observer pipeline and verify NSApplication.didHideNotification does NOT suppress motion.
-        let _ = NSApplication.shared
-        controller.start(appModel: nil)
-        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
-        try? await Task.sleep(for: .milliseconds(50))
-        let systemSuppressed = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            || ProcessInfo.processInfo.isLowPowerModeEnabled
-        #expect(controller.currentPolicy.motionSuppressed == systemSuppressed)
+        // Bind a real AppModel with dockAnimationEnabled=true and an audible playing source so
+        // NSApplication.didHideNotification exercises the real syncFromSystem() path.
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scena-icon-hide-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let suiteName = "scena-icon-hide-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let app = AppModel(arguments: ["scena"], appSupportDir: tmp, userDefaults: defaults)
+        app.dockAnimationEnabled = true
+        let desc = WebChannelCatalog.netflix
+        let _ = app.webChannelPool.webView(for: desc, pluginDirectoryURL: nil)
+        defer { app.webChannelPool.releaseAllSessions() }
+        app.webChannelPool.playbackStateProbe = { _ in .playing }
+        app.webChannelPool.audibleMediaProbe = { _ in true }
+        app.webChannelPool.markChannelActive(desc.id)
+        app.webChannelPool.handleMediaScriptMessage([
+            "event": "playing",
+            "playing": true,
+            "audible": true
+        ], for: desc.id)
+        #expect(app.isAnyAudibleMediaPlaying)
 
         let trayImageDidMutate = OSAllocatedUnfairLock(initialState: false)
         withObservationTracking {
@@ -487,7 +505,21 @@ struct IconPresenceTests {
             trayImageDidMutate.withLock { $0 = true }
         }
 
-        controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+        let _ = NSApplication.shared
+        controller.start(appModel: app)
+
+        // Post didHideNotification and wait for the queued MainActor observer task to execute.
+        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+        try? await Task.sleep(for: .milliseconds(100))
+        let systemSuppressed = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            || ProcessInfo.processInfo.isLowPowerModeEnabled
+        #expect(controller.currentPolicy.motionSuppressed == systemSuppressed)
+        if !systemSuppressed {
+            #expect(controller.isAnimating)
+        } else {
+            // Fall back to explicit unsuppressed reconcile if test runner enforces Reduce Motion / Low Power.
+            controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+        }
 
         var seenDockIDs: Set<ObjectIdentifier> = []
         var seenTrayIDs: Set<ObjectIdentifier> = []
@@ -525,11 +557,20 @@ struct IconPresenceTests {
         #expect(duplicateReconciled)
         #expect(trayImageDidMutate.withLock { $0 })
 
-        // Verify didHideNotification does not stop an active playing loop either.
+        // Verify another didHideNotification + queued task execution still keeps animation advancing.
+        let frameBeforeHide = controller.currentFrameIndex
         NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
-        #expect(controller.isAnimating)
+        try? await Task.sleep(for: .milliseconds(220))
+        if !systemSuppressed {
+            #expect(controller.isAnimating)
+            #expect(controller.currentFrameIndex != frameBeforeHide)
+        }
 
-        // Transition back to idle restores static reel frame 0 and clears Dock override.
+        // Pause playback and transition back to idle restores static reel frame 0 and clears Dock override.
+        app.webChannelPool.handleMediaScriptMessage([
+            "event": "pause",
+            "playing": false
+        ], for: desc.id)
         controller.reconcile(isPlaying: false, reduceMotion: false, lowPowerMode: false)
         #expect(controller.trayIconState.trayImage === idleTray)
         #expect(controller.currentTrayImage === idleTray)

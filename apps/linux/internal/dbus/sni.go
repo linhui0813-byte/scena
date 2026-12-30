@@ -58,10 +58,12 @@ type SNIService struct {
 	sigCh         chan *dbus.Signal
 	done          chan struct{}
 	closed        bool
+	registered    bool
 	reelFrames    [][]sniPixmap
 	reelLoadTried bool
 	animEnabled   bool
 	isPlaying     bool
+	animInterval  time.Duration
 	animStop      chan struct{}
 	animDone      chan struct{}
 	animFrame     int
@@ -456,7 +458,22 @@ func (s *SNIService) registerWithWatcher() {
 		return
 	}
 	watcher := conn.Object("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher")
-	_ = watcher.Call("org.kde.StatusNotifierWatcher.RegisterStatusNotifierItem", 0, bus).Err
+	err := watcher.Call("org.kde.StatusNotifierWatcher.RegisterStatusNotifierItem", 0, bus).Err
+	s.mu.Lock()
+	if !s.closed {
+		s.registered = err == nil
+	}
+	s.mu.Unlock()
+}
+
+// IsRegistered reports whether org.kde.StatusNotifierWatcher accepted this tray item.
+func (s *SNIService) IsRegistered() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.registered && !s.closed
 }
 
 func (s *SNIService) watchWatcherLoop() {
@@ -469,8 +486,15 @@ func (s *SNIService) watchWatcherLoop() {
 				continue
 			}
 			newOwner, ok := sig.Body[2].(string)
-			if ok && newOwner != "" {
+			if !ok {
+				continue
+			}
+			if newOwner != "" {
 				s.registerWithWatcher()
+			} else {
+				s.mu.Lock()
+				s.registered = false
+				s.mu.Unlock()
 			}
 		}
 	}
@@ -639,7 +663,13 @@ func (s *SNIService) reconcileAnimation() {
 
 func (s *SNIService) runAnimationLoop(stop, done chan struct{}, frames [][]sniPixmap) {
 	defer close(done)
-	ticker := time.NewTicker(sniAnimInterval)
+	s.mu.Lock()
+	interval := s.animInterval
+	s.mu.Unlock()
+	if interval <= 0 {
+		interval = sniAnimInterval
+	}
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -669,6 +699,7 @@ func (s *SNIService) Close() {
 		return
 	}
 	s.closed = true
+	s.registered = false
 	stop := s.animStop
 	done := s.animDone
 	s.animStop = nil

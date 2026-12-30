@@ -303,6 +303,7 @@ struct Wave2HardeningTests {
     }
 
     @Test("QuitProtectionPolicy guards double Cmd+Q, respects expiry, allows menu quit, and validates shortcut events")
+    @MainActor
     func quitProtectionPolicyAndShortcutDetection() {
         var policy = QuitProtectionPolicy(windowSeconds: 1.5)
         #expect(!policy.isArmed(at: 10.0))
@@ -340,5 +341,71 @@ struct Wave2HardeningTests {
         #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: [.control], charactersIgnoringModifiers: "q", key: "q"))
         #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: .command, charactersIgnoringModifiers: "w", key: "q"))
         #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: .command, charactersIgnoringModifiers: nil, key: "q"))
+
+        // Real NSEvent regression test: mouse events MUST NOT access charactersIgnoringModifiers / isARepeat.
+        let mouseEvent = NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: 1.0
+        )
+        #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(mouseEvent, key: "q"))
+        #expect(!QuitProtectionPolicy.isKeyboardRepeatEvent(mouseEvent))
+        #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(nil, key: "q"))
+        #expect(!QuitProtectionPolicy.isKeyboardRepeatEvent(nil))
+
+        let cmdQDown = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "q",
+            charactersIgnoringModifiers: "q",
+            isARepeat: false,
+            keyCode: 12
+        )
+        let cmdQRepeat = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "q",
+            charactersIgnoringModifiers: "q",
+            isARepeat: true,
+            keyCode: 12
+        )
+        #expect(QuitProtectionPolicy.isKeyboardShortcutEvent(cmdQDown, key: "q"))
+        #expect(!QuitProtectionPolicy.isKeyboardRepeatEvent(cmdQDown))
+        #expect(QuitProtectionPolicy.isKeyboardShortcutEvent(cmdQRepeat, key: "q"))
+        #expect(QuitProtectionPolicy.isKeyboardRepeatEvent(cmdQRepeat))
+
+        // Floating Mini Player must be treated as a standard Scena window (still excluding NSPanel).
+        let mini = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 180),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        mini.identifier = NSUserInterfaceItemIdentifier("mini-player")
+        mini.level = .floating
+        #expect(ScenaAppDelegate.isStandardScenaWindow(mini))
+
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 40),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.level = .floating
+        #expect(!ScenaAppDelegate.isStandardScenaWindow(panel))
     }
 }

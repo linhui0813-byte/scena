@@ -82,6 +82,8 @@ public sealed class TrayIconService : IDisposable
     private List<IntPtr> _taskbarAnimIcons = [];
     private DispatcherQueueTimer? _animTimer;
     private int _animFrame;
+    private bool _isAnimating;
+    private bool _staticIconsApplied = true;
     private bool _added;
     private bool _disposed;
     private string _lastTip = "Scena";
@@ -271,6 +273,8 @@ public sealed class TrayIconService : IDisposable
             if (!_animTimer.IsRunning)
             {
                 _animFrame = 0;
+                _isAnimating = true;
+                _staticIconsApplied = false;
                 ApplyAnimFrame(0);
                 _animTimer.Start();
             }
@@ -283,7 +287,12 @@ public sealed class TrayIconService : IDisposable
 
     private void StopAnimationAndRestoreStatic()
     {
+        if (!_isAnimating && _staticIconsApplied && _animTimer?.IsRunning != true)
+        {
+            return;
+        }
         _animTimer?.Stop();
+        _isAnimating = false;
         _animFrame = 0;
         if (_hIcon != IntPtr.Zero)
         {
@@ -293,6 +302,7 @@ public sealed class TrayIconService : IDisposable
         {
             SetWindowTaskbarIcons(_staticTaskbarIcon);
         }
+        _staticIconsApplied = true;
     }
 
     private void ApplyAnimFrame(int index)

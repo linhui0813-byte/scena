@@ -546,6 +546,7 @@ public enum ScenaLocalized {
     public static let actionCloseMedia = string("action.closeMedia", fallback: "Close Media")
     public static let actionCloseWindow = string("action.closeWindow", fallback: "Close Window")
     public static let quitProtectionHudHint = string("quitProtection.hudHint", fallback: "Hidden to menu bar — press ⌘Q again to quit")
+    public static let quitProtectionHudHintNoTray = string("quitProtection.hudHintNoTray", fallback: "Hidden — press ⌘Q again to quit")
     public static let quitProtectionToastHint = string("quitProtection.toastHint", fallback: "Press Ctrl+Q again to quit")
     public static let actionOpen = string("action.open", fallback: "Open")
 

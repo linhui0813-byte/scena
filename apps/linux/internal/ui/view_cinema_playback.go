@@ -440,6 +440,13 @@ func (v *CinemaView) tick() {
 			v.NextTrackInQueue()
 			return
 		}
+		v.isPlaying = false
+		v.playBtn.SetIconName("media-playback-start-symbolic")
+		snap := v.player.Snapshot()
+		v.publishMPRIS("Stopped", snap.Duration, snap.Duration)
+		v.app.SNI.SetStatusText(state.Tr("app.tagline", "Media Theater"))
+		v.app.SNI.SetPlaying(false)
+		v.syncMiniPlayer()
 	}
 	snap := v.player.Snapshot()
 	if !snap.Loaded {
@@ -501,6 +508,7 @@ func (v *CinemaView) tick() {
 		completed := snap.Duration > 0 && snap.Position >= snap.Duration*0.95
 		_ = v.app.History.UpdateProgress(v.activeEntryID, snap.Position, snap.Duration, completed)
 		v.publishMPRIS(status, snap.Position, snap.Duration)
+		v.app.SNI.SetPlaying(!snap.Paused)
 	}
 
 	off := v.app.Prefs.Snapshot().SubtitleOffsetSec

@@ -586,21 +586,33 @@ public sealed class Wave2Tests : IDisposable
             Assert.Contains(m, b => b > 0);
         });
 
-        byte[] tray0 = ReelFrameDecoder.RenderTrayBgra(masks[0], 32, isDarkTheme: true);
-        byte[] trayLight0 = ReelFrameDecoder.RenderTrayBgra(masks[0], 32, isDarkTheme: false);
-        byte[] task0 = ReelFrameDecoder.RenderTaskbarBgra(masks[0], 32);
-        Assert.Equal(32 * 32 * 4, tray0.Length);
-        Assert.Equal(32 * 32 * 4, task0.Length);
-        Assert.False(tray0.SequenceEqual(trayLight0));
-        // Rounded taskbar icon corners are transparent while center is opaque.
-        Assert.Equal(0, task0[3]);
-        Assert.Equal(255, task0[((16 * 32) + 16) * 4 + 3]);
-
-        foreach (int idx in new[] { 6, 12, 18 })
+        var maskHashes = new HashSet<string>(StringComparer.Ordinal);
+        var taskbarHashes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var mask in masks)
         {
-            Assert.False(masks[0].SequenceEqual(masks[idx]));
-            Assert.False(task0.SequenceEqual(ReelFrameDecoder.RenderTaskbarBgra(masks[idx], 32)));
+            maskHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(mask)));
+            byte[] task = ReelFrameDecoder.RenderTaskbarBgra(mask, 32);
+            Assert.Equal(32 * 32 * 4, task.Length);
+            Assert.Equal(0, task[3]);
+            Assert.Equal(255, task[((16 * 32) + 16) * 4 + 3]);
+            taskbarHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(task)));
         }
+        Assert.Equal(ReelFrameDecoder.FrameCount, maskHashes.Count);
+        Assert.Equal(ReelFrameDecoder.FrameCount, taskbarHashes.Count);
+
+        var trayDarkHashes = new HashSet<string>(StringComparer.Ordinal);
+        var trayLightHashes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (int idx in new[] { 0, 6, 12, 18 })
+        {
+            byte[] trayDark = ReelFrameDecoder.RenderTrayBgra(masks[idx], 32, isDarkTheme: true);
+            byte[] trayLight = ReelFrameDecoder.RenderTrayBgra(masks[idx], 32, isDarkTheme: false);
+            Assert.Equal(32 * 32 * 4, trayDark.Length);
+            Assert.False(trayDark.SequenceEqual(trayLight));
+            trayDarkHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(trayDark)));
+            trayLightHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(trayLight)));
+        }
+        Assert.Equal(4, trayDarkHashes.Count);
+        Assert.Equal(4, trayLightHashes.Count);
     }
 
     public void Dispose()

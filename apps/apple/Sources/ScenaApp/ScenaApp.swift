@@ -122,9 +122,17 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
         sharedDelegate?.iconPresence.setOpenMainWindowFallback(handler)
     }
 
+    static func isMiniPlayerWindow(_ window: NSWindow) -> Bool {
+        let id = window.identifier?.rawValue.lowercased() ?? ""
+        return id.contains("mini-player") || window.title == ScenaLocalized.navMiniPlayer
+    }
+
     static func isStandardScenaWindow(_ window: NSWindow) -> Bool {
-        guard !(window is NSPanel),
-              window.level == .normal,
+        guard !(window is NSPanel) else {
+            return false
+        }
+        let isMiniPlayer = isMiniPlayerWindow(window)
+        guard (window.level == .normal || (isMiniPlayer && window.level == .floating)),
               window.styleMask.contains(.titled),
               (window.canBecomeMain || window.canBecomeKey) else {
             return false
@@ -133,13 +141,15 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
         if id.contains("tray-popover-preview") {
             return false
         }
+        if isMiniPlayer {
+            return true
+        }
         if window === ScenaIconPresenceController.preferredMainWindow(in: NSApp?.windows ?? []) {
             return true
         }
         let allowedTokens = ["main", "mini-player", "settings", "keyboard-shortcuts", "web-auth-popup"]
         return allowedTokens.contains(where: { id.contains($0) })
             || window.title == ScenaLocalized.appName
-            || window.title == ScenaLocalized.navMiniPlayer
             || window.title == ScenaLocalized.shortcutsTitle
     }
 
@@ -172,9 +182,10 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
                             return
                         }
                         window.orderOut(nil)
-                        if hideAppWhenDone,
+                        if self.pendingFullScreenHideIDs.isEmpty,
+                           self.visibleStandardWindows().isEmpty,
                            self.quitArmTask == nil,
-                           self.visibleStandardWindows().isEmpty {
+                           !self.quitProtection.isArmed(at: ProcessInfo.processInfo.systemUptime) {
                             NSApp?.hide(nil)
                         }
                     }
@@ -233,7 +244,10 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
             if quitHUDPanel == nil {
                 quitHUDPanel = QuitProtectionHUDPanel()
             }
-            quitHUDPanel?.show(hint: ScenaLocalized.quitProtectionHudHint)
+            let hudHint = (Self.boundModel?.showMenuBarIcon == false)
+                ? ScenaLocalized.quitProtectionHudHintNoTray
+                : ScenaLocalized.quitProtectionHudHint
+            quitHUDPanel?.show(hint: hudHint)
             // 4. Arm expiry task; hide cleanly to yield focus only if no standard window is visible.
             quitArmTask?.cancel()
             quitArmGeneration &+= 1
@@ -262,9 +276,7 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
         let mainWindow = ScenaIconPresenceController.preferredMainWindow(in: windows)
         if keyWindow === mainWindow {
             let hasVisibleMiniPlayer = windows.contains { win in
-                win !== keyWindow
-                    && win.isVisible
-                    && (win.identifier?.rawValue.lowercased().contains("mini-player") == true || win.title == ScenaLocalized.navMiniPlayer)
+                win !== keyWindow && win.isVisible && (sharedDelegate == nil ? isStandardScenaWindow(win) : true) && isMiniPlayerWindow(win)
             }
             let wasFullScreen = keyWindow.styleMask.contains(.fullScreen)
             let hasOtherVisible = sharedDelegate?.visibleStandardWindows(excluding: keyWindow).isEmpty == false
@@ -437,14 +449,9 @@ private struct TheaterCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appTermination) {
             Button(ScenaLocalized.trayQuit) {
-                if let event = NSApp?.currentEvent,
-                   QuitProtectionPolicy.isKeyboardShortcutEvent(
-                       type: event.type,
-                       modifiers: event.modifierFlags,
-                       charactersIgnoringModifiers: event.charactersIgnoringModifiers,
-                       key: "q"
-                   ) {
-                    guard !event.isARepeat else { return }
+                let currentEvent = NSApp?.currentEvent
+                if QuitProtectionPolicy.isKeyboardShortcutEvent(currentEvent, key: "q") {
+                    guard !QuitProtectionPolicy.isKeyboardRepeatEvent(currentEvent) else { return }
                     ScenaAppDelegate.handleKeyboardQuit()
                 } else {
                     ScenaAppDelegate.quitImmediately()

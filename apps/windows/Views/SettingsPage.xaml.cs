@@ -77,8 +77,8 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             : "Choose the active Windows 11 Mica surface theme and sync WebView2 color scheme.";
         CloseToTrayCard.Header = zh ? "关闭窗口时最小化到托盘" : "Close to System Tray";
         CloseToTrayCard.Description = zh ? "点击关闭按钮时保持后台播放；从托盘菜单选择退出可完全关闭。" : "Keep playing in background when closing the window; quit from the tray menu to exit.";
-        DockAnimationCard.Header = LocalizedStrings.Get("settings_dockAnimationEnabled", zh ? "播放时开启动态程序坞和菜单栏图标" : "Animate Dock & menu bar icon while playing");
-        DockAnimationCard.Description = zh ? "播放媒体时在任务栏与系统托盘中旋转胶片图标。" : "Rotate the reel icon in the taskbar and system tray while playing media.";
+        DockAnimationCard.Header = LocalizedStrings.Get("settings_taskbarAnimationEnabled", zh ? "播放时开启动态任务栏和系统托盘图标" : "Animate taskbar & system tray icon while playing");
+        DockAnimationCard.Description = LocalizedStrings.Get("settings_taskbarAnimationEnabledDesc", zh ? "播放时旋转任务栏和系统托盘中的 Scena 卷盘图标，即使已隐藏至托盘也会保持动画。" : "Spin the Scena reel icon on the taskbar and tray during playback, even when hidden to tray.");
         HistoryPrivacyExpander.Header = zh ? "观看历史与隐私" : "Watch History & Privacy";
         HistoryPrivacyExpander.Description = zh ? "暂停记录、清空历史或隐藏私密文件夹。" : "Pause recording, clear history, or hide private folders from Library and Recently Enjoyed.";
         PauseHistoryCard.Header = LocalizedStrings.Get("settings_pauseHistory", zh ? "暂停记录观看历史" : "Pause Watch History");
