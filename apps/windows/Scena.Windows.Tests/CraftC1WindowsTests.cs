@@ -248,6 +248,16 @@ public sealed class CraftC1WindowsTests : IDisposable
         Assert.Single(toMarkWatched);
         Assert.Equal(ep2.FilePath, toMarkWatched[0].FilePath);
 
+        // Search matching ONLY completed ep1 must STILL preserve full unfiltered show episodes & partial watched state!
+        var searchedShow = LibraryGroupingHelper.BuildLibraryCards([ep1, ep2], history, null, "tv", "S01E01", null, null, isChineseOverride: false).Single();
+        Assert.Equal(2, searchedShow.EpisodeCount);
+        Assert.Equal(1, searchedShow.UnwatchedCount);
+        Assert.False(searchedShow.IsWatched);
+        Assert.False(LibraryGroupingHelper.ComputeSelectionIsWatched(searchedShow, history));
+        var searchedToMark = LibraryGroupingHelper.ResolveEpisodesToMark(searchedShow, markCompleted: true, history);
+        Assert.Single(searchedToMark);
+        Assert.Equal(ep2.FilePath, searchedToMark[0].FilePath);
+
         // Once ALL episodes are completed, ComputeSelectionIsWatched turns true.
         var allDoneHistory = LibraryGroupingHelper.BuildLocalHistoryLookup(
         [

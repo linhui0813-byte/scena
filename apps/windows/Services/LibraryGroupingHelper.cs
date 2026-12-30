@@ -275,31 +275,31 @@ public static class LibraryGroupingHelper
     {
         bool zh = isChineseOverride ?? LocalizedStrings.IsChinese;
         string query = searchQuery.Trim();
-        var filtered = items.Where(item =>
+        var categoryFiltered = items.Where(item =>
         {
             if (filter == "movies" && item.Kind != "movie") return false;
             if (filter == "tv" && item.Kind != "episode") return false;
             if (filter == "audio" && item.Kind != "audio") return false;
-            if (!string.IsNullOrEmpty(query)
-                && !item.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase)
-                && !(item.ShowTitle?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-                && !item.FileName.Contains(query, StringComparison.OrdinalIgnoreCase)
-                && !(item.EpisodeTitle?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
-            {
-                return false;
-            }
             return true;
         }).ToList();
+
+        static bool MatchesQuery(LocalMediaItem item, string q) =>
+            string.IsNullOrEmpty(q)
+            || item.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || (item.ShowTitle?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+            || item.FileName.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || (item.EpisodeTitle?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false);
 
         // Drill-in mode: match strictly by canonical show GroupKey (with fallback to ShowTitle/DisplayTitle).
         if (!string.IsNullOrWhiteSpace(activeShowKey))
         {
             string target = activeShowKey.Trim();
-            var episodes = filtered
+            var episodes = categoryFiltered
                 .Where(i => i.Kind == "episode" && (
                     string.Equals(ResolveShowGroupKey(i), target, StringComparison.OrdinalIgnoreCase)
                     || (!target.Contains('|') && string.Equals(ResolveShowDisplayTitle(i), target, StringComparison.OrdinalIgnoreCase))))
                 .Where(i => !activeSeasonFilter.HasValue || (i.Season ?? 0) == activeSeasonFilter.Value)
+                .Where(i => MatchesQuery(i, query))
                 .OrderBy(i => i.Season ?? int.MaxValue)
                 .ThenBy(i => i.Episode ?? int.MaxValue)
                 .ThenBy(i => i.FileName, StringComparer.OrdinalIgnoreCase);
@@ -307,18 +307,22 @@ public static class LibraryGroupingHelper
             return episodes.Select(ep => BuildItemCard(ep, historyLookup, pinnedPaths)).ToList();
         }
 
-        // Top-level view: group TV episodes into Show cards when browsing All or TV Shows.
+        // Top-level view: group ALL TV episodes first so ShowEpisodes/UnwatchedCount/IsWatched
+        // stay canonical even when a search query matches only one episode.
         bool shouldGroupShows = filter is "all" or "tv";
         if (!shouldGroupShows)
         {
-            return filtered.Select(item => BuildItemCard(item, historyLookup, pinnedPaths)).ToList();
+            return categoryFiltered
+                .Where(item => MatchesQuery(item, query))
+                .Select(item => BuildItemCard(item, historyLookup, pinnedPaths))
+                .ToList();
         }
 
         var cards = new List<LibraryCardEntry>();
         var showBuckets = new Dictionary<string, List<LocalMediaItem>>(StringComparer.OrdinalIgnoreCase);
         var showOrder = new List<string>();
 
-        foreach (var item in filtered)
+        foreach (var item in categoryFiltered)
         {
             if (item.Kind == "episode")
             {
@@ -331,7 +335,7 @@ public static class LibraryGroupingHelper
                 }
                 list.Add(item);
             }
-            else
+            else if (MatchesQuery(item, query))
             {
                 cards.Add(BuildItemCard(item, historyLookup, pinnedPaths));
             }
@@ -344,6 +348,13 @@ public static class LibraryGroupingHelper
                 .ThenBy(e => e.Episode ?? int.MaxValue)
                 .ToList();
             if (eps.Count == 0)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(query)
+                && !ResolveShowDisplayTitle(eps[0]).Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !eps.Any(ep => MatchesQuery(ep, query)))
             {
                 continue;
             }

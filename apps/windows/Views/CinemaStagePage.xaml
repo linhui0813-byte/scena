@@ -319,7 +319,7 @@
                     </Grid>
                 </Border>
 
-                <!-- Top-positioned Primary Subtitle (+ optional stacked secondary below) -->
+                <!-- Top-positioned Primary Subtitle -->
                 <Border x:Name="TopPrimarySubtitleBorder"
                         HorizontalAlignment="Center"
                         Padding="{StaticResource ScenaPadSubtitlePill}"
@@ -329,42 +329,52 @@
                         BorderThickness="1"
                         Visibility="{x:Bind BoolToVisibility(ViewModel.HasTopPrimarySubtitle), Mode=OneWay}"
                         AutomationProperties.AutomationId="CinemaTopPrimarySubtitleOverlay">
-                    <StackPanel Spacing="{StaticResource ScenaSpaceXs}" HorizontalAlignment="Center">
-                        <Grid Visibility="{x:Bind BoolToVisibility(ViewModel.HasTopPrimarySubtitle), Mode=OneWay}">
-                            <TextBlock x:Name="TopPrimarySubtitleShadow"
-                                       Text="{x:Bind ViewModel.PrimarySubtitleText, Mode=OneWay}"
-                                       FontSize="{x:Bind ViewModel.SubtitleFontSize, Mode=OneWay}"
-                                       FontWeight="SemiBold"
-                                       Foreground="{ThemeResource ScenaSubtitleShadowBrush}"
-                                       TextAlignment="Center"
-                                       TextWrapping="Wrap"
-                                       Margin="1,2,-1,-2"
-                                       Visibility="Collapsed" />
-                            <TextBlock x:Name="TopPrimarySubtitleText"
-                                       Text="{x:Bind ViewModel.PrimarySubtitleText, Mode=OneWay}"
-                                       FontSize="{x:Bind ViewModel.SubtitleFontSize, Mode=OneWay}"
-                                       FontWeight="SemiBold"
-                                       Foreground="{ThemeResource ScenaCinemaTextBrush}"
-                                       TextAlignment="Center"
-                                       TextWrapping="Wrap" />
-                        </Grid>
-                        <Grid Visibility="{x:Bind BoolToVisibility(ViewModel.HasTopStackedSecondaryBelowPrimary), Mode=OneWay}">
-                            <TextBlock x:Name="TopStackedSecondaryShadow"
-                                       Text="{x:Bind ViewModel.SecondarySubtitleText, Mode=OneWay}"
-                                       FontSize="{x:Bind ViewModel.SecondarySubtitleFontSize, Mode=OneWay}"
-                                       Foreground="{ThemeResource ScenaSubtitleShadowBrush}"
-                                       TextAlignment="Center"
-                                       TextWrapping="Wrap"
-                                       Margin="1,2,-1,-2"
-                                       Visibility="Collapsed" />
-                            <TextBlock x:Name="TopStackedSecondaryText"
-                                       Text="{x:Bind ViewModel.SecondarySubtitleText, Mode=OneWay}"
-                                       FontSize="{x:Bind ViewModel.SecondarySubtitleFontSize, Mode=OneWay}"
-                                       Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
-                                       TextAlignment="Center"
-                                       TextWrapping="Wrap" />
-                        </Grid>
-                    </StackPanel>
+                    <Grid>
+                        <TextBlock x:Name="TopPrimarySubtitleShadow"
+                                   Text="{x:Bind ViewModel.PrimarySubtitleText, Mode=OneWay}"
+                                   FontSize="{x:Bind ViewModel.SubtitleFontSize, Mode=OneWay}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{ThemeResource ScenaSubtitleShadowBrush}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="1,2,-1,-2"
+                                   Visibility="Collapsed" />
+                        <TextBlock x:Name="TopPrimarySubtitleText"
+                                   Text="{x:Bind ViewModel.PrimarySubtitleText, Mode=OneWay}"
+                                   FontSize="{x:Bind ViewModel.SubtitleFontSize, Mode=OneWay}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{ThemeResource ScenaCinemaTextBrush}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap" />
+                    </Grid>
+                </Border>
+
+                <!-- Independent Secondary Subtitle sibling below Top Primary (visible even during primary cue gaps) -->
+                <Border x:Name="TopStackedSecondaryBorder"
+                        HorizontalAlignment="Center"
+                        Padding="{StaticResource ScenaPadSubtitlePill}"
+                        CornerRadius="{StaticResource ScenaCornerSubtitle}"
+                        Background="{ThemeResource ScenaCinemaScrimBrush}"
+                        BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                        BorderThickness="1"
+                        Visibility="{x:Bind BoolToVisibility(ViewModel.HasTopStackedSecondaryBelowPrimary), Mode=OneWay}"
+                        AutomationProperties.AutomationId="CinemaTopStackedSecondarySubtitleOverlay">
+                    <Grid>
+                        <TextBlock x:Name="TopStackedSecondaryShadow"
+                                   Text="{x:Bind ViewModel.SecondarySubtitleText, Mode=OneWay}"
+                                   FontSize="{x:Bind ViewModel.SecondarySubtitleFontSize, Mode=OneWay}"
+                                   Foreground="{ThemeResource ScenaSubtitleShadowBrush}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="1,2,-1,-2"
+                                   Visibility="Collapsed" />
+                        <TextBlock x:Name="TopStackedSecondaryText"
+                                   Text="{x:Bind ViewModel.SecondarySubtitleText, Mode=OneWay}"
+                                   FontSize="{x:Bind ViewModel.SecondarySubtitleFontSize, Mode=OneWay}"
+                                   Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap" />
+                    </Grid>
                 </Border>
             </StackPanel>
 

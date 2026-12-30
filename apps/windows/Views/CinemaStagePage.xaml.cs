@@ -473,7 +473,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         Thickness padding = isShadow ? new Thickness(4, 2, 4, 2) : new Thickness(14, 6, 14, 6);
         CornerRadius radius = isHighContrast ? new CornerRadius(4) : new CornerRadius(10);
 
-        foreach (var overlay in new[] { SubtitleOverlayBorder, TopSecondarySubtitleBorder, TopPrimarySubtitleBorder })
+        foreach (var overlay in new[] { SubtitleOverlayBorder, TopSecondarySubtitleBorder, TopPrimarySubtitleBorder, TopStackedSecondaryBorder })
         {
             overlay.Background = bg;
             overlay.BorderBrush = border;
