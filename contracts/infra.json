@@ -507,6 +507,26 @@
       "reason": "Freedesktop desktop entry manifest for Linux packaging."
     },
     {
+      "path": "apps/windows/Assets/ChannelSymbols/douban.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/imdb.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/netflix.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
+      "path": "apps/windows/Assets/ChannelSymbols/primevideo.svg",
+      "kind": "asset_bundle",
+      "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
+    },
+    {
       "path": "apps/windows/Assets/Icons/BadgeLogo.scale-100.png",
       "kind": "asset_bundle",
       "reason": "Windows MSIX tile, app, and system tray icon asset."

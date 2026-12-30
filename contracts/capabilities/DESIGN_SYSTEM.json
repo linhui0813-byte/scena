@@ -45,7 +45,10 @@
     ],
     "windows": [
       "apps/windows/Resources/ScenaLayoutTokens.xaml",
-      "apps/windows/Services/LocalizedStrings.cs"
+      "apps/windows/Services/ChannelIconService.cs",
+      "apps/windows/Services/LocalizedStrings.cs",
+      "apps/windows/Views/ChannelIconView.cs",
+      "apps/windows/Views/WrapPanel.cs"
     ],
     "linux": [
       "apps/linux/internal/state/i18n.go",

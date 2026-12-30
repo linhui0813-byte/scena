@@ -37,6 +37,7 @@
       "apps/apple/Sources/LibraryPlugin/SidecarArtworkResolver.swift"
     ],
     "windows": [
+      "apps/windows/Services/LibraryGroupingHelper.cs",
       "apps/windows/ViewModels/LibraryViewModel.cs",
       "apps/windows/Views/LibraryPage.xaml",
       "apps/windows/Views/LibraryPage.xaml.cs"
