@@ -152,3 +152,20 @@ func TestFileURINoDoubleDecodeAndCoverFanOut(t *testing.T) {
 		t.Fatalf("expected both waiters (1 and 2) notified, got %d and %d", got1, got2)
 	}
 }
+
+func TestMapWidgetToBrowserScaledHiDPI(t *testing.T) {
+	// 1x exact fit: widget (100, 50) -> browser (100, 50).
+	bx, by, ok := MapWidgetToBrowserScaled(100, 50, 1000, 500, 1000, 500, 1.0)
+	if !ok || bx != 100 || by != 50 {
+		t.Fatalf("1x exact: got (%d,%d,%v)", bx, by, ok)
+	}
+	// 2x HiDPI exact fit: physical frame is 2000x1000 for 1000x500 logical widget -> coords stay 1:1 logical.
+	bx, by, ok = MapWidgetToBrowserScaled(100, 50, 1000, 500, 2000, 1000, 2.0)
+	if !ok || bx != 100 || by != 50 {
+		t.Fatalf("2x HiDPI exact: got (%d,%d,%v)", bx, by, ok)
+	}
+	// Letterboxed click outside content must return ok=false.
+	if _, _, ok := MapWidgetToBrowserScaled(10, 10, 1000, 1000, 2000, 1000, 2.0); ok {
+		t.Fatal("expected click inside letterbox bar rejected")
+	}
+}

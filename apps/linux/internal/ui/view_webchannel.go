@@ -65,6 +65,10 @@ type WebChannelView struct {
 	frameH          int
 	lastSentW       int
 	lastSentH       int
+	lastSentScale   float64
+	lastCursorX     int
+	lastCursorY     int
+	lastMouseBtn    int
 	lastResizeCheck time.Time
 
 	regionNotify  notifySlot
@@ -82,9 +86,12 @@ type WebChannelView struct {
 	onCfgBtn      func(gtk.Button)
 	onCfgWV       func(adw.Banner)
 	onClick       func(gtk.GestureClick, int32, float64, float64)
+	onRelease     func(gtk.GestureClick, int32, float64, float64)
 	onMotion      func(gtk.EventControllerMotion, float64, float64)
 	onScroll      func(gtk.EventControllerScroll, float64, float64) bool
 	onKey         func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType) bool
+	onFocusEnter  func(gtk.EventControllerFocus)
+	onFocusLeave  func(gtk.EventControllerFocus)
 	onIMCommit    func(gtk.IMContext, string)
 }
 
@@ -276,27 +283,54 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	pic.SetContentFit(gtk.ContentFitContainValue)
 	v.picture = pic
 
-	// Input forwarding mapped through ContentFitContain letterbox transform.
+	// Input forwarding mapped through ContentFitContain letterbox transform (real press/release + all buttons).
 	click := gtk.NewGestureClick()
-	click.SetButton(1)
-	v.onClick = func(_ gtk.GestureClick, nPress int32, x, y float64) {
+	click.SetButton(0)
+	v.onClick = func(g gtk.GestureClick, nPress int32, x, y float64) {
 		pic.GrabFocus()
-		if v.client != nil {
-			bx, by, ok := v.mapWidgetToBrowser(x, y)
-			if !ok {
-				return
-			}
-			_ = v.client.Send(cefclient.Command{Type: "mouse_click", X: bx, Y: by, Button: 1, MouseUp: false, ClickCount: int(nPress)})
-			_ = v.client.Send(cefclient.Command{Type: "mouse_click", X: bx, Y: by, Button: 1, MouseUp: true, ClickCount: int(nPress)})
+		if v.client == nil {
+			return
 		}
+		bx, by, ok := v.mapWidgetToBrowser(x, y)
+		if !ok {
+			return
+		}
+		btn := int(g.GetCurrentButton())
+		if btn < 1 || btn > 3 {
+			btn = 1
+		}
+		v.lastMouseBtn = btn
+		v.lastCursorX, v.lastCursorY = bx, by
+		_ = v.client.Send(cefclient.Command{Type: "mouse_click", X: bx, Y: by, Button: btn, MouseUp: false, ClickCount: int(nPress)})
+	}
+	v.onRelease = func(g gtk.GestureClick, nPress int32, x, y float64) {
+		if v.client == nil {
+			return
+		}
+		bx, by, ok := v.mapWidgetToBrowser(x, y)
+		if !ok {
+			bx, by = v.lastCursorX, v.lastCursorY
+		} else {
+			v.lastCursorX, v.lastCursorY = bx, by
+		}
+		btn := int(g.GetCurrentButton())
+		if btn < 1 || btn > 3 {
+			btn = v.lastMouseBtn
+		}
+		if btn < 1 || btn > 3 {
+			btn = 1
+		}
+		_ = v.client.Send(cefclient.Command{Type: "mouse_click", X: bx, Y: by, Button: btn, MouseUp: true, ClickCount: int(nPress)})
 	}
 	click.ConnectPressed(&v.onClick)
+	click.ConnectReleased(&v.onRelease)
 	pic.AddController(&click.EventController)
 
 	motion := gtk.NewEventControllerMotion()
 	v.onMotion = func(_ gtk.EventControllerMotion, x, y float64) {
 		if v.client != nil {
 			if bx, by, ok := v.mapWidgetToBrowser(x, y); ok {
+				v.lastCursorX, v.lastCursorY = bx, by
 				_ = v.client.Send(cefclient.Command{Type: "mouse_move", X: bx, Y: by})
 			}
 		}
@@ -309,14 +343,21 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 		if v.client == nil {
 			return false
 		}
-		_ = v.client.Send(cefclient.Command{Type: "mouse_wheel", DeltaX: int(-dx * 40), DeltaY: int(-dy * 40)})
+		_ = v.client.Send(cefclient.Command{
+			Type:   "mouse_wheel",
+			X:      v.lastCursorX,
+			Y:      v.lastCursorY,
+			DeltaX: int(-dx * 40),
+			DeltaY: int(-dy * 40),
+		})
 		return true
 	}
 	scroll.ConnectScroll(&v.onScroll)
 	pic.AddController(&scroll.EventController)
 
-	// Proper GDK->Windows VK translation + Unicode/CJK + GtkIMMulticontext IME commit (P0-5).
+	// Proper GDK->Windows VK translation + Unicode/CJK + GtkIMMulticontext client widget & focus hooks.
 	imCtx := gtk.NewIMMulticontext()
+	imCtx.SetClientWidget(&pic.Widget)
 	v.imCtx = imCtx
 	v.onIMCommit = func(_ gtk.IMContext, committed string) {
 		if v.client == nil || committed == "" {
@@ -326,14 +367,45 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	}
 	imCtx.ConnectCommit(&v.onIMCommit)
 
+	focus := gtk.NewEventControllerFocus()
+	v.onFocusEnter = func(_ gtk.EventControllerFocus) {
+		if v.imCtx != nil {
+			v.imCtx.FocusIn()
+		}
+	}
+	v.onFocusLeave = func(_ gtk.EventControllerFocus) {
+		if v.imCtx != nil {
+			v.imCtx.FocusOut()
+		}
+	}
+	focus.ConnectEnter(&v.onFocusEnter)
+	focus.ConnectLeave(&v.onFocusLeave)
+	pic.AddController(&focus.EventController)
+
 	key := gtk.NewEventControllerKey()
 	key.SetImContext(&imCtx.IMContext)
 	v.onKey = func(_ gtk.EventControllerKey, keyval, _ uint32, mods gdk.ModifierType) bool {
 		if v.client == nil {
 			return false
 		}
+		// Let shell-level shortcuts (Ctrl+Q/O/W/,/F/1..9 and Ctrl+Alt+Shift+H) propagate to the window.
+		ctrl := (mods & gdk.ControlMaskValue) != 0
+		if ctrl {
+			switch keyval {
+			case 'q', 'Q', 'o', 'O', 'w', 'W', ',', 'f', 'F',
+				'1', '2', '3', '4', '5', '6', '7', '8', '9':
+				return false
+			case 'h', 'H':
+				if (mods&gdk.AltMaskValue) != 0 && (mods&gdk.ShiftMaskValue) != 0 {
+					return false
+				}
+			}
+		}
 		uni := rune(gdk.KeyvalToUnicode(keyval))
 		vk, txt, cefMods := TranslateGDKKeyToCEF(keyval, uni, uint32(mods))
+		if vk == 0 && txt == "" {
+			return false
+		}
 		_ = v.client.Send(cefclient.Command{Type: "key", KeyCode: vk, Modifiers: cefMods, Text: txt})
 		return true
 	}
@@ -406,29 +478,29 @@ func (v *WebChannelView) effectiveAllowedHosts(ch models.ChannelInfo) []string {
 	return hosts
 }
 
+func (v *WebChannelView) currentScaleFactor() float64 {
+	if v.picture != nil {
+		if sf := float64(v.picture.GetScaleFactor()); sf >= 1.0 {
+			return sf
+		}
+	}
+	return 1.0
+}
+
 // mapWidgetToBrowser converts GtkPicture widget coords through ContentFitContain letterboxing.
 func (v *WebChannelView) mapWidgetToBrowser(wx, wy float64) (int, int, bool) {
-	ww := float64(v.picture.GetWidth())
-	wh := float64(v.picture.GetHeight())
-	fw := float64(v.frameW)
-	fh := float64(v.frameH)
-	if ww <= 0 || wh <= 0 || fw <= 0 || fh <= 0 {
-		return int(wx), int(wy), true
+	sf := v.lastSentScale
+	if sf < 1.0 {
+		sf = v.currentScaleFactor()
 	}
-	scale := ww / fw
-	if sy := wh / fh; sy < scale {
-		scale = sy
-	}
-	rw := fw * scale
-	rh := fh * scale
-	ox := (ww - rw) / 2.0
-	oy := (wh - rh) / 2.0
-	if wx < ox || wy < oy || wx > ox+rw || wy > oy+rh {
-		return 0, 0, false
-	}
-	bx := int((wx - ox) / scale)
-	by := int((wy - oy) / scale)
-	return bx, by, true
+	return MapWidgetToBrowserScaled(
+		wx, wy,
+		float64(v.picture.GetWidth()),
+		float64(v.picture.GetHeight()),
+		float64(v.frameW),
+		float64(v.frameH),
+		sf,
+	)
 }
 
 // SetBackgroundPaused mutes/pauses on stage switch AND unmutes/resumes cleanly on return (P0-2, P1-7).
@@ -656,7 +728,8 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 		cmd = cefclient.Command{Type: "navigate", URL: targetURL}
 	} else {
 		vw, vh := v.currentViewportSize()
-		v.lastSentW, v.lastSentH = vw, vh
+		sf := v.currentScaleFactor()
+		v.lastSentW, v.lastSentH, v.lastSentScale = vw, vh, sf
 		cachePath := filepath.Join(v.app.Prefs.WebChannelsRoot(), profileUUID)
 		var titleSel, subSel, coverSel []string
 		if ch.Descriptor.RecentlyEnjoyed != nil && ch.Descriptor.RecentlyEnjoyed.DomSelectors != nil {
@@ -676,6 +749,7 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 			DarkMode:          cefclient.BoolPtr(darkMode),
 			Width:             vw,
 			Height:            vh,
+			ScaleFactor:       sf,
 			TitleSelectors:    titleSel,
 			SubSelectors:      subSel,
 			CoverSelectors:    coverSel,
@@ -739,14 +813,15 @@ func (v *WebChannelView) enqueueEvent(c *cefclient.Client, ev cefclient.Event) {
 }
 
 func (v *WebChannelView) drainPendingOnUI() {
-	// Dynamic "resize" IPC when widget allocation changes (replaces hardcoded 980x620, P1-9).
+	// Dynamic "resize" IPC when widget allocation or HiDPI scale changes (replaces hardcoded 980x620, P1-9).
 	if v.client != nil && time.Since(v.lastResizeCheck) > 120*time.Millisecond {
 		v.lastResizeCheck = time.Now()
 		w := int(v.picture.GetWidth())
 		h := int(v.picture.GetHeight())
-		if w >= 320 && h >= 240 && (math.Abs(float64(w-v.lastSentW)) >= 2 || math.Abs(float64(h-v.lastSentH)) >= 2) {
-			v.lastSentW, v.lastSentH = w, h
-			_ = v.client.Send(cefclient.Command{Type: "resize", Width: w, Height: h})
+		sf := v.currentScaleFactor()
+		if w >= 320 && h >= 240 && (math.Abs(float64(w-v.lastSentW)) >= 2 || math.Abs(float64(h-v.lastSentH)) >= 2 || sf != v.lastSentScale) {
+			v.lastSentW, v.lastSentH, v.lastSentScale = w, h, sf
+			_ = v.client.Send(cefclient.Command{Type: "resize", Width: w, Height: h, ScaleFactor: sf})
 		}
 	}
 

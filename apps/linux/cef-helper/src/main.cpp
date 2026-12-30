@@ -71,6 +71,7 @@ void handle_command_on_ui(CefRefPtr<scena::cef::ScenaClient> client, const std::
         policy.cover_selectors = scena::ipc::extract_json_string_array(cmd, "coverSelectors");
         int w = scena::ipc::extract_json_int(cmd, "width", 1024);
         int h = scena::ipc::extract_json_int(cmd, "height", 640);
+        float scale = scena::policy::clamp_scale_factor(scena::ipc::extract_json_double(cmd, "scaleFactor", 1.0));
         std::string url = scena::ipc::extract_json_string(cmd, "url");
         std::string cache_path = scena::ipc::extract_json_string(cmd, "cachePath");
         bool dark = g_initial_dark_mode;
@@ -78,7 +79,7 @@ void handle_command_on_ui(CefRefPtr<scena::cef::ScenaClient> client, const std::
 
         client->SetPolicy(std::move(policy));
         client->SetColorScheme(dark);
-        client->Resize(w, h);
+        client->Resize(w, h, scale);
 
         if (!cache_path.empty()) {
             std::error_code ec;
@@ -106,8 +107,10 @@ void handle_command_on_ui(CefRefPtr<scena::cef::ScenaClient> client, const std::
         return;
     }
     if (type == "resize") {
+        float scale = static_cast<float>(scena::ipc::extract_json_double(cmd, "scaleFactor", 0.0));
         client->Resize(scena::ipc::extract_json_int(cmd, "width", 1024),
-                       scena::ipc::extract_json_int(cmd, "height", 640));
+                       scena::ipc::extract_json_int(cmd, "height", 640),
+                       scale);
         return;
     }
     if (type == "allow_host") {

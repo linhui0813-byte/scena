@@ -209,6 +209,21 @@ inline int extract_json_int(const std::string& json, const std::string& key, int
     return static_cast<int>(v);
 }
 
+inline double extract_json_double(const std::string& json, const std::string& key, double fallback = 0.0) {
+    std::string needle = "\"" + key + "\"";
+    auto pos = json.find(needle);
+    if (pos == std::string::npos) return fallback;
+    pos = json.find(':', pos + needle.size());
+    if (pos == std::string::npos) return fallback;
+    ++pos;
+    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\n' || json[pos] == '\r')) ++pos;
+    if (pos >= json.size()) return fallback;
+    char* end = nullptr;
+    double v = std::strtod(json.c_str() + pos, &end);
+    if (end == json.c_str() + pos) return fallback;
+    return v;
+}
+
 inline bool has_json_bool(const std::string& json, const std::string& key, bool& out) {
     std::string needle = "\"" + key + "\"";
     auto pos = json.find(needle);

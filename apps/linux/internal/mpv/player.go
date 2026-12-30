@@ -38,13 +38,14 @@ type EventOutcome struct {
 	ErrorMsg string
 }
 
-// Player wraps libmpv.so.2 + MPV_RENDER_API_TYPE_SW software RGBA framebuffer rendering (CGO_ENABLED=0).
+// Player wraps libmpv.so.2 with OpenGL (MPV_RENDER_API_TYPE_OPENGL) and automatic SW fallback (CGO_ENABLED=0).
 type Player struct {
 	mu        sync.Mutex
 	fn        *apiFuncs
 	lib       uintptr
 	ctx       uintptr
 	renderCtx uintptr
+	useGL     bool
 	width     int
 	height    int
 	frameBuf  []byte
@@ -54,8 +55,8 @@ type Player struct {
 	eofHit    bool
 }
 
-// New creates a libmpv player with hwdec=auto-safe (automatic SW fallback), vo=libmpv, and SW render context.
-func New(width, height int) (*Player, error) {
+// NewCore initializes libmpv without creating a render context yet (caller invokes InitGL or EnsureSW).
+func NewCore(width, height int) (*Player, error) {
 	if width <= 0 {
 		width = 640
 	}
@@ -93,29 +94,175 @@ func New(width, height int) (*Player, error) {
 		return nil, fmt.Errorf("mpv_initialize: %s (%d)", fn.errorString(rc), rc)
 	}
 
+	return &Player{
+		fn:       fn,
+		lib:      lib,
+		ctx:      ctx,
+		width:    width,
+		height:   height,
+		frameBuf: make([]byte, width*height*4),
+	}, nil
+}
+
+// New creates a libmpv player with hwdec=auto-safe (automatic SW fallback), vo=libmpv, and SW render context.
+func New(width, height int) (*Player, error) {
+	p, err := NewCore(width, height)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.EnsureSW(); err != nil {
+		p.Close()
+		return nil, err
+	}
+	return p, nil
+}
+
+// InitGL creates an MPV_RENDER_API_TYPE_OPENGL render context on the caller's current OpenGL context.
+func (p *Player) InitGL() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || p.ctx == 0 {
+		return errors.New("player closed")
+	}
+	if p.renderCtx != 0 && p.useGL {
+		return nil
+	}
+	if err := loadGLLoader(); err != nil {
+		return err
+	}
+	if p.renderCtx != 0 {
+		p.fn.renderDestroy(p.renderCtx)
+		p.renderCtx = 0
+		p.useGL = false
+	}
+	apiType := cStringBytes("opengl")
+	initParams := mpvOpenGLInitParams{
+		GetProcAddress:    glProcCB,
+		GetProcAddressCtx: 0,
+	}
+	params := []renderParam{
+		{Type: mpvRenderParamAPIType, Data: uintptr(unsafe.Pointer(&apiType[0]))},
+		{Type: mpvRenderParamOpenGLInitParams, Data: uintptr(unsafe.Pointer(&initParams))},
+		{Type: mpvRenderParamInvalid, Data: 0},
+	}
+	var rctx uintptr
+	rc := p.fn.renderCreate(&rctx, p.ctx, &params[0])
+	runtime.KeepAlive(apiType)
+	runtime.KeepAlive(initParams)
+	runtime.KeepAlive(params)
+	if rc < 0 || rctx == 0 {
+		return fmt.Errorf("mpv_render_context_create(opengl): %s (%d)", p.fn.errorString(rc), rc)
+	}
+	p.renderCtx = rctx
+	p.useGL = true
+	return nil
+}
+
+// EnsureSW initializes MPV_RENDER_API_TYPE_SW as a fallback when no GL context is available.
+func (p *Player) EnsureSW() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || p.ctx == 0 {
+		return errors.New("player closed")
+	}
+	if p.renderCtx != 0 && !p.useGL {
+		return nil
+	}
+	if p.renderCtx != 0 {
+		p.fn.renderDestroy(p.renderCtx)
+		p.renderCtx = 0
+		p.useGL = false
+	}
 	apiType := cStringBytes("sw")
 	params := []renderParam{
 		{Type: mpvRenderParamAPIType, Data: uintptr(unsafe.Pointer(&apiType[0]))},
 		{Type: mpvRenderParamInvalid, Data: 0},
 	}
 	var rctx uintptr
-	rc := fn.renderCreate(&rctx, ctx, &params[0])
+	rc := p.fn.renderCreate(&rctx, p.ctx, &params[0])
 	runtime.KeepAlive(apiType)
 	runtime.KeepAlive(params)
 	if rc < 0 || rctx == 0 {
-		fn.terminateDestroy(ctx)
-		return nil, fmt.Errorf("mpv_render_context_create(sw): %s (%d)", fn.errorString(rc), rc)
+		return fmt.Errorf("mpv_render_context_create(sw): %s (%d)", p.fn.errorString(rc), rc)
 	}
+	p.renderCtx = rctx
+	p.useGL = false
+	return nil
+}
 
-	return &Player{
-		fn:        fn,
-		lib:       lib,
-		ctx:       ctx,
-		renderCtx: rctx,
-		width:     width,
-		height:    height,
-		frameBuf:  make([]byte, width*height*4),
-	}, nil
+// DestroyRenderContext releases the render context (e.g. during GtkGLArea unrealize) without closing mpv.
+func (p *Player) DestroyRenderContext() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.renderCtx != 0 {
+		p.fn.renderDestroy(p.renderCtx)
+		p.renderCtx = 0
+		p.useGL = false
+	}
+}
+
+func (p *Player) HasGL() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.useGL && p.renderCtx != 0
+}
+
+func (p *Player) NeedsRender() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || p.renderCtx == 0 {
+		return false
+	}
+	return (p.fn.renderUpdate(p.renderCtx) & mpvRenderUpdateFrame) != 0
+}
+
+// RenderGL draws the current video frame directly into the specified OpenGL FBO.
+func (p *Player) RenderGL(fbo int32, width, height int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || p.renderCtx == 0 || !p.useGL || width <= 0 || height <= 0 {
+		return false
+	}
+	target := mpvOpenGLFBO{FBO: fbo, W: int32(width), H: int32(height), InternalFormat: 0}
+	flipY := int32(1)
+	params := []renderParam{
+		{Type: mpvRenderParamOpenGLFBO, Data: uintptr(unsafe.Pointer(&target))},
+		{Type: mpvRenderParamFlipY, Data: uintptr(unsafe.Pointer(&flipY))},
+		{Type: mpvRenderParamInvalid, Data: 0},
+	}
+	rc := p.fn.renderRender(p.renderCtx, &params[0])
+	runtime.KeepAlive(target)
+	runtime.KeepAlive(flipY)
+	runtime.KeepAlive(params)
+	return rc >= 0
+}
+
+// SetAudioFilter configures mpv's lavfi audio filter chain (used for 10-band EQ / Voice Clarity).
+func (p *Player) SetAudioFilter(af string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.closed {
+		p.setStringLocked("af", af)
+	}
+}
+
+// SetABLoop configures A/B loop timestamps (pass -1 to clear either point).
+func (p *Player) SetABLoop(aSec, bSec float64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
+	if aSec < 0 {
+		p.setStringLocked("ab-loop-a", "no")
+	} else {
+		p.setDoubleLocked("ab-loop-a", aSec)
+	}
+	if bSec < 0 {
+		p.setStringLocked("ab-loop-b", "no")
+	} else {
+		p.setDoubleLocked("ab-loop-b", bSec)
+	}
 }
 
 func (p *Player) APIVersion() uint64 {

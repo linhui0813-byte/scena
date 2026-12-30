@@ -36,6 +36,7 @@ type Command struct {
 	DarkMode          *bool    `json:"darkMode,omitempty"`
 	Width             int      `json:"width,omitempty"`
 	Height            int      `json:"height,omitempty"`
+	ScaleFactor       float64  `json:"scaleFactor,omitempty"`
 	X                 int      `json:"x,omitempty"`
 	Y                 int      `json:"y,omitempty"`
 	DeltaX            int      `json:"deltaX,omitempty"`

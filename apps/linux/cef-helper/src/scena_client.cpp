@@ -60,20 +60,30 @@ void ScenaClient::AddExtraAllowedHost(const std::string& host) {
     }
 }
 
-void ScenaClient::Resize(int width, int height) {
+void ScenaClient::Resize(int width, int height, float scale_factor) {
     CefRefPtr<CefBrowser> b;
     CefRefPtr<CefBrowser> popup;
+    bool scale_changed = false;
     {
         std::lock_guard<std::mutex> lock(mu_);
         width_ = std::max(128, width);
         height_ = std::max(128, height);
+        if (scale_factor > 0.0f) {
+            float clamped = scena::policy::clamp_scale_factor(scale_factor);
+            if (clamped != scale_factor_) {
+                scale_factor_ = clamped;
+                scale_changed = true;
+            }
+        }
         b = browser_;
         popup = popup_stack_.top(nullptr);
     }
     if (b) {
+        if (scale_changed) b->GetHost()->NotifyScreenInfoChanged();
         b->GetHost()->WasResized();
     }
     if (popup) {
+        if (scale_changed) popup->GetHost()->NotifyScreenInfoChanged();
         popup->GetHost()->WasResized();
     }
 }
@@ -195,7 +205,7 @@ void ScenaClient::GetViewRect(CefRefPtr<CefBrowser> /*browser*/, CefRect& rect) 
 
 bool ScenaClient::GetScreenInfo(CefRefPtr<CefBrowser> /*browser*/, CefScreenInfo& screen_info) {
     std::lock_guard<std::mutex> lock(mu_);
-    screen_info.device_scale_factor = 1.0f;
+    screen_info.device_scale_factor = scale_factor_;
     screen_info.rect = CefRect(0, 0, width_, height_);
     screen_info.available_rect = screen_info.rect;
     return true;

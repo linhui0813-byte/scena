@@ -103,7 +103,7 @@ public:
 
     void SetPolicy(ChannelPolicy policy);
     void AddExtraAllowedHost(const std::string& host);
-    void Resize(int width, int height);
+    void Resize(int width, int height, float scale_factor = 0.0f);
     void BeginShutdown();
     void ClosePopup();
     CefRefPtr<CefBrowser> GetBrowser();
@@ -126,6 +126,7 @@ private:
 
     int width_;
     int height_;
+    float scale_factor_ = 1.0f;
     bool shutting_down_ = false;
     bool dark_mode_ = true;
     std::atomic<uint64_t> frame_seq_{0};

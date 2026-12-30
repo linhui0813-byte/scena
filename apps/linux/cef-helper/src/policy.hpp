@@ -215,6 +215,20 @@ inline bool should_emit_main_nav(bool is_main_browser, bool is_main_frame) {
     return is_main_browser && is_main_frame;
 }
 
+// Clamps requested HiDPI device scale factor into a safe [1.0, 4.0] range.
+inline float clamp_scale_factor(double raw) {
+    if (!(raw >= 1.0)) return 1.0f;
+    if (raw > 4.0) return 4.0f;
+    return static_cast<float>(raw);
+}
+
+// Selects SwiftShader software rendering strictly when forced or when no real GPU/EGL display exists.
+inline bool should_use_swiftshader(bool has_wayland, bool has_x11, bool has_render_node, bool force_software) {
+    if (force_software) return true;
+    if (!has_render_node) return true;
+    return !has_wayland && !has_x11;
+}
+
 // Decodes UTF-8 text into UTF-16 code units (supporting BMP CJK and non-BMP surrogate pairs).
 inline std::vector<char16_t> utf8_to_utf16(const std::string& utf8) {
     std::vector<char16_t> out;

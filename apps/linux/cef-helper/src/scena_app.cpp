@@ -1,8 +1,42 @@
 #include "scena_app.hpp"
+#include "policy.hpp"
 
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <sys/stat.h>
 #include <utility>
 
+namespace fs = std::filesystem;
+
 namespace scena::cef {
+
+namespace {
+
+bool has_dri_render_node() {
+    std::error_code ec;
+    if (!fs::is_directory("/dev/dri", ec)) return false;
+    for (const auto& entry : fs::directory_iterator("/dev/dri", ec)) {
+        std::string name = entry.path().filename().string();
+        if (name.rfind("renderD", 0) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool has_suid_sandbox() {
+    const char* exe = "/proc/self/exe";
+    std::error_code ec;
+    auto bin = fs::read_symlink(exe, ec);
+    if (ec) return false;
+    auto helper = bin.parent_path() / "chrome-sandbox";
+    struct stat st {};
+    if (::stat(helper.c_str(), &st) != 0) return false;
+    return (st.st_uid == 0) && ((st.st_mode & S_ISUID) != 0);
+}
+
+}  // namespace
 
 ScenaV8Handler::ScenaV8Handler(CefRefPtr<CefBrowser> browser)
     : browser_(std::move(browser)) {}
@@ -28,13 +62,31 @@ ScenaApp::ScenaApp(std::string widevine_dir, bool dark_mode)
 
 void ScenaApp::OnBeforeCommandLineProcessing(const CefString& /*process_type*/,
                                              CefRefPtr<CefCommandLine> command_line) {
-    // Enable Wayland/headless-friendly OSR rendering without requiring X11 parent windows.
-    command_line->AppendSwitchWithValue("ozone-platform", "headless");
-    command_line->AppendSwitch("disable-gpu-compositing");
-    command_line->AppendSwitch("use-gl=angle");
-    command_line->AppendSwitch("use-angle=swiftshader-webgl");
-    command_line->AppendSwitch("enable-unsafe-swiftshader");
-    command_line->AppendSwitch("no-sandbox");
+    const char* wayland = std::getenv("WAYLAND_DISPLAY");
+    const char* x11 = std::getenv("DISPLAY");
+    const char* force_sw_env = std::getenv("SCENA_CEF_FORCE_SOFTWARE");
+    bool has_wayland = (wayland && *wayland);
+    bool has_x11 = (x11 && *x11);
+    bool force_sw = (force_sw_env && std::string(force_sw_env) == "1");
+    bool use_sw = scena::policy::should_use_swiftshader(has_wayland, has_x11, has_dri_render_node(), force_sw);
+
+    if (use_sw) {
+        // Headless/software fallback when no GPU/EGL display is available.
+        command_line->AppendSwitchWithValue("ozone-platform", "headless");
+        command_line->AppendSwitch("disable-gpu-compositing");
+        command_line->AppendSwitch("use-gl=angle");
+        command_line->AppendSwitch("use-angle=swiftshader-webgl");
+        command_line->AppendSwitch("enable-unsafe-swiftshader");
+    } else {
+        // Native GPU/EGL display path (Wayland preferred when active).
+        command_line->AppendSwitchWithValue("ozone-platform", has_wayland ? "wayland" : "x11");
+        command_line->AppendSwitchWithValue("use-gl", "angle");
+        command_line->AppendSwitchWithValue("use-angle", "gl-egl");
+        command_line->AppendSwitch("ignore-gpu-blocklist");
+    }
+    if (!has_suid_sandbox()) {
+        command_line->AppendSwitch("no-sandbox");
+    }
     command_line->AppendSwitch("disable-dev-shm-usage");
     command_line->AppendSwitchWithValue("autoplay-policy", "no-user-gesture-required");
     if (dark_mode_) {

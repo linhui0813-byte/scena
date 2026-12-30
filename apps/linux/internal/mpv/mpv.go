@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"sync"
 	"unsafe"
 
 	"codeberg.org/puregotk/purego"
@@ -18,12 +19,15 @@ const (
 	mpvFormatInt64  int32 = 4
 	mpvFormatDouble int32 = 5
 
-	mpvRenderParamInvalid   int32 = 0
-	mpvRenderParamAPIType   int32 = 1
-	mpvRenderParamSWSize    int32 = 17
-	mpvRenderParamSWFormat  int32 = 18
-	mpvRenderParamSWStride  int32 = 19
-	mpvRenderParamSWPointer int32 = 20
+	mpvRenderParamInvalid          int32 = 0
+	mpvRenderParamAPIType          int32 = 1
+	mpvRenderParamOpenGLInitParams int32 = 2
+	mpvRenderParamOpenGLFBO        int32 = 3
+	mpvRenderParamFlipY            int32 = 4
+	mpvRenderParamSWSize           int32 = 17
+	mpvRenderParamSWFormat         int32 = 18
+	mpvRenderParamSWStride         int32 = 19
+	mpvRenderParamSWPointer        int32 = 20
 
 	mpvRenderUpdateFrame uint64 = 1 << 0
 
@@ -33,7 +37,98 @@ const (
 
 	mpvEndFileReasonEOF   int32 = 0
 	mpvEndFileReasonError int32 = 4
+
+	glFramebufferBinding uint32 = 0x8CA6
 )
+
+// mpvOpenGLInitParams matches C struct mpv_opengl_init_params.
+type mpvOpenGLInitParams struct {
+	GetProcAddress    uintptr
+	GetProcAddressCtx uintptr
+}
+
+// mpvOpenGLFBO matches C struct mpv_opengl_fbo.
+type mpvOpenGLFBO struct {
+	FBO            int32
+	W              int32
+	H              int32
+	InternalFormat int32
+}
+
+var (
+	glLoadOnce       sync.Once
+	glLoadErr        error
+	glProcCB         uintptr
+	eglGetProcAddr   func(name string) uintptr
+	glxGetProcAddr   func(name string) uintptr
+	glGetIntegervFn  func(pname uint32, data *int32)
+	glSymLibs        []uintptr
+)
+
+func loadGLLoader() error {
+	glLoadOnce.Do(func() {
+		if lib, err := purego.Dlopen("libEGL.so.1", purego.RTLD_NOW|purego.RTLD_GLOBAL); err == nil {
+			glSymLibs = append(glSymLibs, lib)
+			if sym, err := purego.Dlsym(lib, "eglGetProcAddress"); err == nil && sym != 0 {
+				purego.RegisterFunc(&eglGetProcAddr, sym)
+			}
+		}
+		if lib, err := purego.Dlopen("libGL.so.1", purego.RTLD_NOW|purego.RTLD_GLOBAL); err == nil {
+			glSymLibs = append(glSymLibs, lib)
+			if sym, err := purego.Dlsym(lib, "glXGetProcAddressARB"); err == nil && sym != 0 {
+				purego.RegisterFunc(&glxGetProcAddr, sym)
+			}
+			if sym, err := purego.Dlsym(lib, "glGetIntegerv"); err == nil && sym != 0 {
+				purego.RegisterFunc(&glGetIntegervFn, sym)
+			}
+		}
+		if lib, err := purego.Dlopen("libGLESv2.so.2", purego.RTLD_NOW|purego.RTLD_GLOBAL); err == nil {
+			glSymLibs = append(glSymLibs, lib)
+			if glGetIntegervFn == nil {
+				if sym, err := purego.Dlsym(lib, "glGetIntegerv"); err == nil && sym != 0 {
+					purego.RegisterFunc(&glGetIntegervFn, sym)
+				}
+			}
+		}
+		if eglGetProcAddr == nil && glxGetProcAddr == nil {
+			glLoadErr = errors.New("neither eglGetProcAddress nor glXGetProcAddressARB available")
+			return
+		}
+		glProcCB = purego.NewCallback(func(_ uintptr, namePtr uintptr) uintptr {
+			name := goStringFromCPtr(namePtr)
+			if name == "" {
+				return 0
+			}
+			if eglGetProcAddr != nil {
+				if addr := eglGetProcAddr(name); addr != 0 {
+					return addr
+				}
+			}
+			if glxGetProcAddr != nil {
+				if addr := glxGetProcAddr(name); addr != 0 {
+					return addr
+				}
+			}
+			for _, lib := range glSymLibs {
+				if sym, err := purego.Dlsym(lib, name); err == nil && sym != 0 {
+					return sym
+				}
+			}
+			return 0
+		})
+	})
+	return glLoadErr
+}
+
+// CurrentGLFramebuffer returns the active OpenGL framebuffer binding ID.
+func CurrentGLFramebuffer() int32 {
+	if err := loadGLLoader(); err != nil || glGetIntegervFn == nil {
+		return 0
+	}
+	var fbo int32
+	glGetIntegervFn(glFramebufferBinding, &fbo)
+	return fbo
+}
 
 // mpvEvent matches C struct mpv_event { mpv_event_id event_id; int error; uint64_t reply_userdata; void *data; }.
 type mpvEvent struct {

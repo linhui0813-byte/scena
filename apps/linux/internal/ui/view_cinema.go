@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/puregotk/puregotk/v4/gdk"
 	"codeberg.org/puregotk/puregotk/v4/glib"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
@@ -25,7 +24,7 @@ type CinemaView struct {
 	mw              *MainWindow
 	player          *mpv.Player
 	playerErr       string
-	picture         *gtk.Picture
+	surface         *VideoSurface
 	subLabel        *gtk.Label
 	titleLabel      *gtk.Label
 	timeLabel       *gtk.Label
@@ -73,7 +72,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 		mw:  mw,
 	}
 
-	if p, err := mpv.New(960, 540); err != nil {
+	if p, err := mpv.NewCore(960, 540); err != nil {
 		v.playerErr = err.Error()
 	} else {
 		v.player = p
@@ -126,12 +125,8 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	overlay.SetVexpand(true)
 	overlay.SetHexpand(true)
 
-	pic := gtk.NewPicture()
-	pic.SetCanShrink(true)
-	pic.SetHexpand(true)
-	pic.SetVexpand(true)
-	pic.SetContentFit(gtk.ContentFitContainValue)
-	v.picture = pic
+	surface := NewVideoSurface(v.player)
+	v.surface = surface
 
 	// Double-click toggles fullscreen cleanly.
 	dbl := gtk.NewGestureClick()
@@ -146,9 +141,9 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 		}
 	}
 	dbl.ConnectPressed(&v.onDblClick)
-	pic.AddController(&dbl.EventController)
+	surface.Stack.AddController(&dbl.EventController)
 
-	overlay.SetChild(&pic.Widget)
+	overlay.SetChild(&surface.Stack.Widget)
 
 	subLbl := gtk.NewLabel("")
 	subLbl.AddCssClass("scena-subtitle-overlay")
@@ -660,18 +655,10 @@ func (v *CinemaView) tick() {
 }
 
 func (v *CinemaView) renderOnce(force bool) {
-	if v.player == nil {
+	if v.player == nil || v.surface == nil {
 		return
 	}
-	rgba, w, h, stride, ok := v.player.RenderFrame(force)
-	if !ok || len(rgba) == 0 || w <= 0 || h <= 0 {
-		return
-	}
-	bytes := glib.NewBytes(rgba, uint(len(rgba)))
-	tex := gdk.NewMemoryTexture(int32(w), int32(h), gdk.MemoryR8g8b8a8Value, bytes, uint(stride))
-	v.picture.SetPaintable(tex)
-	tex.Unref()
-	bytes.Unref()
+	v.surface.Present(force)
 }
 
 func (v *CinemaView) Close() {

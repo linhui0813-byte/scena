@@ -145,6 +145,17 @@ int main() {
     CHECK(!scena::policy::should_emit_main_nav(false, true));
     CHECK(!scena::policy::should_emit_main_nav(true, false));
 
-    std::cout << "OK: scena_cef_helper_tests passed (13/13 CHECK groups, NDEBUG-safe)." << std::endl;
+    // 14. HiDPI scale factor & GPU vs SwiftShader selection.
+    CHECK(scena::ipc::extract_json_double(R"({"scaleFactor":2.5})", "scaleFactor", 1.0) == 2.5);
+    CHECK(scena::policy::clamp_scale_factor(0.0) == 1.0f);
+    CHECK(scena::policy::clamp_scale_factor(2.0) == 2.0f);
+    CHECK(scena::policy::clamp_scale_factor(8.0) == 4.0f);
+    CHECK(!scena::policy::should_use_swiftshader(true, false, true, false));
+    CHECK(!scena::policy::should_use_swiftshader(false, true, true, false));
+    CHECK(scena::policy::should_use_swiftshader(true, false, true, true));
+    CHECK(scena::policy::should_use_swiftshader(false, false, true, false));
+    CHECK(scena::policy::should_use_swiftshader(true, false, false, false));
+
+    std::cout << "OK: scena_cef_helper_tests passed (14/14 CHECK groups, NDEBUG-safe)." << std::endl;
     return 0;
 }
