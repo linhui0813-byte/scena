@@ -34,6 +34,9 @@ public sealed class LibraryViewModel : ObservableObject
     public ObservableCollection<string> SelectedGenreChips { get; } = [];
     public ObservableCollection<string> SelectedTagChips { get; } = [];
     public ObservableCollection<string> SelectedCastChips { get; } = [];
+    public ObservableCollection<WatchAvailabilityProvider> AvailableProviders { get; } = [];
+    private CancellationTokenSource? _ratingsCts;
+    private ContextualRatingState? _selectedRatings;
 
     public string SelectedFilter
     {
@@ -124,9 +127,82 @@ public sealed class LibraryViewModel : ObservableObject
                 OnPropertyChanged(nameof(SelectedHasCast));
                 OnPropertyChanged(nameof(SelectedHasPlot));
                 OnPropertyChanged(nameof(SelectedHasImdb));
+                OnPropertyChanged(nameof(SelectedHasProviders));
                 OnPropertyChanged(nameof(SelectedIsWatched));
                 OnPropertyChanged(nameof(SelectedMarkWatchedLabel));
+                _ = ResolveSelectedRatingsAsync(value);
             }
+        }
+    }
+
+    public bool SelectedHasProviders => AvailableProviders.Count > 0;
+    public ContextualRatingState? SelectedRatings => _selectedRatings;
+    public Action<ContextualRatingState?>? ContextualRatingsChanged { get; set; }
+
+    public Task<IReadOnlyList<RatingsSearchCandidate>> SearchFixMatchAsync(string query, CancellationToken ct = default)
+    {
+        string kind = SelectedItem?.Kind == "episode" ? "tv" : "movie";
+        return _services.Ratings.SearchMatchesAsync(query, kind, SelectedItem?.Year, ct);
+    }
+
+    private async Task ResolveSelectedRatingsAsync(LocalMediaItem? item)
+    {
+        _ratingsCts?.Cancel();
+        _ratingsCts = null;
+        AvailableProviders.Clear();
+        OnPropertyChanged(nameof(SelectedHasProviders));
+
+        if (item is null)
+        {
+            _selectedRatings = null;
+            ContextualRatingsChanged?.Invoke(null);
+            return;
+        }
+
+        // Immediately publish synchronous local IMDb / pin snapshot so UI feels instant.
+        var pin = _services.Ratings.GetPin(LocalLibraryService.BuildPinSubjectKey(item.FilePath));
+        var quick = new ContextualRatingState(
+            Title: item.DisplayTitle,
+            Year: item.Year,
+            ImdbId: pin?.ImdbId ?? item.ImdbId,
+            ImdbRating: item.ImdbRating,
+            ImdbVotes: item.ImdbVotes,
+            DoubanId: pin?.DoubanId,
+            DoubanRating: pin?.DoubanScore,
+            DoubanVotes: pin?.DoubanVotes,
+            DoubanSearchUrl: RatingsUrlHelper.BuildDoubanSearchUrl(item.DisplayTitle, null),
+            Providers: []);
+        _selectedRatings = quick;
+        ContextualRatingsChanged?.Invoke(quick);
+
+        var cts = new CancellationTokenSource();
+        _ratingsCts = cts;
+        try
+        {
+            var resolved = await _services.Ratings.ResolveMediaRatingsAsync(
+                title: item.DisplayTitle,
+                year: item.Year,
+                kind: item.Kind == "episode" ? "tv" : "movie",
+                knownImdbId: item.ImdbId,
+                knownTmdbId: item.TmdbId,
+                subjectPinKey: LocalLibraryService.BuildPinSubjectKey(item.FilePath),
+                ct: cts.Token);
+            if (cts.IsCancellationRequested || SelectedItem?.FilePath != item.FilePath) return;
+            _selectedRatings = resolved;
+            AvailableProviders.Clear();
+            foreach (var p in resolved.Providers)
+            {
+                AvailableProviders.Add(p);
+            }
+            OnPropertyChanged(nameof(SelectedHasProviders));
+            ContextualRatingsChanged?.Invoke(resolved);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            // Keep synchronous quick snapshot on transient network failure.
         }
     }
 

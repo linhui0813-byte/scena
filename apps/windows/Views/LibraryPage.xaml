@@ -497,6 +497,34 @@
                                            Visibility="{x:Bind BoolToVisibility(ViewModel.SelectedHasPlot), Mode=OneWay}" />
 
                                 <StackPanel Spacing="{StaticResource ScenaSpaceXs}"
+                                            Visibility="{x:Bind BoolToVisibility(ViewModel.SelectedHasProviders), Mode=OneWay}"
+                                            AutomationProperties.AutomationId="LibraryAvailableOnSection">
+                                    <TextBlock x:Name="AvailableOnHeaderText" Text="" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    <ItemsControl ItemsSource="{x:Bind ViewModel.AvailableProviders, Mode=OneWay}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <local:WrapPanel HorizontalSpacing="6" VerticalSpacing="6" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="services:WatchAvailabilityProvider">
+                                                <Button Tag="{x:Bind}"
+                                                        Click="AvailableProviderButton_Click"
+                                                        Padding="8,4"
+                                                        CornerRadius="{StaticResource ControlCornerRadius}"
+                                                        AutomationProperties.AutomationId="LibraryAvailableProviderButton"
+                                                        AutomationProperties.Name="{x:Bind A11yName}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                        <local:ChannelIconView Slug="{x:Bind IconSlug}" IconSize="13" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{x:Bind DisplayChipText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <StackPanel Spacing="{StaticResource ScenaSpaceXs}"
                                             Visibility="{x:Bind BoolToVisibility(ViewModel.SelectedHasGenres), Mode=OneWay}">
                                     <TextBlock x:Name="GenresHeaderText" Text="" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                     <ItemsControl ItemsSource="{x:Bind ViewModel.SelectedGenreChips, Mode=OneWay}">

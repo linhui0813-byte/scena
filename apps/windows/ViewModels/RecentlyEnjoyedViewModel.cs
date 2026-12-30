@@ -5,8 +5,11 @@ using Scena.Windows.Services;
 
 namespace Scena.Windows.ViewModels;
 
-public sealed class HistoryCardItem
+public sealed class HistoryCardItem : ObservableObject
 {
+    private string? _artworkUrl;
+    private string _imdbBadge = string.Empty;
+
     public string Id { get; init; } = string.Empty;
     public string Title { get; init; } = string.Empty;
     public string Subtitle { get; init; } = string.Empty;
@@ -20,11 +23,35 @@ public sealed class HistoryCardItem
     public bool IsCompleted { get; init; }
     public bool IsLocalFile { get; init; }
     public double? ResumePositionSeconds => WatchHistoryService.ResolveResumePosition(PositionSeconds, IsCompleted);
-    public string? ArtworkUrl { get; init; }
+    public string? ArtworkUrl
+    {
+        get => _artworkUrl;
+        set
+        {
+            if (SetProperty(ref _artworkUrl, value))
+            {
+                OnPropertyChanged(nameof(HasArtwork));
+                OnPropertyChanged(nameof(ShowLandscapeArtwork));
+                OnPropertyChanged(nameof(ShowPosterArtwork));
+                OnPropertyChanged(nameof(ShowSquareArtwork));
+                OnPropertyChanged(nameof(ShowEmblemFallback));
+            }
+        }
+    }
     public string CoverAspect { get; init; } = "landscape";
     public string CategoryGroup { get; init; } = "watching";
     public string RelativeTime { get; init; } = string.Empty;
-    public string ImdbBadge { get; init; } = string.Empty;
+    public string ImdbBadge
+    {
+        get => _imdbBadge;
+        set
+        {
+            if (SetProperty(ref _imdbBadge, value))
+            {
+                OnPropertyChanged(nameof(HasImdbBadge));
+            }
+        }
+    }
     public bool HasImdbBadge => !string.IsNullOrEmpty(ImdbBadge);
     public double ProgressFraction =>
         !IsCompleted && DurationSeconds is > 0 && PositionSeconds is > 0
@@ -315,6 +342,7 @@ public sealed class RecentlyEnjoyedViewModel : ObservableObject
         OnPropertyChanged(nameof(HasEntries));
         OnPropertyChanged(nameof(IsHistoryPaused));
         IsEmpty = Items.Count == 0;
+        EnrichCardsAsync(Items.ToList(), Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
     }
 
     private static string? FindLocalPosterFallback(string filePath)
@@ -342,19 +370,57 @@ public sealed class RecentlyEnjoyedViewModel : ObservableObject
         }
     }
 
+    private CancellationTokenSource? _enrichCts;
+
+    private void EnrichCardsAsync(IReadOnlyList<HistoryCardItem> snapshot, Microsoft.UI.Dispatching.DispatcherQueue? dispatcher)
+    {
+        _enrichCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _enrichCts = cts;
+        var targets = snapshot
+            .Where(c => c.CategoryGroup == "watching" && (string.IsNullOrWhiteSpace(c.ImdbBadge) || !c.HasArtwork))
+            .Take(16)
+            .ToList();
+        if (targets.Count == 0) return;
+
+        _ = Task.Run(async () =>
+        {
+            foreach (var card in targets)
+            {
+                if (cts.IsCancellationRequested) break;
+                try
+                {
+                    var (posterUrl, rating) = await _services.Ratings.TryEnrichPosterAndRatingAsync(card.Title, card.ResumeTarget, ct: cts.Token);
+                    if (cts.IsCancellationRequested) break;
+                    if (!string.IsNullOrWhiteSpace(posterUrl) || rating is > 0)
+                    {
+                        void Apply()
+                        {
+                            if (!string.IsNullOrWhiteSpace(posterUrl) && !card.HasArtwork)
+                                card.ArtworkUrl = posterUrl;
+                            if (rating is > 0 && string.IsNullOrWhiteSpace(card.ImdbBadge))
+                                card.ImdbBadge = $"IMDb {rating.Value:0.0}";
+                        }
+                        if (dispatcher is not null) dispatcher.TryEnqueue(Apply);
+                        else Apply();
+                    }
+                }
+                catch { }
+            }
+        }, cts.Token);
+    }
+
     private string ResolveImdbBadge(WatchHistoryEntry entry, ChannelInfo? channel)
     {
-        if (channel is not { MediaKind: "movie_or_tv" })
+        string? imdbId = RatingsUrlHelper.ExtractImdbId(entry.ResumeTarget);
+        if (imdbId is null)
         {
             return string.Empty;
         }
-        if (entry.ResumeTarget.Contains("imdb.com/title/tt", StringComparison.OrdinalIgnoreCase))
+        var res = _services.Ratings.LookupIMDb(imdbId);
+        if (res.Found && res.Record is not null)
         {
-            var res = _services.Ratings.LookupIMDb(entry.ResumeTarget);
-            if (res.Found && res.Record is not null)
-            {
-                return $"IMDb {res.Record.Rating:0.0}";
-            }
+            return $"IMDb {res.Record.Rating:0.0}";
         }
         return string.Empty;
     }

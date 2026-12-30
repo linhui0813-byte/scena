@@ -64,15 +64,13 @@ public sealed partial class MainWindow : Window
 
         InitializeComponent();
         AppTitleBar.Title = LocalizedStrings.Get("app_name", "Scena");
-        DoubanPillText.Text = LocalizedStrings.Get("inspector_ratingDouban", "Douban");
         StartupInfoBar.Title = LocalizedStrings.Get("settings_tab_diagnostics", "Diagnostics");
-        ToolTipService.SetToolTip(DoubanPillButton, LocalizedStrings.Get("settings_ratings_douban_showInToolbar", "Show in toolbar"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
             DoubanPillButton,
             LocalizedStrings.Get("inspector_ratingDouban", "Douban"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
             ImdbPillButton,
-            LocalizedStrings.Get("settings_ratingsImdbSection", "IMDb Ratings Index"));
+            LocalizedStrings.Get("inspector_ratingIMDb", "IMDb"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
             NavView,
             LocalizedStrings.Get("nav_toggleSidebar", "Main Navigation"));
@@ -161,6 +159,7 @@ public sealed partial class MainWindow : Window
 
         PopulateNavigationItems();
         NavigateToRoute(_initialOptions.Route, _initialOptions.ChannelSlug, _initialOptions.SettingsTabIndex);
+        _ = Task.Run(() => _services.Ratings.MaybeAutoRefreshImdbWeeklyAsync());
     }
 
     private void RestoreWindowFromTray()
@@ -697,6 +696,10 @@ public sealed partial class MainWindow : Window
 
     private void SyncChromeFromActivePage(object? content, object? parameter)
     {
+        if (ContentFrame.Content is not (LibraryPage or CinemaStagePage or WebChannelStagePage))
+        {
+            ViewModel.SetContextualRatings(null);
+        }
         switch (content)
         {
             case RecentlyEnjoyedPage:
@@ -768,6 +771,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    public void SetContextualRatings(ContextualRatingState? state)
+    {
+        ViewModel.SetContextualRatings(state);
+    }
+
     public void OnRatingsChanged()
     {
         ViewModel.RefreshRatingsPills();
@@ -795,8 +803,31 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ImdbPillButton_Click(object sender, RoutedEventArgs e) => NavigateToSettings(5);
-    private void DoubanPillButton_Click(object sender, RoutedEventArgs e) => NavigateToSettings(5);
+    private void ImdbPillButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.ContextualRatings is { } ctx)
+        {
+            OpenChannelByPluginIdOrUrl("com.scenaplayer.plugin.imdb", ctx.ImdbTargetUrl);
+        }
+        else
+        {
+            NavigateToSettings(5);
+        }
+    }
+
+    private void DoubanPillButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.ContextualRatings is { } ctx
+            && Uri.TryCreate(ctx.DoubanTargetUrl, UriKind.Absolute, out var uri)
+            && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            _ = global::Windows.System.Launcher.LaunchUriAsync(uri);
+        }
+        else
+        {
+            NavigateToSettings(5);
+        }
+    }
 
     private void SearchAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {

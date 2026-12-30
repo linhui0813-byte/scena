@@ -181,11 +181,54 @@
                         </ctk:SettingsExpander.Items>
                     </ctk:SettingsExpander>
 
-                    <ctk:SettingsExpander x:Name="SubtitleStudioExpander" Header="" Description="" IsExpanded="False">
+                    <ctk:SettingsExpander x:Name="SubtitleStudioExpander" Header="" Description="" IsExpanded="True">
                         <ctk:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE7F0;" />
                         </ctk:SettingsExpander.HeaderIcon>
                         <ctk:SettingsExpander.Items>
+                            <!-- Live Gradient Subtitle Studio Preview Canvas -->
+                            <ctk:SettingsCard x:Name="SubPreviewCard" Header="" Description="">
+                                <Border x:Name="SubStudioPreviewCanvas"
+                                        Width="320"
+                                        Height="{StaticResource ScenaSpaceSubtitlePreviewHeight}"
+                                        CornerRadius="{StaticResource ScenaCornerTile}"
+                                        BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                                        BorderThickness="1"
+                                        RequestedTheme="Dark"
+                                        AutomationProperties.AutomationId="SubtitleStudioPreviewCanvas">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="{ThemeResource ScenaColorIconIndigoTop}" Offset="0.0" />
+                                            <GradientStop Color="{ThemeResource ScenaColorIconIndigoBottom}" Offset="1.0" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <Grid Padding="12">
+                                        <Border x:Name="SubStudioPreviewPill"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Bottom"
+                                                Margin="0,0,0,8"
+                                                Padding="12,5"
+                                                CornerRadius="{StaticResource ScenaCornerSubtitle}"
+                                                Background="{ThemeResource ScenaCinemaScrimBrush}"
+                                                BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                                                BorderThickness="1">
+                                            <StackPanel Spacing="2" HorizontalAlignment="Center">
+                                                <TextBlock x:Name="SubStudioPreviewPrimary"
+                                                           Text="We'll always have this moment."
+                                                           FontSize="15"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{ThemeResource ScenaCinemaTextBrush}"
+                                                           TextAlignment="Center" />
+                                                <TextBlock x:Name="SubStudioPreviewSecondary"
+                                                           Text="我们总会拥有这一刻。"
+                                                           FontSize="12"
+                                                           Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
+                                                           TextAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </ctk:SettingsCard>
                             <ctk:SettingsCard x:Name="SubFontSizeCard" Header="">
                                 <Slider Width="{StaticResource ScenaDimSliderWidth}" Minimum="14" Maximum="72" StepFrequency="2"
                                         Value="{x:Bind ViewModel.SubtitleFontSize, Mode=TwoWay}"
@@ -439,25 +482,138 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- Tab 5: Ratings (IMDb gzip import, Douban opt-in, Cache maintenance) -->
+            <!-- Tab 5: Ratings (One-Click IMDb Download, TMDb, Douban opt-in & Circuit Breaker, Cache maintenance) -->
             <ScrollViewer x:Name="RatingsPanel" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel Spacing="{StaticResource ScenaDimTen}">
-                    <ctk:SettingsCard x:Name="ImdbIndexCard" Header="" Description="{x:Bind ViewModel.ImdbStatusSummary, Mode=OneWay}" AutomationProperties.AutomationId="ImdbStatusSettingsCard">
-                        <Button x:Name="ImportImdbButton"
-                                Click="ImportImdbButton_Click"
+                    <ctk:SettingsExpander x:Name="ImdbIndexExpander" Header="" Description="{x:Bind ViewModel.ImdbStatusSummary, Mode=OneWay}" IsExpanded="True" AutomationProperties.AutomationId="ImdbStatusSettingsCard">
+                        <ctk:SettingsExpander.HeaderIcon>
+                            <local:ChannelIconView Slug="imdb" IconSize="18" />
+                        </ctk:SettingsExpander.HeaderIcon>
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
+                            <Button x:Name="DownloadImdbButton"
+                                    Click="DownloadImdbButton_Click"
+                                    Content=""
+                                    IsEnabled="{x:Bind InvertBool(ViewModel.IsImportingImdb), Mode=OneWay}"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    AutomationProperties.AutomationId="DownloadImdbDatasetButton"
+                                    AutomationProperties.Name="Download IMDb ratings dataset" />
+                            <Button x:Name="ImportImdbButton"
+                                    Click="ImportImdbButton_Click"
+                                    Content=""
+                                    IsEnabled="{x:Bind InvertBool(ViewModel.IsImportingImdb), Mode=OneWay}"
+                                    AutomationProperties.AutomationId="ImportImdbGzipButton"
+                                    AutomationProperties.Name="Import IMDb ratings gzip file" />
+                        </StackPanel>
+                        <ctk:SettingsExpander.Items>
+                            <ctk:SettingsCard x:Name="ImdbProgressCard" Visibility="{x:Bind BoolToVisibility(ViewModel.IsImportingImdb), Mode=OneWay}" Header="">
+                                <ProgressBar Width="{StaticResource ScenaDimSliderWidth}"
+                                             Minimum="0"
+                                             Maximum="100"
+                                             Value="{x:Bind ViewModel.ImdbDownloadProgress, Mode=OneWay}"
+                                             AutomationProperties.AutomationId="ImdbDownloadProgressBar" />
+                            </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="ImdbWeeklyRefreshCard" Header="" Description="">
+                                <ToggleSwitch IsOn="{x:Bind ViewModel.ImdbAutoRefreshWeekly, Mode=TwoWay}"
+                                              AutomationProperties.AutomationId="ImdbWeeklyRefreshToggle"
+                                              AutomationProperties.Name="Auto-refresh IMDb index weekly" />
+                            </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="ImdbPathCard" Header="" Description="{x:Bind ViewModel.ImdbPathText, Mode=OneWay}" />
+                        </ctk:SettingsExpander.Items>
+                    </ctk:SettingsExpander>
+
+                    <ctk:SettingsExpander x:Name="TmdbExpander" Header="" Description="{x:Bind ViewModel.TmdbStatusSummary, Mode=OneWay}" IsExpanded="True" AutomationProperties.AutomationId="TmdbSettingsExpander">
+                        <ctk:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE8B2;" />
+                        </ctk:SettingsExpander.HeaderIcon>
+                        <ctk:SettingsExpander.Items>
+                            <ctk:SettingsCard x:Name="TmdbApiKeyCard" Header="" Description="">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
+                                    <PasswordBox x:Name="TmdbApiKeyBox"
+                                                 Width="210"
+                                                 PlaceholderText="v3 key or v4 Bearer token"
+                                                 AutomationProperties.AutomationId="TmdbApiKeyPasswordBox"
+                                                 AutomationProperties.Name="TMDb API key or Bearer token" />
+                                    <Button x:Name="SaveTmdbKeyButton"
+                                            Click="SaveTmdbKeyButton_Click"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Content=""
+                                            AutomationProperties.AutomationId="SaveTmdbKeyButton"
+                                            AutomationProperties.Name="Save TMDb key" />
+                                    <Button x:Name="ClearTmdbKeyButton"
+                                            Click="ClearTmdbKeyButton_Click"
+                                            IsEnabled="{x:Bind ViewModel.HasTmdbKey, Mode=OneWay}"
+                                            Content=""
+                                            AutomationProperties.AutomationId="ClearTmdbKeyButton"
+                                            AutomationProperties.Name="Clear TMDb key" />
+                                </StackPanel>
+                            </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="TmdbLanguageCard" Header="">
+                                <ComboBox x:Name="TmdbLanguageCombo"
+                                          MinWidth="{StaticResource ScenaDimRegionMinWidth}"
+                                          SelectionChanged="TmdbLanguageCombo_SelectionChanged"
+                                          AutomationProperties.AutomationId="TmdbLanguageCombo"
+                                          AutomationProperties.Name="TMDb metadata language">
+                                    <ComboBoxItem x:Name="TmdbLangAutoItem" Content="Auto" Tag="auto" />
+                                    <ComboBoxItem Content="English (en-US)" Tag="en-US" />
+                                    <ComboBoxItem Content="简体中文 (zh-CN)" Tag="zh-CN" />
+                                    <ComboBoxItem Content="繁體中文 (zh-TW)" Tag="zh-TW" />
+                                    <ComboBoxItem Content="日本語 (ja-JP)" Tag="ja-JP" />
+                                </ComboBox>
+                            </ctk:SettingsCard>
+                        </ctk:SettingsExpander.Items>
+                    </ctk:SettingsExpander>
+
+                    <ctk:SettingsExpander x:Name="DoubanExpander" Header="" Description="{x:Bind ViewModel.DoubanBreakerSummary, Mode=OneWay}" IsExpanded="True" AutomationProperties.AutomationId="DoubanSettingsExpander">
+                        <ctk:SettingsExpander.HeaderIcon>
+                            <local:ChannelIconView Slug="douban" IconSize="18" />
+                        </ctk:SettingsExpander.HeaderIcon>
+                        <Button x:Name="ResetDoubanBreakerButton"
+                                Click="ResetDoubanBreakerButton_Click"
+                                Visibility="{x:Bind BoolToVisibility(ViewModel.IsDoubanBreakerTripped), Mode=OneWay}"
                                 Content=""
-                                IsEnabled="{x:Bind InvertBool(ViewModel.IsImportingImdb), Mode=OneWay}"
-                                Style="{StaticResource AccentButtonStyle}"
-                                AutomationProperties.AutomationId="ImportImdbGzipButton"
-                                AutomationProperties.Name="Import IMDb ratings gzip file" />
-                    </ctk:SettingsCard>
-                    <ctk:SettingsCard x:Name="ImdbPathCard" Header="" Description="{x:Bind ViewModel.ImdbPathText, Mode=OneWay}" />
-                    <ctk:SettingsCard x:Name="DoubanPillCard" Header="" Description="">
-                        <ToggleSwitch IsOn="{x:Bind ViewModel.DoubanEnabled, Mode=TwoWay}" AutomationProperties.AutomationId="DoubanRatingsToggle" AutomationProperties.Name="Show Douban pill in title bar" />
-                    </ctk:SettingsCard>
-                    <ctk:SettingsCard x:Name="DoubanLookupCard" Header="" Description="">
-                        <ToggleSwitch IsOn="{x:Bind ViewModel.DoubanLookupEnabled, Mode=TwoWay}" AutomationProperties.AutomationId="DoubanLookupToggle" AutomationProperties.Name="Enable opt-in Douban lookup" />
-                    </ctk:SettingsCard>
+                                AutomationProperties.AutomationId="ResetDoubanBreakerButton"
+                                AutomationProperties.Name="Reset Douban circuit breaker" />
+                        <ctk:SettingsExpander.Items>
+                            <ctk:SettingsCard x:Name="DoubanPillCard" Header="" Description="">
+                                <ToggleSwitch IsOn="{x:Bind ViewModel.DoubanEnabled, Mode=TwoWay}"
+                                              AutomationProperties.AutomationId="DoubanRatingsToggle"
+                                              AutomationProperties.Name="Show Douban pill in title bar" />
+                            </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="DoubanLookupCard" Header="" Description="">
+                                <ToggleSwitch IsOn="{x:Bind ViewModel.DoubanLookupEnabled, Mode=TwoWay}"
+                                              AutomationProperties.AutomationId="DoubanLookupToggle"
+                                              AutomationProperties.Name="Enable opt-in Douban lookup" />
+                            </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="DoubanEndpointCard" Header="" Description="">
+                                <TextBox Width="260"
+                                         PlaceholderText="https://movie.douban.com/j/subject_suggest"
+                                         Text="{x:Bind ViewModel.DoubanCustomEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.AutomationId="DoubanEndpointTextBox"
+                                         AutomationProperties.Name="Custom Douban HTTPS endpoint" />
+                            </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="DoubanTokenCard" Header="" Description="">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
+                                    <PasswordBox x:Name="DoubanTokenBox"
+                                                 Width="180"
+                                                 PlaceholderText="Optional Bearer token"
+                                                 AutomationProperties.AutomationId="DoubanTokenPasswordBox"
+                                                 AutomationProperties.Name="Douban Bearer token" />
+                                    <Button x:Name="SaveDoubanTokenButton"
+                                            Click="SaveDoubanTokenButton_Click"
+                                            Content=""
+                                            AutomationProperties.AutomationId="SaveDoubanTokenButton"
+                                            AutomationProperties.Name="Save Douban token" />
+                                    <Button x:Name="ClearDoubanTokenButton"
+                                            Click="ClearDoubanTokenButton_Click"
+                                            IsEnabled="{x:Bind ViewModel.HasDoubanToken, Mode=OneWay}"
+                                            Content=""
+                                            AutomationProperties.AutomationId="ClearDoubanTokenButton"
+                                            AutomationProperties.Name="Clear Douban token" />
+                                </StackPanel>
+                            </ctk:SettingsCard>
+                        </ctk:SettingsExpander.Items>
+                    </ctk:SettingsExpander>
+
                     <ctk:SettingsCard x:Name="RatingsCacheMaintCard" Header="" Description="">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
                             <Button x:Name="ClearExpiredCacheButton" Click="ClearExpiredCacheButton_Click" Content="" AutomationProperties.AutomationId="ClearExpiredCacheButton" AutomationProperties.Name="Clear expired ratings cache" />

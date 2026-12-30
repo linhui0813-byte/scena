@@ -31,6 +31,21 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         InitializeComponent();
         ApplyLocalization();
         SyncCombosFromViewModel();
+        ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(SettingsViewModel.SubtitleFontFamily)
+                or nameof(SettingsViewModel.SubtitleFontSize)
+                or nameof(SettingsViewModel.SubtitleFontWeight)
+                or nameof(SettingsViewModel.SubtitleTextColor)
+                or nameof(SettingsViewModel.SubtitleBackdropStyle)
+                or nameof(SettingsViewModel.SubtitleVerticalPosition)
+                or nameof(SettingsViewModel.SubtitleVerticalMarginPercent)
+                or nameof(SettingsViewModel.SecondarySubtitleTopAnchored))
+            {
+                UpdateSubtitlePreview();
+            }
+        };
+        UpdateSubtitlePreview();
     }
 
     private void ApplyLocalization()
@@ -89,6 +104,8 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         AudioDelayCard.Header = LocalizedStrings.Get("audio_delay", zh ? "音频延迟 (ms)" : "Audio Delay (ms)");
         SubtitleStudioExpander.Header = LocalizedStrings.Get("subtitle_studioTitle", zh ? "字幕工坊" : "Subtitle Studio");
         SubtitleStudioExpander.Description = zh ? "自定义字体、字号、粗细、颜色、背景样式与位置。" : "Customize font family, size, weight, color, backdrop style, and position.";
+        SubPreviewCard.Header = LocalizedStrings.IsChinese ? "实时预览" : "Live Preview";
+        SubPreviewCard.Description = LocalizedStrings.IsChinese ? "更改立即反映在影院双语字幕中。" : "Updates reflect live on the Cinema dual-subtitle stage.";
         SubFontSizeCard.Header = LocalizedStrings.Get("subtitle_size", zh ? "字号" : "Size");
         SubFontFamilyCard.Header = LocalizedStrings.Get("subtitle_fontFamily", zh ? "字体" : "Font Family");
         SubFontSystemItem.Content = LocalizedStrings.Get("settings_appearanceSystem", zh ? "跟随系统" : "System");
@@ -151,13 +168,32 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         WallCrossfadeCard.Header = LocalizedStrings.Get("wall_audioCrossfade", "Audio Crossfade");
         WallFavoritesCard.Header = LocalizedStrings.Get("wall_favoritesFolder", "Favorites Folder");
 
-        ImdbIndexCard.Header = LocalizedStrings.Get("settings_ratingsImdbSection", "IMDb Ratings Index");
+        ImdbIndexExpander.Header = LocalizedStrings.Get("settings_ratingsImdbSection", "IMDb Ratings Index");
+        DownloadImdbButton.Content = zh ? "一键下载更新" : "Download & Update";
+        ImportImdbButton.Content = zh ? "导入本地 .gz…" : "Import .gz…";
+        ImdbProgressCard.Header = zh ? "正在下载 title.ratings.tsv.gz…" : "Downloading title.ratings.tsv.gz…";
+        ImdbWeeklyRefreshCard.Header = zh ? "每周自动检查更新" : "Weekly Auto-Refresh";
+        ImdbWeeklyRefreshCard.Description = zh ? "在后台静默检查并刷新本地离线 IMDb SQLite 索引。" : "Silently refresh the local offline IMDb SQLite index every 7 days.";
         ImdbPathCard.Header = zh ? "IMDb 数据库路径" : "IMDb Database Path";
-        ImportImdbButton.Content = zh ? "导入 IMDb .gz…" : "Import IMDb .gz…";
-        DoubanPillCard.Header = zh ? "在标题栏显示豆瓣按钮" : "Show Douban Shortcut Pill";
+        TmdbExpander.Header = zh ? "TMDb 元数据与观看渠道" : "TMDb Metadata & Availability";
+        TmdbApiKeyCard.Header = zh ? "API 密钥 / Bearer 令牌" : "API Key / Bearer Token";
+        TmdbApiKeyCard.Description = zh ? "可选；使用 Windows DPAPI 加密保存，绝不写入日志。" : "Optional; stored encrypted via Windows DPAPI and never logged.";
+        SaveTmdbKeyButton.Content = zh ? "保存" : "Save";
+        ClearTmdbKeyButton.Content = zh ? "清除" : "Clear";
+        TmdbLanguageCard.Header = zh ? "元数据语言" : "Metadata Language";
+        TmdbLangAutoItem.Content = LocalizedStrings.Get("settings_appearanceSystem", zh ? "跟随系统" : "Auto");
+        DoubanExpander.Header = LocalizedStrings.Get("inspector_ratingDouban", zh ? "豆瓣评分（可选）" : "Douban Ratings (Optional)");
+        ResetDoubanBreakerButton.Content = zh ? "重置熔断器" : "Reset Breaker";
+        DoubanPillCard.Header = zh ? "在标题栏显示豆瓣评分" : "Show Douban Pill in Toolbar";
         DoubanPillCard.Description = LocalizedStrings.Get("settings_ratingsDoubanFooter", "Hidden by default. No anti-bot bypass or cookie forging.");
         DoubanLookupCard.Header = LocalizedStrings.Get("settings_ratingsDoubanEnable", "Enable Polite Lookup (Opt-in)");
         DoubanLookupCard.Description = LocalizedStrings.Get("settings_ratingsPolicyNote", "Disabled by default. Offline IMDb stays strictly local.");
+        DoubanEndpointCard.Header = zh ? "自定义 HTTPS 接口（可选）" : "Custom HTTPS Endpoint (Optional)";
+        DoubanEndpointCard.Description = zh ? "留空则使用官方 subject_suggest 礼貌查询。" : "Leave empty to use default polite subject_suggest.";
+        DoubanTokenCard.Header = zh ? "Bearer 访问令牌（可选）" : "Bearer Token (Optional)";
+        DoubanTokenCard.Description = zh ? "仅在自定义兼容端点需要时配置（DPAPI 加密）。" : "Optional token sent to your configured endpoint (DPAPI-protected).";
+        SaveDoubanTokenButton.Content = zh ? "保存" : "Save";
+        ClearDoubanTokenButton.Content = zh ? "清除" : "Clear";
         RatingsCacheMaintCard.Header = zh ? "评分缓存维护" : "Ratings Cache Maintenance";
         RatingsCacheMaintCard.Description = zh ? "清理过期记录或清空缓存同时保留手动锁定（Pins）。" : "Clear expired entries or wipe caches while preserving manual Fix Match pins.";
         ClearExpiredCacheButton.Content = zh ? "清理过期缓存" : "Clear Expired";
@@ -177,6 +213,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             SelectComboTag(SubPositionCombo, ViewModel.SubtitleVerticalPosition);
             SelectComboTag(WallLayoutPrefCombo, ViewModel.WallLayoutStyle);
             SelectComboTag(WallDirectorCombo, ViewModel.WallDirectorMode);
+            SelectComboTag(TmdbLanguageCombo, ViewModel.TmdbLanguage);
         }
         finally
         {
@@ -361,6 +398,77 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         {
             ViewModel.ReportError($"Failed to import channel manifest: {ex.Message}");
         }
+    }
+
+    private void TmdbLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && TmdbLanguageCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.TmdbLanguage = tag;
+    }
+
+    private void SaveTmdbKeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        string raw = TmdbApiKeyBox.Password;
+        TmdbApiKeyBox.Password = string.Empty;
+        ViewModel.SaveTmdbKey(raw);
+    }
+
+    private void ClearTmdbKeyButton_Click(object sender, RoutedEventArgs e) => ViewModel.ClearTmdbKey();
+
+    private void SaveDoubanTokenButton_Click(object sender, RoutedEventArgs e)
+    {
+        string raw = DoubanTokenBox.Password;
+        DoubanTokenBox.Password = string.Empty;
+        ViewModel.SaveDoubanToken(raw);
+    }
+
+    private void ClearDoubanTokenButton_Click(object sender, RoutedEventArgs e) => ViewModel.ClearDoubanToken();
+    private void ResetDoubanBreakerButton_Click(object sender, RoutedEventArgs e) => ViewModel.ResetDoubanBreaker();
+
+    private async void DownloadImdbButton_Click(object sender, RoutedEventArgs e) =>
+        await ViewModel.DownloadIMDbDatasetAsync();
+
+    private void UpdateSubtitlePreview()
+    {
+        if (SubStudioPreviewPrimary is null || SubStudioPreviewPill is null) return;
+        var spec = SubtitleOverlayHelper.ResolveStyleSpec(App.Services.Preferences.Current);
+        var family = new Microsoft.UI.Xaml.Media.FontFamily(spec.FontFamily);
+        var weight = spec.FontWeight switch
+        {
+            "regular" => Microsoft.UI.Text.FontWeights.Normal,
+            "medium" => Microsoft.UI.Text.FontWeights.Medium,
+            "bold" => Microsoft.UI.Text.FontWeights.Bold,
+            _ => Microsoft.UI.Text.FontWeights.SemiBold,
+        };
+        double scaled = Math.Clamp(spec.FontSize * 0.45, 11, 22);
+        SubStudioPreviewPrimary.FontFamily = family;
+        SubStudioPreviewPrimary.FontWeight = weight;
+        SubStudioPreviewPrimary.FontSize = scaled;
+        SubStudioPreviewSecondary.FontFamily = family;
+        SubStudioPreviewSecondary.FontSize = Math.Max(10, Math.Round(scaled * 0.78));
+
+        string hex = spec.TextColorHex.TrimStart('#');
+        if (hex.Length == 6)
+        {
+            var c = global::Windows.UI.Color.FromArgb(
+                255,
+                Convert.ToByte(hex[..2], 16),
+                Convert.ToByte(hex[2..4], 16),
+                Convert.ToByte(hex[4..6], 16));
+            SubStudioPreviewPrimary.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(c);
+        }
+
+        bool isShadow = string.Equals(spec.BackdropStyle, "cinemaShadow", StringComparison.OrdinalIgnoreCase);
+        bool isHighContrast = string.Equals(spec.BackdropStyle, "highContrastBox", StringComparison.OrdinalIgnoreCase);
+        SubStudioPreviewPill.Background = isShadow
+            ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent)
+            : (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[isHighContrast ? "ScenaSubtitleHighContrastBrush" : "ScenaCinemaScrimBrush"];
+        SubStudioPreviewPill.BorderThickness = isShadow ? new Thickness(0) : new Thickness(1);
+        SubStudioPreviewPill.CornerRadius = new CornerRadius(isHighContrast ? 4 : 10);
+        bool atTop = string.Equals(spec.VerticalPosition, "top", StringComparison.OrdinalIgnoreCase);
+        double offset = Math.Clamp(spec.VerticalMarginPercent * 0.7, 2, 20);
+        SubStudioPreviewPill.VerticalAlignment = atTop ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        SubStudioPreviewPill.Margin = atTop ? new Thickness(0, offset, 0, 0) : new Thickness(0, 0, 0, offset);
     }
 
     private async void ImportImdbButton_Click(object sender, RoutedEventArgs e)

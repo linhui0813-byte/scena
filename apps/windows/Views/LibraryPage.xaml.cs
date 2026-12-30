@@ -27,6 +27,8 @@ public sealed partial class LibraryPage : Page, IStagePageActions
     public LibraryPage()
     {
         ViewModel = new LibraryViewModel(App.Services);
+        ViewModel.ContextualRatingsChanged = state => DispatcherQueue.TryEnqueue(() =>
+            WindowHelper.MainWindow?.SetContextualRatings(state));
         InitializeComponent();
         bool zh = LocalizedStrings.IsChinese;
         PageTitleText.Text = LocalizedStrings.Get("nav_localMedia", zh ? "本地媒体" : "Local Media");
@@ -44,6 +46,7 @@ public sealed partial class LibraryPage : Page, IStagePageActions
         PlayInCinemaLabel.Text = LocalizedStrings.Get("cinema_playInCinema", "Play in Cinema");
         FixMatchButton.Content = LocalizedStrings.Get("library_fixMatch", "Fix Match…");
         GenresHeaderText.Text = LocalizedStrings.Get("library_genres", "Genres");
+        AvailableOnHeaderText.Text = LocalizedStrings.Get("inspector_availableOn", zh ? "可观看平台" : "Available On…");
         TagsHeaderText.Text = LocalizedStrings.Get("library_sourceTags", "Source Tags");
         CastHeaderText.Text = LocalizedStrings.Get("library_cast", "Cast");
         EmptyInspectorText.Text = LocalizedStrings.Get("library_selectItemHint", "Select an item to inspect filename tags, NFO metadata, and offline IMDb rating.");
@@ -251,10 +254,58 @@ public sealed partial class LibraryPage : Page, IStagePageActions
 
     private async void FixMatchButton_Click(object sender, RoutedEventArgs e) => await ShowFixMatchDialogAsync();
 
+    private void AvailableProviderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is WatchAvailabilityProvider provider)
+        {
+            if (!string.IsNullOrWhiteSpace(provider.ScenaChannelPluginId))
+            {
+                WindowHelper.MainWindow?.OpenChannelByPluginIdOrUrl(provider.ScenaChannelPluginId!, provider.WebUrl);
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(provider.WebUrl)
+                && Uri.TryCreate(provider.WebUrl, UriKind.Absolute, out var uri)
+                && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                _ = global::Windows.System.Launcher.LaunchUriAsync(uri);
+            }
+        }
+    }
+
     private async Task ShowFixMatchDialogAsync()
     {
         if (ViewModel.SelectedItem is not { } item) return;
         var existing = ViewModel.GetCurrentPin();
+        var searchBox = new TextBox
+        {
+            PlaceholderText = LocalizedStrings.IsChinese ? "输入标题搜索 IMDb / TMDb…" : "Search IMDb / TMDb by title…",
+            Text = item.DisplayTitle,
+        };
+        var searchBtn = new Button
+        {
+            Content = LocalizedStrings.IsChinese ? "搜索" : "Search",
+        };
+        var searchRow = new Grid { ColumnSpacing = 8 };
+        searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(searchBox, 0);
+        Grid.SetColumn(searchBtn, 1);
+        searchRow.Children.Add(searchBox);
+        searchRow.Children.Add(searchBtn);
+
+        var candidatesList = new ListView
+        {
+            Height = 160,
+            SelectionMode = ListViewSelectionMode.Single,
+            Visibility = Visibility.Collapsed,
+        };
+        var searchStatus = new TextBlock
+        {
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Text = LocalizedStrings.IsChinese ? "使用实时搜索自动填充 ID，或直接手动填写。" : "Use live search to pick a match or enter IDs manually.",
+        };
+
         var imdbBox = new TextBox
         {
             Header = LocalizedStrings.Get("library_fixMatchIMDbID", "IMDb ID (e.g. tt1375666)"),
@@ -270,7 +321,48 @@ public sealed partial class LibraryPage : Page, IStagePageActions
             Header = LocalizedStrings.Get("library_fixMatchDoubanScore", "Douban Score (0–10)"),
             Text = existing?.DoubanScore?.ToString("0.0") ?? string.Empty,
         };
-        var panel = new StackPanel { Spacing = 10 };
+
+        searchBtn.Click += async (_, _) =>
+        {
+            string q = searchBox.Text.Trim();
+            if (q.Length < 2) return;
+            searchBtn.IsEnabled = false;
+            searchStatus.Text = LocalizedStrings.IsChinese ? "正在搜索…" : "Searching…";
+            try
+            {
+                var hits = await ViewModel.SearchFixMatchAsync(q);
+                candidatesList.Items.Clear();
+                foreach (var hit in hits)
+                {
+                    candidatesList.Items.Add(new ListViewItem { Content = hit.DisplayLine, Tag = hit });
+                }
+                candidatesList.Visibility = hits.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                searchStatus.Text = hits.Count > 0
+                    ? (LocalizedStrings.IsChinese ? $"找到 {hits.Count} 条匹配结果，点击即可填入。" : $"Found {hits.Count} match(es); click one to fill IDs.")
+                    : (LocalizedStrings.IsChinese ? "未找到匹配结果。" : "No matching titles found.");
+            }
+            catch (Exception ex)
+            {
+                searchStatus.Text = ex.Message;
+            }
+            finally
+            {
+                searchBtn.IsEnabled = true;
+            }
+        };
+        candidatesList.SelectionChanged += (_, _) =>
+        {
+            if (candidatesList.SelectedItem is ListViewItem sel && sel.Tag is RatingsSearchCandidate c)
+            {
+                if (!string.IsNullOrWhiteSpace(c.ImdbId)) imdbBox.Text = c.ImdbId;
+                if (c.TmdbId is > 0) tmdbBox.Text = c.TmdbId.Value.ToString();
+            }
+        };
+
+        var panel = new StackPanel { Spacing = 10, MinWidth = 420 };
+        panel.Children.Add(searchRow);
+        panel.Children.Add(searchStatus);
+        panel.Children.Add(candidatesList);
         panel.Children.Add(imdbBox);
         panel.Children.Add(tmdbBox);
         panel.Children.Add(doubanBox);

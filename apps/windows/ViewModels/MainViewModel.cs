@@ -10,9 +10,14 @@ public sealed class MainViewModel : ObservableObject
     private bool _canGoBack;
     private string _activeTitle = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
     private string _activeSubtitle = LocalizedStrings.IsChinese ? "统一观看记录" : "Unified History";
-    private string _imdbPillText = "IMDb";
-    private string _imdbPillTooltip = LocalizedStrings.Get("inspector_ratingsDownloadHint", "IMDb local ratings index status");
+    private string _imdbPillText = string.Empty;
+    private string _imdbPillTooltip = string.Empty;
+    private bool _isImdbPillVisible;
+    private string _doubanPillText = string.Empty;
+    private string _doubanPillTooltip = string.Empty;
+    private bool _isDoubanPillVisible;
     private bool _isDoubanEnabled;
+    private ContextualRatingState? _contextualRatings;
     private bool _isSecretRevealed;
     private string _bannerMessage = string.Empty;
     private bool _isBannerOpen;
@@ -20,7 +25,7 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel(AppServices services)
     {
         _services = services;
-        _isDoubanEnabled = services.Preferences.Current.DoubanEnabled;
+        _isDoubanEnabled = services.Preferences.Current.ShowDoubanInToolbar;
         RefreshRatingsPills();
         CheckStartupDiagnostics();
     }
@@ -55,10 +60,42 @@ public sealed class MainViewModel : ObservableObject
         private set => SetProperty(ref _imdbPillTooltip, value);
     }
 
+    public bool IsImdbPillVisible
+    {
+        get => _isImdbPillVisible;
+        private set => SetProperty(ref _isImdbPillVisible, value);
+    }
+
+    public string DoubanPillText
+    {
+        get => _doubanPillText;
+        private set => SetProperty(ref _doubanPillText, value);
+    }
+
+    public string DoubanPillTooltip
+    {
+        get => _doubanPillTooltip;
+        private set => SetProperty(ref _doubanPillTooltip, value);
+    }
+
+    public bool IsDoubanPillVisible
+    {
+        get => _isDoubanPillVisible;
+        private set => SetProperty(ref _isDoubanPillVisible, value);
+    }
+
+    public ContextualRatingState? ContextualRatings => _contextualRatings;
+
     public bool IsDoubanEnabled
     {
         get => _isDoubanEnabled;
-        set => SetProperty(ref _isDoubanEnabled, value);
+        set
+        {
+            if (SetProperty(ref _isDoubanEnabled, value))
+            {
+                RefreshRatingsPills();
+            }
+        }
     }
 
     public bool IsSecretRevealed
@@ -82,20 +119,38 @@ public sealed class MainViewModel : ObservableObject
         set => SetProperty(ref _isBannerOpen, value);
     }
 
+    public void SetContextualRatings(ContextualRatingState? state)
+    {
+        _contextualRatings = state;
+        RefreshRatingsPills();
+    }
+
     public void RefreshRatingsPills()
     {
-        var status = _services.Ratings.GetIMDbStatus();
-        if (status.Exists && status.RowCount > 0)
+        _isDoubanEnabled = _services.Preferences.Current.ShowDoubanInToolbar;
+        OnPropertyChanged(nameof(IsDoubanEnabled));
+
+        if (_contextualRatings is { } ctx)
         {
-            ImdbPillText = $"IMDb · {FormatCompactCount(status.RowCount)}";
-            ImdbPillTooltip = LocalizedStrings.Format("settings_ratingsImdbStatusReadyFormat", "Local IMDb SQLite index loaded ({0} titles).", status.RowCount.ToString("N0"));
+            IsImdbPillVisible = ctx.HasImdb;
+            ImdbPillText = ctx.ImdbPillLabel;
+            ImdbPillTooltip = ctx.ImdbTooltip;
+
+            bool showDouban = _isDoubanEnabled && !string.IsNullOrWhiteSpace(ctx.Title);
+            IsDoubanPillVisible = showDouban;
+            DoubanPillText = ctx.DoubanPillLabel;
+            DoubanPillTooltip = ctx.DoubanTooltip;
         }
         else
         {
-            ImdbPillText = "IMDb";
-            ImdbPillTooltip = LocalizedStrings.Get("settings_ratingsImdbStatusMissing", "Local IMDb SQLite ratings index is not installed yet.");
+            // Never display static global "IMDb · 1.4M" or "Douban" buttons on unrelated pages.
+            IsImdbPillVisible = false;
+            ImdbPillText = string.Empty;
+            ImdbPillTooltip = string.Empty;
+            IsDoubanPillVisible = false;
+            DoubanPillText = string.Empty;
+            DoubanPillTooltip = string.Empty;
         }
-        IsDoubanEnabled = _services.Preferences.Current.DoubanEnabled;
     }
 
     public void CheckStartupDiagnostics()

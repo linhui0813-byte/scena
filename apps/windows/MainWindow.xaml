@@ -40,16 +40,36 @@
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
                             Margin="{StaticResource ScenaMarginTopBarTrailing}">
-                    <Button x:Name="ImdbPillButton" Click="ImdbPillButton_Click" Padding="{StaticResource ScenaPadPill}" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.AutomationId="TopBarImdbPill" AutomationProperties.Name="IMDb Ratings Status" ToolTipService.ToolTip="{x:Bind ViewModel.ImdbPillTooltip, Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
-                            <FontIcon Glyph="&#xE734;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaBrushBookmarkGold}" />
-                            <TextBlock Text="{x:Bind ViewModel.ImdbPillText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" />
+                    <Button x:Name="ImdbPillButton"
+                            Click="ImdbPillButton_Click"
+                            Visibility="{x:Bind BoolToVisibility(ViewModel.IsImdbPillVisible), Mode=OneWay}"
+                            Padding="{StaticResource ScenaPadPill}"
+                            CornerRadius="{StaticResource ControlCornerRadius}"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            AutomationProperties.AutomationId="TopBarImdbPill"
+                            AutomationProperties.Name="IMDb Title Rating"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.ImdbPillTooltip, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}" VerticalAlignment="Center">
+                            <views:ChannelIconView Slug="imdb" IconSize="13" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind ViewModel.ImdbPillText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="DoubanPillButton" Click="DoubanPillButton_Click" Visibility="{x:Bind BoolToVisibility(ViewModel.IsDoubanEnabled), Mode=OneWay}" Padding="{StaticResource ScenaPadPill}" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.AutomationId="TopBarDoubanPill" AutomationProperties.Name="Douban Ratings Enabled" ToolTipService.ToolTip="">
+                    <Button x:Name="DoubanPillButton"
+                            Click="DoubanPillButton_Click"
+                            Visibility="{x:Bind BoolToVisibility(ViewModel.IsDoubanPillVisible), Mode=OneWay}"
+                            Padding="{StaticResource ScenaPadPill}"
+                            CornerRadius="{StaticResource ControlCornerRadius}"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            AutomationProperties.AutomationId="TopBarDoubanPill"
+                            AutomationProperties.Name="Douban Title Rating"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.DoubanPillTooltip, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}" VerticalAlignment="Center">
                             <views:ChannelIconView Slug="douban" IconSize="13" VerticalAlignment="Center" />
-                            <TextBlock x:Name="DoubanPillText" Text="" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="DoubanPillText" Text="{x:Bind ViewModel.DoubanPillText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>

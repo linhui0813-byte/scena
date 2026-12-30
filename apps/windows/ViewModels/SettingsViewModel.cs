@@ -248,6 +248,13 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _loopEnabled;
     private bool _doubanEnabled;
     private bool _doubanLookupEnabled;
+    private string _doubanCustomEndpoint = string.Empty;
+    private string _tmdbLanguage = "auto";
+    private bool _imdbAutoRefreshWeekly = true;
+    private double _imdbDownloadProgress;
+    private string _tmdbStatusSummary = string.Empty;
+    private string _doubanBreakerSummary = string.Empty;
+    private bool _isDoubanBreakerTripped;
     private bool _closeToTray;
     private bool _masterChannelsEnabled;
     private bool _audioEQEnabled;
@@ -496,7 +503,11 @@ public sealed class SettingsViewModel : ObservableObject
             {
                 return;
             }
-            if (!_services.Preferences.Update(p => p.DoubanEnabled = value))
+            if (!_services.Preferences.Update(p =>
+                {
+                    p.ShowDoubanInToolbar = value;
+                    p.DoubanEnabled = value;
+                }))
             {
                 ReportError("Failed to save Douban preference.");
                 OnPropertyChanged();
@@ -505,6 +516,153 @@ public sealed class SettingsViewModel : ObservableObject
             _doubanEnabled = value;
             OnPropertyChanged();
             _onRatingsChanged();
+        }
+    }
+
+    public string DoubanCustomEndpoint
+    {
+        get => _doubanCustomEndpoint;
+        set
+        {
+            string cleaned = (value ?? string.Empty).Trim();
+            if (string.Equals(_doubanCustomEndpoint, cleaned, StringComparison.Ordinal)) return;
+            if (!string.IsNullOrEmpty(cleaned) && RatingsUrlHelper.ValidateHttpsUrl(cleaned) is null)
+            {
+                ReportError(LocalizedStrings.IsChinese ? "自定义豆瓣接口必须使用 https://。" : "Custom Douban endpoint must use https://.");
+                return;
+            }
+            if (!_services.Preferences.Update(p => p.DoubanCustomEndpoint = cleaned)) return;
+            _doubanCustomEndpoint = cleaned;
+            OnPropertyChanged();
+        }
+    }
+
+    public string TmdbLanguage
+    {
+        get => _tmdbLanguage;
+        set
+        {
+            string cleaned = string.IsNullOrWhiteSpace(value) ? "auto" : value.Trim();
+            if (string.Equals(_tmdbLanguage, cleaned, StringComparison.OrdinalIgnoreCase)) return;
+            if (!_services.Preferences.Update(p => p.TmdbLanguage = cleaned)) return;
+            _tmdbLanguage = cleaned;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool ImdbAutoRefreshWeekly
+    {
+        get => _imdbAutoRefreshWeekly;
+        set
+        {
+            if (_imdbAutoRefreshWeekly == value) return;
+            if (!_services.Preferences.Update(p => p.ImdbAutoRefreshWeekly = value)) return;
+            _imdbAutoRefreshWeekly = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public double ImdbDownloadProgress
+    {
+        get => _imdbDownloadProgress;
+        private set => SetProperty(ref _imdbDownloadProgress, value);
+    }
+
+    public string TmdbStatusSummary
+    {
+        get => _tmdbStatusSummary;
+        private set => SetProperty(ref _tmdbStatusSummary, value);
+    }
+
+    public string DoubanBreakerSummary
+    {
+        get => _doubanBreakerSummary;
+        private set => SetProperty(ref _doubanBreakerSummary, value);
+    }
+
+    public bool IsDoubanBreakerTripped
+    {
+        get => _isDoubanBreakerTripped;
+        private set => SetProperty(ref _isDoubanBreakerTripped, value);
+    }
+
+    public bool HasTmdbKey => _services.Ratings.HasTmdbKey;
+    public bool HasDoubanToken => _services.Ratings.HasDoubanToken;
+
+    public void SaveTmdbKey(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return;
+        if (_services.Ratings.SaveTmdbKey(key))
+        {
+            OnPropertyChanged(nameof(HasTmdbKey));
+            RefreshStatus();
+            ReportSuccess(LocalizedStrings.IsChinese ? "TMDb API 密钥已使用 Windows DPAPI 安全保存。" : "TMDb key saved securely with Windows DPAPI.");
+        }
+        else
+        {
+            ReportError(LocalizedStrings.IsChinese ? "保存 TMDb API 密钥失败。" : "Failed to save TMDb key.");
+        }
+    }
+
+    public void ClearTmdbKey()
+    {
+        _services.Ratings.ClearTmdbKey();
+        OnPropertyChanged(nameof(HasTmdbKey));
+        RefreshStatus();
+        ReportSuccess(LocalizedStrings.IsChinese ? "已清除 TMDb API 密钥。" : "TMDb key removed.");
+    }
+
+    public void SaveDoubanToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return;
+        if (_services.Ratings.SaveDoubanToken(token))
+        {
+            OnPropertyChanged(nameof(HasDoubanToken));
+            ReportSuccess(LocalizedStrings.IsChinese ? "豆瓣访问令牌已安全保存。" : "Douban token saved securely.");
+        }
+        else
+        {
+            ReportError(LocalizedStrings.IsChinese ? "保存豆瓣访问令牌失败。" : "Failed to save Douban token.");
+        }
+    }
+
+    public void ClearDoubanToken()
+    {
+        _services.Ratings.ClearDoubanToken();
+        OnPropertyChanged(nameof(HasDoubanToken));
+        ReportSuccess(LocalizedStrings.IsChinese ? "已清除豆瓣访问令牌。" : "Douban token removed.");
+    }
+
+    public void ResetDoubanBreaker()
+    {
+        _services.Ratings.ResetDoubanBreaker();
+        RefreshStatus();
+        ReportSuccess(LocalizedStrings.IsChinese ? "豆瓣 6 小时熔断器已重置。" : "Douban 6-hour circuit breaker reset.");
+    }
+
+    public async Task DownloadIMDbDatasetAsync()
+    {
+        if (IsImportingImdb) return;
+        IsImportingImdb = true;
+        ImdbDownloadProgress = 0;
+        try
+        {
+            var progress = new Progress<double>(p => ImdbDownloadProgress = p * 100.0);
+            var (ok, rows, error) = await _services.Ratings.DownloadIMDbDatasetAsync(progress);
+            if (ok)
+            {
+                RefreshStatus();
+                _onRatingsChanged();
+                ReportSuccess(LocalizedStrings.Format("settings_ratingsImdbUpdatedFormat", "Updated {0} titles from IMDb.", rows.ToString("N0")));
+            }
+            else
+            {
+                ReportError(error ?? "Failed to download IMDb ratings dataset.");
+            }
+        }
+        finally
+        {
+            IsImportingImdb = false;
         }
     }
 
@@ -896,8 +1054,11 @@ public sealed class SettingsViewModel : ObservableObject
         _playbackSpeed = services.Preferences.Current.PlaybackSpeed;
         _autoNextEpisode = services.Preferences.Current.AutoNextEpisode;
         _loopEnabled = services.Preferences.Current.LoopEnabled;
-        _doubanEnabled = services.Preferences.Current.DoubanEnabled;
+        _doubanEnabled = services.Preferences.Current.ShowDoubanInToolbar;
         _doubanLookupEnabled = services.Preferences.Current.DoubanLookupEnabled;
+        _doubanCustomEndpoint = services.Preferences.Current.DoubanCustomEndpoint;
+        _tmdbLanguage = services.Preferences.Current.TmdbLanguage;
+        _imdbAutoRefreshWeekly = services.Preferences.Current.ImdbAutoRefreshWeekly;
         _closeToTray = services.Preferences.Current.CloseToTray;
         _masterChannelsEnabled = services.ChannelsState.MasterEnabled;
         _audioEQEnabled = services.Preferences.Current.AudioEQEnabled;
@@ -952,6 +1113,20 @@ public sealed class SettingsViewModel : ObservableObject
             ? LocalizedStrings.Format("settings_ratingsImdbStatusReadyFormat", "{0} titles ready", imdb.RowCount.ToString("N0"))
                 + (string.IsNullOrWhiteSpace(imdb.RunDate) ? string.Empty : $" · {imdb.RunDate}")
             : LocalizedStrings.Get("settings_ratingsImdbStatusMissing", "Not Downloaded (offline)");
+
+        TmdbStatusSummary = _services.Ratings.HasTmdbKey
+            ? (LocalizedStrings.IsChinese ? "已配置（DPAPI 加密保存，支持海报与观看渠道查询）" : "Configured (DPAPI-protected; posters & Available On enabled)")
+            : (LocalizedStrings.IsChinese ? "未配置 · 可选输入 TMDb v3 密钥或 v4 Bearer 令牌" : "Not configured · Optional v3 API key or v4 Bearer token");
+
+        var breaker = _services.Ratings.GetDoubanBreakerUntil();
+        IsDoubanBreakerTripped = breaker is not null;
+        DoubanBreakerSummary = breaker is not null
+            ? (LocalizedStrings.IsChinese
+                ? $"6 小时熔断保护中（恢复时间：{breaker.Value.LocalDateTime:HH:mm}）"
+                : $"6h circuit breaker active until {breaker.Value.LocalDateTime:HH:mm}")
+            : (LocalizedStrings.IsChinese ? "熔断器状态正常（无重试、仅礼貌请求）" : "Circuit breaker ready (polite lookup, zero retries)");
+        OnPropertyChanged(nameof(HasTmdbKey));
+        OnPropertyChanged(nameof(HasDoubanToken));
 
         _masterChannelsEnabled = _services.ChannelsState.MasterEnabled;
         OnPropertyChanged(nameof(MasterChannelsEnabled));

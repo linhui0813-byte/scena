@@ -1,0 +1,120 @@
+using Scena.Windows.Models;
+using Scena.Windows.Services;
+using Xunit;
+
+namespace Scena.Windows.Tests;
+
+public sealed class CraftC2WindowsTests
+{
+    [Fact]
+    public void StreamingProviderMapper_ResolvesAliases_DeepLinks_AndDeduplicatesByOfferRank()
+    {
+        var nf = StreamingProviderMapper.MapRawProvider("Netflix", "rent", "Dune: Part Two");
+        Assert.Equal("com.scenaplayer.plugin.netflix", nf.ScenaChannelPluginId);
+        Assert.Equal("netflix", nf.SymbolKey);
+        Assert.Contains("netflix.com/search?q=Dune", nf.WebUrl);
+
+        var bilibili = StreamingProviderMapper.MapRawProvider("哔哩哔哩", "free", "三体");
+        Assert.Equal("com.scenaplayer.plugin.bilibili", bilibili.ScenaChannelPluginId);
+        Assert.Equal("bilibili", bilibili.SymbolKey);
+
+        var maxHit = StreamingProviderMapper.MapRawProvider("HBO Max", "buy", "Severance");
+        Assert.Equal("com.scenaplayer.plugin.max", maxHit.ScenaChannelPluginId);
+
+        // Word-boundary prevents false positive "max" inside "Maximilian"
+        Assert.Null(StreamingProviderMapper.FindMapping("Maximilian Stream"));
+
+        var deduped = StreamingProviderMapper.DeduplicateAndSort(
+        [
+            StreamingProviderMapper.MapRawProvider("Netflix", "buy", "Heat"),
+            StreamingProviderMapper.MapRawProvider("Netflix", "subscription", "Heat"),
+            StreamingProviderMapper.MapRawProvider("Prime Video", "rent", "Heat"),
+        ]);
+        Assert.Equal(2, deduped.Count);
+        Assert.Equal("Netflix", deduped[0].Name);
+        Assert.Equal("subscription", deduped[0].OfferKind);
+        Assert.Equal("Prime Video", deduped[1].Name);
+    }
+
+    [Fact]
+    public void TmdbAndImdbSuggestionParsers_ExtractCandidatesAndProviders()
+    {
+        const string tmdbSearchJson = """
+            {"results":[{"id":693134,"title":"Dune: Part Two","release_date":"2024-02-27","poster_path":"/abc.jpg","vote_average":8.3}]}
+            """;
+        var candidates = TMDbClient.ParseSearchJson(tmdbSearchJson, "movie");
+        Assert.Single(candidates);
+        Assert.Equal(693134, candidates[0].TmdbId);
+        Assert.Equal(2024, candidates[0].Year);
+        Assert.Equal("https://image.tmdb.org/t/p/w342/abc.jpg", candidates[0].PosterUrl);
+
+        const string providersJson = """
+            {"results":{"US":{"link":"https://www.themoviedb.org/movie/693134/watch","flatrate":[{"provider_name":"Max"},{"provider_name":"Netflix"}],"rent":[{"provider_name":"Amazon Prime Video"}]}}}
+            """;
+        var providers = TMDbClient.ParseWatchProvidersJson(providersJson, "US", "Dune: Part Two");
+        Assert.Equal(3, providers.Count);
+        Assert.Contains(providers, p => p.Name == "Max" && p.OfferKind == "subscription");
+        Assert.Contains(providers, p => p.Name == "Prime Video" && p.OfferKind == "rent");
+
+        const string imdbJson = """
+            {"d":[{"id":"tt15239678","l":"Dune: Part Two","y":2024,"qid":"movie","i":{"imageUrl":"https://m.media-amazon.com/images/dune.jpg"}}]}
+            """;
+        var imdbHits = IMDbSuggestionClient.ParseJson(imdbJson);
+        Assert.Single(imdbHits);
+        Assert.Equal("tt15239678", imdbHits[0].ImdbId);
+        Assert.Equal("movie", imdbHits[0].MediaType);
+    }
+
+    [Fact]
+    public void DoubanPoliteClient_ParsesSuggest_DetectsCaptcha_AndTripsBreaker()
+    {
+        Assert.True(DoubanPoliteClient.ContainsCaptchaMarker("https://sec.douban.com/challenge"));
+        Assert.True(DoubanPoliteClient.ContainsCaptchaMarker("<title>登录</title>"));
+        Assert.False(DoubanPoliteClient.ContainsCaptchaMarker("[{\"id\":\"1292052\",\"title\":\"Shawshank\"}]"));
+
+        var parsed = DoubanPoliteClient.ParseSuggestJson(
+            """[{"id":"1292052","title":"肖申克的救赎","rating":"9.7","votes":2900000}]""",
+            "肖申克的救赎");
+        Assert.NotNull(parsed);
+        Assert.Equal("1292052", parsed!.Value.Id);
+        Assert.Equal(9.7, parsed.Value.Rating);
+
+        Assert.True(IMDbDatasetDownloader.IsWeeklyRefreshDue(null, exists: true));
+        Assert.False(IMDbDatasetDownloader.IsWeeklyRefreshDue(
+            DateTimeOffset.UtcNow.AddDays(-2).ToString("O"),
+            exists: true));
+        Assert.True(IMDbDatasetDownloader.IsWeeklyRefreshDue(
+            DateTimeOffset.UtcNow.AddDays(-8).ToString("O"),
+            exists: true));
+    }
+
+    [Fact]
+    public void WebChannelMediaIdentityParser_ExtractsJsonLdAndFallbackTitle()
+    {
+        var ch = new ChannelInfo
+        {
+            Slug = "netflix",
+            Category = "international",
+            Section = ChannelSection.Watching,
+            Descriptor = new WebChannelDescriptor { Name = "Netflix", HistoryPatterns = ["/watch/"] },
+        };
+        const string payload = """
+            {
+              "href": "https://www.netflix.com/watch/80057281",
+              "jsonLDBlocks": ["{\"@type\":\"TVSeries\",\"name\":\"Stranger Things (2016)\",\"sameAs\":[\"https://www.imdb.com/title/tt4574334/\"]}"],
+              "domWatchProviders": [{"name":"Netflix","offer":"subscription","href":"https://www.netflix.com/title/80057281"}]
+            }
+            """;
+        var id = WebChannelMediaIdentityParser.Parse(payload, ch, "https://www.netflix.com/watch/80057281");
+        Assert.NotNull(id);
+        Assert.Equal("tv", id!.Kind);
+        Assert.Equal("Stranger Things", id.Title);
+        Assert.Equal(2016, id.Year);
+        Assert.Equal("tt4574334", id.ImdbId);
+        Assert.Single(id.WatchProviders);
+
+        Assert.Equal("tt1375666", RatingsUrlHelper.ExtractImdbId("https://www.imdb.com/title/tt1375666/?ref_=nv"));
+        Assert.Equal("1.4M", ContextualRatingState.FormatVoteCount(1_400_000));
+        Assert.Equal("24.5K", ContextualRatingState.FormatVoteCount(24_500));
+    }
+}

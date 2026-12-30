@@ -186,10 +186,10 @@
                                     <!-- Blurred atmospheric backdrop (zero flat gray bars behind 2:3 posters or 1:1 album art) -->
                                     <Image Stretch="UniformToFill"
                                            Opacity="0.68"
-                                           Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasArtwork)}"
-                                           Source="{x:Bind local:ImageSourceHelper.FromUrlOrPathBlurred(ArtworkUrl)}" />
+                                           Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasArtwork), Mode=OneWay}"
+                                           Source="{x:Bind local:ImageSourceHelper.FromUrlOrPathBlurred(ArtworkUrl), Mode=OneWay}" />
                                     <Border Background="{ThemeResource ScenaCardAtmosphereScrimBrush}"
-                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasArtwork)}" />
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasArtwork), Mode=OneWay}" />
 
                                     <!-- Plated rounded squircle brand emblem fallback -->
                                     <Border Width="{StaticResource ScenaDimEmblemSize}"
@@ -200,7 +200,7 @@
                                             BorderThickness="1"
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
-                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowEmblemFallback)}">
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowEmblemFallback), Mode=OneWay}">
                                         <local:ChannelIconView Slug="{x:Bind ChannelSlug}"
                                                                FallbackGlyph="{x:Bind ChannelGlyph}"
                                                                IconSize="24"
@@ -212,8 +212,8 @@
                                     <Image Stretch="UniformToFill"
                                            HorizontalAlignment="Stretch"
                                            VerticalAlignment="Stretch"
-                                           Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowLandscapeArtwork)}"
-                                           Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl)}" />
+                                           Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowLandscapeArtwork), Mode=OneWay}"
+                                           Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl), Mode=OneWay}" />
 
                                     <Border HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
@@ -221,11 +221,11 @@
                                             CornerRadius="{StaticResource ControlCornerRadius}"
                                             BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
                                             BorderThickness="1"
-                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowPosterArtwork)}">
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowPosterArtwork), Mode=OneWay}">
                                         <Image Width="82"
                                                Height="122"
                                                Stretch="UniformToFill"
-                                               Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl)}" />
+                                               Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl), Mode=OneWay}" />
                                     </Border>
 
                                     <Border HorizontalAlignment="Center"
@@ -234,11 +234,11 @@
                                             CornerRadius="8"
                                             BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
                                             BorderThickness="1"
-                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowSquareArtwork)}">
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowSquareArtwork), Mode=OneWay}">
                                         <Image Width="116"
                                                Height="116"
                                                Stretch="UniformToFill"
-                                               Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl)}" />
+                                               Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl), Mode=OneWay}" />
                                     </Border>
 
                                     <!-- Hover-only remove button (hidden at rest for clean editorial cards) -->
@@ -270,8 +270,8 @@
                                                 Background="{ThemeResource ScenaCardOverlayPillBrush}"
                                                 BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
                                                 BorderThickness="1"
-                                                Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasImdbBadge)}">
-                                            <TextBlock Text="{x:Bind ImdbBadge}"
+                                                Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasImdbBadge), Mode=OneWay}">
+                                            <TextBlock Text="{x:Bind ImdbBadge, Mode=OneWay}"
                                                        Style="{StaticResource CaptionTextBlockStyle}"
                                                        Foreground="{ThemeResource ScenaBrushBookmarkGold}" />
                                         </Border>
