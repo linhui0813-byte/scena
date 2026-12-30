@@ -30,8 +30,12 @@
       "domain": "tokens"
     },
     {
-      "path": "apps/linux/generated/spina_defaults.rs",
+      "path": "apps/linux/generated/spina_defaults.go",
       "domain": "schema"
+    },
+    {
+      "path": "apps/linux/generated/spina_kernel_bridge.go",
+      "domain": "abi"
     },
     {
       "path": "apps/windows/Generated/SpinaDefaults.g.cs",

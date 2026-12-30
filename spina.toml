@@ -19,6 +19,9 @@ windows = "apps/windows"
 linux = "apps/linux"
 core = "core"
 
+[targets]
+linux = "go"
+
 [viewports]
 macos = ["desktop_compact", "desktop_regular", "desktop_wide"]
 windows = ["narrow_960", "regular_1280", "wide_1920"]

@@ -1,6 +1,186 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "a11y.allowBlockedHost": {
+      "comment": "Accessibility label for allow host button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow blocked host"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许被阻止的域名"
+          }
+        }
+      }
+    },
+    "a11y.audioTrack": {
+      "comment": "Accessibility label for audio track selector",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio track"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音轨"
+          }
+        }
+      }
+    },
+    "a11y.channelHome": {
+      "comment": "Accessibility label for channel home button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel home"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "频道首页"
+          }
+        }
+      }
+    },
+    "a11y.channelIsolateToggle": {
+      "comment": "Accessibility label for per-channel isolated profile switch",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel isolated profile toggle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "频道独立配置文件开关"
+          }
+        }
+      }
+    },
+    "a11y.channelRegionPreset": {
+      "comment": "Accessibility label for channel region selector",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel region preset"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "频道地区预设"
+          }
+        }
+      }
+    },
+    "a11y.channelSecretToggle": {
+      "comment": "Accessibility label for per-channel secret switch",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel secret mode toggle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "频道私密模式开关"
+          }
+        }
+      }
+    },
+    "a11y.channelToggle": {
+      "comment": "Accessibility label for channel enable/disable switch",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel toggle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "频道开关"
+          }
+        }
+      }
+    },
+    "a11y.cinemaSurface": {
+      "comment": "Accessibility label for video surface",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinema video playback surface"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影院视频播放画面"
+          }
+        }
+      }
+    },
+    "a11y.clearAllHistory": {
+      "comment": "Accessibility label for clear history button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all watch history entries"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除所有观看历史记录"
+          }
+        }
+      }
+    },
+    "a11y.closeSignInPopup": {
+      "comment": "Accessibility label for auth popup close button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close sign-in popup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭登录弹窗"
+          }
+        }
+      }
+    },
     "a11y.decibelsFormat": {
       "comment": "VoiceOver value for equalizer band gain in decibels",
       "extractionState": "manual",
@@ -91,6 +271,42 @@
         }
       }
     },
+    "a11y.goBack": {
+      "comment": "Accessibility label for back navigation button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后退"
+          }
+        }
+      }
+    },
+    "a11y.goForward": {
+      "comment": "Accessibility label for forward navigation button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go forward"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前进"
+          }
+        }
+      }
+    },
     "a11y.live": {
       "comment": "VoiceOver value for live stream timeline",
       "extractionState": "manual",
@@ -105,6 +321,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "直播"
+          }
+        }
+      }
+    },
+    "a11y.localMediaItems": {
+      "comment": "Accessibility label for local media grid",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local media items"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地媒体项目"
+          }
+        }
+      }
+    },
+    "a11y.mainMenu": {
+      "comment": "Accessibility label for primary hamburger menu",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main menu"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主菜单"
+          }
+        }
+      }
+    },
+    "a11y.mainNavigation": {
+      "comment": "Accessibility label for sidebar navigation list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main Navigation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主导航"
+          }
+        }
+      }
+    },
+    "a11y.nextItem": {
+      "comment": "Accessibility label for next track/episode button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next item"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一项"
           }
         }
       }
@@ -145,6 +433,60 @@
         }
       }
     },
+    "a11y.openBlockedURL": {
+      "comment": "Accessibility label for open blocked URL button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open blocked URL in browser"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在浏览器中打开被阻止的地址"
+          }
+        }
+      }
+    },
+    "a11y.openInBrowser": {
+      "comment": "Accessibility label for open in browser button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open current page in default browser"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在默认浏览器中打开当前页面"
+          }
+        }
+      }
+    },
+    "a11y.pauseOrResumeHistory": {
+      "comment": "Accessibility label for history pause button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause or resume watch history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停或恢复观看历史记录"
+          }
+        }
+      }
+    },
     "a11y.playbackPosition": {
       "comment": "VoiceOver label for playback timeline scrubber",
       "extractionState": "manual",
@@ -177,6 +519,294 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ / %@"
+          }
+        }
+      }
+    },
+    "a11y.playbackSeekBar": {
+      "comment": "Accessibility label for main playback seek slider",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback seek bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放进度条"
+          }
+        }
+      }
+    },
+    "a11y.podcastSeekBar": {
+      "comment": "Accessibility label for podcast seek slider",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast seek bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播客进度条"
+          }
+        }
+      }
+    },
+    "a11y.previousItem": {
+      "comment": "Accessibility label for previous track/episode button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous item"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一项"
+          }
+        }
+      }
+    },
+    "a11y.primarySubtitleTrack": {
+      "comment": "Accessibility label for primary subtitle selector",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary subtitle track"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主字幕轨道"
+          }
+        }
+      }
+    },
+    "a11y.recentlyEnjoyedItems": {
+      "comment": "Accessibility label for recently enjoyed list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently enjoyed items"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近观看与收听项目"
+          }
+        }
+      }
+    },
+    "a11y.reloadPage": {
+      "comment": "Accessibility label for reload button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新加载页面"
+          }
+        }
+      }
+    },
+    "a11y.retryChannel": {
+      "comment": "Accessibility label for channel retry button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry loading channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试加载频道"
+          }
+        }
+      }
+    },
+    "a11y.searchHistory": {
+      "comment": "Accessibility label for history search box",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索历史记录"
+          }
+        }
+      }
+    },
+    "a11y.searchLibrary": {
+      "comment": "Accessibility label for library search box",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search local media library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索本地媒体库"
+          }
+        }
+      }
+    },
+    "a11y.secondarySubtitleTrack": {
+      "comment": "Accessibility label for secondary subtitle selector",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secondary subtitle track"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副字幕轨道"
+          }
+        }
+      }
+    },
+    "a11y.stopScanning": {
+      "comment": "Accessibility label for cancel library scan button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop scanning"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止扫描"
+          }
+        }
+      }
+    },
+    "a11y.titleBar": {
+      "comment": "Accessibility label for custom title bar",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scena Title Bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scena 标题栏"
+          }
+        }
+      }
+    },
+    "a11y.toggleFullscreen": {
+      "comment": "Accessibility label for fullscreen toggle button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle fullscreen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换全屏"
+          }
+        }
+      }
+    },
+    "a11y.toggleMute": {
+      "comment": "Accessibility label for mute toggle button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle mute"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换静音"
+          }
+        }
+      }
+    },
+    "a11y.toggleSidebar": {
+      "comment": "Accessibility label for sidebar toggle button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle navigation sidebar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换导航侧边栏"
+          }
+        }
+      }
+    },
+    "a11y.webChannelStage": {
+      "comment": "Accessibility label for web channel viewport",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web channel stage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页频道舞台"
           }
         }
       }
@@ -829,6 +1459,42 @@
         }
       }
     },
+    "aspect.fill": {
+      "comment": "Aspect ratio fill mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填充"
+          }
+        }
+      }
+    },
+    "aspect.fit": {
+      "comment": "Aspect ratio fit mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适应"
+          }
+        }
+      }
+    },
     "audio.boost": {
       "comment": "Volume boost slider label up to 200%",
       "extractionState": "manual",
@@ -969,6 +1635,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "预设"
+          }
+        }
+      }
+    },
+    "audio.eqPreset.bassBoost": {
+      "comment": "Bass boost EQ preset",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bass Boost"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低音增强"
+          }
+        }
+      }
+    },
+    "audio.eqPreset.cinema": {
+      "comment": "Cinema EQ preset",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinema"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影院"
+          }
+        }
+      }
+    },
+    "audio.eqPreset.custom": {
+      "comment": "Custom EQ preset",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义"
+          }
+        }
+      }
+    },
+    "audio.eqPreset.dialogue": {
+      "comment": "Dialogue and voice boost EQ preset",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dialogue / Voice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人声 / 对话"
+          }
+        }
+      }
+    },
+    "audio.eqPreset.flat": {
+      "comment": "Flat 10-band EQ preset",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平坦"
+          }
+        }
+      }
+    },
+    "audio.eqPreset.lateNight": {
+      "comment": "Late night EQ preset",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Late Night"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深夜"
+          }
+        }
+      }
+    },
+    "audio.eqPreset.music": {
+      "comment": "Music EQ preset",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐"
+          }
+        }
+      }
+    },
+    "audio.eqPreset.trebleLift": {
+      "comment": "Treble lift EQ preset",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treble Lift"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高音增强"
           }
         }
       }
@@ -1585,6 +2395,330 @@
         }
       }
     },
+    "cinema.back15Short": {
+      "comment": "Short button label for back 15s",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-15s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-15秒"
+          }
+        }
+      }
+    },
+    "cinema.captureScreenshot": {
+      "comment": "Action to capture current video frame",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture Frame Screenshot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截取当前画面"
+          }
+        }
+      }
+    },
+    "cinema.forward30Short": {
+      "comment": "Short button label for forward 30s",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+30s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+30秒"
+          }
+        }
+      }
+    },
+    "cinema.fullscreenHint": {
+      "comment": "Tooltip for fullscreen button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fullscreen (Double-click video)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全屏（双击视频）"
+          }
+        }
+      }
+    },
+    "cinema.loadPrimarySubtitle": {
+      "comment": "Action to load primary subtitle file",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load Primary Subtitle (.srt, .vtt, .ass, .ssa)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加载主字幕（.srt、.vtt、.ass、.ssa）"
+          }
+        }
+      }
+    },
+    "cinema.loadSecondarySubtitle": {
+      "comment": "Action to load secondary subtitle file",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load Secondary Subtitle (.srt, .vtt, .ass, .ssa)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加载副字幕（.srt、.vtt、.ass、.ssa）"
+          }
+        }
+      }
+    },
+    "cinema.openInCinema": {
+      "comment": "Action to open media in Cinema stage",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Cinema Stage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在影院舞台打开"
+          }
+        }
+      }
+    },
+    "cinema.openMediaFileEllipsis": {
+      "comment": "Menu action to open a local media file",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Media File…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开媒体文件…"
+          }
+        }
+      }
+    },
+    "cinema.openVideoFile": {
+      "comment": "Button to open a local video file",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Video File"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开视频文件"
+          }
+        }
+      }
+    },
+    "cinema.playInCinema": {
+      "comment": "Action to play selected item in Cinema",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play in Cinema"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在影院播放"
+          }
+        }
+      }
+    },
+    "cinema.selectSubtitleFile": {
+      "comment": "File picker title for loading subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Subtitle File"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择字幕文件"
+          }
+        }
+      }
+    },
+    "cinema.skipBack15": {
+      "comment": "Skip backward 15s tooltip/accessibility label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip back 15 seconds"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后退 15 秒"
+          }
+        }
+      }
+    },
+    "cinema.skipForward30": {
+      "comment": "Skip forward 30s tooltip/accessibility label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip forward 30 seconds"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前进 30 秒"
+          }
+        }
+      }
+    },
+    "cinema.stageReady": {
+      "comment": "Cinema empty state heading",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinema Stage Ready"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影院舞台已就绪"
+          }
+        }
+      }
+    },
+    "cinema.stageReadyHint": {
+      "comment": "Cinema empty state instructions",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a file or select media from Local Media / Podcasts. Space plays/pauses; double-click toggles fullscreen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开文件或从本地媒体/播客中选择内容。空格键播放/暂停，双击切换全屏。"
+          }
+        }
+      }
+    },
+    "cinema.subSlot1": {
+      "comment": "Compact label for primary subtitle slot",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sub 1"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕 1"
+          }
+        }
+      }
+    },
+    "cinema.subSlot2": {
+      "comment": "Compact label for secondary subtitle slot",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sub 2"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕 2"
+          }
+        }
+      }
+    },
+    "cinema.title": {
+      "comment": "Cinema player stage title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cinema Player"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影院播放器"
+          }
+        }
+      }
+    },
     "empty.librarySubtitle": {
       "comment": "Empty library hint",
       "extractionState": "manual",
@@ -2107,6 +3241,24 @@
         }
       }
     },
+    "inspector.channelHost": {
+      "comment": "Web channel active host row label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机"
+          }
+        }
+      }
+    },
     "inspector.channelInfo": {
       "comment": "Inspector section title for web channels",
       "extractionState": "manual",
@@ -2121,6 +3273,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "频道"
+          }
+        }
+      }
+    },
+    "inspector.channelLoading": {
+      "comment": "Web channel loading status text",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载…"
+          }
+        }
+      }
+    },
+    "inspector.channelService": {
+      "comment": "Web channel service name row label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Service"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务"
+          }
+        }
+      }
+    },
+    "inspector.channelSession": {
+      "comment": "Web channel session state row label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话"
+          }
+        }
+      }
+    },
+    "inspector.channelZoom": {
+      "comment": "Web channel zoom percentage row label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缩放"
           }
         }
       }
@@ -2449,6 +3673,24 @@
         }
       }
     },
+    "inspector.sectionPickerLabel": {
+      "comment": "Segmented picker accessibility label in inspector",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspector Section"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查器分区"
+          }
+        }
+      }
+    },
     "inspector.selectChannelHint": {
       "comment": "Empty channel inspector description",
       "extractionState": "manual",
@@ -2481,6 +3723,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "大小"
+          }
+        }
+      }
+    },
+    "inspector.subtitleExternal": {
+      "comment": "Inactive external subtitle row badge",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle · External"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕 · 外挂"
+          }
+        }
+      }
+    },
+    "inspector.subtitleExternalActive": {
+      "comment": "Active external subtitle row badge",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle · External · Active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕 · 外挂 · 当前"
           }
         }
       }
@@ -2683,6 +3961,24 @@
         }
       }
     },
+    "library.backToLocalMedia": {
+      "comment": "Button to return to top-level Local Media",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Local Media"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回本地媒体"
+          }
+        }
+      }
+    },
     "library.cast": {
       "comment": "Section header for cast chips",
       "extractionState": "manual",
@@ -2733,6 +4029,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "继续观看 %@"
+          }
+        }
+      }
+    },
+    "library.crossChannelSubtitle": {
+      "comment": "Recently Enjoyed subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue watching, listening, and reading across shared channels, podcasts, and local media."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续跨频道、播客和本地媒体观看、收听与阅读。"
           }
         }
       }
@@ -2823,6 +4137,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "此文件夹不包含受支持的视频文件。"
+          }
+        }
+      }
+    },
+    "library.emptyHistoryHint": {
+      "comment": "Recently Enjoyed empty state hint",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play a local video, listen to a podcast, or open any enabled streaming channel to see items here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放本地视频、收听播客或打开任意已启用的流媒体频道后，内容会显示在这里。"
           }
         }
       }
@@ -3547,6 +4879,24 @@
         }
       }
     },
+    "library.genres": {
+      "comment": "Media metadata genres header",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genres"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "类型"
+          }
+        }
+      }
+    },
     "library.hideFolder": {
       "comment": "Context menu hide folder from history, library, and wall",
       "extractionState": "manual",
@@ -3565,6 +4915,24 @@
         }
       }
     },
+    "library.historyNotice": {
+      "comment": "InfoBar/banner title for watch history notices",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History Notice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史提示"
+          }
+        }
+      }
+    },
     "library.inProgress": {
       "comment": "Filter chip for partially watched local library videos",
       "extractionState": "manual",
@@ -3579,6 +4947,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "未看完"
+          }
+        }
+      }
+    },
+    "library.inspectHint": {
+      "comment": "Library inspector empty state hint",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an item to inspect filename tags, NFO metadata, and offline IMDb rating."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个项目以查看文件名标签、NFO 元数据和离线 IMDb 评分。"
           }
         }
       }
@@ -3619,6 +5005,24 @@
         }
       }
     },
+    "library.notice": {
+      "comment": "InfoBar/banner title for library notices",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library Notice"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "媒体库提示"
+          }
+        }
+      }
+    },
     "library.openInVideoWall": {
       "comment": "Context menu open item in Video Wall",
       "extractionState": "manual",
@@ -3633,6 +5037,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "在视频墙中打开"
+          }
+        }
+      }
+    },
+    "library.parsedByRustNote": {
+      "comment": "Library architecture/help caption",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parsed by Rust core filename & NFO engine with sidecar posters and offline IMDb lookups."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 Rust 核心文件名与 NFO 引擎解析，支持本地海报与离线 IMDb 查询。"
           }
         }
       }
@@ -4015,6 +5437,24 @@
         }
       }
     },
+    "library.sourceTags": {
+      "comment": "Parsed filename source tags header",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source Tags"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源标签"
+          }
+        }
+      }
+    },
     "library.synopsis": {
       "comment": "Section header for synopsis",
       "extractionState": "manual",
@@ -4029,6 +5469,60 @@
           "stringUnit": {
             "state": "translated",
             "value": "简介"
+          }
+        }
+      }
+    },
+    "library.tabAudio": {
+      "comment": "Library Audio tab",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频"
+          }
+        }
+      }
+    },
+    "library.tabMovies": {
+      "comment": "Library Movies tab",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影"
+          }
+        }
+      }
+    },
+    "library.tabTV": {
+      "comment": "Library TV Shows tab",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV Shows"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剧集"
           }
         }
       }
@@ -4267,6 +5761,24 @@
         }
       }
     },
+    "nav.cefWebChannel": {
+      "comment": "Generic subtitle for web channel nav row",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web Channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页频道"
+          }
+        }
+      }
+    },
     "nav.channels": {
       "comment": "Sidebar section for streaming web channels",
       "extractionState": "manual",
@@ -4299,6 +5811,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近观看"
+          }
+        }
+      }
+    },
+    "nav.crossChannelLibrary": {
+      "comment": "Subtitle for Recently Enjoyed nav row",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cross-channel library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨频道媒体库"
+          }
+        }
+      }
+    },
+    "nav.drmWidevineChannel": {
+      "comment": "Subtitle for DRM web channel nav row",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM Channel · Runtime Widevine L3"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM 频道 · 运行时 Widevine L3"
           }
         }
       }
@@ -4537,6 +6085,42 @@
         }
       }
     },
+    "nav.rssAtomOpml": {
+      "comment": "Subtitle for Podcasts nav row",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS · Atom · OPML"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS · Atom · OPML"
+          }
+        }
+      }
+    },
+    "nav.rustFilenameParser": {
+      "comment": "Subtitle for Local Media nav row",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust filename & NFO parser"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust 文件名与 NFO 解析器"
+          }
+        }
+      }
+    },
     "nav.sectionAudio": {
       "comment": "Sidebar section for Podcasts and audio/music channels",
       "extractionState": "manual",
@@ -4627,6 +6211,24 @@
         }
       }
     },
+    "nav.singleActiveAudio": {
+      "comment": "Subtitle for Video Wall nav row",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Single active-audio tile switching"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单路活动音频分屏切换"
+          }
+        }
+      }
+    },
     "nav.sources": {
       "comment": "Library folder sources label",
       "extractionState": "manual",
@@ -4641,6 +6243,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "来源"
+          }
+        }
+      }
+    },
+    "nav.stage": {
+      "comment": "Short label for active stage pane",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舞台"
           }
         }
       }
@@ -5361,6 +6981,222 @@
           "stringUnit": {
             "state": "translated",
             "value": "倍速"
+          }
+        }
+      }
+    },
+    "plugin.capability.commandPalette": {
+      "comment": "Plugin capability: command palette",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command Palette"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "命令面板"
+          }
+        }
+      }
+    },
+    "plugin.capability.inspectorPane": {
+      "comment": "Plugin capability: inspector pane",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspector Pane"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查器面板"
+          }
+        }
+      }
+    },
+    "plugin.capability.mediaSource": {
+      "comment": "Plugin capability: media source",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media Source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "媒体源"
+          }
+        }
+      }
+    },
+    "plugin.capability.playerOverlay": {
+      "comment": "Plugin capability: player overlay",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player Overlay"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放器叠加层"
+          }
+        }
+      }
+    },
+    "plugin.capability.settingsPane": {
+      "comment": "Plugin capability: settings pane",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings Pane"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置面板"
+          }
+        }
+      }
+    },
+    "plugin.capability.urlResolver": {
+      "comment": "Plugin capability: URL resolver",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL Resolver"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地址解析器"
+          }
+        }
+      }
+    },
+    "plugin.capability.webChannel": {
+      "comment": "Plugin capability: web channel",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming Channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流媒体频道"
+          }
+        }
+      }
+    },
+    "plugin.capability.workspaceStage": {
+      "comment": "Plugin capability: workspace stage",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace Stage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作区舞台"
+          }
+        }
+      }
+    },
+    "plugin.inspector.timelineCurve": {
+      "comment": "Section header for external plugin timeline curve",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeline Curve"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间轴曲线"
+          }
+        }
+      }
+    },
+    "plugin.kind.externalStdio": {
+      "comment": "External stdio plugin kind",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部"
+          }
+        }
+      }
+    },
+    "plugin.kind.externalWebChannel": {
+      "comment": "External web channel plugin kind",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External Channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部频道"
+          }
+        }
+      }
+    },
+    "plugin.kind.inProcess": {
+      "comment": "Built-in in-process plugin kind",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内置"
           }
         }
       }
@@ -6157,6 +7993,24 @@
         }
       }
     },
+    "podcasts.backToShows": {
+      "comment": "Accessibility label for podcast back button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to subscribed shows"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回已订阅节目"
+          }
+        }
+      }
+    },
     "podcasts.cancelDownload": {
       "comment": "Cancel active podcast download",
       "extractionState": "manual",
@@ -6301,6 +8155,24 @@
         }
       }
     },
+    "podcasts.downloadEpisode": {
+      "comment": "Action to download a podcast episode offline",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download Episode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载单集"
+          }
+        }
+      }
+    },
     "podcasts.downloadFailedRetry": {
       "comment": "Tooltip for failed podcast episode download",
       "extractionState": "manual",
@@ -6369,6 +8241,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂无单集"
+          }
+        }
+      }
+    },
+    "podcasts.emptyHint": {
+      "comment": "Empty podcast library instructions",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscribe to an HTTPS feed, import an OPML file, or open a local RSS XML fixture."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅 HTTPS 源、导入 OPML 文件或打开本地 RSS XML 文件。"
           }
         }
       }
@@ -6589,6 +8479,24 @@
         }
       }
     },
+    "podcasts.importRSSXML": {
+      "comment": "Button to import a local RSS/Atom XML file",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import RSS XML…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入 RSS XML…"
+          }
+        }
+      }
+    },
     "podcasts.importShort": {
       "comment": "Compact Import OPML button label",
       "extractionState": "manual",
@@ -6679,6 +8587,24 @@
         }
       }
     },
+    "podcasts.noDownloadsYet": {
+      "comment": "Empty offline downloads state",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No episodes downloaded yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无已下载的单集"
+          }
+        }
+      }
+    },
     "podcasts.noShowNotes": {
       "comment": "Fallback text when podcast episode has empty show notes",
       "extractionState": "manual",
@@ -6697,6 +8623,78 @@
         }
       }
     },
+    "podcasts.noSubscriptions": {
+      "comment": "Empty podcast library heading",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Podcast Subscriptions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无播客订阅"
+          }
+        }
+      }
+    },
+    "podcasts.openLocalFeedXML": {
+      "comment": "Button label for local RSS XML file picker",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open local feed XML"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开本地订阅 XML"
+          }
+        }
+      }
+    },
+    "podcasts.opmlImportedHint": {
+      "comment": "Hint on podcast row imported via OPML",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported from OPML · click to open or refresh episodes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 OPML 导入 · 点击打开或刷新单集"
+          }
+        }
+      }
+    },
+    "podcasts.perShowSpeed": {
+      "comment": "Label for per-show podcast speed setting",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Playback Speed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "节目专属倍速"
+          }
+        }
+      }
+    },
     "podcasts.play": {
       "comment": "Play podcast episode",
       "extractionState": "manual",
@@ -6711,6 +8709,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "播放"
+          }
+        }
+      }
+    },
+    "podcasts.playEpisode": {
+      "comment": "Accessibility label for podcast episode play button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play episode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放单集"
+          }
+        }
+      }
+    },
+    "podcasts.playOrPause": {
+      "comment": "Accessibility label for podcast transport play/pause",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play or pause podcast"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放或暂停播客"
           }
         }
       }
@@ -6747,6 +8781,60 @@
           "stringUnit": {
             "state": "translated",
             "value": "刷新"
+          }
+        }
+      }
+    },
+    "podcasts.refreshAllFeeds": {
+      "comment": "Button/tooltip to refresh all podcast feeds",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh all feeds"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新全部订阅"
+          }
+        }
+      }
+    },
+    "podcasts.refreshFeed": {
+      "comment": "Button to refresh single podcast feed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Feed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新订阅"
+          }
+        }
+      }
+    },
+    "podcasts.refreshToFetch": {
+      "comment": "Hint on newly added podcast show",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Refresh Feed to fetch episodes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击“刷新订阅”以获取单集"
           }
         }
       }
@@ -6841,6 +8929,42 @@
         }
       }
     },
+    "podcasts.searchShows": {
+      "comment": "Placeholder for iTunes/podcast search",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Podcasts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索播客"
+          }
+        }
+      }
+    },
+    "podcasts.selectShowHint": {
+      "comment": "Podcast detail pane empty state hint",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select or add a podcast show to browse episodes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择或添加播客节目以浏览单集。"
+          }
+        }
+      }
+    },
     "podcasts.showNotes": {
       "comment": "Toggle button to expand podcast episode show notes",
       "extractionState": "manual",
@@ -6855,6 +8979,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "节目简介"
+          }
+        }
+      }
+    },
+    "podcasts.showsTitle": {
+      "comment": "Podcast shows list heading",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "节目"
           }
         }
       }
@@ -6891,6 +9033,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "订阅"
+          }
+        }
+      }
+    },
+    "podcasts.subscribeURL": {
+      "comment": "Button to open podcast URL subscription dialog",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscribe URL…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅地址…"
           }
         }
       }
@@ -6981,6 +9141,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "人声清晰"
+          }
+        }
+      }
+    },
+    "podcasts.voiceClarityEQ": {
+      "comment": "Label for podcast voice clarity EQ toggle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice Clarity EQ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人声清晰均衡"
           }
         }
       }
@@ -7417,6 +9595,24 @@
         }
       }
     },
+    "settings.addLibraryFolder": {
+      "comment": "Button to add a local media folder",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Local Media Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加本地媒体文件夹"
+          }
+        }
+      }
+    },
     "settings.addedChannelFormat": {
       "comment": "Added web channel banner message",
       "extractionState": "manual",
@@ -7431,6 +9627,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "已添加“%@”。"
+          }
+        }
+      }
+    },
+    "settings.appSupportDir": {
+      "comment": "Diagnostics row for app support directory",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Support Directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用支持目录"
           }
         }
       }
@@ -7525,6 +9739,42 @@
         }
       }
     },
+    "settings.autoNextEpisode": {
+      "comment": "Auto-next episode short toggle label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Next"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动连播"
+          }
+        }
+      }
+    },
+    "settings.autoNextEpisodeDesc": {
+      "comment": "Auto-next episode description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advance automatically when an episode finishes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前剧集结束后自动播放下一集"
+          }
+        }
+      }
+    },
     "settings.autoPauseAudioFocus": {
       "comment": "Toggle automatic audio focus pausing",
       "extractionState": "manual",
@@ -7543,6 +9793,96 @@
         }
       }
     },
+    "settings.autoPauseOnOutputDisconnect": {
+      "comment": "Toggle to pause playback when audio output disconnects",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause playback when headphones disconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "耳机断开时暂停播放"
+          }
+        }
+      }
+    },
+    "settings.backendAVFoundationReady": {
+      "comment": "AVFoundation backend readiness status",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready (Native Hardware Decode)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "就绪（原生硬件解码）"
+          }
+        }
+      }
+    },
+    "settings.backendLibmpvPath": {
+      "comment": "Label for loaded libmpv library path",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "libmpv Path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "libmpv 路径"
+          }
+        }
+      }
+    },
+    "settings.backendLibmpvPreview": {
+      "comment": "libmpv probe-only status",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview (probe only — video rendering pending)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览（仅探测——视频渲染待接入）"
+          }
+        }
+      }
+    },
+    "settings.backendNotFound": {
+      "comment": "Optional backend not found status",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到"
+          }
+        }
+      }
+    },
     "settings.backends": {
       "comment": "Playback tab backends section title",
       "extractionState": "manual",
@@ -7557,6 +9897,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "播放引擎"
+          }
+        }
+      }
+    },
+    "settings.cefHelperSubprocess": {
+      "comment": "Linux diagnostics label for cef-helper binary",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CEF Helper Subprocess"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CEF 辅助子进程"
           }
         }
       }
@@ -7611,6 +9969,60 @@
           "stringUnit": {
             "state": "translated",
             "value": "用户频道保存在 {path}/Channels/。Plugins/ 中的旧版网页频道仍会以只读方式识别。"
+          }
+        }
+      }
+    },
+    "settings.channelsToggleHint": {
+      "comment": "Subtitle for per-channel settings list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle sidebar visibility, isolated profile override, and secret mode per channel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按频道切换侧边栏显示、独立配置文件隔离和私密模式。"
+          }
+        }
+      }
+    },
+    "settings.channelsValidatedFormat": {
+      "comment": "Settings header showing validated channel count",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming Channels (%d validated)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流媒体频道（已验证 %d 个）"
+          }
+        }
+      }
+    },
+    "settings.clearChannelSession": {
+      "comment": "Tooltip for clearing a single channel's session",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear this channel's cookies & storage (host-scoped)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除此频道的 Cookie 与存储（仅限当前域名）"
           }
         }
       }
@@ -7687,6 +10099,168 @@
         }
       }
     },
+    "settings.clearRecentlyWatched": {
+      "comment": "Dialog title for clearing watch history",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Recently Watched"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除最近观看"
+          }
+        }
+      }
+    },
+    "settings.clearSecretOnExit": {
+      "comment": "Toggle to wipe isolated secret profile on close",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Secret Profile on Exit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出时清除私密配置文件"
+          }
+        }
+      }
+    },
+    "settings.clearSecretOnExitDesc": {
+      "comment": "Description for clearing secret profile on exit",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wipe the isolated Secret profile cache directory when Scena closes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 Scena 时清除隔离的私密配置文件缓存目录"
+          }
+        }
+      }
+    },
+    "settings.colorScheme": {
+      "comment": "Color scheme preference label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color Scheme"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配色方案"
+          }
+        }
+      }
+    },
+    "settings.colorSchemeSubtitle": {
+      "comment": "Color scheme description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply System, Light, or Dark style immediately."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即应用跟随系统、浅色或深色外观。"
+          }
+        }
+      }
+    },
+    "settings.configDir": {
+      "comment": "Diagnostics row for config directory",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config Directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置目录"
+          }
+        }
+      }
+    },
+    "settings.coreConnectedFormat": {
+      "comment": "Rust core connected status format",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected · ABI v%d · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接 · ABI v%d · %@"
+          }
+        }
+      }
+    },
+    "settings.coreUnavailable": {
+      "comment": "Rust core unavailable status",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable (fail-closed)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可用（故障安全关闭）"
+          }
+        }
+      }
+    },
+    "settings.defaultVolume": {
+      "comment": "Default playback volume setting",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Volume"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认音量"
+          }
+        }
+      }
+    },
     "settings.defaults": {
       "comment": "Playback tab defaults section title",
       "extractionState": "manual",
@@ -7719,6 +10293,114 @@
           "stringUnit": {
             "state": "translated",
             "value": "播放时动态显示程序坞图标"
+          }
+        }
+      }
+    },
+    "settings.doubanComingSoonDisabled": {
+      "comment": "Placeholder note when Douban lookup is disabled",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coming soon on this platform — disabled (off by default)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前平台即将支持——已禁用（默认关闭）"
+          }
+        }
+      }
+    },
+    "settings.doubanRatingsEnabled": {
+      "comment": "Opt-in toggle for Douban ratings lookup",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Douban Ratings Lookup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用豆瓣评分查询"
+          }
+        }
+      }
+    },
+    "settings.doubanShortcutPill": {
+      "comment": "Optional Douban link-only shortcut pill label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Douban Shortcut Pill (Optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "豆瓣快捷徽章（可选）"
+          }
+        }
+      }
+    },
+    "settings.drmNoBundledNote": {
+      "comment": "Policy note for Widevine/DRM discovery",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zero bundled DRM binaries — runtime discovery only or Open in Browser fallback."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不内置任何 DRM 二进制文件——仅支持本地运行时发现或在浏览器中打开。"
+          }
+        }
+      }
+    },
+    "settings.drmRuntimeStatus": {
+      "comment": "Diagnostics label for DRM runtime discovery",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM Runtime Status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM 运行时状态"
+          }
+        }
+      }
+    },
+    "settings.drmWidevineL3": {
+      "comment": "Badge for Widevine L3 DRM web channel",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM (Widevine L3)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM（Widevine L3）"
           }
         }
       }
@@ -7813,6 +10495,96 @@
         }
       }
     },
+    "settings.hwDecodeNote": {
+      "comment": "Playback hardware decode note",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hardware decode uses auto-safe with automatic software fallback."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬件解码使用 auto-safe 模式，并在需要时自动回退到软件解码。"
+          }
+        }
+      }
+    },
+    "settings.imdbDatabasePath": {
+      "comment": "Label for IMDb database file path",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb Database Path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb 数据库路径"
+          }
+        }
+      }
+    },
+    "settings.imdbImportGzip": {
+      "comment": "Action to import IMDb title.ratings.tsv.gz",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import IMDb Gzip…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入 IMDb Gzip 数据…"
+          }
+        }
+      }
+    },
+    "settings.imdbOfflineIndex": {
+      "comment": "Label for local IMDb SQLite database",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline IMDb Ratings Index"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线 IMDb 评分索引"
+          }
+        }
+      }
+    },
+    "settings.imdbRatingsStatus": {
+      "comment": "Label for IMDb database status",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb Ratings Status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb 评分状态"
+          }
+        }
+      }
+    },
     "settings.importedChannelRedirect": {
       "comment": "Feedback banner when a webChannel manifest imported from Plugins tab is routed to Channels/",
       "extractionState": "manual",
@@ -7827,6 +10599,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "已将网页频道“{name}”导入到 Channels/。"
+          }
+        }
+      }
+    },
+    "settings.importedItemFormat": {
+      "comment": "Feedback banner after importing a channel or plugin",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported \"%@\"."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入“%@”。"
+          }
+        }
+      }
+    },
+    "settings.isolateProfileShort": {
+      "comment": "Short hint for per-channel profile isolation",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep cookies and logins separate from the shared default profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将 Cookie 和登录信息与共享默认配置文件分开保存"
           }
         }
       }
@@ -7863,6 +10671,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "检测到旧版分频道配置文件。默认频道现已共享同一个单点登录配置文件，可能需要重新登录一次。"
+          }
+        }
+      }
+    },
+    "settings.libraryFoldersSubtitle": {
+      "comment": "Subtitle for library folder list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders scanned asynchronously with Rust filename and Kodi/Plex NFO parsers."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 Rust 文件名与 Kodi/Plex NFO 解析器异步扫描文件夹。"
+          }
+        }
+      }
+    },
+    "settings.loopActiveMediaDesc": {
+      "comment": "Loop active media description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuously repeat the current video or episode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持续循环播放当前视频或剧集"
+          }
+        }
+      }
+    },
+    "settings.loopPlayback": {
+      "comment": "Toggle for default loop playback",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loop playback"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "循环播放"
+          }
+        }
+      }
+    },
+    "settings.masterWebChannels": {
+      "comment": "Master toggle for all web streaming channels",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Web Channels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用网页频道"
+          }
+        }
+      }
+    },
+    "settings.masterWebChannelsDesc": {
+      "comment": "Master web channels toggle description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off to hide all web channels from the sidebar and release live sessions."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭后将从侧边栏隐藏所有网页频道并释放活动会话。"
           }
         }
       }
@@ -7975,6 +10873,24 @@
         }
       }
     },
+    "settings.playbackSpeed": {
+      "comment": "Playback speed setting label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback Speed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放速度"
+          }
+        }
+      }
+    },
     "settings.plugins": {
       "comment": "Settings Plugins tab",
       "extractionState": "manual",
@@ -8083,6 +10999,42 @@
         }
       }
     },
+    "settings.profileDir": {
+      "comment": "Diagnostics row for web profile directory",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebChannels Profile Directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页频道配置文件目录"
+          }
+        }
+      }
+    },
+    "settings.queueAndLoopBehavior": {
+      "comment": "Playback queue and loop settings section",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue & Loop Behavior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列与循环行为"
+          }
+        }
+      }
+    },
     "settings.ratings.douban.showInToolbar": {
       "comment": "Toggle controlling whether Douban appears in the WebChannel toolbar (default off)",
       "extractionState": "manual",
@@ -8097,6 +11049,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "在工具栏中显示"
+          }
+        }
+      }
+    },
+    "settings.ratingsAndEnrichment": {
+      "comment": "Settings section for ratings and metadata",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ratings & Enrichment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分与信息补全"
           }
         }
       }
@@ -8497,6 +11467,60 @@
         }
       }
     },
+    "settings.ratingsPolicyNote": {
+      "comment": "Privacy policy note for ratings lookup",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline IMDb SQLite stays local. External Douban lookup is opt-in and disabled by default."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线 IMDb SQLite 仅保存在本地。外部豆瓣查询需手动开启，默认关闭。"
+          }
+        }
+      }
+    },
+    "settings.reloadedChannelsFromDisk": {
+      "comment": "Feedback banner after reloading web channels",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reloaded channels from disk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从磁盘重新加载频道。"
+          }
+        }
+      }
+    },
+    "settings.reloadedPluginsFromDisk": {
+      "comment": "Feedback banner after reloading external plugins",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reloaded plugins from disk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从磁盘重新加载插件。"
+          }
+        }
+      }
+    },
     "settings.removeHiddenFolder": {
       "comment": "Remove a folder from the watch history exclusion list",
       "extractionState": "manual",
@@ -8515,6 +11539,24 @@
         }
       }
     },
+    "settings.removeLibraryFolderTitle": {
+      "comment": "Confirmation dialog title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Library Folder?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除媒体库文件夹？"
+          }
+        }
+      }
+    },
     "settings.removePluginMessageFormat": {
       "comment": "Remove plugin confirmation message",
       "extractionState": "manual",
@@ -8529,6 +11571,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "此操作将删除“%@”插件文件夹（位于 %@/Plugins）并关闭其活动会话。"
+          }
+        }
+      }
+    },
+    "settings.removedItemFormat": {
+      "comment": "Feedback banner after removing a channel or plugin",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed \"%@\"."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除“%@”。"
           }
         }
       }
@@ -8641,6 +11701,168 @@
         }
       }
     },
+    "settings.revokeApprovedHostHint": {
+      "comment": "Hint for revoking extra allowed hosts",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click any user-approved host to revoke it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击任意已批准的域名即可撤销授权。"
+          }
+        }
+      }
+    },
+    "settings.revokedHostFormat": {
+      "comment": "Toast after revoking an extra allowed host",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revoked host: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤销域名：%@"
+          }
+        }
+      }
+    },
+    "settings.runtimeAndCoreABI": {
+      "comment": "Diagnostics section header",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime & Core ABI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行时与核心 ABI"
+          }
+        }
+      }
+    },
+    "settings.runtimeStatus": {
+      "comment": "Diagnostics runtime status header",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime Status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行状态"
+          }
+        }
+      }
+    },
+    "settings.rustCoreKernel": {
+      "comment": "Label for Rust core kernel",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared Rust Core Kernel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享 Rust 核心内核"
+          }
+        }
+      }
+    },
+    "settings.saveFailedFormat": {
+      "comment": "Generic save failure message",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to save %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存 %@ 失败。"
+          }
+        }
+      }
+    },
+    "settings.secretChannel": {
+      "comment": "Toggle/badge marking a channel as secret",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secret channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "私密频道"
+          }
+        }
+      }
+    },
+    "settings.secretChannelDesc": {
+      "comment": "Description for secret channel mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses isolated Secret profile and omits watch history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用隔离的私密配置文件且不记录观看历史"
+          }
+        }
+      }
+    },
+    "settings.secretHide": {
+      "comment": "Action to hide secret channels",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Secret Channels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏私密频道"
+          }
+        }
+      }
+    },
     "settings.secretPlugin": {
       "comment": "Per-channel toggle hiding a plugin behind the secret shortcut",
       "extractionState": "manual",
@@ -8655,6 +11877,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "私密"
+          }
+        }
+      }
+    },
+    "settings.secretReveal": {
+      "comment": "Action to reveal secret channels",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal Secret Channels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示私密频道"
           }
         }
       }
@@ -8677,6 +11917,168 @@
         }
       }
     },
+    "settings.selectLibraryFolder": {
+      "comment": "Folder picker title for local library",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Library Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择媒体库文件夹"
+          }
+        }
+      }
+    },
+    "settings.sharedProfileReset": {
+      "comment": "Button to reset shared default web profile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Shared Default Profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置共享默认配置文件"
+          }
+        }
+      }
+    },
+    "settings.sharedProfileResetBody": {
+      "comment": "Confirmation dialog body for resetting shared profile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deletes cookies and cached logins for all channels using the shared Default profile."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将删除所有使用共享默认配置文件的频道的 Cookie 和登录缓存。"
+          }
+        }
+      }
+    },
+    "settings.sharedProfileResetDesc": {
+      "comment": "Warning subtitle for resetting shared profile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signs out all non-isolated channels sharing the Default profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出所有共享默认配置文件的非隔离频道的登录状态"
+          }
+        }
+      }
+    },
+    "settings.sharedProfileResetDone": {
+      "comment": "Toast after resetting shared default profile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared Default profile reset."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重置共享默认配置文件。"
+          }
+        }
+      }
+    },
+    "settings.sharedSSOProfile": {
+      "comment": "Shared SSO profile section header",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared SSO Profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享单点登录配置文件"
+          }
+        }
+      }
+    },
+    "settings.sharedSSOProfileDesc": {
+      "comment": "Shared SSO profile explanation",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default channels share one SSO profile. Toggle Isolate per channel for multi-account or strict separation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认频道共享一个 SSO 配置文件。如需多账号或严格隔离，请按频道启用“隔离”。"
+          }
+        }
+      }
+    },
+    "settings.showDoubanPillInTitleBar": {
+      "comment": "Toggle to display Douban shortcut pill",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Douban pill in title bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在标题栏显示豆瓣徽章"
+          }
+        }
+      }
+    },
+    "settings.showInSidebar": {
+      "comment": "Toggle to show/hide a channel in sidebar",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Sidebar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在侧边栏显示"
+          }
+        }
+      }
+    },
     "settings.showMenuBarIcon": {
       "comment": "Toggle Scena NSStatusItem menu bar presence",
       "extractionState": "manual",
@@ -8691,6 +12093,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示菜单栏图标"
+          }
+        }
+      }
+    },
+    "settings.signOutChannel": {
+      "comment": "Button label for signing out of a channel",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out / Clear session for this channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出登录 / 清除此频道会话"
           }
         }
       }
@@ -8713,6 +12133,60 @@
         }
       }
     },
+    "settings.standardWeb": {
+      "comment": "Badge for standard non-DRM web channel",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard Web"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准网页"
+          }
+        }
+      }
+    },
+    "settings.streamingPluginsSubtitle": {
+      "comment": "Subtitle for channels/plugins settings",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming channels and plugins"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流媒体频道与插件"
+          }
+        }
+      }
+    },
+    "settings.subtitle": {
+      "comment": "Settings page description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage appearance, shared SSO profile, watch history privacy, playback defaults, channels, and local ratings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理外观、共享单点登录配置文件、观看历史隐私、播放默认值、频道与本地评分。"
+          }
+        }
+      }
+    },
     "settings.supportFolder": {
       "comment": "Support folder row label",
       "extractionState": "manual",
@@ -8727,6 +12201,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "支持文件夹"
+          }
+        }
+      }
+    },
+    "settings.tab.channels": {
+      "comment": "Channels settings tab label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "频道"
+          }
+        }
+      }
+    },
+    "settings.tab.diagnostics": {
+      "comment": "Diagnostics settings tab label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断"
+          }
+        }
+      }
+    },
+    "settings.tab.general": {
+      "comment": "General settings tab label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        }
+      }
+    },
+    "settings.tab.playback": {
+      "comment": "Playback settings tab label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放"
+          }
+        }
+      }
+    },
+    "settings.tab.plugins": {
+      "comment": "Plugins settings tab label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plugins"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插件"
+          }
+        }
+      }
+    },
+    "settings.tab.ratings": {
+      "comment": "Ratings settings tab label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ratings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分"
+          }
+        }
+      }
+    },
+    "settings.tab.videoWall": {
+      "comment": "Video Wall settings tab label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video Wall"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频墙"
+          }
+        }
+      }
+    },
+    "settings.title": {
+      "comment": "Settings page title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
           }
         }
       }
@@ -9055,6 +12673,24 @@
         }
       }
     },
+    "settings.unifiedSharedProfile": {
+      "comment": "Badge for shared SSO web profile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unified Shared Profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "统一共享配置文件"
+          }
+        }
+      }
+    },
     "settings.version": {
       "comment": "Application version label",
       "extractionState": "manual",
@@ -9109,6 +12745,24 @@
         }
       }
     },
+    "settings.watchHistoryPrivacy": {
+      "comment": "Settings section header for watch history privacy",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch History & Privacy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "观看历史与隐私"
+          }
+        }
+      }
+    },
     "settings.webChannelsDisabledBanner": {
       "comment": "Banner shown on Channels tab when master toggle is off",
       "extractionState": "manual",
@@ -9159,6 +12813,114 @@
           "stringUnit": {
             "state": "translated",
             "value": "启用网页频道"
+          }
+        }
+      }
+    },
+    "settings.widevineBlockedNote": {
+      "comment": "Hint explaining DRM fallback",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM channels offer Open in System Browser until a local CDM is configured."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在配置本地 CDM 前，受 DRM 保护的频道将提供“在系统浏览器中打开”选项。"
+          }
+        }
+      }
+    },
+    "settings.widevineChoosePath": {
+      "comment": "Button to pick local Widevine CDM folder",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Path…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择路径…"
+          }
+        }
+      }
+    },
+    "settings.widevineDetected": {
+      "comment": "Status badge when Widevine CDM is found",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine CDM Detected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已检测到 Widevine CDM"
+          }
+        }
+      }
+    },
+    "settings.widevineNotConfigured": {
+      "comment": "Status badge when Widevine CDM is missing",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine CDM Not Configured"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配置 Widevine CDM"
+          }
+        }
+      }
+    },
+    "settings.widevineSelectFolder": {
+      "comment": "File picker title for Widevine CDM directory",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select WidevineCdm Directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 WidevineCdm 目录"
+          }
+        }
+      }
+    },
+    "settings.widevineTitle": {
+      "comment": "Settings row for Widevine CDM path",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine CDM (Runtime Discovery)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine CDM（运行时发现）"
           }
         }
       }
@@ -11017,6 +14779,60 @@
         }
       }
     },
+    "tray.backShortcut": {
+      "comment": "Back button tooltip with shortcut",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back (Alt+Left)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后退（Alt+Left）"
+          }
+        }
+      }
+    },
+    "tray.forwardShortcut": {
+      "comment": "Forward button tooltip with shortcut",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward (Alt+Right)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前进（Alt+Right）"
+          }
+        }
+      }
+    },
+    "tray.mediaTheater": {
+      "comment": "Tray/window subtitle label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media Theater"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "媒体影院"
+          }
+        }
+      }
+    },
     "tray.nextTrack": {
       "comment": "Skip to next track on active web channel",
       "extractionState": "manual",
@@ -11161,6 +14977,24 @@
         }
       }
     },
+    "tray.playPause": {
+      "comment": "Tray Play / Pause menu item",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play / Pause"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放 / 暂停"
+          }
+        }
+      }
+    },
     "tray.popOutMiniPlayer": {
       "comment": "Pop out playback into floating Mini-Player",
       "extractionState": "manual",
@@ -11265,6 +15099,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近畅享"
+          }
+        }
+      }
+    },
+    "tray.refreshFeedsShortcut": {
+      "comment": "Podcast refresh tooltip with shortcut",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh feeds (F5)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新订阅（F5）"
+          }
+        }
+      }
+    },
+    "tray.reloadShortcut": {
+      "comment": "Reload button tooltip with shortcut",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload (F5)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新加载（F5）"
           }
         }
       }
@@ -11701,6 +15571,60 @@
         }
       }
     },
+    "wall.a11y.gridLayout": {
+      "comment": "Accessibility label for Video Wall layout selector",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video wall grid layout"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频墙网格布局"
+          }
+        }
+      }
+    },
+    "wall.a11y.streamInput": {
+      "comment": "Accessibility label for Video Wall URL input",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video wall stream URL or path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频墙串流地址或路径"
+          }
+        }
+      }
+    },
+    "wall.a11y.tilesList": {
+      "comment": "Accessibility label for Video Wall tile grid",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video wall tiles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频墙分屏列表"
+          }
+        }
+      }
+    },
     "wall.addCollection": {
       "comment": "Button label to add a new Video Wall collection",
       "extractionState": "manual",
@@ -11953,6 +15877,60 @@
         }
       }
     },
+    "wall.director.off": {
+      "comment": "Video Wall auto-director off mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "wall.director.randomCruise": {
+      "comment": "Video Wall random cruise director mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Random"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随机巡航"
+          }
+        }
+      }
+    },
+    "wall.director.smartHeat": {
+      "comment": "Video Wall smart heat director mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smart Heat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能热度"
+          }
+        }
+      }
+    },
     "wall.directorAndLayoutSection": {
       "comment": "Wall settings section",
       "extractionState": "manual",
@@ -12061,6 +16039,24 @@
         }
       }
     },
+    "wall.dualDisplaySingle": {
+      "comment": "Badge when dual-hero mode has only one display",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Single Display"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单屏模式"
+          }
+        }
+      }
+    },
     "wall.enableFeed": {
       "comment": "Feed enable toggle accessibility label",
       "extractionState": "manual",
@@ -12165,6 +16161,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "收藏文件夹"
+          }
+        }
+      }
+    },
+    "wall.feed.offlineNightly": {
+      "comment": "Feed delivery mode for nightly offline download",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline Nightly"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夜间离线缓存"
+          }
+        }
+      }
+    },
+    "wall.feed.streamLive": {
+      "comment": "Feed delivery mode for live streaming",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream Live"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时串流"
           }
         }
       }
@@ -12417,6 +16449,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "保留"
+          }
+        }
+      }
+    },
+    "wall.layout.dualHero": {
+      "comment": "Video Wall dual hero layout name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dual Hero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双屏主视窗"
+          }
+        }
+      }
+    },
+    "wall.layout.grid": {
+      "comment": "Video Wall grid layout name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网格"
+          }
+        }
+      }
+    },
+    "wall.layout.spotlight": {
+      "comment": "Video Wall spotlight layout name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聚光灯"
+          }
+        }
+      }
+    },
+    "wall.layout.stageRail": {
+      "comment": "Video Wall stage and rail layout name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage + Rail"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主舞台 + 边栏"
           }
         }
       }
@@ -12745,6 +16849,42 @@
         }
       }
     },
+    "wall.shortcut.exitHeroDisplay": {
+      "comment": "Video Wall Escape shortcut description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit Hero Display"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出主视窗全屏"
+          }
+        }
+      }
+    },
+    "wall.shortcut.playPauseHero": {
+      "comment": "Video Wall Space shortcut description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play / Pause Hero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放 / 暂停主视窗"
+          }
+        }
+      }
+    },
     "wall.shortcuts": {
       "comment": "Video Wall keyboard shortcuts popover label",
       "extractionState": "manual",
@@ -12889,6 +17029,168 @@
         }
       }
     },
+    "wall.tile.addFirst": {
+      "comment": "Accessibility label for adding first Video Wall tile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add first video tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加第一个视频分屏"
+          }
+        }
+      }
+    },
+    "wall.tile.addLocal": {
+      "comment": "Button to add a local video tile to Video Wall",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Local Video Tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加本地视频分屏"
+          }
+        }
+      }
+    },
+    "wall.tile.addStream": {
+      "comment": "Button to add a stream URL tile to Video Wall",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add stream tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加串流分屏"
+          }
+        }
+      }
+    },
+    "wall.tile.addTitle": {
+      "comment": "Short button label to add a Video Wall tile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加分屏"
+          }
+        }
+      }
+    },
+    "wall.tile.addToStart": {
+      "comment": "Hint inside an empty Video Wall slot",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a local video file to start"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加本地视频文件即可开始"
+          }
+        }
+      }
+    },
+    "wall.tile.addURLPlaceholder": {
+      "comment": "Placeholder for Video Wall tile URL or path",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream URL or local path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "串流 URL 或本地路径"
+          }
+        }
+      }
+    },
+    "wall.tile.buildTitle": {
+      "comment": "Empty Video Wall heading",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build Your Video Wall"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建你的视频墙"
+          }
+        }
+      }
+    },
+    "wall.tile.emptySlot": {
+      "comment": "Label for an empty Video Wall slot",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty Slot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空位"
+          }
+        }
+      }
+    },
+    "wall.tile.gridSubtitle": {
+      "comment": "Video Wall subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multi-tile native playback grid with single active-audio switching."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多画面原生播放网格，支持单路活动音频切换。"
+          }
+        }
+      }
+    },
     "wall.tile.loadFailed": {
       "comment": "Error overlay title when a Video Wall tile AVPlayerItem fails to load",
       "extractionState": "manual",
@@ -12907,6 +17209,132 @@
         }
       }
     },
+    "wall.tile.makeHero": {
+      "comment": "Context menu action to promote a wall tile to hero",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make Hero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设为主视窗"
+          }
+        }
+      }
+    },
+    "wall.tile.muteAll": {
+      "comment": "Button/tooltip to mute all Video Wall tiles",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute all tiles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静音所有分屏"
+          }
+        }
+      }
+    },
+    "wall.tile.openInCinema": {
+      "comment": "Action to promote a Video Wall tile into Cinema",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open tile in Cinema"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在影院模式打开分屏"
+          }
+        }
+      }
+    },
+    "wall.tile.playPause": {
+      "comment": "Accessibility label for Video Wall tile play/pause",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play or pause tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放或暂停分屏"
+          }
+        }
+      }
+    },
+    "wall.tile.remove": {
+      "comment": "Action to remove a Video Wall tile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除分屏"
+          }
+        }
+      }
+    },
+    "wall.tile.removeFavorite": {
+      "comment": "Context menu action to unfavorite a wall tile",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Favorite"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消收藏"
+          }
+        }
+      }
+    },
+    "wall.tile.removeSuperFavorite": {
+      "comment": "Context menu action to remove super favorite",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Super Favorite"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消特别收藏"
+          }
+        }
+      }
+    },
     "wall.tile.retry": {
       "comment": "Button retrying playback of a failed Video Wall tile",
       "extractionState": "manual",
@@ -12921,6 +17349,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "重试"
+          }
+        }
+      }
+    },
+    "wall.tile.switchAudio": {
+      "comment": "Accessibility label for tile audio toggle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch active audio to this tile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将活动音频切换到此分屏"
+          }
+        }
+      }
+    },
+    "wall.tile.webNotice": {
+      "comment": "Notice when web Video Wall tiles are unsupported",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web tiles are not available on this platform yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前平台暂不支持网页分屏。"
           }
         }
       }
@@ -12997,6 +17461,24 @@
         }
       }
     },
+    "webChannel.allowHost": {
+      "comment": "Button to allow a blocked web channel host",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Host"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许域名"
+          }
+        }
+      }
+    },
     "webChannel.allowHostAndReload": {
       "comment": "Add blocked host to channel allowlist and reload",
       "extractionState": "manual",
@@ -13051,6 +17533,96 @@
         }
       }
     },
+    "webChannel.blockedPopupFormat": {
+      "comment": "Blocked popup navigation error message",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked popup navigation to %@ (outside %@ allowed hosts)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已阻止弹窗跳转到 %@（不在 %@ 的允许域名内）。"
+          }
+        }
+      }
+    },
+    "webChannel.blockedRedirectFormat": {
+      "comment": "Blocked main-frame redirect error message",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked navigation to %@ (outside %@ allowed hosts). Click Reload or open in Safari."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已阻止跳转到 %@（不在 %@ 的允许域名内）。请点击重新加载或在 Safari 中打开。"
+          }
+        }
+      }
+    },
+    "webChannel.cefHelperMissing": {
+      "comment": "Diagnostics note when cef-helper binary is missing",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not built yet (CEF helper unavailable)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未构建（CEF 辅助进程不可用）"
+          }
+        }
+      }
+    },
+    "webChannel.cefProcessStopped": {
+      "comment": "Linux CEF helper crashed/stopped heading",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebChannel Process Stopped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页频道进程已停止"
+          }
+        }
+      }
+    },
+    "webChannel.cefUnavailable": {
+      "comment": "Linux CEF helper missing heading",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CEF Helper Unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CEF 辅助进程不可用"
+          }
+        }
+      }
+    },
     "webChannel.channelSection": {
       "comment": "Web channel settings section",
       "extractionState": "manual",
@@ -13087,6 +17659,24 @@
         }
       }
     },
+    "webChannel.configureWidevine": {
+      "comment": "Button to open Widevine CDM preferences",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure Widevine CDM…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置 Widevine CDM…"
+          }
+        }
+      }
+    },
     "webChannel.copiedLink": {
       "comment": "Web channel copied link notice",
       "extractionState": "manual",
@@ -13119,6 +17709,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝链接"
+          }
+        }
+      }
+    },
+    "webChannel.drmPolicyDesc": {
+      "comment": "Explanation of zero-bundled Widevine policy",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scena never bundles proprietary Google Widevine binaries. Configure an existing local CDM in Preferences, or open this channel directly in your system browser."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scena 绝不内置专有的 Google Widevine 二进制文件。请在偏好设置中配置本地 CDM，或直接在系统浏览器中打开此频道。"
+          }
+        }
+      }
+    },
+    "webChannel.drmRequiresWidevine": {
+      "comment": "Heading when Widevine CDM is missing for DRM channel",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM Playback Requires Widevine CDM"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM 播放需要 Widevine CDM"
           }
         }
       }
@@ -13195,6 +17821,294 @@
         }
       }
     },
+    "webChannel.icon.film": {
+      "comment": "Icon label for film",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Film"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电影"
+          }
+        }
+      }
+    },
+    "webChannel.icon.flame": {
+      "comment": "Icon label for flame.fill",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trending"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "热门"
+          }
+        }
+      }
+    },
+    "webChannel.icon.globe": {
+      "comment": "Icon label for globe",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web Globe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页"
+          }
+        }
+      }
+    },
+    "webChannel.icon.headphones": {
+      "comment": "Icon label for headphones",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频"
+          }
+        }
+      }
+    },
+    "webChannel.icon.liveBroadcast": {
+      "comment": "Icon label for dot.radiowaves.left.and.right",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Broadcast"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直播"
+          }
+        }
+      }
+    },
+    "webChannel.icon.mic": {
+      "comment": "Icon label for mic",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播客"
+          }
+        }
+      }
+    },
+    "webChannel.icon.musicNoteList": {
+      "comment": "Icon label for music.note.list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music Video"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音乐视频"
+          }
+        }
+      }
+    },
+    "webChannel.icon.playRectangle": {
+      "comment": "Icon label for play.rectangle.fill",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video Frame"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频画面"
+          }
+        }
+      }
+    },
+    "webChannel.icon.playTv": {
+      "comment": "Icon label for play.tv",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV Play"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视播放"
+          }
+        }
+      }
+    },
+    "webChannel.icon.playlist": {
+      "comment": "Icon label for play.square.stack",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放列表"
+          }
+        }
+      }
+    },
+    "webChannel.icon.radio": {
+      "comment": "Icon label for radio",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电台"
+          }
+        }
+      }
+    },
+    "webChannel.icon.sparklesTv": {
+      "comment": "Icon label for sparkles.tv",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Featured TV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精选电视"
+          }
+        }
+      }
+    },
+    "webChannel.icon.sports": {
+      "comment": "Icon label for sportscourt.fill",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sports"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体育"
+          }
+        }
+      }
+    },
+    "webChannel.icon.tv": {
+      "comment": "Icon label for tv",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Television"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电视"
+          }
+        }
+      }
+    },
+    "webChannel.icon.tv4k": {
+      "comment": "Icon label for 4k.tv",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K TV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4K 电视"
+          }
+        }
+      }
+    },
+    "webChannel.icon.waveform": {
+      "comment": "Icon label for waveform",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waveform"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "波形"
+          }
+        }
+      }
+    },
     "webChannel.isolatedStoreID": {
       "comment": "Web channel isolated data store ID label",
       "extractionState": "manual",
@@ -13249,6 +18163,42 @@
         }
       }
     },
+    "webChannel.navHeldTitle": {
+      "comment": "Heading when navigation is blocked by allowlist",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigation Held by Channel Allowlist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导航被频道域名白名单拦截"
+          }
+        }
+      }
+    },
+    "webChannel.openInBrowser": {
+      "comment": "Button to open web channel in external browser",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in System Browser"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在系统浏览器中打开"
+          }
+        }
+      }
+    },
     "webChannel.openInSafari": {
       "comment": "Open current channel page in Safari",
       "extractionState": "manual",
@@ -13267,6 +18217,24 @@
         }
       }
     },
+    "webChannel.openedExternalBrowser": {
+      "comment": "Notice when link opens in system browser",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened external link in your browser."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在浏览器中打开外部链接。"
+          }
+        }
+      }
+    },
     "webChannel.openedInFormat": {
       "comment": "Transient toast when a sibling web channel opens an external link",
       "extractionState": "manual",
@@ -13281,6 +18249,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "已在 %@ 中打开"
+          }
+        }
+      }
+    },
+    "webChannel.pageFailedTitle": {
+      "comment": "Heading when web channel page fails to load",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Failed to Load"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面加载失败"
           }
         }
       }
@@ -13425,6 +18411,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "已重置为 Safari 默认用户代理。"
+          }
+        }
+      }
+    },
+    "webChannel.restartChannel": {
+      "comment": "Button to restart crashed web channel process",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart Channel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启频道"
           }
         }
       }
@@ -13785,6 +18789,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "重置为 Safari 默认值"
+          }
+        }
+      }
+    },
+    "webChannel.webview2Required": {
+      "comment": "Windows WebView2 missing heading",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebView2 Runtime Required"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要 WebView2 运行时"
           }
         }
       }
