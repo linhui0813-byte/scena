@@ -41,14 +41,18 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.abLoopA, v.abLoopB = -1, -1
 	v.player.SetABLoop(-1, -1)
 
-	if err := v.player.Load(uriOrPath); err != nil {
-		v.mw.ShowToast("Failed to load media: " + err.Error())
+	var loadErr error
+	if v.surface != nil {
+		// Queue media until GtkGLArea/SW render context exists (libmpv render.h lifecycle contract).
+		loadErr = v.surface.LoadWhenReady(uriOrPath, seekSec)
+	} else {
+		loadErr = v.player.LoadAt(uriOrPath, seekSec)
+	}
+	if loadErr != nil {
+		v.mw.ShowToast("Failed to load media: " + loadErr.Error())
 		return
 	}
 	v.player.SetPaused(false)
-	if seekSec > 0 {
-		v.player.SeekAbsolute(seekSec)
-	}
 	v.isPlaying = true
 	v.playBtn.SetIconName("media-playback-pause-symbolic")
 	v.stageStack.SetVisibleChildName("video")

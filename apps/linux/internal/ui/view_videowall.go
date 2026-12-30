@@ -676,17 +676,23 @@ func (v *VideoWallView) Refresh() {
 					paused := !v.stageActive || v.wallPaused
 					p.SetMute(!t.IsAudioOn || paused)
 					p.SetPaused(paused)
-					if loadErr := p.Load(t.Source); loadErr == nil {
-						s.player = p
-						if s.surface != nil {
-							s.surface.SetPlayer(p)
+					s.player = p
+					if s.surface != nil {
+						s.surface.SetPlayer(p)
+						if loadErr := s.surface.LoadWhenReady(t.Source, 0); loadErr != nil {
+							s.surface.SetPlayer(nil)
+							p.Close()
+							s.player = nil
+							continue
 						}
-						t.IsPlaying = !paused
-						v.tiles[i] = t
-						v.loadHeatCurveAsync(i, t.Source)
-					} else {
+					} else if loadErr := p.Load(t.Source); loadErr != nil {
 						p.Close()
+						s.player = nil
+						continue
 					}
+					t.IsPlaying = !paused
+					v.tiles[i] = t
+					v.loadHeatCurveAsync(i, t.Source)
 				}
 			}
 		} else {

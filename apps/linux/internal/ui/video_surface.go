@@ -21,11 +21,15 @@ const (
 
 // videoSurfaceSM holds the pure, toolkit-free render backend state machine for VideoSurface.
 type videoSurfaceSM struct {
-	state        videoRenderState
-	forceSW      bool
-	glRealized   bool
-	needsInitial bool
-	swReason     string
+	state             videoRenderState
+	forceSW           bool
+	glRealized        bool
+	needsInitial      bool
+	needsVideoRestore bool
+	hasPendingLoad    bool
+	pendingURI        string
+	pendingStartSec   float64
+	swReason          string
 }
 
 func newVideoSurfaceSM(forceSW bool) videoSurfaceSM {
@@ -44,6 +48,32 @@ func (sm *videoSurfaceSM) backendLabel() string {
 	default:
 		return "pending"
 	}
+}
+
+func (sm *videoSurfaceSM) queueLoad(uri string, startSec float64) {
+	sm.hasPendingLoad = uri != ""
+	sm.pendingURI = uri
+	sm.pendingStartSec = startSec
+	// A fresh pending load supersedes restoring any previously unloaded stream.
+	sm.needsVideoRestore = false
+}
+
+func (sm *videoSurfaceSM) takePendingLoad() (uri string, startSec float64, ok bool) {
+	if !sm.hasPendingLoad || sm.pendingURI == "" {
+		return "", 0, false
+	}
+	uri, startSec = sm.pendingURI, sm.pendingStartSec
+	sm.hasPendingLoad = false
+	sm.pendingURI = ""
+	sm.pendingStartSec = 0
+	return uri, startSec, true
+}
+
+func (sm *videoSurfaceSM) clearPendingLoad() {
+	sm.hasPendingLoad = false
+	sm.pendingURI = ""
+	sm.pendingStartSec = 0
+	sm.needsVideoRestore = false
 }
 
 // shouldFallbackOnPresent returns false while glPending so early timer ticks NEVER destroy the GL path
@@ -85,14 +115,31 @@ func (sm *videoSurfaceSM) onUnrealize() (hadGL bool) {
 	hadGL = sm.state == videoStateGLActive
 	sm.glRealized = false
 	if !sm.forceSW && sm.state == videoStateGLActive {
-		// Return to glPending so a temporary unmap/remap can re-realize GL cleanly.
+		// Return to glPending so a temporary unmap/remap or reparent can re-realize GL cleanly.
 		sm.state = videoStateGLPending
 	}
 	return hadGL
 }
 
+func (sm *videoSurfaceSM) onUnrealizeWithMedia(hasLoadedMedia bool) (hadGL bool) {
+	hadGL = sm.onUnrealize()
+	if hadGL && hasLoadedMedia && !sm.hasPendingLoad {
+		sm.needsVideoRestore = true
+	}
+	return hadGL
+}
+
+func (sm *videoSurfaceSM) takeVideoRestore() bool {
+	if !sm.needsVideoRestore {
+		return false
+	}
+	sm.needsVideoRestore = false
+	return true
+}
+
 func (sm *videoSurfaceSM) onDetachPlayer() (hadGL bool) {
 	hadGL = sm.state == videoStateGLActive
+	sm.clearPendingLoad()
 	if !sm.forceSW && sm.state == videoStateGLActive {
 		sm.state = videoStateGLPending
 	}
@@ -102,11 +149,11 @@ func (sm *videoSurfaceSM) onDetachPlayer() (hadGL bool) {
 func cinemaStageSubtitle(backend string) string {
 	switch backend {
 	case "opengl":
-		return "libmpv · opengl · hwdec=auto-safe"
+		return "libmpv · opengl · hwdec=vaapi/nvdec"
 	case "sw":
-		return "libmpv · sw · hwdec=auto-safe"
+		return "libmpv · sw · hwdec=vaapi/nvdec"
 	default:
-		return "libmpv · pending · hwdec=auto-safe"
+		return "libmpv · pending · hwdec=vaapi/nvdec"
 	}
 }
 
@@ -119,16 +166,18 @@ type VideoSurface struct {
 	Label          string
 	OnStateChanged func(backend string)
 
-	player        *mpv.Player
-	sm            videoSurfaceSM
-	glAPI         string
-	lastLoggedFrm uint64
-	renderQueued  atomic.Bool
-	closed        atomic.Bool
-	onIdleRender  glib.SourceFunc
-	onRealize     func(gtk.Widget)
-	onUnreal      func(gtk.Widget)
-	onRender      func(gtk.GLArea, uintptr) bool
+	player         *mpv.Player
+	sm             videoSurfaceSM
+	glAPI          string
+	lastLoggedFrm  uint64
+	glActiveAtomic atomic.Bool
+	renderQueued   atomic.Bool
+	closed         atomic.Bool
+	enqueueIdle    func()
+	onIdleRender   glib.SourceFunc
+	onRealize      func(gtk.Widget)
+	onUnreal       func(gtk.Widget)
+	onRender       func(gtk.GLArea, uintptr) bool
 }
 
 // NewVideoSurface binds a libmpv player (or nil for lazy slot attachment) to GtkGLArea + fallback GtkPicture.
@@ -195,14 +244,17 @@ func NewLabeledVideoSurface(label string, p *mpv.Player) *VideoSurface {
 			vs.tryInitGL()
 		}
 		vs.onUnreal = func(_ gtk.Widget) {
-			hadGL := vs.sm.onUnrealize()
+			hasMedia := vs.player != nil && vs.player.Snapshot().Loaded
+			// Clear atomic gate BEFORE freeing GL context so libmpv's update thread stops scheduling immediately.
+			vs.glActiveAtomic.Store(false)
+			hadGL := vs.sm.onUnrealizeWithMedia(hasMedia)
 			if hadGL && vs.player != nil {
 				if vs.GLArea != nil {
 					vs.GLArea.MakeCurrent()
 				}
 				vs.player.SetRenderUpdateCallback(nil)
 				vs.player.DestroyRenderContext()
-				fmt.Fprintf(os.Stderr, "scena video surface unrealized: slot=%s\n", vs.Label)
+				fmt.Fprintf(os.Stderr, "scena video surface unrealized: slot=%s restorePending=%v\n", vs.Label, vs.sm.needsVideoRestore)
 				vs.notifyStateChanged()
 			}
 		}
@@ -269,13 +321,51 @@ func detectGLAPI(area *gtk.GLArea) string {
 	}
 }
 
+// scheduleGLRender runs on libmpv's background thread and MUST only touch atomics (zero vs.sm / vs.GLArea reads).
 func (vs *VideoSurface) scheduleGLRender() {
-	if vs.closed.Load() || vs.sm.state != videoStateGLActive || vs.GLArea == nil {
+	if vs.closed.Load() || !vs.glActiveAtomic.Load() {
 		return
 	}
 	if vs.renderQueued.CompareAndSwap(false, true) {
-		glib.IdleAdd(&vs.onIdleRender, 0)
+		if vs.enqueueIdle != nil {
+			vs.enqueueIdle()
+		} else {
+			glib.IdleAdd(&vs.onIdleRender, 0)
+		}
 	}
+}
+
+func (vs *VideoSurface) flushPendingLoadOrRestore() {
+	if vs.player == nil || !vs.player.HasRenderContext() {
+		return
+	}
+	if uri, startSec, ok := vs.sm.takePendingLoad(); ok {
+		if err := vs.player.LoadAt(uri, startSec); err != nil {
+			fmt.Fprintf(os.Stderr, "scena video pending load failed: slot=%s err=%q\n", vs.Label, err.Error())
+		}
+		return
+	}
+	if vs.sm.takeVideoRestore() {
+		if err := vs.player.RestoreVideoTrack(); err != nil {
+			fmt.Fprintf(os.Stderr, "scena video restore failed: slot=%s err=%q\n", vs.Label, err.Error())
+		} else {
+			fmt.Fprintf(os.Stderr, "scena video surface restored: slot=%s renderBackend=%s\n", vs.Label, vs.RenderBackend())
+		}
+	}
+}
+
+// LoadWhenReady queues media loading until a render context exists (InitGL or EnsureSW),
+// honoring libmpv render.h lifecycle requirements.
+func (vs *VideoSurface) LoadWhenReady(uri string, startSec float64) error {
+	if vs.closed.Load() {
+		return nil
+	}
+	if vs.player == nil || !vs.player.HasRenderContext() {
+		vs.sm.queueLoad(uri, startSec)
+		return nil
+	}
+	vs.sm.clearPendingLoad()
+	return vs.player.LoadAt(uri, startSec)
 }
 
 func (vs *VideoSurface) tryInitGL() {
@@ -295,6 +385,7 @@ func (vs *VideoSurface) tryInitGL() {
 		return
 	}
 	vs.sm.onGLReady()
+	vs.glActiveAtomic.Store(true)
 	vs.lastLoggedFrm = 0
 	vendor, renderer, version := vs.player.GLInfo()
 	fmt.Fprintf(os.Stderr,
@@ -302,6 +393,7 @@ func (vs *VideoSurface) tryInitGL() {
 		vs.Label, vs.glAPI, vendor, renderer, version,
 	)
 	vs.Stack.SetVisibleChildName("gl")
+	vs.flushPendingLoadOrRestore()
 	vs.notifyStateChanged()
 	vs.GLArea.QueueRender()
 }
@@ -315,6 +407,7 @@ func (vs *VideoSurface) SetPlayer(p *mpv.Player) {
 		return
 	}
 	old := vs.player
+	vs.glActiveAtomic.Store(false)
 	hadGL := vs.sm.onDetachPlayer()
 	if old != nil {
 		old.SetRenderUpdateCallback(nil)
@@ -335,6 +428,7 @@ func (vs *VideoSurface) SetPlayer(p *mpv.Player) {
 	if vs.sm.state == videoStateSWFallback {
 		_ = p.EnsureSW()
 		vs.Stack.SetVisibleChildName("sw")
+		vs.flushPendingLoadOrRestore()
 		vs.notifyStateChanged()
 		return
 	}
@@ -356,6 +450,7 @@ func (vs *VideoSurface) ForceSWFallback(reason string) {
 }
 
 func (vs *VideoSurface) enableSWFallback(reason string) {
+	vs.glActiveAtomic.Store(false)
 	vs.sm.onGLFailed(reason)
 	if vs.player != nil {
 		vs.player.SetRenderUpdateCallback(nil)
@@ -365,6 +460,7 @@ func (vs *VideoSurface) enableSWFallback(reason string) {
 		vs.Stack.SetVisibleChildName("sw")
 	}
 	fmt.Fprintf(os.Stderr, "scena video surface fallback: slot=%s renderBackend=sw reason=%q\n", vs.Label, reason)
+	vs.flushPendingLoadOrRestore()
 	vs.notifyStateChanged()
 }
 
@@ -433,6 +529,7 @@ func (vs *VideoSurface) Clear() {
 // Close detaches update callbacks and releases any active GL render context safely before player.Close().
 func (vs *VideoSurface) Close() {
 	vs.closed.Store(true)
+	vs.glActiveAtomic.Store(false)
 	if vs.player != nil {
 		vs.player.SetRenderUpdateCallback(nil)
 		if vs.sm.state == videoStateGLActive && vs.GLArea != nil {

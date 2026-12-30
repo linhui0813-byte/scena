@@ -80,10 +80,11 @@ func NewCore(width, height int) (*Player, error) {
 		return nil, errors.New("mpv_create returned null")
 	}
 
-	// Safe defaults: vo=libmpv, hwdec=auto-safe with SW fallback, quiet terminal, PipeWire/Pulse audio.
+	// Safe defaults: vo=libmpv, non-Vulkan hwdec (avoids libvulkan loader SIGSEGV on concurrent multi-tile
+	// GL contexts with hybrid Intel/NVIDIA ICDs) with automatic SW decode fallback, quiet terminal, PipeWire/Pulse audio.
 	opts := [][2]string{
 		{"vo", "libmpv"},
-		{"hwdec", "auto-safe"},
+		{"hwdec", "vaapi,nvdec,vaapi-copy,nvdec-copy"},
 		{"keep-open", "yes"},
 		{"sid", "no"}, // Scena renders Rust-parsed subtitle overlay cleanly above video.
 		{"osd-level", "0"},
@@ -274,6 +275,13 @@ func (p *Player) HasGL() bool {
 	return p.useGL && p.renderCtx != 0
 }
 
+// HasRenderContext reports whether an OpenGL or SW render context is currently active.
+func (p *Player) HasRenderContext() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return !p.closed && p.renderCtx != 0
+}
+
 // RenderBackend returns the active render backend: "opengl", "sw", or "none".
 func (p *Player) RenderBackend() string {
 	p.mu.Lock()
@@ -414,6 +422,11 @@ func (p *Player) SetSize(width, height int) {
 }
 
 func (p *Player) Load(uriOrPath string) error {
+	return p.LoadAt(uriOrPath, 0)
+}
+
+// LoadAt opens media starting at startSec (when > 0) via libmpv loadfile options.
+func (p *Player) LoadAt(uriOrPath string, startSec float64) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
@@ -422,11 +435,47 @@ func (p *Player) Load(uriOrPath string) error {
 	p.lastErr = ""
 	p.eofHit = false
 	p.mediaURI = uriOrPath
-	if err := p.fn.execCommand(p.ctx, "loadfile", uriOrPath, "replace"); err != nil {
+	var err error
+	if startSec > 0.05 {
+		// mpv loadfile syntax: loadfile <url> replace <index> <options>
+		err = p.fn.execCommand(p.ctx, "loadfile", uriOrPath, "replace", "-1", fmt.Sprintf("start=%.2f", startSec))
+	} else {
+		err = p.fn.execCommand(p.ctx, "loadfile", uriOrPath, "replace")
+	}
+	if err != nil {
 		p.mediaURI = ""
 		p.lastErr = err.Error()
 		return err
 	}
+	return nil
+}
+
+// RestoreVideoTrack re-attaches video output after mpv_render_context_free + create (e.g. GtkGLArea reparenting).
+// libmpv disables the active VO when the render context is freed (render.h).
+func (p *Player) RestoreVideoTrack() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || p.ctx == 0 || p.renderCtx == 0 || p.mediaURI == "" {
+		return nil
+	}
+	paused := p.getFlagLocked("pause")
+	pos := p.getDoubleLocked("time-pos")
+	// Re-cycle vid track first; if VO stays detached on this libmpv build, reload at saved timestamp.
+	p.setStringLocked("vid", "no")
+	p.setStringLocked("vid", "auto")
+	if p.getInt64Locked("vid") > 0 {
+		return nil
+	}
+	if pos > 0.05 {
+		if err := p.fn.execCommand(p.ctx, "loadfile", p.mediaURI, "replace", "-1", fmt.Sprintf("start=%.2f", pos)); err != nil {
+			return err
+		}
+	} else {
+		if err := p.fn.execCommand(p.ctx, "loadfile", p.mediaURI, "replace"); err != nil {
+			return err
+		}
+	}
+	p.setFlagLocked("pause", paused)
 	return nil
 }
 

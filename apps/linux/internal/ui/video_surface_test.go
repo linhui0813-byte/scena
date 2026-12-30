@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"sync"
+	"sync/atomic"
+	"testing"
+)
 
 func TestVideoSurfaceSMPendingNeverFallsBackEarly(t *testing.T) {
 	sm := newVideoSurfaceSM(false)
@@ -76,13 +80,102 @@ func TestVideoSurfaceSMDetachPlayerAndCinemaSubtitle(t *testing.T) {
 	if sm.state != videoStateGLPending || !sm.glRealized {
 		t.Fatalf("expected glPending while remaining realized after player detach, got %+v", sm)
 	}
-	if got := cinemaStageSubtitle("opengl"); got != "libmpv · opengl · hwdec=auto-safe" {
+	if got := cinemaStageSubtitle("opengl"); got != "libmpv · opengl · hwdec=vaapi/nvdec" {
 		t.Fatalf("unexpected opengl subtitle: %q", got)
 	}
-	if got := cinemaStageSubtitle("sw"); got != "libmpv · sw · hwdec=auto-safe" {
+	if got := cinemaStageSubtitle("sw"); got != "libmpv · sw · hwdec=vaapi/nvdec" {
 		t.Fatalf("unexpected sw subtitle: %q", got)
 	}
-	if got := cinemaStageSubtitle("pending"); got != "libmpv · pending · hwdec=auto-safe" {
+	if got := cinemaStageSubtitle("pending"); got != "libmpv · pending · hwdec=vaapi/nvdec" {
 		t.Fatalf("unexpected pending subtitle: %q", got)
 	}
+}
+
+func TestVideoSurfaceSMPendingLoadAndUnrealizeRestore(t *testing.T) {
+	sm := newVideoSurfaceSM(false)
+	// Queue load before renderer exists -> must stay pending until InitGL/EnsureSW succeeds.
+	sm.queueLoad("/tmp/demo.mp4", 12.5)
+	if !sm.hasPendingLoad || sm.pendingURI != "/tmp/demo.mp4" || sm.pendingStartSec != 12.5 {
+		t.Fatalf("unexpected pending load state: %+v", sm)
+	}
+	sm.onRealizeStart()
+	sm.onGLReady()
+	uri, start, ok := sm.takePendingLoad()
+	if !ok || uri != "/tmp/demo.mp4" || start != 12.5 {
+		t.Fatalf("expected pending load popped on ready, got (%q, %.1f, %v)", uri, start, ok)
+	}
+	if _, _, ok := sm.takePendingLoad(); ok {
+		t.Fatal("pending load must only pop once")
+	}
+
+	// Unrealize while media is loaded -> marks needsVideoRestore for re-realize.
+	if !sm.onUnrealizeWithMedia(true) {
+		t.Fatal("expected hadGL=true on unrealize from glActive")
+	}
+	if !sm.takeVideoRestore() {
+		t.Fatal("expected needsVideoRestore=true after unrealizing active media")
+	}
+	if sm.takeVideoRestore() {
+		t.Fatal("needsVideoRestore must clear after taking")
+	}
+
+	// Unrealize without loaded media -> must not trigger spurious restore.
+	sm.onRealizeStart()
+	sm.onGLReady()
+	sm.onUnrealizeWithMedia(false)
+	if sm.takeVideoRestore() {
+		t.Fatal("must not set needsVideoRestore without loaded media")
+	}
+
+	// Fresh queued load supersedes any pending restore; detach clears pending state.
+	sm.onRealizeStart()
+	sm.onGLReady()
+	sm.onUnrealizeWithMedia(true)
+	sm.queueLoad("/tmp/next.mp4", 0)
+	if sm.takeVideoRestore() {
+		t.Fatal("fresh pending load must supersede needsVideoRestore")
+	}
+	sm.onDetachPlayer()
+	if _, _, ok := sm.takePendingLoad(); ok {
+		t.Fatal("detach must clear stale pending load")
+	}
+}
+
+func TestVideoSurfaceScheduleGLRenderAtomicRaceFree(t *testing.T) {
+	var enqueued atomic.Int64
+	vs := &VideoSurface{}
+	vs.enqueueIdle = func() {
+		enqueued.Add(1)
+		vs.renderQueued.Store(false)
+	}
+	vs.glActiveAtomic.Store(true)
+	// Guarantee at least one active enqueue before concurrent toggle/close begins (zero scheduler flakiness).
+	vs.scheduleGLRender()
+	if enqueued.Load() != 1 {
+		t.Fatalf("expected initial enqueue=1 while active, got %d", enqueued.Load())
+	}
+
+	var wg sync.WaitGroup
+	// Simulate concurrent libmpv update callbacks while GTK thread toggles glActiveAtomic/closed.
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 2000; j++ {
+				vs.scheduleGLRender()
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for j := 0; j < 1000; j++ {
+			vs.glActiveAtomic.Store(j%2 == 0)
+			vs.sm.onUnrealize()
+			vs.sm.onGLReady()
+		}
+		vs.glActiveAtomic.Store(false)
+		vs.closed.Store(true)
+	}()
+	wg.Wait()
 }
