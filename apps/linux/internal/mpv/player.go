@@ -90,7 +90,7 @@ func NewCore(width, height int) (*Player, error) {
 		{"osd-level", "0"},
 		{"input-default-bindings", "no"},
 		{"input-vo-keyboard", "no"},
-		{"volume-max", "150"},
+		{"volume-max", "200"},
 		{"audio-display", "no"},
 		{"terminal", "no"},
 		{"msg-level", "all=error"},
@@ -579,8 +579,8 @@ func (p *Player) SetVolume(percent float64) {
 	if percent < 0 {
 		percent = 0
 	}
-	if percent > 150 {
-		percent = 150
+	if percent > 200 {
+		percent = 200
 	}
 	p.setDoubleLocked("volume", percent)
 }
