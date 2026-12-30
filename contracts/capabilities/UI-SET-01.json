@@ -30,7 +30,8 @@
     "linux": [
       "apps/linux/internal/state/preferences.go",
       "apps/linux/internal/ui/dialog_preferences.go",
-      "apps/linux/internal/ui/dialog_preferences_channels.go"
+      "apps/linux/internal/ui/dialog_preferences_channels.go",
+      "apps/linux/internal/ui/dialog_preferences_ratings.go"
     ]
   }
 }

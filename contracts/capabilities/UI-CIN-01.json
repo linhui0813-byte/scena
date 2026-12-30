@@ -79,10 +79,14 @@
       "apps/windows/Views/CinemaStagePage.xaml.cs"
     ],
     "linux": [
+      "apps/linux/internal/mpv/audio_dsp.go",
       "apps/linux/internal/mpv/mpv.go",
       "apps/linux/internal/mpv/player.go",
+      "apps/linux/internal/mpv/player_controls.go",
       "apps/linux/internal/ui/video_surface.go",
       "apps/linux/internal/ui/view_cinema.go",
+      "apps/linux/internal/ui/view_cinema_inspector.go",
+      "apps/linux/internal/ui/view_cinema_mini.go",
       "apps/linux/internal/ui/view_cinema_playback.go"
     ]
   }

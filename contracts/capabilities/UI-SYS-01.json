@@ -75,6 +75,7 @@
       "apps/linux/internal/ui/app.go",
       "apps/linux/internal/ui/cli.go",
       "apps/linux/internal/ui/compat.go",
+      "apps/linux/internal/ui/dialog_shortcuts.go",
       "apps/linux/internal/ui/keymap.go",
       "apps/linux/internal/ui/policy.go",
       "apps/linux/internal/ui/sidebar.go",

@@ -45,7 +45,9 @@
       "apps/windows/Views/VideoWallPage.xaml.cs"
     ],
     "linux": [
-      "apps/linux/internal/ui/view_videowall.go"
+      "apps/linux/internal/ui/view_videowall.go",
+      "apps/linux/internal/ui/view_videowall_chrome.go",
+      "apps/linux/internal/ui/view_videowall_slots.go"
     ]
   }
 }

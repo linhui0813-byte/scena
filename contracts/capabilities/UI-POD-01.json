@@ -37,7 +37,8 @@
     ],
     "linux": [
       "apps/linux/internal/state/podcasts.go",
-      "apps/linux/internal/ui/view_podcasts.go"
+      "apps/linux/internal/ui/view_podcasts.go",
+      "apps/linux/internal/ui/view_podcasts_detail.go"
     ]
   }
 }
