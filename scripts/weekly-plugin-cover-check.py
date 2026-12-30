@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Weekly Scena plugin cover contract & public endpoint health check.
 
-Stdlib-only, HTTPS-only, 10s timeouts, zero cookies/auth, zero anti-bot bypass.
+Dynamically discovers and probes all channel manifests under
+`plugins/streaming/channels/*/plugin.json`, classifying each endpoint as
+`ok`, `auth-gated`, `geo-blocked`, `bot-challenged`, or `error`.
+
+Stdlib-only, HTTPS-only, polite per-host timeouts/delays, zero cookies/auth,
+zero anti-bot bypass.
 """
 from __future__ import annotations
 
@@ -16,6 +21,7 @@ import sqlite3
 import ssl
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -44,10 +50,13 @@ def _default_imdb_db() -> Path:
 
 
 TIMEOUT_SECONDS = 10
+DEFAULT_PER_HOST_DELAY = 0.25
 MIN_IMAGE_BYTES = 1024
 IMDB_MAX_AGE_DAYS = 14
 MAX_RETAINED_RUNS = 12
 USER_AGENT = "ScenaPluginCoverCheck/1.0 (+https://github.com/xiaolai)"
+
+VALID_CLASSIFICATIONS = ("ok", "auth-gated", "geo-blocked", "bot-challenged", "error")
 
 ANTI_BOT_MARKERS = (
     "captcha",
@@ -56,7 +65,112 @@ ANTI_BOT_MARKERS = (
     "just a moment...",
     "robot check",
     "verify you are human",
+    "px-captcha",
+    "datadome",
 )
+
+GEO_BLOCK_MARKERS = (
+    "not available in your country",
+    "not available in your region",
+    "not currently available in your area",
+    "service is not available in your area",
+    "geo-restricted",
+    "georestricted",
+    "region locked",
+    "region-locked",
+    "only available in the us",
+    "only available in the united states",
+    "outside the united states",
+    "抱歉，该视频仅限",
+    "地区限制",
+    "暂时无法在您所在地区",
+    "您所在的地区无法播放",
+)
+
+AUTH_PATH_PREFIXES = (
+    "/login",
+    "/signin",
+    "/sign-in",
+    "/log-in",
+    "/ap/signin",
+    "/account/login",
+    "/auth",
+    "/oauth",
+    "/sso",
+)
+
+AUTH_BODY_MARKERS = (
+    "sign in to continue",
+    "log in to continue",
+    "please sign in",
+    "please log in",
+    "login required",
+    "member login",
+    "请先登录",
+    "登录后观看",
+)
+
+# Optional curated public sample URLs for deterministic cover templates and rich metadata pages.
+# All other channels are discovered dynamically and probed via their manifest's homeURL.
+CURATED_PROBES: dict[str, dict[str, Any]] = {
+    "youtube": {
+        "name": "youtube-url-template",
+        "kind": "deterministic_template",
+        "sample_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    },
+    "kindle": {
+        "name": "kindle-url-template",
+        "kind": "deterministic_template",
+        "sample_url": "https://read.amazon.com/?asin=0596517742",
+    },
+    "imdb": {
+        "name": "imdb-public-json-ld",
+        "kind": "metadata_page",
+        "sample_url": "https://www.imdb.com/title/tt0133093/",
+        "mode": "json_ld",
+    },
+    "appletv": {
+        "name": "appletv-public-og-image",
+        "kind": "metadata_page",
+        "sample_url": "https://tv.apple.com/us/show/severance/umc.cmc.1srk2goyh2q2zdxcx605w8vtx",
+        "mode": "og_image",
+    },
+    "spotify": {
+        "name": "spotify-public-og-image",
+        "kind": "metadata_page",
+        "sample_url": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
+        "mode": "og_image",
+    },
+    "bilibili": {
+        "name": "bilibili-referer-cover",
+        "kind": "metadata_page",
+        "sample_url": "https://www.bilibili.com/video/BV1GJ411x7h7/",
+        "mode": "og_image",
+        "referer": "https://www.bilibili.com/",
+    },
+}
+
+
+class _HostRateLimiter:
+    """Enforces a polite minimum spacing between consecutive requests to the same host."""
+
+    def __init__(self, delay_seconds: float = DEFAULT_PER_HOST_DELAY) -> None:
+        self.delay_seconds = max(0.0, delay_seconds)
+        self._last_hit: dict[str, float] = {}
+
+    def wait(self, url: str) -> None:
+        if self.delay_seconds <= 0:
+            return
+        host = (urlparse(url).hostname or "").lower()
+        if not host:
+            return
+        now = time.monotonic()
+        last = self._last_hit.get(host)
+        if last is not None:
+            remaining = self.delay_seconds - (now - last)
+            if remaining > 0:
+                time.sleep(remaining)
+        self._last_hit[host] = time.monotonic()
 
 
 class _HTTPSOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -75,10 +189,20 @@ def _build_opener() -> urllib.request.OpenerDirector:
     )
 
 
-def _fetch(url: str, *, referer: str | None = None, accept: str = "*/*", max_bytes: int = 512 * 1024) -> tuple[int, dict[str, str], bytes]:
+def _fetch(
+    url: str,
+    *,
+    referer: str | None = None,
+    accept: str = "*/*",
+    max_bytes: int = 512 * 1024,
+    timeout: float = TIMEOUT_SECONDS,
+    limiter: _HostRateLimiter | None = None,
+) -> tuple[int, dict[str, str], bytes, str]:
     parsed = urlparse(url)
     if parsed.scheme.lower() != "https" or not parsed.netloc:
         raise ValueError(f"Non-HTTPS URL refused: {url!r}")
+    if limiter is not None:
+        limiter.wait(url)
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": accept,
@@ -89,26 +213,123 @@ def _fetch(url: str, *, referer: str | None = None, accept: str = "*/*", max_byt
             headers["Referer"] = referer
     req = urllib.request.Request(url, headers=headers, method="GET")
     opener = _build_opener()
-    with opener.open(req, timeout=TIMEOUT_SECONDS) as resp:
+    with opener.open(req, timeout=timeout) as resp:
         status = getattr(resp, "status", 200)
         resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+        final_url = resp.geturl() or url
         body = resp.read(max_bytes + 1)
         if len(body) > max_bytes:
             body = body[:max_bytes]
-        return status, resp_headers, body
+        return status, resp_headers, body, final_url
 
 
-def _is_anti_bot_response(status: int, body: bytes) -> bool:
-    if status in (403, 429, 503):
+def _host_matches_pattern(hostname: str, pattern: str) -> bool:
+    host = hostname.strip().lower().rstrip(".")
+    pat = pattern.strip().lower().rstrip(".")
+    if not host or not pat:
+        return False
+    if pat.startswith("*."):
+        suffix = pat[2:]
+        return host == suffix or host.endswith("." + suffix)
+    return host == pat
+
+
+def _is_anti_bot_response(status: int, body: bytes, headers: dict[str, str] | None = None) -> bool:
+    hdrs = headers or {}
+    if hdrs.get("cf-mitigated", "").lower() == "challenge":
         return True
-    sample = body[:8192].decode("utf-8", errors="ignore").lower()
-    return any(marker in sample for marker in ANTI_BOT_MARKERS)
+    sample = body[:16384].decode("utf-8", errors="ignore").lower()
+    if any(marker in sample for marker in ANTI_BOT_MARKERS):
+        return True
+    return status in (429, 503)
 
 
-def _result(name: str, status: str, detail: str, url: str | None = None) -> dict[str, Any]:
+def _is_geo_blocked_response(status: int, body: bytes) -> bool:
+    if status == 451:
+        return True
+    sample = body[:16384].decode("utf-8", errors="ignore").lower()
+    return any(marker in sample for marker in GEO_BLOCK_MARKERS)
+
+
+def _is_auth_gated_response(
+    status: int,
+    body: bytes,
+    *,
+    final_url: str = "",
+    initial_url: str = "",
+    auth_hosts: list[str] | None = None,
+) -> bool:
+    if status == 401:
+        return True
+    if final_url:
+        parsed_final = urlparse(final_url)
+        final_host = (parsed_final.hostname or "").lower()
+        final_path = (parsed_final.path or "").lower()
+        initial_host = (urlparse(initial_url).hostname or "").lower() if initial_url else ""
+        if auth_hosts and final_host and final_host != initial_host:
+            if any(_host_matches_pattern(final_host, pat) for pat in auth_hosts):
+                return True
+        if final_url != initial_url and any(final_path.startswith(pref) for pref in AUTH_PATH_PREFIXES):
+            return True
+    sample = body[:16384].decode("utf-8", errors="ignore").lower()
+    if status == 403 and any(marker in sample for marker in AUTH_BODY_MARKERS):
+        return True
+    if status == 200 and any(marker in sample for marker in AUTH_BODY_MARKERS):
+        if "<input" in sample and "password" in sample:
+            return True
+    return False
+
+
+def classify_http_response(
+    status: int,
+    headers: dict[str, str],
+    body: bytes,
+    *,
+    initial_url: str = "",
+    final_url: str = "",
+    auth_hosts: list[str] | None = None,
+) -> tuple[str, str]:
+    """Classify an HTTP response into ok, auth-gated, geo-blocked, bot-challenged, or error."""
+    if _is_geo_blocked_response(status, body):
+        return "geo-blocked", f"Geo-restricted response (HTTP {status})"
+    if _is_anti_bot_response(status, body, headers):
+        return "bot-challenged", f"Anti-bot/rate-limit challenge encountered (HTTP {status}; not bypassed)"
+    if _is_auth_gated_response(
+        status,
+        body,
+        final_url=final_url,
+        initial_url=initial_url,
+        auth_hosts=auth_hosts,
+    ):
+        if final_url and final_url != initial_url:
+            return "auth-gated", f"Redirected to sign-in/auth host (HTTP {status})"
+        return "auth-gated", f"Sign-in or authentication required (HTTP {status})"
+    if status == 403:
+        return "bot-challenged", "Access denied/challenge (HTTP 403; not bypassed)"
+    if 200 <= status < 300:
+        return "ok", f"HTTP {status}"
+    return "error", f"HTTP {status}"
+
+
+def _result(
+    name: str,
+    status: str,
+    detail: str,
+    url: str | None = None,
+    *,
+    channel: str | None = None,
+    classification: str | None = None,
+    final_url: str | None = None,
+) -> dict[str, Any]:
     item: dict[str, Any] = {"name": name, "status": status, "detail": detail}
+    if channel:
+        item["channel"] = channel
+    if classification:
+        item["classification"] = classification
     if url:
         item["url"] = url
+    if final_url and final_url != url:
+        item["finalUrl"] = final_url
     return item
 
 
@@ -165,6 +386,23 @@ def _expand_manifest_template(slug: str, sample_url: str) -> tuple[str | None, s
     return None, f"No coverURLTemplate matched sample URL for {slug}: {sample_url}"
 
 
+def discover_channel_manifests(channels_dir: Path = CHANNELS_DIR) -> list[tuple[str, dict[str, Any]]]:
+    """Discover all channel manifests under `channels_dir/*/plugin.json` sorted by slug."""
+    discovered: list[tuple[str, dict[str, Any]]] = []
+    if not channels_dir.is_dir():
+        return discovered
+    for child in sorted(channels_dir.iterdir()):
+        if not child.is_dir():
+            continue
+        manifest_path = child / "plugin.json"
+        if not manifest_path.is_file():
+            continue
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            discovered.append((child.name, data))
+    return discovered
+
+
 def _resolve_scena_cli() -> Path | None:
     if DEFAULT_SCENA_CLI.is_file():
         return DEFAULT_SCENA_CLI
@@ -199,34 +437,152 @@ def check_manifests_and_icons() -> dict[str, Any]:
     return _result("manifests", "PASS", f"All {manifest_count} manifests and icon.svg assets validated")
 
 
-def probe_deterministic_image(name: str, slug: str, sample_url: str, *, referer: str | None = None) -> dict[str, Any]:
+def _status_for_classification(classification: str, *, deterministic: bool = False) -> str:
+    if classification == "ok":
+        return "PASS"
+    if classification == "error" and deterministic:
+        return "FAIL"
+    return "WARN"
+
+
+def probe_deterministic_image(
+    name: str,
+    slug: str,
+    sample_url: str,
+    *,
+    referer: str | None = None,
+    timeout: float = TIMEOUT_SECONDS,
+    limiter: _HostRateLimiter | None = None,
+) -> dict[str, Any]:
     expanded, err = _expand_manifest_template(slug, sample_url)
     if err or not expanded:
-        return _result(name, "FAIL", err or "Template expansion failed", sample_url)
-    return _probe_image_url(name, expanded, referer=referer, deterministic=True)
+        return _result(
+            name,
+            "FAIL",
+            err or "Template expansion failed",
+            sample_url,
+            channel=slug,
+            classification="error",
+        )
+    return _probe_image_url(
+        name,
+        expanded,
+        referer=referer,
+        deterministic=True,
+        channel=slug,
+        timeout=timeout,
+        limiter=limiter,
+    )
 
 
-def _probe_image_url(name: str, url: str, *, referer: str | None = None, deterministic: bool = False) -> dict[str, Any]:
+def _probe_image_url(
+    name: str,
+    url: str,
+    *,
+    referer: str | None = None,
+    deterministic: bool = False,
+    channel: str | None = None,
+    timeout: float = TIMEOUT_SECONDS,
+    limiter: _HostRateLimiter | None = None,
+) -> dict[str, Any]:
     try:
-        status, headers, body = _fetch(url, referer=referer, accept="image/*,*/*;q=0.5", max_bytes=256 * 1024)
+        status, headers, body, final_url = _fetch(
+            url,
+            referer=referer,
+            accept="image/*,*/*;q=0.5",
+            max_bytes=256 * 1024,
+            timeout=timeout,
+            limiter=limiter,
+        )
     except urllib.error.HTTPError as exc:
+        err_body = exc.read(8192) if hasattr(exc, "read") else b""
         if exc.code in (404, 410) and deterministic:
-            return _result(name, "FAIL", f"Deterministic cover returned HTTP {exc.code}", url)
-        return _result(name, "WARN", f"Transient/blocked HTTP {exc.code}", url)
+            return _result(
+                name,
+                "FAIL",
+                f"Deterministic cover returned HTTP {exc.code}",
+                url,
+                channel=channel,
+                classification="error",
+            )
+        err_headers = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
+        classification, reason = classify_http_response(
+            exc.code,
+            err_headers,
+            err_body,
+            initial_url=url,
+            final_url=exc.geturl() or url,
+        )
+        return _result(
+            name,
+            _status_for_classification(classification, deterministic=deterministic),
+            reason,
+            url,
+            channel=channel,
+            classification=classification,
+            final_url=exc.geturl() or url,
+        )
     except Exception as exc:  # network/DNS/TLS/timeout
-        return _result(name, "WARN", f"Network/timeout error: {exc}", url)
+        return _result(
+            name,
+            "WARN",
+            f"Network/timeout error: {exc}",
+            url,
+            channel=channel,
+            classification="error",
+        )
 
-    if _is_anti_bot_response(status, body) and not headers.get("content-type", "").lower().startswith("image/"):
-        return _result(name, "WARN", f"Anti-bot or HTTP {status} challenge encountered (not bypassed)", url)
     ctype = headers.get("content-type", "").lower().split(";")[0].strip()
+    if not ctype.startswith("image/"):
+        classification, reason = classify_http_response(
+            status,
+            headers,
+            body,
+            initial_url=url,
+            final_url=final_url,
+        )
+        if classification == "ok":
+            classification = "error"
+            reason = f"Expected image/* content-type, got {ctype or 'none'}"
+        return _result(
+            name,
+            _status_for_classification(classification, deterministic=deterministic),
+            reason,
+            url,
+            channel=channel,
+            classification=classification,
+            final_url=final_url,
+        )
     if status != 200:
         level = "FAIL" if deterministic and status in (404, 410) else "WARN"
-        return _result(name, level, f"Unexpected HTTP {status}", url)
-    if not ctype.startswith("image/"):
-        return _result(name, "FAIL" if deterministic else "WARN", f"Expected image/* content-type, got {ctype or 'none'}", url)
+        return _result(
+            name,
+            level,
+            f"Unexpected HTTP {status}",
+            url,
+            channel=channel,
+            classification="error",
+            final_url=final_url,
+        )
     if len(body) < MIN_IMAGE_BYTES:
-        return _result(name, "FAIL" if deterministic else "WARN", f"Image body too small ({len(body)} bytes < {MIN_IMAGE_BYTES})", url)
-    return _result(name, "PASS", f"HTTP 200 {ctype}, {len(body)} bytes", url)
+        return _result(
+            name,
+            "FAIL" if deterministic else "WARN",
+            f"Image body too small ({len(body)} bytes < {MIN_IMAGE_BYTES})",
+            url,
+            channel=channel,
+            classification="error",
+            final_url=final_url,
+        )
+    return _result(
+        name,
+        "PASS",
+        f"HTTP 200 {ctype}, {len(body)} bytes",
+        url,
+        channel=channel,
+        classification="ok",
+        final_url=final_url,
+    )
 
 
 def _extract_og_image(page_html: str) -> str | None:
@@ -287,24 +643,178 @@ def _extract_json_ld_image(page_html: str) -> str | None:
     return None
 
 
-def probe_metadata_page(name: str, url: str, *, mode: str = "og_image", referer: str | None = None) -> dict[str, Any]:
+def probe_metadata_page(
+    name: str,
+    url: str,
+    *,
+    mode: str = "og_image",
+    referer: str | None = None,
+    channel: str | None = None,
+    auth_hosts: list[str] | None = None,
+    allow_page_ok: bool = False,
+    timeout: float = TIMEOUT_SECONDS,
+    limiter: _HostRateLimiter | None = None,
+) -> dict[str, Any]:
     try:
-        status, headers, body = _fetch(url, referer=referer, accept="text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
+        status, headers, body, final_url = _fetch(
+            url,
+            referer=referer,
+            accept="text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+            timeout=timeout,
+            limiter=limiter,
+        )
     except urllib.error.HTTPError as exc:
-        return _result(name, "WARN", f"HTTP {exc.code} fetching metadata endpoint", url)
+        err_body = exc.read(16384) if hasattr(exc, "read") else b""
+        err_headers = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
+        final_u = exc.geturl() or url
+        classification, reason = classify_http_response(
+            exc.code,
+            err_headers,
+            err_body,
+            initial_url=url,
+            final_url=final_u,
+            auth_hosts=auth_hosts,
+        )
+        return _result(
+            name,
+            _status_for_classification(classification),
+            reason,
+            url,
+            channel=channel,
+            classification=classification,
+            final_url=final_u,
+        )
     except Exception as exc:
-        return _result(name, "WARN", f"Network/timeout error: {exc}", url)
+        return _result(
+            name,
+            "WARN",
+            f"Network/timeout error: {exc}",
+            url,
+            channel=channel,
+            classification="error",
+        )
 
-    if _is_anti_bot_response(status, body):
-        return _result(name, "WARN", f"Anti-bot/rate-limit response (HTTP {status}; not bypassed)", url)
-    if status != 200:
-        return _result(name, "WARN", f"Non-200 status HTTP {status}", url)
+    classification, reason = classify_http_response(
+        status,
+        headers,
+        body,
+        initial_url=url,
+        final_url=final_url,
+        auth_hosts=auth_hosts,
+    )
+    if classification != "ok":
+        return _result(
+            name,
+            _status_for_classification(classification),
+            reason,
+            url,
+            channel=channel,
+            classification=classification,
+            final_url=final_url,
+        )
 
     page_text = body.decode("utf-8", errors="ignore")
     cover_url = _extract_json_ld_image(page_text) if mode == "json_ld" else _extract_og_image(page_text)
-    if not cover_url:
-        return _result(name, "WARN", f"No HTTPS {mode} artwork found on public page", url)
-    return _probe_image_url(name, cover_url, referer=referer, deterministic=False)
+    if not cover_url and mode == "auto":
+        cover_url = _extract_json_ld_image(page_text)
+    if cover_url:
+        img_result = _probe_image_url(
+            name,
+            cover_url,
+            referer=referer,
+            deterministic=False,
+            channel=channel,
+            timeout=timeout,
+            limiter=limiter,
+        )
+        if allow_page_ok and img_result.get("classification") != "ok":
+            return _result(
+                name,
+                "PASS",
+                f"HTTP {status} reachable (cover probe {img_result['classification']}: {img_result['detail']})",
+                url,
+                channel=channel,
+                classification="ok",
+                final_url=final_url,
+            )
+        return img_result
+    if allow_page_ok:
+        return _result(
+            name,
+            "PASS",
+            f"HTTP {status} public channel page reachable (no homepage cover metadata)",
+            url,
+            channel=channel,
+            classification="ok",
+            final_url=final_url,
+        )
+    return _result(
+        name,
+        "WARN",
+        f"No HTTPS {mode} artwork found on public page",
+        url,
+        channel=channel,
+        classification="error",
+        final_url=final_url,
+    )
+
+
+def probe_channel_manifest(
+    slug: str,
+    manifest: dict[str, Any],
+    *,
+    timeout: float = TIMEOUT_SECONDS,
+    limiter: _HostRateLimiter | None = None,
+) -> dict[str, Any]:
+    wc = manifest.get("webChannel")
+    if not isinstance(wc, dict):
+        return _result(slug, "FAIL", f"{slug} manifest missing webChannel object", channel=slug, classification="error")
+    home_url = wc.get("homeURL", "")
+    auth_hosts = wc.get("authHosts", []) if isinstance(wc.get("authHosts"), list) else []
+    re_cfg = wc.get("recentlyEnjoyed", {}) if isinstance(wc.get("recentlyEnjoyed"), dict) else {}
+    referer_policy = re_cfg.get("refererPolicy", "none")
+    referer: str | None = None
+    if referer_policy == "channelOrigin" and isinstance(home_url, str) and home_url.startswith("https://"):
+        parsed_home = urlparse(home_url)
+        if parsed_home.netloc:
+            referer = f"https://{parsed_home.netloc}/"
+
+    curated = CURATED_PROBES.get(slug)
+    if curated is not None:
+        if curated["kind"] == "deterministic_template":
+            return probe_deterministic_image(
+                curated["name"],
+                slug,
+                curated["sample_url"],
+                referer=curated.get("referer") or referer,
+                timeout=timeout,
+                limiter=limiter,
+            )
+        return probe_metadata_page(
+            curated["name"],
+            curated["sample_url"],
+            mode=curated.get("mode", "og_image"),
+            referer=curated.get("referer") or referer,
+            channel=slug,
+            auth_hosts=auth_hosts,
+            allow_page_ok=False,
+            timeout=timeout,
+            limiter=limiter,
+        )
+
+    if not isinstance(home_url, str) or urlparse(home_url).scheme.lower() != "https":
+        return _result(slug, "FAIL", f"{slug} manifest has invalid homeURL: {home_url!r}", channel=slug, classification="error")
+    return probe_metadata_page(
+        f"{slug}-home",
+        home_url,
+        mode="auto",
+        referer=referer,
+        channel=slug,
+        auth_hosts=auth_hosts,
+        allow_page_ok=True,
+        timeout=timeout,
+        limiter=limiter,
+    )
 
 
 def check_imdb_db(*, refresh: bool, db_path: Path | None = None) -> dict[str, Any]:
@@ -371,69 +881,67 @@ def check_imdb_db(*, refresh: bool, db_path: Path | None = None) -> dict[str, An
     )
 
 
-def run_checks(*, refresh_imdb: bool) -> dict[str, Any]:
-    checks = [
-        check_manifests_and_icons(),
-        probe_deterministic_image(
-            "youtube-url-template",
-            "youtube",
-            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-        ),
-        probe_deterministic_image(
-            "kindle-url-template",
-            "kindle",
-            "https://read.amazon.com/?asin=0596517742",
-        ),
-        probe_metadata_page(
-            "imdb-public-json-ld",
-            "https://www.imdb.com/title/tt0133093/",
-            mode="json_ld",
-        ),
-        probe_metadata_page(
-            "appletv-public-og-image",
-            "https://tv.apple.com/us/show/severance/umc.cmc.1srk2goyh2q2zdxcx605w8vtx",
-            mode="og_image",
-        ),
-        probe_metadata_page(
-            "spotify-public-og-image",
-            "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
-            mode="og_image",
-        ),
-        probe_metadata_page(
-            "bilibili-referer-cover",
-            "https://www.bilibili.com/video/BV1GJ411x7h7/",
-            mode="og_image",
-            referer="https://www.bilibili.com/",
-        ),
-        check_imdb_db(refresh=refresh_imdb),
-    ]
+def run_checks(
+    *,
+    refresh_imdb: bool,
+    channels_filter: list[str] | None = None,
+    timeout: float = TIMEOUT_SECONDS,
+    per_host_delay: float = DEFAULT_PER_HOST_DELAY,
+) -> dict[str, Any]:
+    all_manifests = discover_channel_manifests(CHANNELS_DIR)
+    by_slug = {slug: manifest for slug, manifest in all_manifests}
+
+    if channels_filter is not None:
+        unknown = [slug for slug in channels_filter if slug not in by_slug]
+        if unknown:
+            raise ValueError(f"Unknown channel slug(s): {', '.join(unknown)}")
+        selected = [(slug, by_slug[slug]) for slug in channels_filter]
+    else:
+        selected = all_manifests
+
+    limiter = _HostRateLimiter(delay_seconds=per_host_delay)
+    checks: list[dict[str, Any]] = [check_manifests_and_icons()]
+    for slug, manifest in selected:
+        checks.append(probe_channel_manifest(slug, manifest, timeout=timeout, limiter=limiter))
+    checks.append(check_imdb_db(refresh=refresh_imdb))
 
     counts = {"PASS": 0, "WARN": 0, "FAIL": 0}
+    classification_counts = {key: 0 for key in VALID_CLASSIFICATIONS}
     for item in checks:
         counts[item["status"]] = counts.get(item["status"], 0) + 1
+        cls = item.get("classification")
+        if cls in classification_counts:
+            classification_counts[cls] += 1
 
     overall = "FAIL" if counts["FAIL"] > 0 else ("WARN" if counts["WARN"] > 0 else "PASS")
     return {
         "generatedAt": dt.datetime.now(tz=dt.timezone.utc).isoformat(),
         "overall": overall,
+        "channelCount": len(selected),
+        "discoveredManifestCount": len(all_manifests),
         "counts": counts,
+        "classificationCounts": classification_counts,
         "checks": checks,
     }
 
 
 def render_markdown(report: dict[str, Any]) -> str:
+    cls_counts = report.get("classificationCounts", {})
+    cls_summary = ", ".join(f"{k}: {cls_counts.get(k, 0)}" for k in VALID_CLASSIFICATIONS)
     lines = [
         "# Scena Weekly Plugin Cover Check",
         "",
         f"- Generated: `{report['generatedAt']}`",
         f"- Overall: **{report['overall']}** (PASS: {report['counts']['PASS']}, WARN: {report['counts']['WARN']}, FAIL: {report['counts']['FAIL']})",
+        f"- Channels probed: {report.get('channelCount', 0)} / {report.get('discoveredManifestCount', 0)} ({cls_summary})",
         "",
-        "| Check | Status | Detail |",
-        "| --- | --- | --- |",
+        "| Check | Status | Classification | Detail |",
+        "| --- | --- | --- | --- |",
     ]
     for item in report["checks"]:
         detail = item["detail"].replace("|", "\\|")
-        lines.append(f"| `{item['name']}` | **{item['status']}** | {detail} |")
+        cls = item.get("classification") or "-"
+        lines.append(f"| `{item['name']}` | **{item['status']}** | `{cls}` | {detail} |")
     lines.append("")
     return "\n".join(lines)
 
@@ -464,15 +972,39 @@ def write_reports(report: dict[str, Any], report_dir: Path) -> tuple[Path, Path]
     return latest_json, latest_md
 
 
+def _parse_channels_csv(raw: str | None) -> list[str] | None:
+    if raw is None:
+        return None
+    slugs = [part.strip() for part in raw.split(",") if part.strip()]
+    if not slugs:
+        raise ValueError("--channels must contain at least one channel slug")
+    # Preserve order while deduplicating.
+    return list(dict.fromkeys(slugs))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Weekly Scena plugin cover contract health check.")
     parser.add_argument("--report-dir", type=Path, default=_default_report_dir())
     parser.add_argument("--ci", action="store_true", help="Exit non-zero when any check reports FAIL.")
     parser.add_argument("--json", action="store_true", help="Print JSON report to stdout.")
     parser.add_argument("--refresh-imdb", action="store_true", help="Refresh local IMDb ratings DB if CLI exists.")
+    parser.add_argument("--channels", type=str, default=None, help="Comma-separated channel slugs to probe (default: all discovered manifests).")
+    parser.add_argument("--timeout", type=float, default=TIMEOUT_SECONDS, help="Per-request timeout in seconds (default: 10).")
+    parser.add_argument("--per-host-delay", type=float, default=DEFAULT_PER_HOST_DELAY, help="Polite minimum delay between requests to the same host (default: 0.25s).")
     args = parser.parse_args(argv)
 
-    report = run_checks(refresh_imdb=args.refresh_imdb)
+    try:
+        channels_filter = _parse_channels_csv(args.channels)
+        report = run_checks(
+            refresh_imdb=args.refresh_imdb,
+            channels_filter=channels_filter,
+            timeout=args.timeout,
+            per_host_delay=args.per_host_delay,
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
     latest_json, latest_md = write_reports(report, args.report_dir)
 
     if args.json:

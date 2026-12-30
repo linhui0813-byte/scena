@@ -36,6 +36,10 @@ echo "==> [2/5] Staging bundled streaming channel manifests"
 mkdir -p "$OUT_DIR/plugins/streaming"
 rm -rf "$OUT_DIR/plugins/streaming/channels"
 cp -a "$SRC_PLUGINS" "$OUT_DIR/plugins/streaming/channels"
+if [[ -f "$ROOT/scripts/install-linux-cef.sh" ]]; then
+  cp -f "$ROOT/scripts/install-linux-cef.sh" "$OUT_DIR/scena-install-cef"
+  chmod +x "$OUT_DIR/scena-install-cef"
+fi
 
 echo "==> [3/5] Building PureGoTK Go frontend (CGO_ENABLED=0) & running go test ./..."
 (
