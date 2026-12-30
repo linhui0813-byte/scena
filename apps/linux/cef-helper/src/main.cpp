@@ -194,11 +194,13 @@ void handle_command_on_ui(CefRefPtr<scena::cef::ScenaClient> client, const std::
         CefMouseEvent ev;
         ev.x = scena::ipc::extract_json_int(cmd, "x", 0);
         ev.y = scena::ipc::extract_json_int(cmd, "y", 0);
+        ev.modifiers = static_cast<uint32_t>(scena::ipc::extract_json_int(cmd, "modifiers", 0));
         target->GetHost()->SendMouseMoveEvent(ev, false);
     } else if (type == "mouse_click") {
         CefMouseEvent ev;
         ev.x = scena::ipc::extract_json_int(cmd, "x", 0);
         ev.y = scena::ipc::extract_json_int(cmd, "y", 0);
+        ev.modifiers = static_cast<uint32_t>(scena::ipc::extract_json_int(cmd, "modifiers", 0));
         int btn = scena::ipc::extract_json_int(cmd, "button", 1);
         auto mbt = btn == 3 ? MBT_RIGHT : (btn == 2 ? MBT_MIDDLE : MBT_LEFT);
         bool up = scena::ipc::extract_json_bool(cmd, "mouseUp", false);

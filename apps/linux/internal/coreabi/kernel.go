@@ -621,6 +621,15 @@ func (k *Kernel) MergeChannelsStateDelta(state ChannelsState, delta ChannelsStat
 }
 
 func (k *Kernel) ValidateChannelDescriptorForState(desc WebChannelDescriptor, existingIDs, existingStoreIDs, reservedPluginIDs []string) (WebChannelDescriptor, error) {
+	if existingIDs == nil {
+		existingIDs = []string{}
+	}
+	if existingStoreIDs == nil {
+		existingStoreIDs = []string{}
+	}
+	if reservedPluginIDs == nil {
+		reservedPluginIDs = []string{}
+	}
 	var resp struct {
 		Valid      bool                 `json:"valid"`
 		Descriptor WebChannelDescriptor `json:"descriptor"`

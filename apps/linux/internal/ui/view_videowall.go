@@ -289,6 +289,9 @@ func (v *VideoWallView) runHeatDirector() {
 }
 
 func (v *VideoWallView) loadHeatCurveAsync(idx int, source string) {
+	if !v.app.Prefs.IsPluginEnabled("com.scenaplayer.plugin.ytdlp") {
+		return
+	}
 	exe := extplugin.LocateYtDlpExecutable()
 	if exe == "" || strings.HasPrefix(strings.ToLower(source), "http") || strings.HasPrefix(strings.ToLower(source), "web:") {
 		return
@@ -363,7 +366,7 @@ func (v *VideoWallView) SaveCollection() {
 func (v *VideoWallView) OpenHeroWindow() {
 	if v.heroWin == nil {
 		win := adw.NewWindow()
-		win.SetTitle("Scena Video Wall — Hero Display")
+		win.SetTitle(state.Tr("wall.targetDisplay", "Hero Display"))
 		win.SetDefaultSize(960, 540)
 		win.SetHideOnClose(true)
 		tv := adw.NewToolbarView()
@@ -554,7 +557,7 @@ func (v *VideoWallView) PromptAddTile() {
 		return
 	}
 	dlg := gtk.NewFileDialog()
-	dlg.SetTitle("Add Video Wall Tile")
+	dlg.SetTitle(state.Tr("wall.openFolderPrompt", "Add Video Wall Tile"))
 	cb, token := registerAsyncCallback(func(resPtr uintptr) {
 		f, err := dlg.OpenFinish(wrapAsyncResult(resPtr))
 		if err != nil || f == nil {
@@ -736,7 +739,7 @@ func (v *VideoWallView) updateSlotChrome() {
 		} else {
 			s.card.RemoveCssClass("scena-wall-tile-active")
 			s.card.AddCssClass("scena-wall-tile")
-			s.titleLbl.SetText(fmt.Sprintf("Empty Slot %d", i+1))
+			s.titleLbl.SetText(fmt.Sprintf("%s %d", state.Tr("wall.tile.emptySlot", "Empty Slot"), i+1))
 			s.subLbl.SetText("Click Add Tile… to load media")
 			s.audioBtn.SetIconName("audio-volume-muted-symbolic")
 			s.audioBtn.RemoveCssClass("suggested-action")

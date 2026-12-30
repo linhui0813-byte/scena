@@ -451,10 +451,11 @@ func (v *LocalMediaView) Refresh() {
 	v.statusStack.SetVisibleChildName("scanning")
 	folders := slices.Clone(snap.LibraryFolders)
 	imdbPath := snap.ImdbDatabasePath
+	cacheHandle := v.app.RatingsCacheHandle
 	kernel := v.app.Kernel
 
 	go func() {
-		found := state.ScanLibraryFolders(kernel, folders, hidden, imdbPath)
+		found := state.ScanLibraryFoldersWithCache(kernel, folders, hidden, imdbPath, cacheHandle)
 		v.app.dispatchUI(func() {
 			if v.scanGen.Load() != gen {
 				return

@@ -70,6 +70,38 @@ func PlanStageAudio(destKind string) StageAudioAction {
 	}
 }
 
+// CEF cef_event_flags_t mouse button flags (include/internal/cef_types_input.h).
+const (
+	CEFEventFlagLeftMouse   = 1 << 4
+	CEFEventFlagMiddleMouse = 1 << 5
+	CEFEventFlagRightMouse  = 1 << 6
+)
+
+// MouseButtonFlag converts GTK button index (1=left, 2=middle, 3=right) into CEF modifier bitmask.
+func MouseButtonFlag(btn int) int {
+	switch btn {
+	case 1:
+		return CEFEventFlagLeftMouse
+	case 2:
+		return CEFEventFlagMiddleMouse
+	case 3:
+		return CEFEventFlagRightMouse
+	default:
+		return 0
+	}
+}
+
+// ClampScaleFactor clamps HiDPI scaleFactor into [1.0, 4.0] matching CEF clamp_scale_factor.
+func ClampScaleFactor(sf float64) float64 {
+	if !(sf >= 1.0) {
+		return 1.0
+	}
+	if sf > 4.0 {
+		return 4.0
+	}
+	return sf
+}
+
 // MapWidgetToBrowserScaled converts GtkPicture logical widget coordinates through ContentFitContain
 // letterboxing into CEF logical view coordinates accounting for HiDPI device_scale_factor.
 func MapWidgetToBrowserScaled(wx, wy, ww, wh, fw, fh, scaleFactor float64) (int, int, bool) {

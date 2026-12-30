@@ -2,10 +2,12 @@ package state
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
 )
@@ -134,6 +136,44 @@ func (s *ChannelsStateStore) Snapshot() coreabi.ChannelsState {
 	return cp
 }
 
+func (s *ChannelsStateStore) withFileLock(fn func() error) error {
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	lockPath := s.path + ".lock"
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	return fn()
+}
+
+func (s *ChannelsStateStore) reloadLocked() (coreabi.ChannelsState, error) {
+	res, err := s.kernel.LoadChannelsState(s.path, "", nil, false)
+	if err != nil {
+		return coreabi.ChannelsState{}, err
+	}
+	if res.Corrupt || res.UnsupportedFutureSchema {
+		msg := "channels-state.json is unreadable or from a newer schema (writes paused)."
+		if res.Error != nil && *res.Error != "" {
+			msg = *res.Error
+		}
+		s.corrupt = msg
+		s.paused = true
+		return coreabi.ChannelsState{}, fmt.Errorf("channels-state writes paused (fail-closed): %s", msg)
+	}
+	if res.Exists {
+		return normalizeChannelsState(res.State), nil
+	}
+	return normalizeChannelsState(s.state), nil
+}
+
 func (s *ChannelsStateStore) ApplyDelta(delta coreabi.ChannelsStateDelta) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -143,19 +183,26 @@ func (s *ChannelsStateStore) ApplyDelta(delta coreabi.ChannelsStateDelta) error 
 	if s.kernel == nil {
 		return fmt.Errorf("Rust core kernel unavailable")
 	}
-	next, changed, err := s.kernel.MergeChannelsStateDelta(s.state, delta)
-	if err != nil {
-		return err
-	}
-	if !changed {
+	return s.withFileLock(func() error {
+		fresh, err := s.reloadLocked()
+		if err != nil {
+			return err
+		}
+		next, changed, err := s.kernel.MergeChannelsStateDelta(fresh, delta)
+		if err != nil {
+			return err
+		}
+		next = normalizeChannelsState(next)
+		if !changed {
+			s.state = next
+			return nil
+		}
+		if err := s.kernel.SaveChannelsStateAtomic(s.path, next, false); err != nil {
+			return err
+		}
+		s.state = next
 		return nil
-	}
-	next = normalizeChannelsState(next)
-	if err := s.kernel.SaveChannelsStateAtomic(s.path, next, false); err != nil {
-		return err
-	}
-	s.state = next
-	return nil
+	})
 }
 
 func (s *ChannelsStateStore) MasterEnabled() bool {
@@ -293,24 +340,97 @@ func (s *ChannelsStateStore) RemoveExtraAllowedHost(channelID, host string) erro
 }
 
 func (s *ChannelsStateStore) AddCustomChannel(desc coreabi.WebChannelDescriptor, existingIDs, existingStoreIDs, reservedIDs []string) (coreabi.WebChannelDescriptor, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.paused {
+		return coreabi.WebChannelDescriptor{}, fmt.Errorf("channels-state writes paused (fail-closed): %s", s.corrupt)
+	}
 	if s.kernel == nil {
 		return coreabi.WebChannelDescriptor{}, fmt.Errorf("Rust core kernel unavailable")
 	}
-	validated, err := s.kernel.ValidateChannelDescriptorForState(desc, existingIDs, existingStoreIDs, reservedIDs)
+	var validated coreabi.WebChannelDescriptor
+	err := s.withFileLock(func() error {
+		fresh, err := s.reloadLocked()
+		if err != nil {
+			return err
+		}
+		mergedIDs := slices.Clone(existingIDs)
+		mergedStores := slices.Clone(existingStoreIDs)
+		for _, c := range fresh.CustomChannels {
+			if !slices.ContainsFunc(mergedIDs, func(x string) bool { return strings.EqualFold(x, c.ID) }) {
+				mergedIDs = append(mergedIDs, c.ID)
+			}
+			if c.IsolatedDataStoreID != "" && !slices.ContainsFunc(mergedStores, func(x string) bool { return strings.EqualFold(x, c.IsolatedDataStoreID) }) {
+				mergedStores = append(mergedStores, c.IsolatedDataStoreID)
+			}
+		}
+		validated, err = s.kernel.ValidateChannelDescriptorForState(desc, mergedIDs, mergedStores, reservedIDs)
+		if err != nil {
+			return err
+		}
+		next, changed, err := s.kernel.MergeChannelsStateDelta(fresh, coreabi.ChannelsStateDelta{
+			UpsertCustomChannels: []coreabi.WebChannelDescriptor{validated},
+		})
+		if err != nil {
+			return err
+		}
+		next = normalizeChannelsState(next)
+		if changed {
+			if err := s.kernel.SaveChannelsStateAtomic(s.path, next, false); err != nil {
+				return err
+			}
+		}
+		s.state = next
+		return nil
+	})
 	if err != nil {
-		return coreabi.WebChannelDescriptor{}, err
-	}
-	if err := s.ApplyDelta(coreabi.ChannelsStateDelta{
-		UpsertCustomChannels: []coreabi.WebChannelDescriptor{validated},
-	}); err != nil {
 		return coreabi.WebChannelDescriptor{}, err
 	}
 	return validated, nil
 }
 
 func (s *ChannelsStateStore) RemoveCustomChannel(channelID string) error {
-	return s.ApplyDelta(coreabi.ChannelsStateDelta{
-		RemoveCustomChannelIDs: []string{channelID},
-		RemoveChannelIDs:       []string{channelID},
+	target := strings.TrimSpace(channelID)
+	if target == "" {
+		return fmt.Errorf("channel ID must not be empty")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.paused {
+		return fmt.Errorf("channels-state writes paused (fail-closed): %s", s.corrupt)
+	}
+	if s.kernel == nil {
+		return fmt.Errorf("Rust core kernel unavailable")
+	}
+	return s.withFileLock(func() error {
+		fresh, err := s.reloadLocked()
+		if err != nil {
+			return err
+		}
+		var canonicalID string
+		for _, c := range fresh.CustomChannels {
+			if strings.EqualFold(c.ID, target) {
+				canonicalID = c.ID
+				break
+			}
+		}
+		if canonicalID == "" {
+			return fmt.Errorf("refusing to remove built-in or unknown channel %q (only custom channels can be removed)", target)
+		}
+		next, changed, err := s.kernel.MergeChannelsStateDelta(fresh, coreabi.ChannelsStateDelta{
+			RemoveCustomChannelIDs: []string{canonicalID},
+			RemoveChannelIDs:       []string{canonicalID},
+		})
+		if err != nil {
+			return err
+		}
+		next = normalizeChannelsState(next)
+		if changed {
+			if err := s.kernel.SaveChannelsStateAtomic(s.path, next, false); err != nil {
+				return err
+			}
+		}
+		s.state = next
+		return nil
 	})
 }

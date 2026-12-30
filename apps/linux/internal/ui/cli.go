@@ -13,7 +13,10 @@ import (
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
-const AppVersion = "0.1.0-linux"
+const (
+	AppVersion     = "0.1.0-linux"
+	YtDlpPluginID  = "com.scenaplayer.plugin.ytdlp"
+)
 
 // HandleHeadlessCLI handles --version, --doctor, plugin list|enable|disable, and channel list|enable|disable|import|remove
 // cleanly without opening a GTK window or display server. Returns (handled, exitCode).
@@ -88,18 +91,30 @@ func runDoctor(asJSON bool) int {
 }
 
 func runPluginCLI(args []string, asJSON bool) int {
+	return runPluginCLIWithLib(args, "", asJSON)
+}
+
+func runPluginCLIWithLib(args []string, libPath string, asJSON bool) int {
 	if len(args) == 0 || args[0] == "list" {
 		cfgDir, dataDir := state.XDGDirs()
 		prefs := state.NewPreferencesStore(cfgDir, dataDir)
-		k, _ := coreabi.Open("", `{"platform":"linux"}`)
-		if k != nil {
-			defer k.Close()
+		k, err := coreabi.Open(libPath, `{"platform":"linux"}`)
+		if err != nil {
+			printCLIError("Rust core unavailable: "+err.Error(), asJSON)
+			return 1
 		}
+		defer k.Close()
 		cat := state.LoadChannelCatalog(k, "")
 		cs := state.NewChannelsStateStore(k, cfgDir, prefs, cat.AllIDs())
 		rows := make([]map[string]any, 0, len(cat.Channels)+1)
 		if yt := extplugin.LocateYtDlpExecutable(); yt != "" {
-			rows = append(rows, map[string]any{"id": "com.scenaplayer.plugin.ytdlp", "name": "yt-dlp", "kind": "external-stdio", "enabled": true, "path": yt})
+			rows = append(rows, map[string]any{
+				"id":      YtDlpPluginID,
+				"name":    "yt-dlp",
+				"kind":    "external-stdio",
+				"enabled": prefs.IsPluginEnabled(YtDlpPluginID),
+				"path":    yt,
+			})
 		}
 		for _, ch := range cat.Channels {
 			rows = append(rows, map[string]any{"id": ch.PluginID(), "name": ch.Name(), "kind": "webChannel", "enabled": cs.IsChannelEnabled(ch.PluginID())})
@@ -114,20 +129,42 @@ func runPluginCLI(args []string, asJSON bool) int {
 		return 0
 	}
 	if (args[0] == "enable" || args[0] == "disable") && len(args) >= 2 {
-		return toggleChannelCLI(args[1], args[0] == "enable", asJSON)
+		targetID := strings.TrimSpace(args[1])
+		enabled := args[0] == "enable"
+		if strings.EqualFold(targetID, YtDlpPluginID) {
+			cfgDir, dataDir := state.XDGDirs()
+			prefs := state.NewPreferencesStore(cfgDir, dataDir)
+			if err := prefs.SetPluginEnabled(YtDlpPluginID, enabled); err != nil {
+				printCLIError(err.Error(), asJSON)
+				return 1
+			}
+			if asJSON {
+				printJSON(map[string]any{"ok": true, "id": YtDlpPluginID, "enabled": enabled})
+			} else {
+				fmt.Printf("%s enabled=%v\n", YtDlpPluginID, enabled)
+			}
+			return 0
+		}
+		return toggleChannelCLI(targetID, enabled, asJSON)
 	}
 	printCLIError("usage: scena-gtk plugin list|enable <id>|disable <id> [--json]", asJSON)
 	return 2
 }
 
 func runChannelCLI(args []string, asJSON bool) int {
+	return runChannelCLIWithLib(args, "", asJSON)
+}
+
+func runChannelCLIWithLib(args []string, libPath string, asJSON bool) int {
 	if len(args) == 0 || args[0] == "list" {
 		cfgDir, dataDir := state.XDGDirs()
 		prefs := state.NewPreferencesStore(cfgDir, dataDir)
-		k, _ := coreabi.Open("", `{"platform":"linux"}`)
-		if k != nil {
-			defer k.Close()
+		k, err := coreabi.Open(libPath, `{"platform":"linux"}`)
+		if err != nil {
+			printCLIError("Rust core unavailable: "+err.Error(), asJSON)
+			return 1
 		}
+		defer k.Close()
 		cat := state.LoadChannelCatalog(k, "")
 		cs := state.NewChannelsStateStore(k, cfgDir, prefs, cat.AllIDs())
 		cat.SyncCustomChannels(cs.Snapshot().CustomChannels)

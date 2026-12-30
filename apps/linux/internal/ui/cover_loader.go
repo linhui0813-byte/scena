@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,12 +137,18 @@ func fetchCoverHTTPSWithReferer(rawURL, referer, destPath string) bool {
 			return nil
 		},
 	}
-	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" {
+		return false
+	}
+	req, err := http.NewRequest(http.MethodGet, parsed.String(), nil)
 	if err != nil {
 		return false
 	}
-	if referer != "" && strings.HasPrefix(strings.ToLower(referer), "https://") {
-		req.Header.Set("Referer", referer)
+	if referer != "" && !strings.ContainsAny(referer, "\r\n") {
+		if refParsed, rErr := url.Parse(strings.TrimSpace(referer)); rErr == nil && strings.EqualFold(refParsed.Scheme, "https") && refParsed.Host != "" {
+			req.Header.Set("Referer", refParsed.String())
+		}
 	}
 	req.Header.Set("User-Agent", "Scena/1.0 (Linux)")
 	resp, err := client.Do(req)

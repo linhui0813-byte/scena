@@ -184,6 +184,7 @@ func clonePrefs(src models.Preferences) models.Preferences {
 	cp := src
 	cp.LibraryFolders = slices.Clone(src.LibraryFolders)
 	cp.DisabledChannelIDs = slices.Clone(src.DisabledChannelIDs)
+	cp.DisabledPluginIDs = slices.Clone(src.DisabledPluginIDs)
 	cp.IsolatedChannelIDs = slices.Clone(src.IsolatedChannelIDs)
 	cp.SecretChannelIDs = slices.Clone(src.SecretChannelIDs)
 	cp.VideoWallTiles = slices.Clone(src.VideoWallTiles)
@@ -211,6 +212,25 @@ func (s *PreferencesStore) SetChannelEnabled(pluginID string, enabled bool) erro
 		})
 		if !enabled {
 			p.DisabledChannelIDs = append(p.DisabledChannelIDs, pluginID)
+		}
+	})
+}
+
+func (s *PreferencesStore) IsPluginEnabled(pluginID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return !slices.ContainsFunc(s.current.DisabledPluginIDs, func(id string) bool {
+		return strings.EqualFold(id, pluginID)
+	})
+}
+
+func (s *PreferencesStore) SetPluginEnabled(pluginID string, enabled bool) error {
+	return s.Update(func(p *models.Preferences) {
+		p.DisabledPluginIDs = slices.DeleteFunc(p.DisabledPluginIDs, func(id string) bool {
+			return strings.EqualFold(id, pluginID)
+		})
+		if !enabled {
+			p.DisabledPluginIDs = append(p.DisabledPluginIDs, pluginID)
 		}
 	})
 }

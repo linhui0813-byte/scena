@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -118,23 +119,37 @@ func Call(ctx context.Context, executable, method string, params any) (json.RawM
 	}
 	cmd := exec.CommandContext(ctx, executable)
 	cmd.Stdin = bytes.NewReader(reqBytes)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
+	stdoutPipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if stderr.Len() > 0 {
-			return nil, fmt.Errorf("plugin %s failed: %s (%w)", filepath.Base(executable), stderr.String(), err)
-		}
-		return nil, fmt.Errorf("plugin %s failed: %w", filepath.Base(executable), err)
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("plugin %s failed to start: %w", filepath.Base(executable), err)
 	}
-	if stdout.Len() == 0 {
-		return nil, errors.New("plugin returned empty stdout")
-	}
-	if stdout.Len() > MaxResponseBytes {
+	// Stream with strict cap so oversized stdout is rejected BEFORE unbounded buffering.
+	rawOut, readErr := io.ReadAll(io.LimitReader(stdoutPipe, MaxResponseBytes+1))
+	if len(rawOut) > MaxResponseBytes {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
 		return nil, fmt.Errorf("plugin response exceeded %d bytes", MaxResponseBytes)
 	}
+	waitErr := cmd.Wait()
+	if readErr != nil {
+		return nil, fmt.Errorf("plugin %s stdout read failed: %w", filepath.Base(executable), readErr)
+	}
+	if waitErr != nil {
+		if stderr.Len() > 0 {
+			return nil, fmt.Errorf("plugin %s failed: %s (%w)", filepath.Base(executable), stderr.String(), waitErr)
+		}
+		return nil, fmt.Errorf("plugin %s failed: %w", filepath.Base(executable), waitErr)
+	}
+	if len(rawOut) == 0 {
+		return nil, errors.New("plugin returned empty stdout")
+	}
 	var resp Response
-	if err := json.Unmarshal(stdout.Bytes(), &resp); err != nil {
+	if err := json.Unmarshal(rawOut, &resp); err != nil {
 		return nil, fmt.Errorf("invalid plugin JSON-RPC response: %w", err)
 	}
 	if resp.Error != nil {

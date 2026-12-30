@@ -43,6 +43,7 @@ type Preferences struct {
 	DoubanEnabled                   bool                `json:"doubanEnabled"`
 	LibraryFolders                  []string            `json:"libraryFolders"`
 	DisabledChannelIDs              []string            `json:"disabledChannelIDs"`
+	DisabledPluginIDs               []string            `json:"disabledPluginIDs,omitempty"`
 	IsolatedChannelIDs              []string            `json:"isolatedChannelIDs,omitempty"`
 	SecretChannelIDs                []string            `json:"secretChannelIDs,omitempty"`
 	ClearSecretOnExit               bool                `json:"clearSecretOnExit,omitempty"`

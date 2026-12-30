@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"codeberg.org/puregotk/puregotk/v4/gdk"
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
+	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
 func TestNextSidebarStateWideAndNarrow(t *testing.T) {
@@ -180,6 +183,51 @@ func TestBuildOPMLAndUnsupportedWebTileAndCLI(t *testing.T) {
 	}
 	if handled, code := HandleHeadlessCLI([]string{"--version", "--json"}); !handled || code != 0 {
 		t.Fatalf("expected --version --json handled exit 0, got handled=%v code=%d", handled, code)
+	}
+}
+
+func TestMouseButtonFlagAndClampScaleFactor(t *testing.T) {
+	if MouseButtonFlag(1) != CEFEventFlagLeftMouse || MouseButtonFlag(2) != CEFEventFlagMiddleMouse || MouseButtonFlag(3) != CEFEventFlagRightMouse {
+		t.Fatal("unexpected CEF mouse button modifier flags")
+	}
+	if MouseButtonFlag(99) != 0 {
+		t.Fatal("unknown button must produce 0 flag")
+	}
+	if ClampScaleFactor(0) != 1.0 || ClampScaleFactor(2.0) != 2.0 || ClampScaleFactor(8.0) != 4.0 {
+		t.Fatal("unexpected ClampScaleFactor bounds")
+	}
+}
+
+func TestCLIListFailsWhenCoreUnavailable(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "does-not-exist.so")
+	if code := runChannelCLIWithLib([]string{"list"}, missing, true); code == 0 {
+		t.Fatal("expected channel list to exit non-zero when Rust core fails to load")
+	}
+	if code := runPluginCLIWithLib([]string{"list"}, missing, true); code == 0 {
+		t.Fatal("expected plugin list to exit non-zero when Rust core fails to load")
+	}
+}
+
+func TestPluginCLIDisableEnableYtDlp(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	if handled, code := HandleHeadlessCLI([]string{"plugin", "disable", YtDlpPluginID, "--json"}); !handled || code != 0 {
+		t.Fatalf("plugin disable failed: handled=%v code=%d", handled, code)
+	}
+	prefs := state.NewPreferencesStore(filepath.Join(tmp, "scena"), filepath.Join(tmp, "scena"))
+	if prefs.IsPluginEnabled(YtDlpPluginID) {
+		t.Fatal("expected yt-dlp persisted disabled in preferences.json")
+	}
+	if _, err := os.Stat(prefs.Path()); err != nil {
+		t.Fatalf("expected preferences.json written: %v", err)
+	}
+	if handled, code := HandleHeadlessCLI([]string{"plugin", "enable", YtDlpPluginID, "--json"}); !handled || code != 0 {
+		t.Fatalf("plugin enable failed: handled=%v code=%d", handled, code)
+	}
+	prefs2 := state.NewPreferencesStore(filepath.Join(tmp, "scena"), filepath.Join(tmp, "scena"))
+	if !prefs2.IsPluginEnabled(YtDlpPluginID) {
+		t.Fatal("expected yt-dlp persisted enabled after re-enable")
 	}
 }
 

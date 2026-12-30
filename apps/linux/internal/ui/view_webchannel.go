@@ -71,6 +71,7 @@ type WebChannelView struct {
 	lastCursorX     int
 	lastCursorY     int
 	lastMouseBtn    int
+	heldMouseMods   int
 	lastResizeCheck time.Time
 
 	regionNotify  notifySlot
@@ -313,8 +314,9 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 			btn = 1
 		}
 		v.lastMouseBtn = btn
+		v.heldMouseMods |= MouseButtonFlag(btn)
 		v.lastCursorX, v.lastCursorY = bx, by
-		_ = v.client.Send(cefclient.Command{Type: "mouse_click", X: bx, Y: by, Button: btn, MouseUp: false, ClickCount: int(nPress)})
+		_ = v.client.Send(cefclient.Command{Type: "mouse_click", X: bx, Y: by, Button: btn, Modifiers: v.heldMouseMods, MouseUp: false, ClickCount: int(nPress)})
 	}
 	v.onRelease = func(g gtk.GestureClick, nPress int32, x, y float64) {
 		if v.client == nil {
@@ -333,7 +335,8 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 		if btn < 1 || btn > 3 {
 			btn = 1
 		}
-		_ = v.client.Send(cefclient.Command{Type: "mouse_click", X: bx, Y: by, Button: btn, MouseUp: true, ClickCount: int(nPress)})
+		v.heldMouseMods &^= MouseButtonFlag(btn)
+		_ = v.client.Send(cefclient.Command{Type: "mouse_click", X: bx, Y: by, Button: btn, Modifiers: v.heldMouseMods, MouseUp: true, ClickCount: int(nPress)})
 	}
 	click.ConnectPressed(&v.onClick)
 	click.ConnectReleased(&v.onRelease)
@@ -344,7 +347,7 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 		if v.client != nil {
 			if bx, by, ok := v.mapWidgetToBrowser(x, y); ok {
 				v.lastCursorX, v.lastCursorY = bx, by
-				_ = v.client.Send(cefclient.Command{Type: "mouse_move", X: bx, Y: by})
+				_ = v.client.Send(cefclient.Command{Type: "mouse_move", X: bx, Y: by, Modifiers: v.heldMouseMods})
 			}
 		}
 	}
@@ -387,6 +390,7 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 		}
 	}
 	v.onFocusLeave = func(_ gtk.EventControllerFocus) {
+		v.heldMouseMods = 0
 		if v.imCtx != nil {
 			v.imCtx.FocusOut()
 		}
@@ -427,12 +431,12 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 
 	fb := adw.NewStatusPage()
 	fb.SetIconName("dialog-password-symbolic")
-	fb.SetTitle("DRM Playback Requires Widevine CDM")
-	fb.SetDescription("Scena never bundles proprietary Google Widevine binaries. Configure an existing local CDM in Preferences, or open this channel directly in your system browser.")
+	fb.SetTitle(state.Tr("webChannel.drmRequiresWidevine", "DRM Playback Requires Widevine CDM"))
+	fb.SetDescription(state.Tr("settings.drmNoBundledNote", "Scena never bundles proprietary Google Widevine binaries. Configure an existing local CDM in Preferences, or open this channel directly in your system browser."))
 	fbBtns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceMD)
 	fbBtns.SetHalign(gtk.AlignCenterValue)
 
-	restartBtn := gtk.NewButtonWithLabel("Restart Channel")
+	restartBtn := gtk.NewButtonWithLabel(state.Tr("webChannel.reload", "Restart Channel"))
 	restartBtn.AddCssClass("pill")
 	restartBtn.AddCssClass("suggested-action")
 	restartBtn.SetVisible(false)
@@ -440,11 +444,11 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	restartBtn.ConnectClicked(&v.onRestart)
 	v.restartBtn = restartBtn
 
-	cfgBtn := gtk.NewButtonWithLabel("Configure Widevine CDM…")
+	cfgBtn := gtk.NewButtonWithLabel(state.Tr("webChannel.configureWidevine", "Configure Widevine CDM…"))
 	cfgBtn.AddCssClass("pill")
 	v.onCfgBtn = func(_ gtk.Button) { v.mw.OpenPreferences() }
 	cfgBtn.ConnectClicked(&v.onCfgBtn)
-	openBtn := gtk.NewButtonWithLabel("Open in System Browser")
+	openBtn := gtk.NewButtonWithLabel(state.Tr("webChannel.openInBrowser", "Open in System Browser"))
 	openBtn.AddCssClass("pill")
 	openBtn.ConnectClicked(&v.onOpenExt)
 	fbBtns.Append(&restartBtn.Widget)
@@ -493,9 +497,7 @@ func (v *WebChannelView) effectiveAllowedHosts(ch models.ChannelInfo) []string {
 
 func (v *WebChannelView) currentScaleFactor() float64 {
 	if v.picture != nil {
-		if sf := float64(v.picture.GetScaleFactor()); sf >= 1.0 {
-			return sf
-		}
+		return ClampScaleFactor(float64(v.picture.GetScaleFactor()))
 	}
 	return 1.0
 }
@@ -597,6 +599,7 @@ func (v *WebChannelView) currentViewportSize() (int, int) {
 }
 
 func (v *WebChannelView) ShutdownClient() {
+	v.heldMouseMods = 0
 	if v.client != nil {
 		v.client.Close()
 		v.client = nil
@@ -1049,13 +1052,21 @@ func loadChannelUserAssets(manifestPath string) (userScript, customCSS string) {
 		return "", ""
 	}
 	dir := filepath.Dir(manifestPath)
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", ""
+	}
 	readCapped := func(name string) string {
 		p := filepath.Join(dir, name)
-		st, err := os.Stat(p)
-		if err != nil || st.IsDir() || st.Size() > 256*1024 {
+		lst, err := os.Lstat(p)
+		if err != nil || lst.Mode()&os.ModeSymlink != 0 || lst.IsDir() || lst.Size() > 256*1024 {
 			return ""
 		}
-		b, err := os.ReadFile(p)
+		realFile, err := filepath.EvalSymlinks(p)
+		if err != nil || filepath.Dir(realFile) != realDir {
+			return ""
+		}
+		b, err := os.ReadFile(realFile)
 		if err != nil {
 			return ""
 		}

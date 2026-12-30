@@ -86,6 +86,11 @@ func isHiddenPath(path string, hiddenFolders []string) bool {
 // ScanLibraryFolders inspects configured folders skipping dot-dirs, hidden files, and HiddenFolderPaths,
 // enriching entries via Rust media.parse_filename & media.parse_nfo.
 func ScanLibraryFolders(kernel *coreabi.Kernel, folders []string, hiddenFolders []string, imdbDBPath string) []models.LocalMediaItem {
+	return ScanLibraryFoldersWithCache(kernel, folders, hiddenFolders, imdbDBPath, "")
+}
+
+// ScanLibraryFoldersWithCache also applies manual Fix Match IMDb pins from Rust ratings_cache.
+func ScanLibraryFoldersWithCache(kernel *coreabi.Kernel, folders []string, hiddenFolders []string, imdbDBPath, ratingsCacheHandle string) []models.LocalMediaItem {
 	items := make([]models.LocalMediaItem, 0)
 	seen := map[string]bool{}
 	for _, root := range folders {
@@ -119,7 +124,7 @@ func ScanLibraryFolders(kernel *coreabi.Kernel, folders []string, hiddenFolders 
 				return nil
 			}
 			seen[p] = true
-			items = append(items, buildLocalMediaItem(kernel, p, imdbDBPath))
+			items = append(items, buildLocalMediaItem(kernel, p, imdbDBPath, ratingsCacheHandle))
 			return nil
 		})
 	}
@@ -129,7 +134,7 @@ func ScanLibraryFolders(kernel *coreabi.Kernel, folders []string, hiddenFolders 
 	return items
 }
 
-func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath string) models.LocalMediaItem {
+func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath, ratingsCacheHandle string) models.LocalMediaItem {
 	dir := filepath.Dir(path)
 	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	item := models.LocalMediaItem{
@@ -169,15 +174,22 @@ func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath string) models
 				}
 				if nfo.IMDBID != nil && *nfo.IMDBID != "" {
 					item.IMDbID = *nfo.IMDBID
-					if imdbDBPath != "" {
-						if rating, err := kernel.LookupIMDbRating(imdbDBPath, item.IMDbID); err == nil && rating.Found && rating.Record != nil {
-							r := rating.Record.Rating
-							item.IMDbRating = &r
-						}
-					}
 				}
 			}
 			break
+		}
+	}
+
+	// Apply manual Fix Match pin override from Rust ratings_cache (takes precedence over NFO).
+	if kernel != nil && ratingsCacheHandle != "" {
+		if pin, err := kernel.GetRatingsPin(ratingsCacheHandle, "local:"+path); err == nil && pin != nil && pin.IMDbID != nil && strings.TrimSpace(*pin.IMDbID) != "" {
+			item.IMDbID = strings.TrimSpace(*pin.IMDbID)
+		}
+	}
+	if kernel != nil && item.IMDbID != "" && imdbDBPath != "" {
+		if rating, err := kernel.LookupIMDbRating(imdbDBPath, item.IMDbID); err == nil && rating.Found && rating.Record != nil {
+			r := rating.Record.Rating
+			item.IMDbRating = &r
 		}
 	}
 

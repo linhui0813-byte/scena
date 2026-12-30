@@ -155,6 +155,8 @@ int main() {
     CHECK(scena::policy::should_use_swiftshader(true, false, true, true));
     CHECK(scena::policy::should_use_swiftshader(false, false, true, false));
     CHECK(scena::policy::should_use_swiftshader(true, false, false, false));
+    // Verify mouse_move held-button modifier bitmask parses cleanly (EVENTFLAG_LEFT_MOUSE_BUTTON = 16).
+    CHECK(scena::ipc::extract_json_int(R"({"type":"mouse_move","x":120,"y":80,"modifiers":16})", "modifiers", 0) == 16);
 
     std::cout << "OK: scena_cef_helper_tests passed (14/14 CHECK groups, NDEBUG-safe)." << std::endl;
     return 0;

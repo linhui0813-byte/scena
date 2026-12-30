@@ -837,7 +837,7 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.recordInitialHistory(seekSec)
 	v.renderOnce(true)
 	v.publishMPRIS("Playing", seekSec, 0)
-	v.app.SNI.SetStatusText("Playing · " + title)
+	v.app.SNI.SetStatusText(state.Tr("status.playing", "Playing") + " · " + title)
 }
 
 func (v *CinemaView) publishMPRIS(status string, posSec, durSec float64) {
@@ -1024,11 +1024,11 @@ func (v *CinemaView) SetPaused(paused bool) {
 	if paused {
 		v.playBtn.SetIconName("media-playback-start-symbolic")
 		v.publishMPRIS("Paused", snap.Position, snap.Duration)
-		v.app.SNI.SetStatusText("Paused · " + v.activeTitle)
+		v.app.SNI.SetStatusText(state.Tr("status.paused", "Paused") + " · " + v.activeTitle)
 	} else {
 		v.playBtn.SetIconName("media-playback-pause-symbolic")
 		v.publishMPRIS("Playing", snap.Position, snap.Duration)
-		v.app.SNI.SetStatusText("Playing · " + v.activeTitle)
+		v.app.SNI.SetStatusText(state.Tr("status.playing", "Playing") + " · " + v.activeTitle)
 	}
 	v.syncMiniPlayer()
 }
