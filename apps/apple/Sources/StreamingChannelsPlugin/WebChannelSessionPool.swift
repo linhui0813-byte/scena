@@ -252,6 +252,39 @@ public final class WebChannelSessionPool {
     @ObservationIgnored
     private var statusClearTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored
+    private var darkThemeApplyGeneration: UInt64 = 0
+    @ObservationIgnored
+    private var darkThemeCookieTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored
+    var darkThemeScriptEvaluator: @MainActor (WKWebView, String) -> Void = { webView, script in
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+    @ObservationIgnored
+    var darkThemeCookieFetch: @MainActor (WKHTTPCookieStore) async -> [HTTPCookie] = { store in
+        await withCheckedContinuation { continuation in
+            store.getAllCookies { cookies in
+                continuation.resume(returning: cookies)
+            }
+        }
+    }
+    @ObservationIgnored
+    var darkThemeCookieApply: @MainActor (WKHTTPCookieStore, [DarkThemeCookieMutation]) async -> Void = { store, mutations in
+        for mutation in mutations {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                switch mutation.action {
+                case .set:
+                    store.setCookie(mutation.cookie) {
+                        continuation.resume()
+                    }
+                case .delete:
+                    store.delete(mutation.cookie) {
+                        continuation.resume()
+                    }
+                }
+            }
+        }
+    }
+    @ObservationIgnored
     private var playbackPollTask: Task<Void, Never>?
     @ObservationIgnored
     private var playbackPollToken: UUID?
@@ -392,6 +425,10 @@ public final class WebChannelSessionPool {
         for task in delayedMediaIdentityReprobeTasks.values {
             task.cancel()
         }
+        for task in darkThemeCookieTasks.values {
+            task.cancel()
+        }
+        darkThemeCookieTasks.removeAll()
         for token in lifecycleObservers {
             NotificationCenter.default.removeObserver(token)
         }
@@ -1645,18 +1682,159 @@ public final class WebChannelSessionPool {
                     const val = existing.slice(prefix.length);
                     if (val === hint.value) {
                         document.cookie = hint.name + '=; path=/; max-age=0; SameSite=Lax; Secure';
-                    } else if (hint.mergeSeparator && val.includes(hint.value)) {
-                        const filtered = val.split(hint.mergeSeparator).filter(part => part && part !== hint.value).join(hint.mergeSeparator);
-                        if (filtered) {
-                            document.cookie = hint.name + '=' + filtered + '; path=/; max-age=31536000; SameSite=Lax; Secure';
-                        } else {
-                            document.cookie = hint.name + '=; path=/; max-age=0; SameSite=Lax; Secure';
+                    } else if (hint.mergeSeparator) {
+                        const parts = val.split(hint.mergeSeparator);
+                        if (parts.includes(hint.value)) {
+                            const filtered = parts.filter(part => part && part !== hint.value).join(hint.mergeSeparator);
+                            if (filtered) {
+                                document.cookie = hint.name + '=' + filtered + '; path=/; max-age=31536000; SameSite=Lax; Secure';
+                            } else {
+                                document.cookie = hint.name + '=; path=/; max-age=0; SameSite=Lax; Secure';
+                            }
                         }
                     }
                 }
             } catch (e) {}
         })();
         """
+    }
+
+    public struct DarkThemeCookieMutation: Equatable, Sendable {
+        public enum Action: Equatable, Sendable {
+            case set
+            case delete
+        }
+
+        public let action: Action
+        public let cookie: HTTPCookie
+
+        public init(action: Action, cookie: HTTPCookie) {
+            self.action = action
+            self.cookie = cookie
+        }
+
+        public static func == (lhs: DarkThemeCookieMutation, rhs: DarkThemeCookieMutation) -> Bool {
+            lhs.action == rhs.action
+                && lhs.cookie.name == rhs.cookie.name
+                && lhs.cookie.value == rhs.cookie.value
+                && lhs.cookie.domain == rhs.cookie.domain
+                && lhs.cookie.path == rhs.cookie.path
+        }
+    }
+
+    private static func cookieDomainMatches(_ rawDomain: String, host: String) -> Bool {
+        let normalizedHost = host.lowercased()
+        let trimmed = rawDomain.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !normalizedHost.isEmpty else { return false }
+        if trimmed.hasPrefix(".") {
+            let bare = String(trimmed.dropFirst())
+            guard !bare.isEmpty else { return false }
+            return normalizedHost == bare || normalizedHost.hasSuffix(".\(bare)")
+        }
+        return normalizedHost == trimmed
+    }
+
+    public static func resolveDarkThemeCookieMutations(
+        for descriptor: WebChannelDescriptor,
+        targetURL: URL?,
+        selectedRegionID: String? = nil,
+        existingCookies: [HTTPCookie],
+        enabled: Bool,
+        now: Date = Date()
+    ) -> [DarkThemeCookieMutation] {
+        guard let hints = descriptor.darkTheme?.cookies, !hints.isEmpty else {
+            return []
+        }
+        let primaryHosts = descriptor.primaryLinkHosts.compactMap {
+            WebChannelNavigationPolicy.normalizeHostPattern($0)
+        }
+        guard !primaryHosts.isEmpty else { return [] }
+
+        func primaryHostIfValid(_ url: URL?) -> String? {
+            guard let url,
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "https" || scheme == "http",
+                  let host = url.host?.lowercased(),
+                  !host.isEmpty,
+                  primaryHosts.contains(where: { WebChannelNavigationPolicy.hostMatches(host: host, pattern: $0) }) else {
+                return nil
+            }
+            return host
+        }
+
+        guard let candidateHost = primaryHostIfValid(targetURL)
+            ?? primaryHostIfValid(descriptor.effectiveHomeURL(selectedRegionID: selectedRegionID)) else {
+            return []
+        }
+
+        var mutations: [DarkThemeCookieMutation] = []
+        for hint in hints where !hint.name.isEmpty && !hint.value.isEmpty {
+            let matchingCookies = existingCookies.filter { cookie in
+                cookie.name == hint.name
+                    && cookieDomainMatches(cookie.domain, host: candidateHost)
+                    && (cookie.path.isEmpty || cookie.path == "/")
+            }
+
+            if enabled {
+                let existing = matchingCookies.first
+                let existingVal = existing?.value ?? ""
+                if !existingVal.isEmpty && hint.skipIfContains.contains(where: { !$0.isEmpty && existingVal.contains($0) }) {
+                    continue
+                }
+                if hint.name == "PREF" && !existingVal.isEmpty && existingVal.contains("f6=") {
+                    continue
+                }
+                if !existingVal.isEmpty && existingVal.contains(hint.value) {
+                    continue
+                }
+                let nextVal: String
+                if !existingVal.isEmpty, let sep = hint.mergeSeparator, !sep.isEmpty {
+                    nextVal = existingVal + sep + hint.value
+                } else {
+                    nextVal = hint.value
+                }
+                var props: [HTTPCookiePropertyKey: Any] = [
+                    .name: hint.name,
+                    .value: nextVal,
+                    .domain: existing?.domain ?? candidateHost,
+                    .path: (existing?.path.isEmpty == false ? existing!.path : "/"),
+                    .secure: "TRUE",
+                    .expires: now.addingTimeInterval(31_536_000),
+                    .sameSitePolicy: HTTPCookieStringPolicy.sameSiteLax
+                ]
+                if let existingProps = existing?.properties {
+                    for (key, value) in existingProps where props[key] == nil {
+                        props[key] = value
+                    }
+                }
+                if let cookie = HTTPCookie(properties: props) {
+                    mutations.append(DarkThemeCookieMutation(action: .set, cookie: cookie))
+                }
+            } else {
+                for existing in matchingCookies {
+                    if existing.value == hint.value {
+                        mutations.append(DarkThemeCookieMutation(action: .delete, cookie: existing))
+                    } else if let sep = hint.mergeSeparator, !sep.isEmpty {
+                        let parts = existing.value.components(separatedBy: sep)
+                        guard parts.contains(hint.value) else { continue }
+                        let filtered = parts.filter { !$0.isEmpty && $0 != hint.value }.joined(separator: sep)
+                        if filtered.isEmpty {
+                            mutations.append(DarkThemeCookieMutation(action: .delete, cookie: existing))
+                        } else {
+                            var props = existing.properties ?? [:]
+                            props[.name] = existing.name
+                            props[.value] = filtered
+                            props[.domain] = existing.domain
+                            props[.path] = existing.path.isEmpty ? "/" : existing.path
+                            if let updated = HTTPCookie(properties: props) {
+                                mutations.append(DarkThemeCookieMutation(action: .set, cookie: updated))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return mutations
     }
 
     public func refreshDarkThemeScripts() {
@@ -1667,31 +1845,57 @@ public final class WebChannelSessionPool {
         if persist {
             preferencesStore.preferDarkThemeOnWebChannels = enabled
         }
-        let isDark = enabled
-        for session in sessionsByID.values {
-            let applyColorScheme = (session.descriptor.darkTheme?.colorScheme ?? "dark") == "dark"
-            let sessionIsDark = isDark && applyColorScheme
-            Self.configureBackground(for: session.webView, isDark: isDark)
+        darkThemeApplyGeneration &+= 1
+        let generation = darkThemeApplyGeneration
+        for task in darkThemeCookieTasks.values {
+            task.cancel()
+        }
+        darkThemeCookieTasks.removeAll()
+
+        for (channelID, session) in sessionsByID {
+            Self.configureBackground(for: session.webView, isDark: enabled)
             rebuildUserScripts(for: session, darkThemeEnabled: enabled)
+
             let toggleJS: String
-            if sessionIsDark {
-                toggleJS = """
-                try {
-                    if (document.documentElement) { document.documentElement.style.colorScheme = 'dark'; }
-                    const head = document.head || document.documentElement;
-                    if (head && !document.querySelector('meta[name="color-scheme"]')) {
-                        const meta = document.createElement('meta');
-                        meta.setAttribute('name', 'color-scheme');
-                        meta.setAttribute('data-scena-color-scheme', '1');
-                        meta.setAttribute('content', 'dark');
-                        head.appendChild(meta);
-                    }
-                } catch (e) {}
-                """
+            if enabled, let bootstrap = Self.darkThemeBootstrapScript(for: session.descriptor, isDark: true) {
+                toggleJS = bootstrap
             } else {
                 toggleJS = Self.darkThemeCleanupScript(for: session.descriptor)
             }
-            session.webView.evaluateJavaScript(toggleJS, completionHandler: nil)
+            darkThemeScriptEvaluator(session.webView, toggleJS)
+
+            if let hints = session.descriptor.darkTheme?.cookies, !hints.isEmpty {
+                let webView = session.webView
+                let descriptor = session.descriptor
+                let selectedRegionID = session.state.activeRegionID
+                let liveURL = webView.url.flatMap { $0.absoluteString == "about:blank" ? nil : $0 }
+                let targetURL = liveURL ?? session.state.currentURL
+                let cookieStore = webView.configuration.websiteDataStore.httpCookieStore
+                let fetch = darkThemeCookieFetch
+                let apply = darkThemeCookieApply
+                darkThemeCookieTasks[channelID] = Task { @MainActor [weak self] in
+                    let existing = await fetch(cookieStore)
+                    guard let self,
+                          !Task.isCancelled,
+                          self.darkThemeApplyGeneration == generation,
+                          self.sessionsByID[channelID]?.webView === webView else {
+                        return
+                    }
+                    let mutations = Self.resolveDarkThemeCookieMutations(
+                        for: descriptor,
+                        targetURL: targetURL,
+                        selectedRegionID: selectedRegionID,
+                        existingCookies: existing,
+                        enabled: enabled
+                    )
+                    if !mutations.isEmpty {
+                        await apply(cookieStore, mutations)
+                    }
+                    if self.darkThemeApplyGeneration == generation {
+                        self.darkThemeCookieTasks.removeValue(forKey: channelID)
+                    }
+                }
+            }
         }
     }
 
@@ -2301,6 +2505,8 @@ public final class WebChannelSessionPool {
     public func releaseSession(for channelID: String) {
         statusClearTasks[channelID]?.cancel()
         statusClearTasks.removeValue(forKey: channelID)
+        darkThemeCookieTasks[channelID]?.cancel()
+        darkThemeCookieTasks.removeValue(forKey: channelID)
         delayedHistoryReprobeTasks.removeValue(forKey: channelID)?.cancel()
         reprobedURLByChannel.removeValue(forKey: channelID)
         delayedMediaIdentityReprobeTasks.removeValue(forKey: channelID)?.cancel()

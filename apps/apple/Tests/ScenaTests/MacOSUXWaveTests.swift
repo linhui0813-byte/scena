@@ -1,4 +1,5 @@
 import Foundation
+import os
 @testable import ScenaApp
 import ScenaDesignSystem
 @testable import ScenaPluginSDK
@@ -138,6 +139,172 @@ struct MacOSUXWaveTests {
         legacyLoaded.preferDarkThemeOnWebChannels = false
         let reloaded = WebChannelPreferencesStore(fileURL: prefsURL)
         #expect(reloaded.preferDarkThemeOnWebChannels == false)
+    }
+
+    @Test("B-23: Live preferDarkThemeOnWebChannels toggle dispatches cookie store updates and JS storage/scheme scripts")
+    @MainActor
+    func liveDarkThemeToggleUpdatesCookiesAndScripts() async throws {
+        let dir = try Self.makeTempDir("scena-live-dark-theme")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let prefs = WebChannelPreferencesStore(fileURL: dir.appendingPathComponent("web-channels.json"))
+        prefs.preferDarkThemeOnWebChannels = false
+        let pool = WebChannelSessionPool(preferencesStore: prefs, observeSystemLifecycle: false)
+        defer { pool.releaseAllSessions() }
+
+        let desc = WebChannelDescriptor(
+            id: "com.scenaplayer.plugin.live-dark",
+            name: "Live Dark",
+            homeURL: "https://www.youtube.com/",
+            allowedHosts: ["youtube.com"],
+            darkTheme: WebChannelDarkThemeConfig(
+                colorScheme: "dark",
+                cookies: [
+                    WebChannelDarkThemeCookieHint(
+                        name: "PREF",
+                        value: "f6=400",
+                        mergeSeparator: "&",
+                        skipIfContains: ["f6="]
+                    )
+                ],
+                localStorage: ["twilight.theme": "1"]
+            )
+        )
+        let _ = pool.webView(for: desc, pluginDirectoryURL: nil)
+
+        var evaluatedScripts: [String] = []
+        pool.darkThemeScriptEvaluator = { _, script in
+            evaluatedScripts.append(script)
+        }
+
+        let storeCookies = OSAllocatedUnfairLock(initialState: [HTTPCookie]())
+        let existingBase = try #require(HTTPCookie(properties: [
+            .name: "PREF",
+            .value: "tz=UTC",
+            .domain: ".youtube.com",
+            .path: "/",
+            .secure: "TRUE"
+        ]))
+        storeCookies.withLock { $0 = [existingBase] }
+
+        var recordedMutations: [[WebChannelSessionPool.DarkThemeCookieMutation]] = []
+        pool.darkThemeCookieFetch = { _ in
+            storeCookies.withLock { $0 }
+        }
+        pool.darkThemeCookieApply = { _, mutations in
+            recordedMutations.append(mutations)
+            storeCookies.withLock { cookies in
+                for mutation in mutations {
+                    cookies.removeAll { $0.name == mutation.cookie.name && $0.domain == mutation.cookie.domain && $0.path == mutation.cookie.path }
+                    if mutation.action == .set {
+                        cookies.append(mutation.cookie)
+                    }
+                }
+            }
+        }
+
+        // Toggle ON live: immediately runs bootstrap JS (localStorage + color-scheme) and merges dark cookie.
+        pool.preferDarkThemeOnWebChannels = true
+        for _ in 0..<40 where recordedMutations.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(evaluatedScripts.count == 1)
+        #expect(evaluatedScripts[0].contains("style.colorScheme = 'dark'"))
+        #expect(evaluatedScripts[0].contains("data-scena-color-scheme"))
+        #expect(evaluatedScripts[0].contains("twilight.theme"))
+        #expect(recordedMutations.count == 1)
+        #expect(recordedMutations[0].first?.action == .set)
+        #expect(recordedMutations[0].first?.cookie.name == "PREF")
+        #expect(recordedMutations[0].first?.cookie.value == "tz=UTC&f6=400")
+        #expect(recordedMutations[0].first?.cookie.domain == ".youtube.com")
+
+        // Toggle OFF live: immediately runs cleanup JS and un-merges dark cookie back to tz=UTC.
+        pool.preferDarkThemeOnWebChannels = false
+        for _ in 0..<40 where recordedMutations.count < 2 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(evaluatedScripts.count == 2)
+        #expect(evaluatedScripts[1].contains("removeChild(meta)"))
+        #expect(evaluatedScripts[1].contains("twilight.theme"))
+        #expect(evaluatedScripts[1].contains("removeItem(key)"))
+        #expect(recordedMutations.count == 2)
+        #expect(recordedMutations[1].first?.action == .set)
+        #expect(recordedMutations[1].first?.cookie.name == "PREF")
+        #expect(recordedMutations[1].first?.cookie.value == "tz=UTC")
+
+        // Exact standalone dark cookie deletes cleanly on OFF; user-selected f6=800 is untouched on both ON and OFF.
+        let standalone = try #require(HTTPCookie(properties: [
+            .name: "PREF",
+            .value: "f6=400",
+            .domain: "www.youtube.com",
+            .path: "/",
+            .secure: "TRUE"
+        ]))
+        let offDelete = WebChannelSessionPool.resolveDarkThemeCookieMutations(
+            for: desc,
+            targetURL: URL(string: "https://www.youtube.com/watch?v=abc"),
+            existingCookies: [standalone],
+            enabled: false
+        )
+        #expect(offDelete.count == 1)
+        #expect(offDelete[0].action == .delete)
+        #expect(offDelete[0].cookie.name == "PREF")
+
+        let userLight = try #require(HTTPCookie(properties: [
+            .name: "PREF",
+            .value: "f6=800&hl=en",
+            .domain: ".youtube.com",
+            .path: "/",
+            .secure: "TRUE"
+        ]))
+        #expect(WebChannelSessionPool.resolveDarkThemeCookieMutations(
+            for: desc,
+            targetURL: URL(string: "https://www.youtube.com/"),
+            existingCookies: [userLight],
+            enabled: true
+        ).isEmpty)
+        #expect(WebChannelSessionPool.resolveDarkThemeCookieMutations(
+            for: desc,
+            targetURL: URL(string: "https://www.youtube.com/"),
+            existingCookies: [userLight],
+            enabled: false
+        ).isEmpty)
+
+        // Substring collision guard: f6=4000 must NOT be mutated when cleaning up f6=400.
+        let prefixCollision = try #require(HTTPCookie(properties: [
+            .name: "PREF",
+            .value: "tz=UTC&f6=4000",
+            .domain: ".youtube.com",
+            .path: "/",
+            .secure: "TRUE"
+        ]))
+        #expect(WebChannelSessionPool.resolveDarkThemeCookieMutations(
+            for: desc,
+            targetURL: URL(string: "https://www.youtube.com/"),
+            existingCookies: [prefixCollision],
+            enabled: false
+        ).isEmpty)
+
+        // Rapid ON -> OFF cancels stale fetch so OFF wins.
+        let onFetchStarted = OSAllocatedUnfairLock(initialState: false)
+        var applySeq: [String] = []
+        pool.darkThemeCookieFetch = { _ in
+            if !onFetchStarted.withLock({ let was = $0; $0 = true; return was }) {
+                try? await Task.sleep(for: .milliseconds(80))
+                return []
+            }
+            return [standalone]
+        }
+        pool.darkThemeCookieApply = { _, mutations in
+            applySeq.append(mutations.map { $0.action == .set ? "set" : "delete" }.joined(separator: ","))
+        }
+        pool.preferDarkThemeOnWebChannels = true
+        pool.preferDarkThemeOnWebChannels = false
+        for _ in 0..<40 where applySeq.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(applySeq == ["delete"])
     }
 
     // MARK: - Item 2 & Item 3: Cross-Plugin Link Routing & IMDb Google OAuth
