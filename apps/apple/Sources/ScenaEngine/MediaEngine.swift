@@ -15,6 +15,7 @@ public protocol MediaEngineDelegate: AnyObject {
     func engineDidUpdateAudioDSPAvailability(available: Bool, reason: String?)
     func engineDidUpdateExternalPlayback(_ isActive: Bool)
     func engineDidReachEnd()
+    func engineDidDetectUndecodableVideo(codec: String)
     func engineDidEncounterError(_ message: String)
 }
 
@@ -27,6 +28,7 @@ public extension MediaEngineDelegate {
     func engineDidUpdateChapters(_ chapters: [MediaChapter]) {}
     func engineDidUpdateAudioDSPAvailability(available: Bool, reason: String?) {}
     func engineDidUpdateExternalPlayback(_ isActive: Bool) {}
+    func engineDidDetectUndecodableVideo(codec: String) {}
 }
 
 @MainActor

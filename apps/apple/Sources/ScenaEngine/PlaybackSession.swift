@@ -31,6 +31,8 @@ public final class PlaybackSession {
     }
     public private(set) var selectedAudioOutputDeviceUID: String?
     public private(set) var backendKind: BackendKind = .avFoundation
+    /// Alias matching unified cross-platform API; backed by `@Observable` `backendKind`.
+    public var activeBackendKind: BackendKind { backendKind }
     public private(set) var mediaInfo: MediaInfo?
     public private(set) var artworkData: Data?
     public private(set) var tracks: [MediaTrack] = []
@@ -58,6 +60,9 @@ public final class PlaybackSession {
     public let mpvBackend: LibMPVBackend
     private var activeBackend: any MediaEngine
     private var mediaGeneration: Int = 0
+    private var mpvFallbackGeneration: Int?
+    private var lastRequestedAutoPlay: Bool = false
+    private var lastRequestedHTTPHeaders: [String: String]?
     private var subtitleLoadGeneration: Int = 0
     private var secondarySubtitleLoadGeneration: Int = 0
     private var sidecarDiscoveryTask: Task<Void, Never>?
@@ -154,7 +159,7 @@ public final class PlaybackSession {
     }
 
     public var naturalVideoAspectRatio: Double? {
-        avBackend.naturalVideoAspectRatio
+        (backendKind == .libmpv) ? mpvBackend.naturalVideoAspectRatio : avBackend.naturalVideoAspectRatio
     }
 
     public var isAudioOnly: Bool {
@@ -240,6 +245,9 @@ public final class PlaybackSession {
         audioDSPUnavailableReason = nil
         mediaGeneration += 1
         let generation = mediaGeneration
+        mpvFallbackGeneration = nil
+        lastRequestedAutoPlay = autoPlay
+        lastRequestedHTTPHeaders = httpHeaders
 
         currentURL = url
         title = resolvedTitle
@@ -265,6 +273,11 @@ public final class PlaybackSession {
         }
         isSwitchingMedia = true
         defer { isSwitchingMedia = false }
+        if targetBackend == .libmpv {
+            mpvBackend.applyAudioDSPSettings(audioDSPSettings)
+            mpvBackend.setAudioOutputDevice(uid: selectedAudioOutputDeviceUID)
+            mpvBackend.setFadeGain(fadeGain)
+        }
         activeBackend.load(
             url: url,
             autoPlay: autoPlay,
@@ -299,6 +312,9 @@ public final class PlaybackSession {
             onBeforeMediaSwitch?(previousURL, preciseCurrentTime, duration)
         }
         mediaGeneration += 1
+        mpvFallbackGeneration = nil
+        lastRequestedAutoPlay = false
+        lastRequestedHTTPHeaders = nil
         resetSubtitleAndTrackState()
         chapters = []
         abLoop.clear()
@@ -327,11 +343,13 @@ public final class PlaybackSession {
 
     public func play() {
         guard currentURL != nil else { return }
+        lastRequestedAutoPlay = true
         onWillPlay?()
         activeBackend.play(rate: rate)
     }
 
     public func pause() {
+        lastRequestedAutoPlay = false
         activeBackend.pause()
     }
 
@@ -361,8 +379,12 @@ public final class PlaybackSession {
     }
 
     public func stepFrame(by count: Int) {
-        guard currentURL != nil, backendKind == .avFoundation else { return }
-        avBackend.stepFrame(by: count)
+        guard currentURL != nil else { return }
+        if backendKind == .libmpv {
+            mpvBackend.stepFrame(by: count)
+        } else {
+            avBackend.stepFrame(by: count)
+        }
         refreshActiveSubtitleText()
     }
 
@@ -395,13 +417,21 @@ public final class PlaybackSession {
         switch selection {
         case .off:
             subtitleLoadGeneration += 1
-            avBackend.selectEmbeddedSubtitle(id: nil)
+            if backendKind == .libmpv {
+                mpvBackend.selectEmbeddedSubtitle(id: nil)
+            } else {
+                avBackend.selectEmbeddedSubtitle(id: nil)
+            }
             subtitleSelection = .off
             setActiveSubtitleTextIfChanged(nil)
         case .embedded(let id):
             subtitleLoadGeneration += 1
             guard embeddedSubtitles.contains(where: { $0.id == id }) else {
-                avBackend.selectEmbeddedSubtitle(id: nil)
+                if backendKind == .libmpv {
+                    mpvBackend.selectEmbeddedSubtitle(id: nil)
+                } else {
+                    avBackend.selectEmbeddedSubtitle(id: nil)
+                }
                 subtitleSelection = .off
                 setActiveSubtitleTextIfChanged(nil)
                 return
@@ -414,7 +444,11 @@ public final class PlaybackSession {
                     secondarySubtitleWarning = "Two embedded tracks require libmpv (M3)"
                 }
             }
-            avBackend.selectEmbeddedSubtitle(id: id)
+            if backendKind == .libmpv {
+                mpvBackend.selectEmbeddedSubtitle(id: id)
+            } else {
+                avBackend.selectEmbeddedSubtitle(id: id)
+            }
             subtitleSelection = .embedded(id)
             lastActiveSubtitleSelection = .embedded(id)
             setActiveSubtitleTextIfChanged(nil)
@@ -485,7 +519,11 @@ public final class PlaybackSession {
         if case .embedded = secondarySubtitleSelection {
             // Preserve active embedded secondary track when external primary finishes loading asynchronously.
         } else {
-            avBackend.selectEmbeddedSubtitle(id: nil)
+            if backendKind == .libmpv {
+                mpvBackend.selectEmbeddedSubtitle(id: nil)
+            } else {
+                avBackend.selectEmbeddedSubtitle(id: nil)
+            }
         }
         subtitleSelection = .external(id)
         lastActiveSubtitleSelection = .external(id)
@@ -573,13 +611,21 @@ public final class PlaybackSession {
     }
 
     public func selectAudioTrack(_ id: String) {
-        avBackend.selectAudioTrack(id: id)
+        if backendKind == .libmpv {
+            mpvBackend.selectAudioTrack(id: id)
+        } else {
+            avBackend.selectAudioTrack(id: id)
+        }
     }
 
     public func setAudioOutputDevice(uid: String?) {
         let normalized = (uid?.isEmpty == false) ? uid : nil
         selectedAudioOutputDeviceUID = normalized
-        avBackend.setAudioOutputDevice(uid: normalized)
+        if backendKind == .libmpv {
+            mpvBackend.setAudioOutputDevice(uid: normalized)
+        } else {
+            avBackend.setAudioOutputDevice(uid: normalized)
+        }
     }
 
     public func adjustSubtitleOffset(by delta: Double) {
@@ -663,9 +709,16 @@ public final class PlaybackSession {
         videoTransform.rotateClockwise()
     }
 
+    private func applyAudioDSPToActiveBackend() {
+        avBackend.applyAudioDSPSettings(audioDSPSettings)
+        if backendKind == .libmpv {
+            mpvBackend.applyAudioDSPSettings(audioDSPSettings)
+        }
+    }
+
     public func setAudioDelayMs(_ ms: Int) {
         audioDSPSettings.delayMs = AudioDSPSettings.clampDelayMs(ms)
-        avBackend.applyAudioDSPSettings(audioDSPSettings)
+        applyAudioDSPToActiveBackend()
         onAudioDSPSettingsChanged?(audioDSPSettings)
     }
 
@@ -675,7 +728,7 @@ public final class PlaybackSession {
 
     public func setEQEnabled(_ enabled: Bool) {
         audioDSPSettings.eqEnabled = enabled
-        avBackend.applyAudioDSPSettings(audioDSPSettings)
+        applyAudioDSPToActiveBackend()
         onAudioDSPSettingsChanged?(audioDSPSettings)
     }
 
@@ -684,7 +737,7 @@ public final class PlaybackSession {
         if preset != .custom {
             audioDSPSettings.eqBandsDB = preset.gainsDB
         }
-        avBackend.applyAudioDSPSettings(audioDSPSettings)
+        applyAudioDSPToActiveBackend()
         onAudioDSPSettingsChanged?(audioDSPSettings)
     }
 
@@ -695,7 +748,7 @@ public final class PlaybackSession {
         if !audioDSPSettings.eqEnabled {
             audioDSPSettings.eqEnabled = true
         }
-        avBackend.applyAudioDSPSettings(audioDSPSettings)
+        applyAudioDSPToActiveBackend()
         onAudioDSPSettingsChanged?(audioDSPSettings)
     }
 
@@ -708,7 +761,7 @@ public final class PlaybackSession {
             audioDSPSettings.volume = 1.0
             volume = 1.0
         }
-        avBackend.applyAudioDSPSettings(audioDSPSettings)
+        applyAudioDSPToActiveBackend()
         onAudioDSPSettingsChanged?(audioDSPSettings)
     }
 
@@ -869,6 +922,7 @@ public final class PlaybackSession {
         if fadeGain < 1.0 {
             fadeGain = 1.0
             avBackend.setFadeGain(1.0)
+            mpvBackend.setFadeGain(1.0)
         }
         if clamped > 0 && isMuted {
             isMuted = false
@@ -876,7 +930,7 @@ public final class PlaybackSession {
         }
         avBackend.applyAudioDSPSettings(audioDSPSettings)
         if backendKind != .avFoundation {
-            activeBackend.setVolume(min(1.0, clamped))
+            mpvBackend.setVolume(clamped)
         }
         onUserVolumeChanged?()
         onAudioDSPSettingsChanged?(audioDSPSettings)
@@ -890,7 +944,7 @@ public final class PlaybackSession {
         fadeGain = clamped
         avBackend.setFadeGain(clamped)
         if backendKind != .avFoundation {
-            activeBackend.setVolume(min(1.0, volume * clamped))
+            mpvBackend.setFadeGain(clamped)
         }
     }
 
@@ -975,7 +1029,7 @@ extension PlaybackSession: MediaEngineDelegate {
                 self.title = info.title
             }
         }
-        self.artworkData = avBackend.artworkData
+        self.artworkData = (backendKind == .libmpv) ? mpvBackend.artworkData : avBackend.artworkData
         self.tracks = tracks
         if info.duration > 0 {
             self.duration = info.duration
@@ -1036,6 +1090,44 @@ extension PlaybackSession: MediaEngineDelegate {
             onPlayingChanged?(false)
             onNowPlayingStateChanged?()
         }
+    }
+
+    public func engineDidDetectUndecodableVideo(codec: String) {
+        guard backendKind == .avFoundation,
+              let url = currentURL,
+              url.isFileURL,
+              mpvFallbackGeneration != mediaGeneration else {
+            return
+        }
+        let avail = mpvBackend.availability
+        guard avail.available else {
+            statusError = "Video track cannot be decoded by AVFoundation (\(codec)). Install libmpv via 'brew install mpv' to play it in-app, or use Open in Default App."
+            return
+        }
+
+        mpvFallbackGeneration = mediaGeneration
+        let resumeTime = preciseCurrentTime
+        let shouldAutoPlay = isPlaying || lastRequestedAutoPlay
+        let savedHeaders = lastRequestedHTTPHeaders
+
+        avBackend.stop()
+        statusError = nil
+        backendKind = .libmpv
+        activeBackend = mpvBackend
+        didFinishTrackInspection = true
+        mpvBackend.applyAudioDSPSettings(audioDSPSettings)
+        mpvBackend.setAudioOutputDevice(uid: selectedAudioOutputDeviceUID)
+        mpvBackend.setFadeGain(fadeGain)
+        mpvBackend.load(
+            url: url,
+            autoPlay: shouldAutoPlay,
+            rate: rate,
+            volume: volume,
+            isMuted: isMuted,
+            httpHeaders: savedHeaders,
+            startAt: resumeTime > 1 ? resumeTime : nil
+        )
+        onNowPlayingStateChanged?()
     }
 
     public func engineDidEncounterError(_ message: String) {

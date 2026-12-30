@@ -164,7 +164,11 @@ public final class AVFoundationBackend: MediaEngine {
                 let outcome = Self.evaluateItemStatus(.failed, error: error, httpStatusCode: statusCode.flatMap { $0 != 0 ? abs($0) : nil })
                 self.delegate?.engineDidUpdatePlaying(false)
                 if case .failed(let message) = outcome {
-                    self.delegate?.engineDidEncounterError(message)
+                    if self.currentURL?.isFileURL == true {
+                        self.delegate?.engineDidDetectUndecodableVideo(codec: message)
+                    } else {
+                        self.delegate?.engineDidEncounterError(message)
+                    }
                 }
             }
         }
@@ -219,7 +223,11 @@ public final class AVFoundationBackend: MediaEngine {
         )
         if case .failed(let message) = outcome {
             delegate?.engineDidUpdatePlaying(false)
-            delegate?.engineDidEncounterError(message)
+            if currentURL?.isFileURL == true {
+                delegate?.engineDidDetectUndecodableVideo(codec: message)
+            } else {
+                delegate?.engineDidEncounterError(message)
+            }
         }
     }
 
@@ -239,7 +247,11 @@ public final class AVFoundationBackend: MediaEngine {
             pendingAutoPlay = false
             delegate?.engineDidUpdatePlaying(false)
             if case .failed(let message) = outcome {
-                delegate?.engineDidEncounterError(message)
+                if currentURL?.isFileURL == true {
+                    delegate?.engineDidDetectUndecodableVideo(codec: message)
+                } else {
+                    delegate?.engineDidEncounterError(message)
+                }
             }
             return
         }
@@ -632,21 +644,17 @@ public final class AVFoundationBackend: MediaEngine {
 
             guard !Task.isCancelled, currentURL == url else { return }
 
-            if videoTrackCount > 0 && playableVideoTrackCount == 0 {
-                let codecDesc = undecodableVideoCodecs.isEmpty
-                    ? "unknown codec"
-                    : undecodableVideoCodecs.joined(separator: ", ")
-                delegate?.engineDidEncounterError(
-                    "Video track cannot be decoded by AVFoundation (\(codecDesc))."
-                )
-            }
+            let hasUndecodableVideoOnly = videoTrackCount > 0 && playableVideoTrackCount == 0
+            let undecodableCodecDesc = undecodableVideoCodecs.isEmpty
+                ? "unknown codec"
+                : undecodableVideoCodecs.joined(separator: ", ")
 
             if let w = width, let h = height, w > 0, h > 0 {
                 naturalVideoAspectRatio = Double(w) / Double(h)
             }
             artworkData = metaArtwork
             primaryAudioTrack = firstAudioTrack
-            let canTapAudio = AudioDSPProcessor.isTappableURL(url) && firstAudioTrack != nil && !hasProtectedContent
+            let canTapAudio = !hasUndecodableVideoOnly && AudioDSPProcessor.isTappableURL(url) && firstAudioTrack != nil && !hasProtectedContent
             audioDSPAvailable = canTapAudio
             if canTapAudio, let item = player.currentItem, let audioTrack = firstAudioTrack, !currentDSPSettings.isBypassed {
                 audioDSPProcessor.attachIfNeeded(to: item, audioTrack: audioTrack)
@@ -693,6 +701,9 @@ public final class AVFoundationBackend: MediaEngine {
                 embeddedSubtitles: embeddedSubtitleOptions,
                 activeEmbeddedSubtitleID: activeEmbeddedID
             )
+            if hasUndecodableVideoOnly {
+                delegate?.engineDidDetectUndecodableVideo(codec: undecodableCodecDesc)
+            }
         } catch is CancellationError {
             return
         } catch {

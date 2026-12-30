@@ -3,20 +3,60 @@ import Darwin
 import Foundation
 import ObjectiveC
 
-/// Result of scanning an ISO BMFF (MP4 / M4V / MOV) file for `hev1` sample entries
-/// carrying an `hvcC` configuration box.
-public struct HEVCCompatScanResult: Equatable, Sendable {
-    public let fileSize: UInt64
-    public let patchOffsets: [UInt64]
+/// Target FourCC replacement for zero-copy ISO BMFF sample-entry rewriting.
+public enum HEVCCompatReplacement: Equatable, Sendable {
+    case hvc1
+    case dvh1
 
-    public init(fileSize: UInt64, patchOffsets: [UInt64]) {
-        self.fileSize = fileSize
-        self.patchOffsets = patchOffsets
+    public var bytes: (UInt8, UInt8, UInt8, UInt8) {
+        switch self {
+        case .hvc1: return (0x68, 0x76, 0x63, 0x31) // "hvc1"
+        case .dvh1: return (0x64, 0x76, 0x68, 0x31) // "dvh1"
+        }
+    }
+
+    public var fourCC: String {
+        switch self {
+        case .hvc1: return "hvc1"
+        case .dvh1: return "dvh1"
+        }
     }
 }
 
-/// Pure read-only ISO BMFF box scanner that locates 4-byte `hev1` FourCC offsets
-/// eligible for zero-copy in-memory rewriting to `hvc1` for AVFoundation compatibility.
+/// Single 4-byte sample-entry FourCC patch within an ISO BMFF file.
+public struct HEVCCompatTagPatch: Equatable, Sendable {
+    public let offset: UInt64
+    public let replacement: HEVCCompatReplacement
+
+    public init(offset: UInt64, replacement: HEVCCompatReplacement) {
+        self.offset = offset
+        self.replacement = replacement
+    }
+}
+
+/// Result of scanning an ISO BMFF (MP4 / M4V / MOV) file for `hev1` (`hvcC`) or `dvhe`
+/// (`hvcC` + `dvcC`) sample entries eligible for zero-copy AVFoundation tag rewriting.
+public struct HEVCCompatScanResult: Equatable, Sendable {
+    public let fileSize: UInt64
+    public let patches: [HEVCCompatTagPatch]
+
+    public var patchOffsets: [UInt64] {
+        patches.map(\.offset)
+    }
+
+    public init(fileSize: UInt64, patches: [HEVCCompatTagPatch]) {
+        self.fileSize = fileSize
+        self.patches = patches
+    }
+
+    public init(fileSize: UInt64, patchOffsets: [UInt64]) {
+        self.fileSize = fileSize
+        self.patches = patchOffsets.map { HEVCCompatTagPatch(offset: $0, replacement: .hvc1) }
+    }
+}
+
+/// Pure read-only ISO BMFF box scanner that locates 4-byte `hev1` and `dvhe` FourCC offsets
+/// eligible for zero-copy in-memory rewriting to `hvc1` / `dvh1` for AVFoundation compatibility.
 public enum HEVCCompatBoxScanner {
     public static let supportedExtensions: Set<String> = ["mp4", "m4v", "mov"]
     private static let containerTypes: Set<String> = ["moov", "trak", "mdia", "minf", "stbl"]
@@ -27,7 +67,7 @@ public enum HEVCCompatBoxScanner {
     private static let visualSampleEntryFixedBytes: UInt64 = 78
 
     /// Returns `nil` when the URL is non-local, unsupported, unreadable, or contains
-    /// no `hev1` video sample entries backed by an `hvcC` decoder configuration box.
+    /// no `hev1` (`hvcC`) or `dvhe` (`hvcC` + `dvcC`) video sample entries.
     public static func findHEV1PatchOffsets(in url: URL) -> HEVCCompatScanResult? {
         guard url.isFileURL, supportedExtensions.contains(url.pathExtension.lowercased()) else {
             return nil
@@ -43,29 +83,30 @@ public enum HEVCCompatBoxScanner {
             return nil
         }
         let fileSize = UInt64(st.st_size)
-        var offsets: [UInt64] = []
+        var patches: [HEVCCompatTagPatch] = []
         var iterations = 0
-        scanBoxes(fd: fd, start: 0, end: fileSize, depth: 0, iterations: &iterations, offsets: &offsets)
-        guard !offsets.isEmpty else { return nil }
-        offsets.sort()
-        return HEVCCompatScanResult(fileSize: fileSize, patchOffsets: offsets)
+        scanBoxes(fd: fd, start: 0, end: fileSize, depth: 0, iterations: &iterations, patches: &patches)
+        guard !patches.isEmpty else { return nil }
+        patches.sort { $0.offset < $1.offset }
+        return HEVCCompatScanResult(fileSize: fileSize, patches: patches)
     }
 
     /// Rewrites any bytes inside `buffer` (representing file range `[rangeStart, rangeStart + buffer.count)`)
-    /// that overlap any 4-byte offset in `patchOffsets` to ASCII `"hvc1"`.
+    /// that overlap any 4-byte offset in `patches` to its target FourCC (`"hvc1"` or `"dvh1"`).
     public static func patchBytesInPlace(
         _ buffer: inout [UInt8],
         rangeStart: UInt64,
-        patchOffsets: [UInt64]
+        patches: [HEVCCompatTagPatch]
     ) {
-        let hvc1: (UInt8, UInt8, UInt8, UInt8) = (0x68, 0x76, 0x63, 0x31) // "hvc1"
         let rangeEnd = rangeStart &+ UInt64(buffer.count)
         guard rangeEnd >= rangeStart else { return }
 
-        for pOff in patchOffsets {
+        for patch in patches {
+            let pOff = patch.offset
             if pOff >= rangeEnd { break }
             let pEnd = pOff &+ 4
             guard pEnd > pOff, pEnd > rangeStart else { continue }
+            let tag = patch.replacement.bytes
             let overlapStart = max(rangeStart, pOff)
             let overlapEnd = min(rangeEnd, pEnd)
             for absPos in overlapStart..<overlapEnd {
@@ -73,14 +114,27 @@ public enum HEVCCompatBoxScanner {
                 let tagIdx = Int(absPos - pOff)
                 let replacement: UInt8
                 switch tagIdx {
-                case 0: replacement = hvc1.0
-                case 1: replacement = hvc1.1
-                case 2: replacement = hvc1.2
-                default: replacement = hvc1.3
+                case 0: replacement = tag.0
+                case 1: replacement = tag.1
+                case 2: replacement = tag.2
+                default: replacement = tag.3
                 }
                 buffer[bufIdx] = replacement
             }
         }
+    }
+
+    /// Back-compatible overload rewriting all given offsets to ASCII `"hvc1"`.
+    public static func patchBytesInPlace(
+        _ buffer: inout [UInt8],
+        rangeStart: UInt64,
+        patchOffsets: [UInt64]
+    ) {
+        patchBytesInPlace(
+            &buffer,
+            rangeStart: rangeStart,
+            patches: patchOffsets.map { HEVCCompatTagPatch(offset: $0, replacement: .hvc1) }
+        )
     }
 
     fileprivate static func preadExact(fd: Int32, offset: UInt64, count: Int) -> [UInt8]? {
@@ -126,7 +180,7 @@ public enum HEVCCompatBoxScanner {
         end: UInt64,
         depth: Int,
         iterations: inout Int,
-        offsets: inout [UInt64]
+        patches: inout [HEVCCompatTagPatch]
     ) {
         guard depth < maxDepth else { return }
         var pos = start
@@ -157,9 +211,9 @@ public enum HEVCCompatBoxScanner {
             let boxEnd = pos + boxSize
 
             if containerTypes.contains(type) {
-                scanBoxes(fd: fd, start: payloadStart, end: boxEnd, depth: depth + 1, iterations: &iterations, offsets: &offsets)
+                scanBoxes(fd: fd, start: payloadStart, end: boxEnd, depth: depth + 1, iterations: &iterations, patches: &patches)
             } else if type == "stsd" {
-                scanStsd(fd: fd, start: payloadStart, end: boxEnd, iterations: &iterations, offsets: &offsets)
+                scanStsd(fd: fd, start: payloadStart, end: boxEnd, iterations: &iterations, patches: &patches)
             }
 
             if boxEnd <= pos { return }
@@ -172,7 +226,7 @@ public enum HEVCCompatBoxScanner {
         start: UInt64,
         end: UInt64,
         iterations: inout Int,
-        offsets: inout [UInt64]
+        patches: inout [HEVCCompatTagPatch]
     ) {
         guard start + 8 <= end, let stsdHdr = preadExact(fd: fd, offset: start, count: 8), stsdHdr.count == 8 else {
             return
@@ -187,38 +241,47 @@ public enum HEVCCompatBoxScanner {
             let etype = fourCC(eh, 4)
             guard esize >= 8, esize <= end - epos else { return }
             let entryEnd = epos + esize
-            if etype == "hev1" {
-                let childStart = epos + 8 + visualSampleEntryFixedBytes
-                if childStart < entryEnd && containsHVCCBox(fd: fd, start: childStart, end: entryEnd, iterations: &iterations) {
-                    offsets.append(epos + 4)
+            let childStart = epos + 8 + visualSampleEntryFixedBytes
+            if etype == "hev1", childStart < entryEnd {
+                let flags = sampleEntryChildFlags(fd: fd, start: childStart, end: entryEnd, needDVCC: false, iterations: &iterations)
+                if flags.hasHVCC {
+                    patches.append(HEVCCompatTagPatch(offset: epos + 4, replacement: .hvc1))
+                }
+            } else if etype == "dvhe", childStart < entryEnd {
+                let flags = sampleEntryChildFlags(fd: fd, start: childStart, end: entryEnd, needDVCC: true, iterations: &iterations)
+                if flags.hasHVCC && flags.hasDVCC {
+                    patches.append(HEVCCompatTagPatch(offset: epos + 4, replacement: .dvh1))
                 }
             }
             epos = entryEnd
         }
     }
 
-    private static func containsHVCCBox(
+    private static func sampleEntryChildFlags(
         fd: Int32,
         start: UInt64,
         end: UInt64,
+        needDVCC: Bool,
         iterations: inout Int
-    ) -> Bool {
+    ) -> (hasHVCC: Bool, hasDVCC: Bool) {
         var pos = start
         var count = 0
+        var hasHVCC = false
+        var hasDVCC = false
         while pos + 8 <= end && count < maxSampleEntryChildren {
             iterations += 1
             count += 1
-            guard iterations <= maxIterations else { return false }
+            guard iterations <= maxIterations else { return (hasHVCC, hasDVCC) }
             let toRead = Int(min(UInt64(16), end - pos))
             guard let hdr = preadExact(fd: fd, offset: pos, count: toRead), hdr.count >= 8 else {
-                return false
+                return (hasHVCC, hasDVCC)
             }
             let size32 = UInt64(u32BE(hdr, 0))
             let type = fourCC(hdr, 4)
             let boxSize: UInt64
             let headerLen: UInt64
             if size32 == 1 {
-                guard hdr.count >= 16 else { return false }
+                guard hdr.count >= 16 else { return (hasHVCC, hasDVCC) }
                 boxSize = u64BE(hdr, 8)
                 headerLen = 16
             } else if size32 == 0 {
@@ -228,24 +291,28 @@ public enum HEVCCompatBoxScanner {
                 boxSize = size32
                 headerLen = 8
             }
-            guard boxSize >= headerLen, boxSize <= end - pos else { return false }
+            guard boxSize >= headerLen, boxSize <= end - pos else { return (hasHVCC, hasDVCC) }
             if type == "hvcC" {
-                return true
+                hasHVCC = true
+                if !needDVCC || hasDVCC { return (hasHVCC, hasDVCC) }
+            } else if type == "dvcC" {
+                hasDVCC = true
+                if hasHVCC { return (hasHVCC, hasDVCC) }
             }
             pos += boxSize
         }
-        return false
+        return (hasHVCC, hasDVCC)
     }
 }
 
 /// Zero-copy `AVAssetResourceLoaderDelegate` that streams a local MP4/M4V/MOV in 512 KB chunks
-/// via `pread` and rewrites only `hev1` sample-entry FourCC bytes to `hvc1` in memory.
+/// via `pread` and rewrites only `hev1` -> `hvc1` and `dvhe` -> `dvh1` FourCC bytes in memory.
 private final class HEVCCompatResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     private static let chunkSize = 512 * 1024
 
     private let fd: Int32
     private let fileSize: UInt64
-    private let patchOffsets: [UInt64]
+    private let patches: [HEVCCompatTagPatch]
     private let contentType: String
 
     init?(url: URL, scan: HEVCCompatScanResult) {
@@ -253,7 +320,7 @@ private final class HEVCCompatResourceLoader: NSObject, AVAssetResourceLoaderDel
         guard opened >= 0 else { return nil }
         self.fd = opened
         self.fileSize = scan.fileSize
-        self.patchOffsets = scan.patchOffsets
+        self.patches = scan.patches
         self.contentType = url.pathExtension.lowercased() == "mov"
             ? "com.apple.quicktime-movie"
             : "public.mpeg-4"
@@ -339,7 +406,7 @@ private final class HEVCCompatResourceLoader: NSObject, AVAssetResourceLoaderDel
             }
 
             var chunk = got == scratch.count ? scratch : Array(scratch.prefix(got))
-            HEVCCompatBoxScanner.patchBytesInPlace(&chunk, rangeStart: cursor, patchOffsets: patchOffsets)
+            HEVCCompatBoxScanner.patchBytesInPlace(&chunk, rangeStart: cursor, patches: patches)
             dataRequest.respond(with: Data(chunk))
             cursor += UInt64(got)
             remaining -= UInt64(got)
@@ -362,8 +429,8 @@ private final class HEVCCompatResourceLoader: NSObject, AVAssetResourceLoaderDel
     }
 }
 
-/// Shared `AVURLAsset` factory that transparently enables zero-copy `hev1` -> `hvc1`
-/// compatibility for local FFmpeg-muxed HEVC MP4/M4V/MOV files.
+/// Shared `AVURLAsset` factory that transparently enables zero-copy `hev1` -> `hvc1` and
+/// `dvhe` -> `dvh1` compatibility for local FFmpeg-muxed HEVC / Dolby Vision MP4/M4V/MOV files.
 public enum ScenaAVAssetFactory {
     private nonisolated(unsafe) static var loaderAssocKey: UInt8 = 0
     private static let loaderQueue = DispatchQueue(label: "com.scenaplayer.hev1-loader", qos: .userInitiated)
