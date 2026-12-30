@@ -4,10 +4,13 @@ import QuartzCore
 import ScenaEngine
 import SwiftUI
 
-/// Lightweight AVPlayerLayer host view — zero NSWindow manipulation and zero reparenting.
-/// Supports debounced single-click play/pause, instant double-click action, and compositor-only `VideoTransform`.
+/// Lightweight dual-backend video host view — `AVPlayerLayer` for AVFoundation,
+/// `MPVVideoLayer` (`CAOpenGLLayer` + SW `CALayer` fallback) for libmpv.
+/// Zero NSWindow manipulation and zero reparenting.
 public struct PlayerSurfaceView: NSViewRepresentable {
     let player: AVPlayer
+    let activeBackendKind: BackendKind
+    let mpvBackend: LibMPVBackend?
     let singleClickPauseEnabled: Bool
     let videoTransform: VideoTransform
     let naturalAspectRatio: Double?
@@ -19,6 +22,8 @@ public struct PlayerSurfaceView: NSViewRepresentable {
 
     public init(
         player: AVPlayer,
+        activeBackendKind: BackendKind = .avFoundation,
+        mpvBackend: LibMPVBackend? = nil,
         singleClickPauseEnabled: Bool = true,
         videoTransform: VideoTransform = .identity,
         naturalAspectRatio: Double? = nil,
@@ -29,6 +34,8 @@ public struct PlayerSurfaceView: NSViewRepresentable {
         contextMenuBuilder: (() -> NSMenu?)? = nil
     ) {
         self.player = player
+        self.activeBackendKind = activeBackendKind
+        self.mpvBackend = mpvBackend
         self.singleClickPauseEnabled = singleClickPauseEnabled
         self.videoTransform = videoTransform
         self.naturalAspectRatio = naturalAspectRatio
@@ -43,6 +50,7 @@ public struct PlayerSurfaceView: NSViewRepresentable {
         let view = PlayerLayerContainerView()
         view.playerLayer.player = player
         view.singleClickPauseEnabled = singleClickPauseEnabled
+        view.applyBackend(activeBackendKind, mpvBackend: mpvBackend)
         view.applyTransform(videoTransform, naturalAspectRatio: naturalAspectRatio)
         view.onSingleClick = onSingleClick
         view.onDoubleClick = onDoubleClick
@@ -57,6 +65,7 @@ public struct PlayerSurfaceView: NSViewRepresentable {
             nsView.playerLayer.player = player
         }
         nsView.singleClickPauseEnabled = singleClickPauseEnabled
+        nsView.applyBackend(activeBackendKind, mpvBackend: mpvBackend)
         nsView.applyTransform(videoTransform, naturalAspectRatio: naturalAspectRatio)
         nsView.onSingleClick = onSingleClick
         nsView.onDoubleClick = onDoubleClick
@@ -64,10 +73,16 @@ public struct PlayerSurfaceView: NSViewRepresentable {
         nsView.onSkip = onSkip
         nsView.contextMenuBuilder = contextMenuBuilder
     }
+
+    public static func dismantleNSView(_ nsView: PlayerLayerContainerView, coordinator: ()) {
+        nsView.detachMPVIfNeeded()
+    }
 }
 
 public final class PlayerLayerContainerView: NSView {
     public let playerLayer = AVPlayerLayer()
+    public let mpvLayer = MPVVideoLayer()
+    public let mpvSoftwareLayer = CALayer()
     public var singleClickPauseEnabled: Bool = true
     public var onSingleClick: (() -> Void)?
     public var onDoubleClick: ((NSWindow?) -> Void)?
@@ -78,6 +93,8 @@ public final class PlayerLayerContainerView: NSView {
     private var pendingSingleClickTask: Task<Void, Never>?
     private var lastTransform: VideoTransform = .identity
     private var lastNaturalAspectRatio: Double?
+    private var activeBackendKind: BackendKind = .avFoundation
+    private weak var boundMPVBackend: LibMPVBackend?
 
     public override var acceptsFirstResponder: Bool { true }
 
@@ -88,9 +105,20 @@ public final class PlayerLayerContainerView: NSView {
         rootLayer.backgroundColor = NSColor.black.cgColor
         rootLayer.masksToBounds = true
         self.layer = rootLayer
+
         playerLayer.videoGravity = .resizeAspect
         playerLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         rootLayer.addSublayer(playerLayer)
+
+        mpvLayer.isHidden = true
+        mpvLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        rootLayer.addSublayer(mpvLayer)
+
+        mpvSoftwareLayer.isHidden = true
+        mpvSoftwareLayer.backgroundColor = NSColor.black.cgColor
+        mpvSoftwareLayer.contentsGravity = .resizeAspect
+        mpvSoftwareLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        rootLayer.addSublayer(mpvSoftwareLayer)
     }
 
     @available(*, unavailable)
@@ -102,29 +130,105 @@ public final class PlayerLayerContainerView: NSView {
         pendingSingleClickTask?.cancel()
     }
 
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let scale = window?.backingScaleFactor ?? 1.0
+        mpvLayer.contentsScale = scale
+        mpvSoftwareLayer.contentsScale = scale
+        if window == nil {
+            detachMPVIfNeeded()
+        } else if activeBackendKind == .libmpv, let mpv = boundMPVBackend {
+            mpv.attachSurface(
+                glLayer: mpvLayer,
+                softwareLayer: mpvSoftwareLayer,
+                owner: self,
+                aspectFill: lastTransform.aspect == .fill
+            )
+            mpv.notifySurfaceDidResize(size: bounds.size)
+        }
+    }
+
     public override func layout() {
         super.layout()
         updatePlayerLayerFrameAndTransform()
+        if activeBackendKind == .libmpv {
+            boundMPVBackend?.notifySurfaceDidResize(size: bounds.size)
+        }
+    }
+
+    public func applyBackend(_ kind: BackendKind, mpvBackend: LibMPVBackend?) {
+        let backendChanged = (activeBackendKind != kind) || (boundMPVBackend !== mpvBackend)
+        if backendChanged && activeBackendKind == .libmpv && kind != .libmpv {
+            boundMPVBackend?.detachSurface(owner: self)
+        }
+        activeBackendKind = kind
+        boundMPVBackend = mpvBackend
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        playerLayer.isHidden = (kind == .libmpv)
+        if kind != .libmpv {
+            mpvLayer.isHidden = true
+            mpvSoftwareLayer.isHidden = true
+        }
+        CATransaction.commit()
+
+        if kind == .libmpv, let mpv = mpvBackend, window != nil,
+           backendChanged || !mpv.isSurfaceAttached(owner: self) {
+            let scale = window?.backingScaleFactor ?? 1.0
+            mpvLayer.contentsScale = scale
+            mpvSoftwareLayer.contentsScale = scale
+            mpv.attachSurface(
+                glLayer: mpvLayer,
+                softwareLayer: mpvSoftwareLayer,
+                owner: self,
+                aspectFill: lastTransform.aspect == .fill
+            )
+        }
+        updatePlayerLayerFrameAndTransform()
+    }
+
+    public func detachMPVIfNeeded() {
+        boundMPVBackend?.detachSurface(owner: self)
     }
 
     public func applyTransform(_ transform: VideoTransform, naturalAspectRatio: Double?) {
         if lastTransform == transform && lastNaturalAspectRatio == naturalAspectRatio {
             return
         }
+        let aspectChanged = lastTransform.aspect != transform.aspect
         lastTransform = transform
         lastNaturalAspectRatio = naturalAspectRatio
         updatePlayerLayerFrameAndTransform()
+        if aspectChanged && activeBackendKind == .libmpv {
+            boundMPVBackend?.updateSurfaceAspectFill(transform.aspect == .fill)
+        }
     }
 
     private func updatePlayerLayerFrameAndTransform() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        playerLayer.videoGravity = (lastTransform.aspect == .fill) ? .resizeAspectFill : .resizeAspect
-        playerLayer.transform = CATransform3DIdentity
+        let gravity: AVLayerVideoGravity = (lastTransform.aspect == .fill) ? .resizeAspectFill : .resizeAspect
         let b = bounds
+        let center = CGPoint(x: b.midX, y: b.midY)
+        let caTransform = lastTransform.caTransform(naturalAspectRatio: lastNaturalAspectRatio)
+
+        playerLayer.videoGravity = gravity
+        playerLayer.transform = CATransform3DIdentity
         playerLayer.bounds = CGRect(origin: .zero, size: b.size)
-        playerLayer.position = CGPoint(x: b.midX, y: b.midY)
-        playerLayer.transform = lastTransform.caTransform(naturalAspectRatio: lastNaturalAspectRatio)
+        playerLayer.position = center
+        playerLayer.transform = caTransform
+
+        mpvLayer.transform = CATransform3DIdentity
+        mpvLayer.bounds = CGRect(origin: .zero, size: b.size)
+        mpvLayer.position = center
+        mpvLayer.transform = caTransform
+
+        mpvSoftwareLayer.contentsGravity = (lastTransform.aspect == .fill) ? .resizeAspectFill : .resizeAspect
+        mpvSoftwareLayer.transform = CATransform3DIdentity
+        mpvSoftwareLayer.bounds = CGRect(origin: .zero, size: b.size)
+        mpvSoftwareLayer.position = center
+        mpvSoftwareLayer.transform = caTransform
         CATransaction.commit()
     }
 

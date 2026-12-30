@@ -828,6 +828,8 @@ public struct MainShellView: View {
                 } else {
                     PlayerSurfaceView(
                         player: app.session.avPlayer,
+                        activeBackendKind: app.session.activeBackendKind,
+                        mpvBackend: app.session.mpvBackend,
                         singleClickPauseEnabled: app.singleClickPause,
                         videoTransform: app.session.videoTransform,
                         naturalAspectRatio: app.session.naturalVideoAspectRatio,

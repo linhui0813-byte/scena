@@ -41,6 +41,8 @@ public struct MiniPlayerView: View {
             if session.currentURL != nil {
                 PlayerSurfaceView(
                     player: session.avPlayer,
+                    activeBackendKind: session.activeBackendKind,
+                    mpvBackend: session.mpvBackend,
                     singleClickPauseEnabled: app.singleClickPause,
                     videoTransform: session.videoTransform,
                     naturalAspectRatio: session.naturalVideoAspectRatio,
