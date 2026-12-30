@@ -169,3 +169,27 @@ func TestMapWidgetToBrowserScaledHiDPI(t *testing.T) {
 		t.Fatal("expected click inside letterbox bar rejected")
 	}
 }
+
+func TestBuildOPMLAndUnsupportedWebTileAndCLI(t *testing.T) {
+	xml := string(BuildOPML([]coreabi.PodcastShow{{Title: "Demo Show", FeedURL: "https://example.com/feed.xml"}}))
+	if xml == "" || !containsSub(xml, "https://example.com/feed.xml") || !containsSub(xml, "Demo Show") {
+		t.Fatalf("unexpected OPML output: %s", xml)
+	}
+	if !isUnsupportedWebTile("web:https://example.com") || isUnsupportedWebTile("/movies/a.mp4") {
+		t.Fatal("unexpected web tile guard behavior")
+	}
+	if handled, code := HandleHeadlessCLI([]string{"--version", "--json"}); !handled || code != 0 {
+		t.Fatalf("expected --version --json handled exit 0, got handled=%v code=%d", handled, code)
+	}
+}
+
+func containsSub(s, sub string) bool {
+	return len(sub) > 0 && len(s) >= len(sub) && func() bool {
+		for i := 0; i+len(sub) <= len(s); i++ {
+			if s[i:i+len(sub)] == sub {
+				return true
+			}
+		}
+		return false
+	}()
+}

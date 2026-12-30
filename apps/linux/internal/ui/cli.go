@@ -1,0 +1,288 @@
+package ui
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/xiaolai/scena/apps/linux/internal/cefclient"
+	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
+	"github.com/xiaolai/scena/apps/linux/internal/extplugin"
+	"github.com/xiaolai/scena/apps/linux/internal/state"
+)
+
+const AppVersion = "0.1.0-linux"
+
+// HandleHeadlessCLI handles --version, --doctor, plugin list|enable|disable, and channel list|enable|disable|import|remove
+// cleanly without opening a GTK window or display server. Returns (handled, exitCode).
+func HandleHeadlessCLI(args []string) (bool, int) {
+	if len(args) == 0 {
+		return false, 0
+	}
+	asJSON := slices.Contains(args, "--json")
+	filtered := make([]string, 0, len(args))
+	for _, a := range args {
+		if a != "--json" {
+			filtered = append(filtered, a)
+		}
+	}
+	if len(filtered) == 0 {
+		return false, 0
+	}
+	switch filtered[0] {
+	case "--version", "version":
+		if asJSON {
+			printJSON(map[string]any{"name": "scena-gtk", "version": AppVersion, "platform": "linux"})
+		} else {
+			fmt.Printf("scena-gtk %s (linux)\n", AppVersion)
+		}
+		return true, 0
+	case "--doctor", "doctor":
+		return true, runDoctor(asJSON)
+	case "plugin", "plugins":
+		return true, runPluginCLI(filtered[1:], asJSON)
+	case "channel", "channels":
+		return true, runChannelCLI(filtered[1:], asJSON)
+	default:
+		return false, 0
+	}
+}
+
+func runDoctor(asJSON bool) int {
+	cfgDir, dataDir := state.XDGDirs()
+	k, kErr := coreabi.Open("", `{"platform":"linux"}`)
+	coreOK := k != nil
+	corePath := ""
+	var abi uint32
+	if k != nil {
+		corePath = k.ResolvedPath()
+		abi = k.ABIVersion()
+		defer k.Close()
+	}
+	cefPath := cefclient.ResolveHelperBinary()
+	ytPath := extplugin.LocateYtDlpExecutable()
+	wv := cefclient.DiscoverWidevineCDM("", dataDir)
+	report := map[string]any{
+		"version":     AppVersion,
+		"coreOK":      coreOK,
+		"coreABI":     abi,
+		"corePath":    corePath,
+		"coreError":   errStr(kErr),
+		"cefHelper":   cefPath,
+		"ytDlpPlugin": ytPath,
+		"widevine":    wv,
+		"configDir":   cfgDir,
+		"dataDir":     dataDir,
+	}
+	if asJSON {
+		printJSON(report)
+	} else {
+		fmt.Printf("Scena Doctor (%s)\n  core: %v (%s)\n  cef-helper: %s\n  yt-dlp plugin: %s\n  widevine: %v (%s)\n", AppVersion, coreOK, corePath, cefPath, ytPath, wv.Found, wv.Source)
+	}
+	if !coreOK {
+		return 1
+	}
+	return 0
+}
+
+func runPluginCLI(args []string, asJSON bool) int {
+	if len(args) == 0 || args[0] == "list" {
+		cfgDir, dataDir := state.XDGDirs()
+		prefs := state.NewPreferencesStore(cfgDir, dataDir)
+		k, _ := coreabi.Open("", `{"platform":"linux"}`)
+		if k != nil {
+			defer k.Close()
+		}
+		cat := state.LoadChannelCatalog(k, "")
+		cs := state.NewChannelsStateStore(k, cfgDir, prefs, cat.AllIDs())
+		rows := make([]map[string]any, 0, len(cat.Channels)+1)
+		if yt := extplugin.LocateYtDlpExecutable(); yt != "" {
+			rows = append(rows, map[string]any{"id": "com.scenaplayer.plugin.ytdlp", "name": "yt-dlp", "kind": "external-stdio", "enabled": true, "path": yt})
+		}
+		for _, ch := range cat.Channels {
+			rows = append(rows, map[string]any{"id": ch.PluginID(), "name": ch.Name(), "kind": "webChannel", "enabled": cs.IsChannelEnabled(ch.PluginID())})
+		}
+		if asJSON {
+			printJSON(map[string]any{"plugins": rows})
+		} else {
+			for _, r := range rows {
+				fmt.Printf("%-42s %-14s enabled=%v\n", r["id"], r["kind"], r["enabled"])
+			}
+		}
+		return 0
+	}
+	if (args[0] == "enable" || args[0] == "disable") && len(args) >= 2 {
+		return toggleChannelCLI(args[1], args[0] == "enable", asJSON)
+	}
+	printCLIError("usage: scena-gtk plugin list|enable <id>|disable <id> [--json]", asJSON)
+	return 2
+}
+
+func runChannelCLI(args []string, asJSON bool) int {
+	if len(args) == 0 || args[0] == "list" {
+		cfgDir, dataDir := state.XDGDirs()
+		prefs := state.NewPreferencesStore(cfgDir, dataDir)
+		k, _ := coreabi.Open("", `{"platform":"linux"}`)
+		if k != nil {
+			defer k.Close()
+		}
+		cat := state.LoadChannelCatalog(k, "")
+		cs := state.NewChannelsStateStore(k, cfgDir, prefs, cat.AllIDs())
+		cat.SyncCustomChannels(cs.Snapshot().CustomChannels)
+		rows := make([]map[string]any, 0, len(cat.Channels))
+		for _, ch := range cat.OrderedChannels(cs.Snapshot().ChannelOrder) {
+			rows = append(rows, map[string]any{
+				"id":       ch.PluginID(),
+				"slug":     ch.Slug,
+				"name":     ch.Name(),
+				"section":  ch.Section,
+				"enabled":  cs.IsChannelEnabled(ch.PluginID()),
+				"secret":   cs.IsChannelSecret(ch.PluginID()),
+				"pinned":   cs.IsChannelPinned(ch.PluginID()),
+				"isCustom": ch.IsCustom,
+			})
+		}
+		if asJSON {
+			printJSON(map[string]any{"masterEnabled": cs.MasterEnabled(), "channels": rows})
+		} else {
+			fmt.Printf("masterEnabled=%v (%d channels)\n", cs.MasterEnabled(), len(rows))
+			for _, r := range rows {
+				fmt.Printf("%-38s %-18s enabled=%v pinned=%v\n", r["id"], r["name"], r["enabled"], r["pinned"])
+			}
+		}
+		return 0
+	}
+	switch args[0] {
+	case "enable":
+		if len(args) < 2 {
+			printCLIError("missing channel id", asJSON)
+			return 2
+		}
+		return toggleChannelCLI(args[1], true, asJSON)
+	case "disable":
+		if len(args) < 2 {
+			printCLIError("missing channel id", asJSON)
+			return 2
+		}
+		return toggleChannelCLI(args[1], false, asJSON)
+	case "import":
+		if len(args) < 2 {
+			printCLIError("missing json file path", asJSON)
+			return 2
+		}
+		return importChannelCLI(args[1], asJSON)
+	case "remove":
+		if len(args) < 2 {
+			printCLIError("missing channel id", asJSON)
+			return 2
+		}
+		return removeChannelCLI(args[1], asJSON)
+	default:
+		printCLIError("usage: scena-gtk channel list|enable|disable|import|remove [--json]", asJSON)
+		return 2
+	}
+}
+
+func toggleChannelCLI(id string, enabled, asJSON bool) int {
+	cfgDir, dataDir := state.XDGDirs()
+	prefs := state.NewPreferencesStore(cfgDir, dataDir)
+	k, err := coreabi.Open("", `{"platform":"linux"}`)
+	if err != nil {
+		printCLIError(err.Error(), asJSON)
+		return 1
+	}
+	defer k.Close()
+	cat := state.LoadChannelCatalog(k, "")
+	cs := state.NewChannelsStateStore(k, cfgDir, prefs, cat.AllIDs())
+	if err := cs.SetChannelEnabled(id, enabled); err != nil {
+		printCLIError(err.Error(), asJSON)
+		return 1
+	}
+	_ = prefs.SetChannelEnabled(id, enabled)
+	if asJSON {
+		printJSON(map[string]any{"ok": true, "id": id, "enabled": enabled})
+	} else {
+		fmt.Printf("%s enabled=%v\n", id, enabled)
+	}
+	return 0
+}
+
+func importChannelCLI(path string, asJSON bool) int {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		printCLIError(err.Error(), asJSON)
+		return 1
+	}
+	var desc coreabi.WebChannelDescriptor
+	if err := json.Unmarshal(raw, &desc); err != nil {
+		printCLIError(err.Error(), asJSON)
+		return 1
+	}
+	cfgDir, dataDir := state.XDGDirs()
+	prefs := state.NewPreferencesStore(cfgDir, dataDir)
+	k, err := coreabi.Open("", `{"platform":"linux"}`)
+	if err != nil {
+		printCLIError(err.Error(), asJSON)
+		return 1
+	}
+	defer k.Close()
+	cat := state.LoadChannelCatalog(k, "")
+	cs := state.NewChannelsStateStore(k, cfgDir, prefs, cat.AllIDs())
+	validated, err := cs.AddCustomChannel(desc, cat.AllIDs(), nil, nil)
+	if err != nil {
+		printCLIError(err.Error(), asJSON)
+		return 1
+	}
+	if asJSON {
+		printJSON(map[string]any{"ok": true, "channel": validated})
+	} else {
+		fmt.Printf("Imported %s (%s)\n", validated.Name, validated.ID)
+	}
+	return 0
+}
+
+func removeChannelCLI(id string, asJSON bool) int {
+	cfgDir, dataDir := state.XDGDirs()
+	prefs := state.NewPreferencesStore(cfgDir, dataDir)
+	k, err := coreabi.Open("", `{"platform":"linux"}`)
+	if err != nil {
+		printCLIError(err.Error(), asJSON)
+		return 1
+	}
+	defer k.Close()
+	cat := state.LoadChannelCatalog(k, "")
+	cs := state.NewChannelsStateStore(k, cfgDir, prefs, cat.AllIDs())
+	if err := cs.RemoveCustomChannel(strings.TrimSpace(id)); err != nil {
+		printCLIError(err.Error(), asJSON)
+		return 1
+	}
+	if asJSON {
+		printJSON(map[string]any{"ok": true, "removed": id})
+	} else {
+		fmt.Printf("Removed %s\n", id)
+	}
+	return 0
+}
+
+func printJSON(v any) {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(v)
+}
+
+func printCLIError(msg string, asJSON bool) {
+	if asJSON {
+		printJSON(map[string]any{"ok": false, "error": msg})
+	} else {
+		fmt.Fprintln(os.Stderr, "error:", msg)
+	}
+}
+
+func errStr(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}

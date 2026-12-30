@@ -8,6 +8,10 @@ import (
 )
 
 func main() {
+	if handled, code := ui.HandleHeadlessCLI(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+
 	runtime.LockOSThread()
 
 	opts, _ := ui.ParseLaunchOptions(os.Args[1:])

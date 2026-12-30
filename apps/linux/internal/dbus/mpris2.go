@@ -234,6 +234,23 @@ func (s *MPRISService) safeSetProp(iface, name string, val any) {
 }
 
 func (s *MPRISService) UpdateState(status, title, subtitle string, posSec, durSec, volume float64) {
+	s.UpdateStateWithArt(status, title, subtitle, "", posSec, durSec, volume)
+}
+
+func (s *MPRISService) SetQueueCapabilities(canNext, canPrev bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.props == nil {
+		return
+	}
+	s.safeSetProp("org.mpris.MediaPlayer2.Player", "CanGoNext", canNext)
+	s.safeSetProp("org.mpris.MediaPlayer2.Player", "CanGoPrevious", canPrev)
+}
+
+func (s *MPRISService) UpdateStateWithArt(status, title, subtitle, artURL string, posSec, durSec, volume float64) {
 	if s == nil {
 		return
 	}
@@ -259,6 +276,9 @@ func (s *MPRISService) UpdateState(status, title, subtitle string, posSec, durSe
 	}
 	if subtitle != "" {
 		meta["xesam:artist"] = dbus.MakeVariant([]string{subtitle})
+	}
+	if artURL != "" {
+		meta["mpris:artUrl"] = dbus.MakeVariant(artURL)
 	}
 	s.safeSetProp("org.mpris.MediaPlayer2.Player", "Metadata", meta)
 }
