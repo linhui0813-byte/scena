@@ -34,6 +34,15 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.lastHistorySec = -1
 	v.trackCountSeen = -1
 	v.titleLabel.SetText(title)
+	if v.sourcePill != nil {
+		if _, isLocal := canonicalLocalPath(uriOrPath); isLocal {
+			v.sourcePill.SetText("Local")
+		} else {
+			v.sourcePill.SetText("Stream")
+		}
+	}
+	v.lastScrubKey = ""
+	v.wakeHUD()
 	v.cues = nil
 	v.cues2 = nil
 	v.subLabel.SetVisible(false)
@@ -82,6 +91,9 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.renderOnce(true)
 	v.publishMPRIS("Playing", seekSec, 0)
 	v.app.SNI.SetStatusText(state.Tr("status.playing", "Playing") + " · " + title)
+	if v.mw != nil {
+		v.mw.RebuildSidebar()
+	}
 }
 
 func (v *CinemaView) publishMPRIS(status string, posSec, durSec float64) {
@@ -293,9 +305,13 @@ func (v *CinemaView) Stop() {
 	v.subLabel.SetVisible(false)
 	v.sub2Label.SetVisible(false)
 	v.stageStack.SetVisibleChildName("empty")
+	v.wakeHUD()
 	v.publishMPRIS("Stopped", 0, 0)
 	v.app.SNI.SetStatusText(state.Tr("app.tagline", "Media Theater"))
 	v.syncMiniPlayer()
+	if v.mw != nil {
+		v.mw.RebuildSidebar()
+	}
 }
 
 func (v *CinemaView) SeekRelative(delta float64) {
@@ -330,7 +346,7 @@ func (v *CinemaView) SetLoop(loop bool) {
 }
 
 func (v *CinemaView) tick() {
-	if v.player == nil {
+	if v.player == nil || v.freezeRender {
 		return
 	}
 	if !v.sleepDeadline.IsZero() && time.Now().After(v.sleepDeadline) {
@@ -376,8 +392,42 @@ func (v *CinemaView) tick() {
 		if snap.Duration > 0 {
 			v.seekScale.SetRange(0, snap.Duration)
 			v.seekScale.SetValue(snap.Position)
+			if v.miniSeek != nil {
+				v.ignoreMiniSync = true
+				v.miniSeek.SetRange(0, snap.Duration)
+				v.miniSeek.SetValue(snap.Position)
+				v.ignoreMiniSync = false
+			}
 		}
 		v.ignoreSeek = false
+	}
+	// Update chapter tick & A-B loop overlay lazily (only when duration/loop/track count changes).
+	if v.seekOverlayPic != nil && snap.Duration > 0 {
+		key := fmt.Sprintf("%.0f|%d|%.1f|%.1f", snap.Duration, v.trackCountSeen, v.abLoopA, v.abLoopB)
+		if key != v.lastScrubKey {
+			v.lastScrubKey = key
+			chaps := v.player.Chapters()
+			if rgba := RenderScrubberOverlayRGBA(480, 16, snap.Duration, chaps, v.abLoopA, v.abLoopB); rgba != nil {
+				if tex := renderRGBAtoTexture(rgba, 480, 16); tex != nil {
+					v.seekOverlayPic.SetPaintable(tex)
+					tex.Unref()
+				}
+			}
+		}
+	}
+	// Auto-hide floating HUD after 3s idle during active playback (stays visible paused/empty/inspector open).
+	if !v.hudPinned && v.isPlaying && !snap.Paused && v.stageStack.GetVisibleChildName() == "video" &&
+		(v.splitView == nil || !v.splitView.GetShowSidebar()) && time.Since(v.lastHUDWakeAt) > 3*time.Second {
+		if v.topHUDRev != nil {
+			v.topHUDRev.SetRevealChild(false)
+		}
+		if v.botHUDRev != nil {
+			v.botHUDRev.SetRevealChild(false)
+		}
+	}
+	// Auto-hide OSD feedback pill after 1.1s.
+	if v.osdRev != nil && v.osdRev.GetRevealChild() && time.Since(v.lastOSDStepAt) > 1100*time.Millisecond {
+		v.osdRev.SetRevealChild(false)
 	}
 	v.timeLabel.SetText(fmt.Sprintf("%s / %s", formatClock(snap.Position), formatClock(snap.Duration)))
 
@@ -393,20 +443,21 @@ func (v *CinemaView) tick() {
 	}
 
 	off := v.app.Prefs.Snapshot().SubtitleOffsetSec
+	off2 := v.app.Prefs.Snapshot().SecondarySubtitleOffsetSec
 	if len(v.cues) > 0 {
 		active := ActiveSubtitleText(v.cues, snap.Position-off)
 		v.subLabel.SetText(active)
 		v.subLabel.SetVisible(active != "")
 	}
 	if len(v.cues2) > 0 {
-		active2 := ActiveSubtitleText(v.cues2, snap.Position-off)
+		active2 := ActiveSubtitleText(v.cues2, snap.Position-off2)
 		v.sub2Label.SetText(active2)
 		v.sub2Label.SetVisible(active2 != "")
 	}
 }
 
 func (v *CinemaView) renderOnce(force bool) {
-	if v.player == nil || v.surface == nil {
+	if v.player == nil || v.surface == nil || (v.freezeRender && !force) {
 		return
 	}
 	v.surface.Present(force)

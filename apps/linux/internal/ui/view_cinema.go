@@ -20,19 +20,33 @@ type CinemaView struct {
 	Root            *gtk.Box
 	app             *AppController
 	mw              *MainWindow
+	splitView       *adw.OverlaySplitView
+	inspector       *CinemaInspector
 	player          *mpv.Player
 	playerErr       string
 	surface         *VideoSurface
 	subLabel        *gtk.Label
 	sub2Label       *gtk.Label
 	titleLabel      *gtk.Label
+	sourcePill      *gtk.Label
 	timeLabel       *gtk.Label
 	seekScale       *gtk.Scale
+	seekOverlayPic  *gtk.Picture
+	topHUDRev       *gtk.Revealer
+	botHUDRev       *gtk.Revealer
+	osdRev          *gtk.Revealer
+	osdLbl          *gtk.Label
+	hudPinned       bool
+	freezeRender    bool
+	lastHUDWakeAt   time.Time
+	lastOSDStepAt   time.Time
+	lastScrubKey    string
 	prevBtn         *gtk.Button
 	playBtn         *gtk.Button
 	nextBtn         *gtk.Button
 	muteBtn         *gtk.ToggleButton
 	loopBtn         *gtk.ToggleButton
+	inspBtn         *gtk.ToggleButton
 	speedDrop       *gtk.DropDown
 	audioDrop       *gtk.DropDown
 	subDrop         *gtk.DropDown
@@ -65,17 +79,22 @@ type CinemaView struct {
 	miniWin         *adw.Window
 	miniTitleLbl    *gtk.Label
 	miniPlayBtn     *gtk.Button
+	miniSeek        *gtk.Scale
+	miniVol         *gtk.Scale
+	ignoreMiniSync  bool
 	onMiniPlay      func(gtk.Button)
 	onMiniPrev      func(gtk.Button)
 	onMiniNext      func(gtk.Button)
 	onMiniExpand    func(gtk.Button)
-	onMiniOpen      func(gtk.Button)
+	onMiniSeek      func(gtk.Range)
+	onMiniVol       func(gtk.Range)
 
 	speedNotify   notifySlot
 	audioNotify   notifySlot
 	subNotify     notifySlot
 	sleepNotify   notifySlot
 	onTick        glib.SourceFunc
+	onMotion      func(gtk.EventControllerMotion, float64, float64)
 	onPrev        func(gtk.Button)
 	onPlay        func(gtk.Button)
 	onNext        func(gtk.Button)
@@ -83,11 +102,9 @@ type CinemaView struct {
 	onFwd10       func(gtk.Button)
 	onMute        func(gtk.ToggleButton)
 	onFull        func(gtk.Button)
-	onOpenFile    func(gtk.Button)
-	onLoadSub     func(gtk.Button)
-	onLoadSub2    func(gtk.Button)
-	onSubOffMinus func(gtk.Button)
-	onSubOffPlus  func(gtk.Button)
+	onMiniOpen    func(gtk.Button)
+	onShortcuts   func(gtk.Button)
+	onInspToggle  func(gtk.ToggleButton)
 	onLoop        func(gtk.ToggleButton)
 	onSeek        func(gtk.Range)
 	onSeekChange  func(gtk.Range, gtk.ScrollType, float64) bool
@@ -95,14 +112,16 @@ type CinemaView struct {
 	onSeekRelease func(gtk.GestureClick, int32, float64, float64)
 	onVol         func(gtk.Range)
 	onDblClick    func(gtk.GestureClick, int32, float64, float64)
+	onEmptyOpen   func(gtk.Button)
 }
 
 func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	v := &CinemaView{
-		app:     app,
-		mw:      mw,
-		abLoopA: -1,
-		abLoopB: -1,
+		app:           app,
+		mw:            mw,
+		abLoopA:       -1,
+		abLoopB:       -1,
+		lastHUDWakeAt: time.Now(),
 	}
 
 	if p, err := mpv.NewCore(960, 540); err != nil {
@@ -113,6 +132,12 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 		p.SetVolume(snap.Volume * 100.0)
 		p.SetSpeed(snap.PlaybackSpeed)
 		p.SetLoop(snap.LoopEnabled)
+		if snap.AudioDelayMS != 0 {
+			p.SetAudioDelay(float64(snap.AudioDelayMS) / 1000.0)
+		}
+		if snap.AudioDevice != "" {
+			p.SetAudioDevice(snap.AudioDevice)
+		}
 		v.ApplyAudioDSP()
 	}
 
@@ -120,72 +145,27 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	root.AddCssClass("scena-cinema-root")
 	v.Root = root
 
-	// Inline header bar wrapped cleanly so narrow windows never clip controls.
-	infoScroll := gtk.NewScrolledWindow()
-	infoScroll.SetPolicy(gtk.PolicyAutomaticValue, gtk.PolicyNeverValue)
-	infoScroll.SetPropagateNaturalWidth(false)
-	infoBar := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	infoBar.AddCssClass("scena-toolbar-strip")
-	titleLbl := gtk.NewLabel(state.Tr("cinema.stageReady", "Cinema Stage Ready"))
-	titleLbl.SetXalign(0)
-	titleLbl.SetEllipsize(pango.EllipsizeEndValue)
-	titleLbl.SetHexpand(true)
-	titleLbl.AddCssClass("heading")
-	v.titleLabel = titleLbl
-	infoBar.Append(&titleLbl.Widget)
+	// Sliding Inspector via AdwOverlaySplitView on the trailing edge (Ctrl+I).
+	split := adw.NewOverlaySplitView()
+	split.SetSidebarPosition(gtk.PackEndValue)
+	split.SetCollapsed(true)
+	split.SetShowSidebar(false)
+	split.SetMinSidebarWidth(320)
+	split.SetMaxSidebarWidth(380)
+	split.SetVexpand(true)
+	split.SetHexpand(true)
+	v.splitView = split
 
-	subBtn := gtk.NewButtonFromIconName("media-view-subtitles-symbolic")
-	subBtn.SetTooltipText(state.Tr("cinema.loadPrimarySubtitle", "Load primary subtitle"))
-	setA11yLabel(subBtn, state.Tr("cinema.loadPrimarySubtitle", "Load primary subtitle"))
-	v.onLoadSub = func(_ gtk.Button) { v.PromptSubtitleFile(false) }
-	subBtn.ConnectClicked(&v.onLoadSub)
-	infoBar.Append(&subBtn.Widget)
+	// Full-bleed dark #0A0B0E video overlay with auto-hiding floating dark glass HUD.
+	overlay := gtk.NewOverlay()
+	overlay.AddCssClass("scena-cinema-root")
+	overlay.SetVexpand(true)
+	overlay.SetHexpand(true)
 
-	sub2Btn := gtk.NewButtonWithLabel(state.Tr("cinema.subSlot2", "Sub 2"))
-	sub2Btn.AddCssClass("flat")
-	sub2Btn.SetTooltipText(state.Tr("cinema.loadSecondarySubtitle", "Load secondary subtitle"))
-	setA11yLabel(sub2Btn, state.Tr("cinema.loadSecondarySubtitle", "Load secondary subtitle"))
-	v.onLoadSub2 = func(_ gtk.Button) { v.PromptSubtitleFile(true) }
-	sub2Btn.ConnectClicked(&v.onLoadSub2)
-	infoBar.Append(&sub2Btn.Widget)
-
-	subOffMinus := gtk.NewButtonWithLabel("−0.5s")
-	subOffMinus.AddCssClass("flat")
-	setA11yLabel(subOffMinus, state.Tr("subtitle.delayMinus", "Subtitle delay −0.5s"))
-	v.onSubOffMinus = func(_ gtk.Button) { v.adjustSubtitleOffset(-0.5) }
-	subOffMinus.ConnectClicked(&v.onSubOffMinus)
-	infoBar.Append(&subOffMinus.Widget)
-
-	subOffPlus := gtk.NewButtonWithLabel("+0.5s")
-	subOffPlus.AddCssClass("flat")
-	setA11yLabel(subOffPlus, state.Tr("subtitle.delayPlus", "Subtitle delay +0.5s"))
-	v.onSubOffPlus = func(_ gtk.Button) { v.adjustSubtitleOffset(0.5) }
-	subOffPlus.ConnectClicked(&v.onSubOffPlus)
-	infoBar.Append(&subOffPlus.Widget)
-
-	miniBtn := gtk.NewButtonFromIconName("window-new-symbolic")
-	miniBtn.AddCssClass("flat")
-	miniBtn.SetTooltipText(state.Tr("nav.miniPlayer", "Mini-Player"))
-	setA11yLabel(miniBtn, state.Tr("nav.miniPlayer", "Mini-Player"))
-	v.onMiniOpen = func(_ gtk.Button) { v.ShowMiniPlayer() }
-	miniBtn.ConnectClicked(&v.onMiniOpen)
-	infoScroll.SetChild(&infoBar.Widget)
-	root.Append(&infoScroll.Widget)
-
-	// Video stage overlay: GtkGLArea (GPU OpenGL) + fallback GtkPicture (SW) + dual subtitle overlays.
 	stageStack := gtk.NewStack()
 	stageStack.SetVexpand(true)
 	stageStack.SetHexpand(true)
 	v.stageStack = stageStack
-
-	overlay := gtk.NewOverlay()
-	overlay.AddCssClass("scena-stage-frame")
-	overlay.SetMarginTop(SpaceMD)
-	overlay.SetMarginBottom(SpaceSM)
-	overlay.SetMarginStart(SpaceMD)
-	overlay.SetMarginEnd(SpaceMD)
-	overlay.SetVexpand(true)
-	overlay.SetHexpand(true)
 
 	surface := NewLabeledVideoSurface("cinema", v.player)
 	surface.OnStateChanged = func(_ string) {
@@ -197,42 +177,21 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	dbl := gtk.NewGestureClick()
 	dbl.SetButton(1)
 	v.onDblClick = func(_ gtk.GestureClick, nPress int32, _ float64, _ float64) {
+		v.wakeHUD()
 		if nPress == 2 {
 			v.toggleFullscreen()
 		}
 	}
 	dbl.ConnectPressed(&v.onDblClick)
 	surface.Stack.AddController(&dbl.EventController)
-	overlay.SetChild(&surface.Stack.Widget)
-
-	sub2Lbl := gtk.NewLabel("")
-	sub2Lbl.AddCssClass("scena-subtitle-overlay")
-	sub2Lbl.SetHalign(gtk.AlignCenterValue)
-	sub2Lbl.SetValign(gtk.AlignStartValue)
-	sub2Lbl.SetJustify(gtk.JustifyCenterValue)
-	sub2Lbl.SetWrap(true)
-	sub2Lbl.SetMarginTop(SpaceLG)
-	sub2Lbl.SetVisible(false)
-	v.sub2Label = sub2Lbl
-	overlay.AddOverlay(&sub2Lbl.Widget)
-
-	subLbl := gtk.NewLabel("")
-	subLbl.AddCssClass("scena-subtitle-overlay")
-	subLbl.SetHalign(gtk.AlignCenterValue)
-	subLbl.SetValign(gtk.AlignEndValue)
-	subLbl.SetJustify(gtk.JustifyCenterValue)
-	subLbl.SetWrap(true)
-	subLbl.SetVisible(false)
-	v.subLabel = subLbl
-	overlay.AddOverlay(&subLbl.Widget)
-	v.ApplySubtitleStyle()
 
 	emptyBox := gtk.NewBox(gtk.OrientationVerticalValue, SpaceSM)
+	emptyBox.AddCssClass("scena-cinema-root")
 	emptyBox.SetValign(gtk.AlignCenterValue)
 	emptyBox.SetHalign(gtk.AlignCenterValue)
 	emptyIcon := gtk.NewImageFromIconName("media-playback-start-symbolic")
 	emptyIcon.AddCssClass("scena-cinema-title")
-	emptyIcon.SetPixelSize(48)
+	emptyIcon.SetPixelSize(56)
 	emptyTitle := gtk.NewLabel(state.Tr("cinema.stageReady", "Cinema Stage Ready"))
 	emptyTitle.AddCssClass("title-2")
 	emptyTitle.AddCssClass("scena-cinema-title")
@@ -244,29 +203,204 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	if v.playerErr != "" {
 		emptyDesc.SetText("libmpv unavailable: " + v.playerErr)
 	}
+	openCTA := gtk.NewButtonWithLabel(state.Tr("action.openFile", "Open Media File…"))
+	openCTA.AddCssClass("pill")
+	openCTA.AddCssClass("suggested-action")
+	openCTA.SetMarginTop(SpaceSM)
+	v.onEmptyOpen = func(_ gtk.Button) { v.mw.PromptOpenMediaFile() }
+	openCTA.ConnectClicked(&v.onEmptyOpen)
 	emptyBox.Append(&emptyIcon.Widget)
 	emptyBox.Append(&emptyTitle.Widget)
 	emptyBox.Append(&emptyDesc.Widget)
+	emptyBox.Append(&openCTA.Widget)
 
 	stageStack.AddNamed(&emptyBox.Widget, "empty")
-	stageStack.AddNamed(&overlay.Widget, "video")
+	stageStack.AddNamed(&surface.Stack.Widget, "video")
 	stageStack.SetVisibleChildName("empty")
-	root.Append(&stageStack.Widget)
+	overlay.SetChild(&stageStack.Widget)
 
-	// Transport bar.
-	transport := gtk.NewBox(gtk.OrientationVerticalValue, SpaceXS)
-	transport.AddCssClass("scena-transport-bar")
+	// Dual subtitles.
+	sub2Lbl := gtk.NewLabel("")
+	sub2Lbl.AddCssClass("scena-subtitle-overlay")
+	sub2Lbl.SetHalign(gtk.AlignCenterValue)
+	sub2Lbl.SetValign(gtk.AlignStartValue)
+	sub2Lbl.SetJustify(gtk.JustifyCenterValue)
+	sub2Lbl.SetWrap(true)
+	sub2Lbl.SetMarginTop(72)
+	sub2Lbl.SetVisible(false)
+	v.sub2Label = sub2Lbl
+	overlay.AddOverlay(&sub2Lbl.Widget)
 
+	subLbl := gtk.NewLabel("")
+	subLbl.AddCssClass("scena-subtitle-overlay")
+	subLbl.SetHalign(gtk.AlignCenterValue)
+	subLbl.SetValign(gtk.AlignEndValue)
+	subLbl.SetJustify(gtk.JustifyCenterValue)
+	subLbl.SetWrap(true)
+	subLbl.SetMarginBottom(112)
+	subLbl.SetVisible(false)
+	v.subLabel = subLbl
+	overlay.AddOverlay(&subLbl.Widget)
+	v.ApplySubtitleStyle()
+
+	// Center OSD feedback pill on keyboard shortcuts.
+	osdRev := gtk.NewRevealer()
+	osdRev.SetTransitionType(gtk.RevealerTransitionTypeCrossfadeValue)
+	osdRev.SetTransitionDuration(160)
+	osdRev.SetRevealChild(false)
+	osdRev.SetHalign(gtk.AlignCenterValue)
+	osdRev.SetValign(gtk.AlignCenterValue)
+	osdRev.SetCanTarget(false)
+	osdLbl := gtk.NewLabel("")
+	osdLbl.AddCssClass("scena-osd-pill")
+	osdRev.SetChild(&osdLbl.Widget)
+	v.osdRev = osdRev
+	v.osdLbl = osdLbl
+	overlay.AddOverlay(&osdRev.Widget)
+
+	// Floating TOP dark glass HUD capsule (ZERO light-grey top strip even in Light Mode!).
+	topRev := gtk.NewRevealer()
+	topRev.SetTransitionType(gtk.RevealerTransitionTypeCrossfadeValue)
+	topRev.SetTransitionDuration(200)
+	topRev.SetRevealChild(true)
+	topRev.SetValign(gtk.AlignStartValue)
+	topRev.SetMarginTop(SpaceMD)
+	topRev.SetMarginStart(SpaceMD)
+	topRev.SetMarginEnd(SpaceMD)
+	topBar := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	topBar.AddCssClass("scena-hud-glass")
+
+	titleLbl := gtk.NewLabel(state.Tr("cinema.stageReady", "Cinema Stage Ready"))
+	titleLbl.SetXalign(0)
+	titleLbl.SetEllipsize(pango.EllipsizeEndValue)
+	titleLbl.SetHexpand(true)
+	titleLbl.AddCssClass("heading")
+	v.titleLabel = titleLbl
+	topBar.Append(&titleLbl.Widget)
+
+	srcPill := gtk.NewLabel("Cinema")
+	srcPill.AddCssClass("scena-chip-badge")
+	v.sourcePill = srcPill
+	topBar.Append(&srcPill.Widget)
+
+	audioDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("audio.none", "Audio: Auto")}), nil)
+	audioDrop.SetTooltipText(state.Tr("a11y.audioTrack", "Audio track"))
+	setA11yLabel(audioDrop, state.Tr("a11y.audioTrack", "Audio track"))
+	v.audioNotify.watchUint(&audioDrop.Object, audioDrop.GetSelected, func(sel uint32) {
+		if v.suppressTracks || v.player == nil || int(sel) >= len(v.audioTrackIDs) {
+			return
+		}
+		v.player.SetAudioTrack(v.audioTrackIDs[sel])
+	})
+	v.audioDrop = audioDrop
+	topBar.Append(&audioDrop.Widget)
+
+	subDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("subtitle.off", "Subs: Off")}), nil)
+	subDrop.SetTooltipText(state.Tr("a11y.primarySubtitleTrack", "Subtitle track"))
+	setA11yLabel(subDrop, state.Tr("a11y.primarySubtitleTrack", "Subtitle track"))
+	v.subNotify.watchUint(&subDrop.Object, subDrop.GetSelected, func(sel uint32) {
+		if v.suppressTracks || v.player == nil || int(sel) >= len(v.subTrackIDs) {
+			return
+		}
+		v.player.SetSubtitleTrack(v.subTrackIDs[sel])
+	})
+	v.subDrop = subDrop
+	topBar.Append(&subDrop.Widget)
+
+	sleepDrop := gtk.NewDropDown(gtk.NewStringList([]string{
+		state.Tr("sleepTimer.off", "Timer: Off"),
+		"15m", "30m", "60m",
+		state.Tr("sleepTimer.endOfTrack", "End of Track"),
+	}), nil)
+	v.sleepNotify.watchUint(&sleepDrop.Object, sleepDrop.GetSelected, func(sel uint32) {
+		v.sleepEndOfTrack = false
+		v.sleepDeadline = time.Time{}
+		switch sel {
+		case 1:
+			v.sleepDeadline = time.Now().Add(15 * time.Minute)
+		case 2:
+			v.sleepDeadline = time.Now().Add(30 * time.Minute)
+		case 3:
+			v.sleepDeadline = time.Now().Add(60 * time.Minute)
+		case 4:
+			v.sleepEndOfTrack = true
+		}
+	})
+	v.sleepDrop = sleepDrop
+	topBar.Append(&sleepDrop.Widget)
+
+	miniBtn := gtk.NewButtonFromIconName("window-new-symbolic")
+	miniBtn.AddCssClass("flat")
+	miniBtn.SetTooltipText(state.Tr("nav.miniPlayer", "Mini-Player"))
+	setA11yLabel(miniBtn, state.Tr("nav.miniPlayer", "Mini-Player"))
+	v.onMiniOpen = func(_ gtk.Button) { v.ShowMiniPlayer() }
+	miniBtn.ConnectClicked(&v.onMiniOpen)
+	topBar.Append(&miniBtn.Widget)
+
+	helpBtn := gtk.NewButtonFromIconName("help-about-symbolic")
+	helpBtn.AddCssClass("flat")
+	helpBtn.SetTooltipText("Keyboard Shortcuts (?)")
+	setA11yLabel(helpBtn, "Keyboard Shortcuts")
+	v.onShortcuts = func(_ gtk.Button) { v.mw.ShowShortcutsDialog() }
+	helpBtn.ConnectClicked(&v.onShortcuts)
+	topBar.Append(&helpBtn.Widget)
+
+	inspBtn := gtk.NewToggleButton()
+	inspBtn.SetIconName("sidebar-show-right-symbolic")
+	inspBtn.AddCssClass("flat")
+	inspBtn.SetTooltipText("Inspector (Ctrl+I)")
+	setA11yLabel(inspBtn, "Toggle Cinema Inspector")
+	v.inspBtn = inspBtn
+	v.onInspToggle = func(b gtk.ToggleButton) {
+		v.SetInspectorVisible(b.GetActive())
+	}
+	inspBtn.ConnectToggled(&v.onInspToggle)
+	topBar.Append(&inspBtn.Widget)
+
+	topRev.SetChild(&topBar.Widget)
+	v.topHUDRev = topRev
+	overlay.AddOverlay(&topRev.Widget)
+
+	// Floating BOTTOM dark glass HUD dock.
+	botRev := gtk.NewRevealer()
+	botRev.SetTransitionType(gtk.RevealerTransitionTypeCrossfadeValue)
+	botRev.SetTransitionDuration(200)
+	botRev.SetRevealChild(true)
+	botRev.SetValign(gtk.AlignEndValue)
+	botRev.SetMarginBottom(SpaceMD)
+	botRev.SetMarginStart(SpaceMD)
+	botRev.SetMarginEnd(SpaceMD)
+
+	botCard := gtk.NewBox(gtk.OrientationVerticalValue, SpaceXS)
+	botCard.AddCssClass("scena-hud-glass")
+
+	// Scrubber layered with chapter tick & A-B loop highlight bar.
 	seekRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
+	seekStack := gtk.NewOverlay()
+	seekStack.SetHexpand(true)
+
+	scrubPic := gtk.NewPicture()
+	scrubPic.SetCanShrink(true)
+	scrubPic.SetHexpand(true)
+	scrubPic.SetSizeRequest(-1, 16)
+	scrubPic.SetValign(gtk.AlignCenterValue)
+	scrubPic.SetCanTarget(false)
+	v.seekOverlayPic = scrubPic
+	seekStack.SetChild(&scrubPic.Widget)
+
 	seek := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 0, 100, 0.5)
 	seek.SetDrawValue(false)
 	seek.SetHexpand(true)
 	setA11yLabel(seek, state.Tr("a11y.playbackSeekBar", "Playback seek bar"))
 	v.seekScale = seek
+	seekStack.AddOverlay(&seek.Widget)
 
 	seekClick := gtk.NewGestureClick()
 	seekClick.SetButton(1)
-	v.onSeekPressed = func(_ gtk.GestureClick, _ int32, _ float64, _ float64) { v.isSeeking = true }
+	v.onSeekPressed = func(_ gtk.GestureClick, _ int32, _ float64, _ float64) {
+		v.isSeeking = true
+		v.wakeHUD()
+	}
 	v.onSeekRelease = func(_ gtk.GestureClick, _ int32, _ float64, _ float64) {
 		v.isSeeking = false
 		v.lastUserSeekAt = time.Now()
@@ -300,16 +434,13 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	timeLbl.AddCssClass("caption")
 	timeLbl.AddCssClass("numeric")
 	v.timeLabel = timeLbl
-	seekRow.Append(&seek.Widget)
+	seekRow.Append(&seekStack.Widget)
 	seekRow.Append(&timeLbl.Widget)
-	transport.Append(&seekRow.Widget)
+	botCard.Append(&seekRow.Widget)
 
-	ctrlScroll := gtk.NewScrolledWindow()
-	ctrlScroll.SetPolicy(gtk.PolicyAutomaticValue, gtk.PolicyNeverValue)
-	ctrlScroll.SetPropagateNaturalWidth(false)
 	ctrlRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-
 	prevBtn := gtk.NewButtonFromIconName("media-skip-backward-symbolic")
+	prevBtn.AddCssClass("flat")
 	prevBtn.SetTooltipText(state.Tr("a11y.previousItem", "Previous item"))
 	setA11yLabel(prevBtn, state.Tr("a11y.previousItem", "Previous item"))
 	prevBtn.SetSensitive(false)
@@ -318,26 +449,29 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	prevBtn.ConnectClicked(&v.onPrev)
 
 	backBtn := gtk.NewButtonFromIconName("media-seek-backward-symbolic")
+	backBtn.AddCssClass("flat")
 	backBtn.SetTooltipText(state.Tr("action.skipBack", "Skip back 10 seconds"))
 	setA11yLabel(backBtn, state.Tr("action.skipBack", "Skip back 10 seconds"))
-	v.onBack10 = func(_ gtk.Button) { v.SeekRelative(-10) }
+	v.onBack10 = func(_ gtk.Button) { v.SeekRelative(-10); v.ShowOSD("Seek −10s") }
 	backBtn.ConnectClicked(&v.onBack10)
 
 	playBtn := gtk.NewButtonFromIconName("media-playback-start-symbolic")
+	playBtn.AddCssClass("suggested-action")
 	playBtn.SetTooltipText(state.Tr("action.play", "Play / Pause (Space)"))
 	setA11yLabel(playBtn, state.Tr("action.play", "Play / Pause"))
-	playBtn.AddCssClass("suggested-action")
 	v.playBtn = playBtn
 	v.onPlay = func(_ gtk.Button) { v.TogglePlayPause() }
 	playBtn.ConnectClicked(&v.onPlay)
 
 	fwdBtn := gtk.NewButtonFromIconName("media-seek-forward-symbolic")
+	fwdBtn.AddCssClass("flat")
 	fwdBtn.SetTooltipText(state.Tr("action.skipForward", "Skip forward 10 seconds"))
 	setA11yLabel(fwdBtn, state.Tr("action.skipForward", "Skip forward 10 seconds"))
-	v.onFwd10 = func(_ gtk.Button) { v.SeekRelative(10) }
+	v.onFwd10 = func(_ gtk.Button) { v.SeekRelative(10); v.ShowOSD("Seek +10s") }
 	fwdBtn.ConnectClicked(&v.onFwd10)
 
 	nextBtn := gtk.NewButtonFromIconName("media-skip-forward-symbolic")
+	nextBtn.AddCssClass("flat")
 	nextBtn.SetTooltipText(state.Tr("a11y.nextItem", "Next item"))
 	setA11yLabel(nextBtn, state.Tr("a11y.nextItem", "Next item"))
 	nextBtn.SetSensitive(false)
@@ -347,8 +481,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 
 	loopBtn := gtk.NewToggleButton()
 	loopBtn.SetIconName("media-playlist-repeat-symbolic")
-	loopBtn.SetTooltipText(state.Tr("action.loop", "Loop active media"))
-	setA11yLabel(loopBtn, state.Tr("action.loop", "Loop active media"))
+	loopBtn.AddCssClass("flat")
 	v.suppressPersist = true
 	loopBtn.SetActive(app.Prefs.Snapshot().LoopEnabled)
 	v.loopBtn = loopBtn
@@ -358,8 +491,6 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	speedVals := []float64{0.75, 1.0, 1.25, 1.5, 2.0}
 	speedDrop := gtk.NewDropDown(gtk.NewStringList([]string{"0.75x", "1.0x", "1.25x", "1.5x", "2.0x"}), nil)
 	speedDrop.SetSelected(speedIndex(app.Prefs.Snapshot().PlaybackSpeed, speedVals))
-	speedDrop.SetTooltipText(state.Tr("settings.defaults", "Playback speed"))
-	setA11yLabel(speedDrop, state.Tr("settings.defaults", "Playback speed"))
 	v.speedNotify.watchUint(&speedDrop.Object, speedDrop.GetSelected, func(sel uint32) {
 		if int(sel) >= 0 && int(sel) < len(speedVals) {
 			v.SetSpeed(speedVals[sel])
@@ -367,62 +498,9 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	})
 	v.speedDrop = speedDrop
 
-	// Embedded audio & subtitle track pickers populated from libmpv.
-	audioDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("audio.none", "Audio: Auto")}), nil)
-	audioDrop.SetTooltipText(state.Tr("a11y.audioTrack", "Audio track"))
-	setA11yLabel(audioDrop, state.Tr("a11y.audioTrack", "Audio track"))
-	v.audioNotify.watchUint(&audioDrop.Object, audioDrop.GetSelected, func(sel uint32) {
-		if v.suppressTracks || v.player == nil || int(sel) >= len(v.audioTrackIDs) {
-			return
-		}
-		v.player.SetAudioTrack(v.audioTrackIDs[sel])
-	})
-	v.audioDrop = audioDrop
-
-	subDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("subtitle.off", "Subs: Off")}), nil)
-	subDrop.SetTooltipText(state.Tr("a11y.primarySubtitleTrack", "Subtitle track"))
-	setA11yLabel(subDrop, state.Tr("a11y.primarySubtitleTrack", "Subtitle track"))
-	v.subNotify.watchUint(&subDrop.Object, subDrop.GetSelected, func(sel uint32) {
-		if v.suppressTracks || v.player == nil || int(sel) >= len(v.subTrackIDs) {
-			return
-		}
-		v.player.SetSubtitleTrack(v.subTrackIDs[sel])
-	})
-	v.subDrop = subDrop
-
-	sleepDrop := gtk.NewDropDown(gtk.NewStringList([]string{
-		state.Tr("sleepTimer.off", "Timer: Off"),
-		"15m", "30m", "60m",
-		state.Tr("sleepTimer.endOfTrack", "End of Track"),
-	}), nil)
-	sleepDrop.SetTooltipText(state.Tr("sleepTimer.sectionTitle", "Sleep Timer"))
-	setA11yLabel(sleepDrop, state.Tr("sleepTimer.sectionTitle", "Sleep Timer"))
-	v.sleepNotify.watchUint(&sleepDrop.Object, sleepDrop.GetSelected, func(sel uint32) {
-		v.sleepEndOfTrack = false
-		v.sleepDeadline = time.Time{}
-		switch sel {
-		case 1:
-			v.sleepDeadline = time.Now().Add(15 * time.Minute)
-		case 2:
-			v.sleepDeadline = time.Now().Add(30 * time.Minute)
-		case 3:
-			v.sleepDeadline = time.Now().Add(60 * time.Minute)
-		case 4:
-			v.sleepEndOfTrack = true
-		}
-	})
-	v.sleepDrop = sleepDrop
-	infoBar.Append(&audioDrop.Widget)
-	infoBar.Append(&subDrop.Widget)
-	infoBar.Append(&sleepDrop.Widget)
-	infoBar.Append(&miniBtn.Widget)
-	// Keep onOpenFile field alive (open button lives in main AdwHeaderBar to avoid duplicate chrome).
-	_ = v.onOpenFile
-
 	muteBtn := gtk.NewToggleButton()
 	muteBtn.SetIconName("audio-volume-medium-symbolic")
-	muteBtn.SetTooltipText(state.Tr("a11y.toggleMute", "Mute / Unmute (M)"))
-	setA11yLabel(muteBtn, state.Tr("a11y.toggleMute", "Mute"))
+	muteBtn.AddCssClass("flat")
 	v.muteBtn = muteBtn
 	v.onMute = func(b gtk.ToggleButton) {
 		muted := b.GetActive()
@@ -431,17 +509,21 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 		}
 		if muted {
 			b.SetIconName("audio-volume-muted-symbolic")
+			v.ShowOSD("Muted")
 		} else {
 			b.SetIconName("audio-volume-medium-symbolic")
+			v.ShowOSD("Unmuted")
+		}
+		if v.mw != nil {
+			v.mw.RebuildSidebar()
 		}
 	}
 	muteBtn.ConnectToggled(&v.onMute)
 
-	volScale := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 0, 150, 1)
+	volScale := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 0, 200, 2)
 	volScale.SetDrawValue(false)
-	volScale.SetSizeRequest(56, -1)
+	volScale.SetSizeRequest(72, -1)
 	volScale.SetValue(app.Prefs.Snapshot().Volume * 100.0)
-	setA11yLabel(volScale, state.Tr("settings.volume", "Volume"))
 	v.volScale = volScale
 	v.onVol = func(r gtk.Range) {
 		val := r.GetValue()
@@ -456,6 +538,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	v.suppressPersist = false
 
 	fullBtn := gtk.NewButtonFromIconName("view-fullscreen-symbolic")
+	fullBtn.AddCssClass("flat")
 	fullBtn.SetTooltipText(state.Tr("a11y.toggleFullscreen", "Toggle fullscreen (F)"))
 	setA11yLabel(fullBtn, state.Tr("a11y.toggleFullscreen", "Toggle fullscreen"))
 	v.onFull = func(_ gtk.Button) { v.toggleFullscreen() }
@@ -475,9 +558,21 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	ctrlRow.Append(&muteBtn.Widget)
 	ctrlRow.Append(&volScale.Widget)
 	ctrlRow.Append(&fullBtn.Widget)
-	ctrlScroll.SetChild(&ctrlRow.Widget)
-	transport.Append(&ctrlScroll.Widget)
-	root.Append(&transport.Widget)
+	botCard.Append(&ctrlRow.Widget)
+	botRev.SetChild(&botCard.Widget)
+	v.botHUDRev = botRev
+	overlay.AddOverlay(&botRev.Widget)
+
+	motion := gtk.NewEventControllerMotion()
+	v.onMotion = func(_ gtk.EventControllerMotion, _, _ float64) { v.wakeHUD() }
+	motion.ConnectMotion(&v.onMotion)
+	overlay.AddController(&motion.EventController)
+
+	// Build Inspector panel on the trailing overlay edge.
+	v.inspector = NewCinemaInspector(v)
+	split.SetContent(&overlay.Widget)
+	split.SetSidebar(&v.inspector.Root.Widget)
+	root.Append(&split.Widget)
 
 	v.onTick = func(_ uintptr) bool {
 		v.tick()
@@ -485,6 +580,55 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	}
 	v.timerID = glib.TimeoutAdd(33, &v.onTick, 0)
 	return v
+}
+
+func (v *CinemaView) wakeHUD() {
+	v.lastHUDWakeAt = time.Now()
+	if v.topHUDRev != nil {
+		v.topHUDRev.SetRevealChild(true)
+	}
+	if v.botHUDRev != nil {
+		v.botHUDRev.SetRevealChild(true)
+	}
+}
+
+func (v *CinemaView) ShowOSD(text string) {
+	if v.osdLbl == nil || v.osdRev == nil {
+		return
+	}
+	v.osdLbl.SetText(text)
+	v.osdRev.SetRevealChild(true)
+	v.lastOSDStepAt = time.Now()
+}
+
+func (v *CinemaView) SetInspectorVisible(visible bool) {
+	if v.splitView != nil {
+		v.splitView.SetShowSidebar(visible)
+	}
+	if v.inspBtn != nil && v.inspBtn.GetActive() != visible {
+		v.inspBtn.SetActive(visible)
+	}
+	if visible && v.inspector != nil {
+		v.inspector.Refresh()
+		v.wakeHUD()
+	}
+}
+
+func (v *CinemaView) ToggleInspector() {
+	if v.splitView == nil {
+		return
+	}
+	v.SetInspectorVisible(!v.splitView.GetShowSidebar())
+}
+
+func (v *CinemaView) ToggleMute() {
+	if v.muteBtn != nil {
+		v.muteBtn.SetActive(!v.muteBtn.GetActive())
+	}
+}
+
+func (v *CinemaView) IsMuted() bool {
+	return v.muteBtn != nil && v.muteBtn.GetActive()
 }
 
 func (v *CinemaView) toggleFullscreen() {
@@ -495,70 +639,109 @@ func (v *CinemaView) toggleFullscreen() {
 	}
 }
 
-// HandleKey wires Cinema playback keyboard shortcuts cleanly.
+func (v *CinemaView) setLoopA() {
+	if v.player == nil {
+		return
+	}
+	v.abLoopA = v.player.Snapshot().Position
+	v.player.SetABLoop(v.abLoopA, v.abLoopB)
+	v.ShowOSD(fmt.Sprintf("Loop A · %s", formatClock(v.abLoopA)))
+	v.lastScrubKey = ""
+}
+
+func (v *CinemaView) setLoopB() {
+	if v.player == nil {
+		return
+	}
+	pos := v.player.Snapshot().Position
+	if v.abLoopA >= 0 && pos <= v.abLoopA+0.5 {
+		v.ShowOSD("Loop range too short")
+		return
+	}
+	v.abLoopB = pos
+	v.player.SetABLoop(v.abLoopA, v.abLoopB)
+	v.ShowOSD(fmt.Sprintf("Loop B · %s", formatClock(v.abLoopB)))
+	v.lastScrubKey = ""
+}
+
+func (v *CinemaView) clearABLoop() {
+	v.abLoopA, v.abLoopB = -1, -1
+	if v.player != nil {
+		v.player.SetABLoop(-1, -1)
+	}
+	v.ShowOSD("A–B Loop Cleared")
+	v.lastScrubKey = ""
+}
+
 func (v *CinemaView) HandleKey(keyval uint32, mods gdk.ModifierType) bool {
 	shift := (mods & gdk.ShiftMaskValue) != 0
+	ctrl := (mods & gdk.ControlMaskValue) != 0
+	if ctrl && (keyval == 'i' || keyval == 'I') {
+		v.ToggleInspector()
+		return true
+	}
 	switch keyval {
 	case uint32(gdk.KEY_space):
 		v.TogglePlayPause()
+		if v.isPlaying {
+			v.ShowOSD("Playing")
+		} else {
+			v.ShowOSD("Paused")
+		}
 		return true
 	case uint32(gdk.KEY_Left):
+		d := -10.0
 		if shift {
-			v.SeekRelative(-30)
-		} else {
-			v.SeekRelative(-10)
+			d = -30.0
 		}
+		v.SeekRelative(d)
+		v.ShowOSD(fmt.Sprintf("Seek %+.0fs", d))
 		return true
 	case uint32(gdk.KEY_Right):
+		d := 10.0
 		if shift {
-			v.SeekRelative(30)
-		} else {
-			v.SeekRelative(10)
+			d = 30.0
 		}
+		v.SeekRelative(d)
+		v.ShowOSD(fmt.Sprintf("Seek %+.0fs", d))
 		return true
 	case '[', '{':
 		if v.player != nil {
-			v.SetSpeed(math.Max(0.25, v.player.Snapshot().Speed-0.25))
+			next := math.Max(0.25, v.player.Snapshot().Speed-0.25)
+			v.SetSpeed(next)
+			v.ShowOSD(fmt.Sprintf("Speed %.2gx", next))
 		}
 		return true
 	case ']', '}':
 		if v.player != nil {
-			v.SetSpeed(math.Min(4.0, v.player.Snapshot().Speed+0.25))
+			next := math.Min(4.0, v.player.Snapshot().Speed+0.25)
+			v.SetSpeed(next)
+			v.ShowOSD(fmt.Sprintf("Speed %.2gx", next))
 		}
 		return true
 	case 'm', 'M':
-		v.muteBtn.SetActive(!v.muteBtn.GetActive())
+		v.ToggleMute()
 		return true
 	case 'a', 'A':
-		if v.player != nil {
-			v.abLoopA = v.player.Snapshot().Position
-			v.player.SetABLoop(v.abLoopA, v.abLoopB)
-			v.mw.ShowToast(fmt.Sprintf("%s: %s", state.Tr("abLoop.setA", "Loop A"), formatClock(v.abLoopA)))
-		}
+		v.setLoopA()
 		return true
 	case 'b', 'B':
-		if v.player != nil {
-			pos := v.player.Snapshot().Position
-			if v.abLoopA >= 0 && pos <= v.abLoopA+0.5 {
-				v.mw.ShowToast(state.Tr("abLoop.tooShort", "Loop range too short"))
-			} else {
-				v.abLoopB = pos
-				v.player.SetABLoop(v.abLoopA, v.abLoopB)
-				v.mw.ShowToast(fmt.Sprintf("%s: %s", state.Tr("abLoop.setB", "Loop B"), formatClock(v.abLoopB)))
-			}
-		}
+		v.setLoopB()
 		return true
 	case '\\':
-		v.abLoopA, v.abLoopB = -1, -1
-		if v.player != nil {
-			v.player.SetABLoop(-1, -1)
-		}
-		v.mw.ShowToast(state.Tr("abLoop.clear", "A-B loop cleared"))
+		v.clearABLoop()
 		return true
 	case 'f', 'F':
 		v.toggleFullscreen()
 		return true
+	case '?':
+		v.mw.ShowShortcutsDialog()
+		return true
 	case uint32(gdk.KEY_Escape):
+		if v.splitView != nil && v.splitView.GetShowSidebar() {
+			v.SetInspectorVisible(false)
+			return true
+		}
 		if v.mw.Win.IsFullscreen() {
 			v.mw.Win.Unfullscreen()
 			return true
@@ -572,144 +755,16 @@ func (v *CinemaView) ApplyAudioDSP() {
 		return
 	}
 	snap := v.app.Prefs.Snapshot()
-	if !snap.AudioEQEnabled || snap.AudioEQPreset == "" || snap.AudioEQPreset == "flat" {
+	if !snap.AudioEQEnabled && snap.AudioBoostPct <= 100.5 {
 		v.player.SetAudioFilter("")
 		return
 	}
-	var af string
-	switch snap.AudioEQPreset {
-	case "dialogue":
-		af = "lavfi=[equalizer=f=1000:t=q:w=1.2:g=4,equalizer=f=2500:t=q:w=1.2:g=5,equalizer=f=120:t=q:w=1:g=-3]"
-	case "cinema":
-		af = "lavfi=[equalizer=f=60:t=q:w=1:g=4,equalizer=f=2000:t=q:w=1.5:g=2,equalizer=f=10000:t=q:w=1:g=3]"
-	case "music":
-		af = "lavfi=[equalizer=f=80:t=q:w=1:g=3,equalizer=f=4000:t=q:w=1.5:g=2,equalizer=f=12000:t=q:w=1:g=3]"
-	case "bassBoost":
-		af = "lavfi=[equalizer=f=64:t=q:w=1:g=6,equalizer=f=125:t=q:w=1:g=4]"
-	case "trebleLift":
-		af = "lavfi=[equalizer=f=4000:t=q:w=1:g=4,equalizer=f=8000:t=q:w=1:g=5]"
-	case "lateNight":
-		af = "lavfi=[acompressor=threshold=-20dB:ratio=4:attack=5:release=100]"
+	bands := snap.AudioEQBands
+	if snap.AudioEQPreset != "custom" && snap.AudioEQPreset != "" {
+		bands = mpv.EQPresetBands(snap.AudioEQPreset)
 	}
+	af := mpv.BuildLavfiEQFilter(bands, snap.AudioBoostPct, snap.AudioEQPreset == "lateNight")
 	v.player.SetAudioFilter(af)
-}
-
-func (v *CinemaView) ApplySubtitleStyle() {
-	if v.subLabel == nil {
-		return
-	}
-	scale := v.app.Prefs.Snapshot().SubtitleFontScale
-	classes := []string{"scena-sub-sm", "scena-sub-md", "scena-sub-lg", "scena-sub-xl"}
-	for _, cls := range classes {
-		v.subLabel.RemoveCssClass(cls)
-		if v.sub2Label != nil {
-			v.sub2Label.RemoveCssClass(cls)
-		}
-	}
-	cls := "scena-sub-md"
-	switch {
-	case scale > 0 && scale <= 0.9:
-		cls = "scena-sub-sm"
-	case scale >= 1.35:
-		cls = "scena-sub-xl"
-	case scale >= 1.15:
-		cls = "scena-sub-lg"
-	}
-	v.subLabel.AddCssClass(cls)
-	if v.sub2Label != nil {
-		v.sub2Label.AddCssClass(cls)
-	}
-}
-
-func (v *CinemaView) adjustSubtitleOffset(delta float64) {
-	_ = v.app.Prefs.Update(func(p *models.Preferences) { p.SubtitleOffsetSec += delta })
-	cur := v.app.Prefs.Snapshot().SubtitleOffsetSec
-	v.mw.ShowToast(fmt.Sprintf("%s: %+.1fs", state.Tr("subtitle.offsetLabel", "Subtitle offset"), cur))
-}
-
-func (v *CinemaView) ShowMiniPlayer() {
-	if v.miniWin == nil {
-		win := adw.NewWindow()
-		win.SetTitle(state.Tr("nav.miniPlayer", "Mini-Player"))
-		win.SetDefaultSize(380, 120)
-		win.SetTransientFor(&v.mw.Win.Window)
-		win.SetHideOnClose(true)
-		tv := adw.NewToolbarView()
-		hb := adw.NewHeaderBar()
-		tv.AddTopBar(&hb.Widget)
-
-		box := gtk.NewBox(gtk.OrientationVerticalValue, SpaceSM)
-		box.SetMarginTop(SpaceSM)
-		box.SetMarginBottom(SpaceSM)
-		box.SetMarginStart(SpaceMD)
-		box.SetMarginEnd(SpaceMD)
-
-		tLbl := gtk.NewLabel(v.activeTitle)
-		tLbl.SetEllipsize(pango.EllipsizeEndValue)
-		tLbl.AddCssClass("heading")
-		v.miniTitleLbl = tLbl
-
-		row := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
-		row.SetHalign(gtk.AlignCenterValue)
-		pBtn := gtk.NewButtonFromIconName("media-skip-backward-symbolic")
-		pBtn.SetTooltipText(state.Tr("a11y.previousItem", "Previous"))
-		setA11yLabel(pBtn, state.Tr("a11y.previousItem", "Previous"))
-		v.onMiniPrev = func(_ gtk.Button) { v.PrevTrackInQueue() }
-		pBtn.ConnectClicked(&v.onMiniPrev)
-
-		plBtn := gtk.NewButtonFromIconName("media-playback-start-symbolic")
-		plBtn.AddCssClass("suggested-action")
-		plBtn.SetTooltipText(state.Tr("action.play", "Play / Pause"))
-		setA11yLabel(plBtn, state.Tr("action.play", "Play / Pause"))
-		v.miniPlayBtn = plBtn
-		v.onMiniPlay = func(_ gtk.Button) { v.TogglePlayPause() }
-		plBtn.ConnectClicked(&v.onMiniPlay)
-
-		nBtn := gtk.NewButtonFromIconName("media-skip-forward-symbolic")
-		nBtn.SetTooltipText(state.Tr("a11y.nextItem", "Next"))
-		setA11yLabel(nBtn, state.Tr("a11y.nextItem", "Next"))
-		v.onMiniNext = func(_ gtk.Button) { v.NextTrackInQueue() }
-		nBtn.ConnectClicked(&v.onMiniNext)
-
-		expBtn := gtk.NewButtonFromIconName("view-fullscreen-symbolic")
-		expBtn.SetTooltipText(state.Tr("action.expandToCinema", "Open in Main Window"))
-		setA11yLabel(expBtn, state.Tr("action.expandToCinema", "Open in Main Window"))
-		v.onMiniExpand = func(_ gtk.Button) {
-			win.SetVisible(false)
-			v.mw.Win.Present()
-			v.mw.Navigate(models.Route{Kind: "cinema"})
-		}
-		expBtn.ConnectClicked(&v.onMiniExpand)
-
-		row.Append(&pBtn.Widget)
-		row.Append(&plBtn.Widget)
-		row.Append(&nBtn.Widget)
-		row.Append(&expBtn.Widget)
-		box.Append(&tLbl.Widget)
-		box.Append(&row.Widget)
-		tv.SetContent(&box.Widget)
-		win.SetContent(&tv.Widget)
-		v.miniWin = win
-	}
-	v.syncMiniPlayer()
-	v.miniWin.Present()
-}
-
-func (v *CinemaView) syncMiniPlayer() {
-	if v.miniTitleLbl != nil {
-		title := v.activeTitle
-		if title == "" {
-			title = state.Tr("cinema.stageReady", "No active media")
-		}
-		v.miniTitleLbl.SetText(title)
-	}
-	if v.miniPlayBtn != nil {
-		if v.isPlaying {
-			v.miniPlayBtn.SetIconName("media-playback-pause-symbolic")
-		} else {
-			v.miniPlayBtn.SetIconName("media-playback-start-symbolic")
-		}
-	}
 }
 
 func speedIndex(val float64, vals []float64) uint32 {
@@ -760,7 +815,7 @@ func (v *CinemaView) PrevTrackInQueue() {
 }
 
 func (v *CinemaView) SetVolumePercent(pct float64) {
-	pct = math.Max(0, math.Min(150, pct))
+	pct = math.Max(0, math.Min(200, pct))
 	if v.player != nil {
 		v.player.SetVolume(pct)
 	}
@@ -772,5 +827,8 @@ func (v *CinemaView) SetVolumePercent(pct float64) {
 func (v *CinemaView) SeekAbsolute(sec float64) {
 	if v.player != nil {
 		v.player.SeekAbsolute(sec)
+		if v.app.MPRIS != nil {
+			v.app.MPRIS.EmitSeeked(sec)
+		}
 	}
 }
