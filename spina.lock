@@ -1,7 +1,7 @@
 {
   "lock_schema_version": 2,
   "spina_version": "0.6.0",
-  "contract_sha256": "6d1c3089aa15632527643a6f7b14c7031e440dc6d52142ba1905f5fc6a38f6f8",
+  "contract_sha256": "381e884f17bf95e7fa04237f6d16a24c258369c39921b58592ff7afb5ec3b851",
   "domains": {
     "tokens_sha256": "674dcfae9b2a923eb6c266466e5f6a8f330238cb07b3cfd1be7044c0557c2630",
     "i18n_sha256": "693a53650a6c6804d05c4e1f44b80fe0b85a5ac0709a2c7cc1ce34579fc9d18b",
@@ -11,7 +11,7 @@
     "variances_sha256": "7fcba197cb555a879d580699c0b42d2c988747431e9fa5259e0c3b61ae4be383"
   },
   "contracts": {
-    "contracts/coverage.json": "d122ef519601146e0996ced704fc0998dc27df41e57c3aabd318e3136e394958",
+    "contracts/coverage.json": "24fb83f50fd78bfb3008543ebc4fa8391e0176a12c3de3e22503e787a73fffca",
     "contracts/i18n/en.json": "7bd7f8de5e4e853a46233a43be79aa04b474de8d4b7c3f406cd8f166cecd68fc",
     "contracts/i18n/zh-Hans.json": "4324f2de750a7c5536c31d44502fd629207d7b928fad257eef347cd178cef4ab",
     "contracts/schema_v1.json": "44ee9c4f0a2d6e307d8d09192985b5214a3a1e85044284ab4a835325d985f417",

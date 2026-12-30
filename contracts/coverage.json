@@ -314,13 +314,13 @@
           "platform": "windows",
           "variant": "winui3",
           "supported": false,
-          "reason": "Dedicated Windows ratings enrichment UI is not implemented yet; only core ratings_imdb wrapper exists."
+          "reason": "Dedicated full Windows ratings enrichment UI is not implemented yet; core ratings_imdb and ratings_cache ops are implemented."
         },
         {
           "platform": "linux",
           "variant": "gtk4-go",
           "supported": false,
-          "reason": "Dedicated Linux ratings enrichment UI is not implemented yet; only core ratings_imdb.lookup wrapper exists."
+          "reason": "Dedicated full Linux ratings enrichment UI is not implemented yet; core ratings_imdb (lookup/status/import_gzip) and ratings_cache ops are implemented."
         }
       ]
     },
