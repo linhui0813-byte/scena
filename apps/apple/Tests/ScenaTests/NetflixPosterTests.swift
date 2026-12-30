@@ -15,6 +15,10 @@ private actor FixturePosters: NetflixPosterRatingProviding {
 
     func cached(_ queries: [NetflixPosterQuery]) -> [NetflixPosterRating?] {
         queries.map { query in
+            if query.id.isEmpty, query.title == "神秘河", query.year == 2003,
+               self.queries.contains(where: { $0.id == "60031232" }) {
+                return .init(score: 7.9, votes: 539611, verified: true, imdbID: "tt0327056")
+            }
             guard query.id == "333" else { return nil }
             return .init(score: 7.2, votes: 1500, verified: true, imdbID: "tt1234567")
         }
@@ -23,6 +27,8 @@ private actor FixturePosters: NetflixPosterRatingProviding {
     func result(for query: NetflixPosterQuery, priority: Int) async -> NetflixPosterOutcome {
         queries.append(query)
         switch (query.id, query.title) {
+        case ("60031232", "神秘河"):
+            return .ready(.init(score: 7.9, votes: 539611, verified: true, imdbID: "tt0327056"))
         case ("123", "Arrival"):
             return .ready(.init(score: 8.1, votes: 825_300, verified: true, imdbID: "tt2543164", matchedTitle: "Arrival", matchedYear: 2016))
         case ("456", "疑犯追踪"):
@@ -221,6 +227,46 @@ struct NetflixPosterTests {
             """, baseURL: URL(string: "https://\(host)\(path)"))
         try await wait(view, "document.readyState === 'complete' && document.querySelector('main')")
         return (view, bridge, resolver)
+    }
+
+    @Test("Localized billboards extract the movie year, preserve title boundaries and reject conflicting IDs")
+    func localizedBillboards() async throws {
+        let (view, _, resolver) = try await page("""
+            <section data-uia="billboard" aria-label="精选内容：《神秘河流》，电影">
+              <div data-uia="attributes-elements">电影 · 剧情片 · 2003 · 2小时 17分钟 · 16+</div>
+              <div data-uia="billboard-actions"><button data-title-id="101" data-videoid="202">播放</button></div>
+            </section>
+            <section data-uia="billboard" aria-label="精選內容：《神秘河》，《神秘河》，電影">
+              <span data-uia="attributes-elements">電影</span>
+              <div data-uia="attributes-elements"><bdi>\u{2068}2003\u{2069}</bdi><div>2小時 17分鐘</div></div>
+              <div data-uia="billboard-actions"><a href="/watch/60031232">播放</a><a href="?jbv=60031232">詳情</a></div>
+            </section>
+            """)
+        try await wait(view, "badges.length === 2 && badges[0].dataset.state === 'unavailable' && badges[1].textContent.includes('7.9')")
+        let queries = await resolver.queries
+        #expect(queries.contains(.init(id: "", title: "神秘河流", year: 2003, type: "movie")))
+        #expect(queries.contains(.init(id: "60031232", title: "神秘河", year: 2003, type: "movie")))
+    }
+
+    @Test("A late detail match repairs an ID-less banner through the local cache without a reload")
+    func recheckBillboard() async throws {
+        let (view, _, resolver) = try await page("""
+            <section data-uia="billboard" aria-label="精选内容：《神秘河》">
+              <div data-uia="attributes-elements"><span>电影</span><span>2003</span><span>2小时 17分钟</span></div>
+              <div data-uia="billboard-actions"><button>播放</button><button>详情</button></div>
+            </section>
+            """)
+        try await wait(view, "badge?.dataset.state === 'unavailable'")
+        _ = try await view.callAsyncJavaScript("""
+            document.body.insertAdjacentHTML('beforeend', `
+              <div class="previewModal--wrapper detail-modal" data-videoid="60031232">
+                <div class="previewModal--info"><h1>神秘河</h1></div>
+              </div>`);
+            """, contentWorld: .page)
+        try await wait(view, "badges.length === 2 && [...badges].every(b => b.dataset.imdbId === 'tt0327056')")
+        _ = try await view.callAsyncJavaScript("document.querySelector('.detail-modal').remove()", contentWorld: .page)
+        try await wait(view, "badges.length === 1 && badge.dataset.verified === 'true' && badge.textContent.includes('7.9')")
+        #expect(await resolver.ids == ["", "60031232"])
     }
 
     @Test("Billboards and hover previews upgrade only the right poster when titles are identical")

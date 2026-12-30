@@ -69,7 +69,10 @@
   function uniqueID(container) {
     const ids = new Set();
     for (const element of container.querySelectorAll(idSelector + ',' + links)) {
-      if (nodeID(element)) ids.add(nodeID(element));
+      for (const name of idAttributes) {
+        const value = element.getAttribute(name);
+        if (validID(value)) ids.add(value);
+      }
       if (element.matches(links)) {
         const id = urlID(netflixURL(element));
         if (id) ids.add(id);
@@ -79,11 +82,13 @@
   }
 
   function billboardTitle(text) {
-    const title = text.replace(/^(?:featured content|精选内容|精選內容)\s*[:：]\s*/i, '')
-      .replace(/^《(.*)》$/, '$1')
-      .replace(/(?:[,，]\s*(?:film|movie|show|series|limited series|(?:season|part) \d+|第\s*\d+\s*[季部]|限定[剧劇]|迷你[剧劇]))+$/i, '');
-    const parts = title.split(/\s*[,，]\s*/);
-    return parts.length === 2 && parts[0] === parts[1] ? parts[0] : title;
+    const unquote = value => value.replace(/^《([^《》]+)》$/, '$1').trim();
+    const label = text.replace(/^(?:featured content|精选内容|精選內容)\s*[:：]\s*/i, '');
+    const suffix = /(?:[,，]\s*(?:film|movie|show|series|limited series|(?:season|part) \d+|[电電]影|影片|[剧劇]集|影集|[节節]目|第\s*\d+\s*[季部]|限定[剧劇]|迷你[剧劇]))+$/i;
+    const title = unquote(unquote(label).replace(suffix, ''));
+    const parts = title.split(/\s*[,，]\s*/).map(unquote);
+    return parts.length === 2 && parts[0].normalize('NFKC').toLowerCase() === parts[1].normalize('NFKC').toLowerCase()
+      ? parts[0] : title;
   }
 
   function featureInfo(root) {
@@ -99,15 +104,23 @@
     const focused = !featured && hover?.title === title && hover.root.isConnected && cardInfo(hover.root)?.id === hover.id ? hover : null;
     const routeID = root.classList.contains('detail-modal') && urlID(new URL(location.href));
     const id = nodeID(root) || routeID || focused?.id || uniqueID(root);
-    const fields = Array.from(root.querySelectorAll('[data-uia="attributes-elements"] :is(span, li)'), el => el.textContent.trim());
-    const info = text('[data-uia="makeover-metadata"]') || text('[data-uia="videoMetadata--container"]');
-    const format = [fields.join(' ') || text('[data-uia="attributes-elements"]'),
-      text('[data-uia="makeover-content-type-genre"]'), info].join(' ');
+    // Attribute rows may use separate elements, bare text or directional marks
+    // around the year. Preserve boundaries between the year and the runtime.
+    const clean = value => value.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+    const fields = [];
+    for (const attributes of root.querySelectorAll('[data-uia="attributes-elements"]')) {
+      const nodes = document.createTreeWalker(attributes, NodeFilter.SHOW_TEXT);
+      while (nodes.nextNode()) fields.push(clean(nodes.currentNode.data));
+    }
+    const info = clean(text('[data-uia="makeover-metadata"]') || text('[data-uia="videoMetadata--container"]'));
+    const metadata = [...fields, info].join(' ');
+    const format = metadata + ' ' + text('[data-uia="makeover-content-type-genre"]');
     const episode = !!focused?.episode && focused.id === id;
     const tv = episode || root.querySelector('[data-uia="episode-selector"]') ||
       /\b(series|show|seasons?|episodes?|parts?|volumes?|S\d+:E\d+)\b|[节節]目|限定[剧劇]|\d+\s*[季集]/i.test(format);
     const movie = /\b(movie|film)\b|[电電]影|影片|\d+\s*(?:h(?:ours?)?|m(?:ins?)?\b|小?[时時]|分[钟鐘])/i.test(format);
-    const year = fields.find(field => /^(19|20)\d{2}$/.test(field)) || info.match(/\b(?:19|20)\d{2}\b/)?.[0];
+    const year = fields.find(field => /^(19|20)\d{2}$/.test(field)) ||
+      metadata.match(/(?:^|\D)((?:19|20)\d{2})(?!\d)/)?.[1];
     return { kind: featured ? 'billboard' : 'preview', host, inline: featured || !!detail,
       id, title, episode, type: tv ? 'tv' : movie ? 'movie' : undefined, year };
   }
@@ -289,6 +302,17 @@
     }
   }
 
+  // A card or the toolbar may learn the identity after the banner was painted.
+  // Re-read the local cache only. Never borrow an ID just because a modal opened.
+  function recheckBillboards(source) {
+    for (const record of records.values()) {
+      const entry = record.paint;
+      if (record.info?.kind !== 'billboard' || !entry || entry.q.id || entry.result?.verified) continue;
+      if (source && entry.q.title !== source.q.title && entry.result?.imdbID !== source.result.imdbID) continue;
+      entry.checked = false;
+    }
+  }
+
   async function lookup(entry, epoch) {
     activeRequests++;
     entry.busy = true;
@@ -299,6 +323,7 @@
     if (epoch === generation) {
       entry.busy = false;
       remember(entry, result);
+      if (entry.q.id && result?.verified) recheckBillboards(entry);
     }
     schedule();
   }
@@ -307,7 +332,7 @@
     clearTimeout(wakeup);
     const ordered = [...items].sort((a, b) => b.priority - a.priority);
     if (!readingCache) {
-      const batch = ordered.filter(item => !item.checked).slice(0, 64);
+      const batch = ordered.filter(item => !item.checked && !item.busy).slice(0, 64);
       if (batch.length) cached(batch, generation);
     }
     let deadline = Infinity;
@@ -473,6 +498,7 @@
     if (active === browsing) {
       if (active && lastURL !== location.href) {
         lastURL = location.href;
+        recheckBillboards();
         for (const item of records.values()) if (item.root.matches(preview)) item.dirty = true;
         schedule();
       }

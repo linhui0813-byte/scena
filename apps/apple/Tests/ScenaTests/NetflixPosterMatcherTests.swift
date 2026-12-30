@@ -54,6 +54,26 @@ struct NetflixPosterMatcherTests {
         #expect(resolve("North End (UK)", [row("North End", people: two)], tv: true) == nil)
     }
 
+    @Test("Chinese billboards without an ID accept only a unique movie in the exact year across scripts")
+    func localizedBillboard() {
+        let film = row("Mystic River", year: 2003, id: "tt0327056")
+        let query = NetflixPosterQuery(id: "", title: "神秘河流", year: 2003, type: "movie")
+        let match = NetflixPosterMatcher.match([film], for: query, metadata: nil)
+        #expect(match?.candidate.id == "tt0327056" && match?.verified == false)
+        let other = row("Different", year: 2003)
+        #expect(NetflixPosterMatcher.match([film, other], for: query, metadata: nil) == nil)
+        #expect(NetflixPosterMatcher.match([row("Different", year: 2004)], for: query, metadata: nil) == nil)
+        #expect(NetflixPosterMatcher.match([row("Different", year: 2003, tv: true)], for: query, metadata: nil) == nil)
+        #expect(NetflixPosterMatcher.match([row("其他电影", year: 2003)], for: query, metadata: nil) == nil)
+        for missing in [
+            NetflixPosterQuery(id: "", title: "神秘河", type: "movie"),
+            .init(id: "", title: "神秘河", year: 2003),
+            .init(id: "", title: "Other title", year: 2003, type: "movie")
+        ] {
+            #expect(NetflixPosterMatcher.match([film], for: missing, metadata: nil) == nil)
+        }
+    }
+
     @Test("A page for another title cannot lend a name or credits")
     func conflictingID() {
         let query = NetflixPosterQuery(id: "765", title: "海")

@@ -23,6 +23,8 @@ private actor PosterSuggestions: IMDbSuggestionClientProtocol {
             throw error
         }
         switch query {
+        case "神秘河", "神秘河流", "Mystic River":
+            return [.init(id: "tt0327056", title: "Mystic River", year: 2003, qid: "movie", rank: 201)]
         case "Example":
             return [.init(id: "tt1160419", title: "Example", year: 2021, qid: "movie", rank: 8)]
         case "Dune":
@@ -62,7 +64,8 @@ struct NetflixPosterResolverTests {
         if withIndex {
             let gzURL = directory.appendingPathComponent("ratings.tsv.gz")
             let gzip = try #require(gzopen(gzURL.path, "wb"))
-            let rows = Array("tconst\taverageRating\tnumVotes\ntt1160419\t8.0\t900000\ntt11126994\t9.0\t458700\n".utf8)
+            let rows = Array(("tconst\taverageRating\tnumVotes\ntt1160419\t8.0\t900000\ntt11126994\t9.0\t458700\n"
+                + "tt0327056\t7.9\t539611\n").utf8)
             let written = rows.withUnsafeBytes { gzwrite(gzip, $0.baseAddress, UInt32($0.count)) }
             gzclose(gzip)
             try #require(written == rows.count)
@@ -151,6 +154,40 @@ struct NetflixPosterResolverTests {
         let rating = await resolver.lookup(id: "1", title: "沙丘", year: 2021, type: "movie")
         #expect(rating?.score == 8)
         #expect(await client.queries.isEmpty)
+    }
+
+    @Test("Mystic River displays before Details and is verified when the same title gains a Netflix ID")
+    func localizedBillboard() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let service = try makeService()
+        let resolver = NetflixPosterRatings(service: service) { id in
+            #expect(id == "60031232")
+            return .init(title: "Mystic River", year: 2003, type: "movie", id: id)
+        }
+        let banner = NetflixPosterQuery(id: "", title: "神秘河", year: 2003, type: "movie")
+        let first = await resolver.result(for: banner)
+        #expect(first == .ready(.init(score: 7.9, votes: 539611, verified: false, imdbID: "tt0327056",
+                                      matchedTitle: "Mystic River", matchedYear: 2003)))
+        let detail = await resolver.lookup(id: "60031232", title: "神秘河", year: 2003, type: "movie")
+        #expect(detail?.verified == true && detail?.imdbID == "tt0327056")
+        let hits = await resolver.cached([banner, .init(id: "", title: "神秘河", year: 2010, type: "movie")])
+        #expect(hits[0] == detail && hits[1] == nil)
+        #expect(await client.queries == ["神秘河", "Mystic River"])
+    }
+
+    @Test("A new toolbar match supersedes a cached banner miss without repeating the search")
+    func newToolbarMatch() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let service = try makeService()
+        let resolver = NetflixPosterRatings(service: service)
+        let banner = NetflixPosterQuery(id: "", title: "沙丘", year: 2021, type: "movie")
+        #expect(await resolver.result(for: banner) == .unavailable)
+        let cache = await service.cacheStore
+        cache.saveIDMap(normKey: "movie|沙丘|2021", imdbID: "tt1160419", source: "imdb_suggest",
+                        confidence: 0.9, ttlSeconds: 3600)
+        let updated = await resolver.cached([banner])
+        #expect(updated[0]?.imdbID == "tt1160419")
+        #expect(await client.queries == ["沙丘"])
     }
 
     @Test("A missing IMDb index suppresses all poster network requests")

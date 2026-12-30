@@ -221,8 +221,11 @@ public actor NetflixPosterRatings {
                              stale: entry.expires <= now())
             }
         }
-        if let found = recent[query], found.expires > now() { return found.value }
-        return sharedMapping(title: query.title, year: query.year, type: query.type)
+        // Opening Details may have populated the toolbar map after an ID-less
+        // banner missed. A cached miss must not hide that new evidence.
+        let found = recent[query].flatMap { $0.expires > now() ? $0.value : nil }
+        if let found, found != .unavailable { return found }
+        return sharedMapping(title: query.title, year: query.year, type: query.type) ?? found
     }
 
     private func sharedMapping(title: String, year: Int?, type: String?) -> NetflixPosterOutcome? {
