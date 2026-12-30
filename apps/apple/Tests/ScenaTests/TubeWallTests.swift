@@ -467,4 +467,129 @@ struct TubeWallTests {
         let scanned = WallStageController.scanFavoriteVideoURLsOffMain(in: dir).map(\.lastPathComponent)
         #expect(scanned == ["a.mp4", "b.mov", "c.m4v"])
     }
+
+    @Test("X-12: Favorites path defaults to ~/Movies/Scena/Favorites with populated legacy fallback and override precedence")
+    @MainActor
+    func favoritesPathMigrationAndFallback() throws {
+        let fm = FileManager.default
+        let fakeHome = fm.temporaryDirectory
+            .appendingPathComponent("scena-x12-home-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: fakeHome) }
+        try fm.createDirectory(at: fakeHome, withIntermediateDirectories: true)
+
+        let preferredRoot = fakeHome.appendingPathComponent("Movies/Scena", isDirectory: true).standardizedFileURL
+        let preferredFavs = preferredRoot.appendingPathComponent("Favorites", isDirectory: true).standardizedFileURL
+        let legacyRoot = fakeHome.appendingPathComponent("Movies/WallTube", isDirectory: true).standardizedFileURL
+        let legacyFavs = legacyRoot.appendingPathComponent("Favorites", isDirectory: true).standardizedFileURL
+        let customFavs = fakeHome.appendingPathComponent("CustomFavs", isDirectory: true).standardizedFileURL
+
+        // 1. Fresh install -> ~/Movies/Scena/Favorites
+        #expect(FavoritesStore.resolveDefaultRootDirectory(homeDirectory: fakeHome).standardizedFileURL == preferredRoot)
+
+        // 2. Legacy folder exists with only hidden file -> still ~/Movies/Scena/Favorites
+        try fm.createDirectory(at: legacyFavs, withIntermediateDirectories: true)
+        try Data("hidden".utf8).write(to: legacyFavs.appendingPathComponent(".DS_Store"))
+        #expect(FavoritesStore.resolveDefaultRootDirectory(homeDirectory: fakeHome).standardizedFileURL == preferredRoot)
+
+        // 3. Legacy folder populated while Scena/Favorites missing -> falls back to ~/Movies/WallTube/Favorites
+        try Data("video".utf8).write(to: legacyFavs.appendingPathComponent("legacy.mp4"))
+        #expect(FavoritesStore.resolveDefaultRootDirectory(homeDirectory: fakeHome).standardizedFileURL == legacyRoot)
+
+        // 4. Empty Scena/Favorites directory still falls back to populated legacy folder.
+        try fm.createDirectory(at: preferredFavs, withIntermediateDirectories: true)
+        #expect(FavoritesStore.resolveDefaultRootDirectory(homeDirectory: fakeHome).standardizedFileURL == legacyRoot)
+
+        // 5. Explicit override always wins even when legacy folder is populated.
+        #expect(
+            FavoritesStore.resolveDefaultRootDirectory(
+                homeDirectory: fakeHome,
+                explicitFavoritesDirOverride: customFavs.path
+            ).standardizedFileURL == customFavs
+        )
+
+        // 6. Both populated -> prefers ~/Movies/Scena/Favorites.
+        try Data("video".utf8).write(to: preferredFavs.appendingPathComponent("new.mp4"))
+        #expect(FavoritesStore.resolveDefaultRootDirectory(homeDirectory: fakeHome).standardizedFileURL == preferredRoot)
+
+        // 7. WallStageController loadSettings respects unflagged legacy default vs explicit override.
+        try fm.removeItem(at: preferredFavs.appendingPathComponent("new.mp4"))
+        let supportDir = fakeHome.appendingPathComponent("Support", isDirectory: true)
+        try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
+        let settingsDir = supportDir.appendingPathComponent("plugin-settings", isDirectory: true)
+        let context = PluginHostContext(
+            pluginID: TubeWallPlugin.pluginID,
+            settingsDirectoryURL: settingsDir,
+            snapshotProvider: { PlaybackSnapshot() },
+            actions: PluginHostActions()
+        )
+        let settingsStore = context.settingsStore
+
+        // Persist an old unflagged legacy default path: with populated legacy folder, it resolves to legacy.
+        let legacyJSON = """
+        {
+          "layoutStyle": "stageRail",
+          "directorMode": "smartHeat",
+          "sourceMode": "libraryFolders",
+          "minHoldSec": 12,
+          "maxHoldSec": 35,
+          "cooldownSec": 35,
+          "preCueEnabled": true,
+          "audioCrossfadeEnabled": false,
+          "styleDriftEnabled": false,
+          "randomIntervalSec": 18,
+          "favoritesDirPath": "\(legacyFavs.path)",
+          "manualFolderPaths": [],
+          "globalMuted": true,
+          "knownCollections": ["Highlights"]
+        }
+        """
+        try fm.createDirectory(at: settingsStore.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(legacyJSON.utf8).write(to: settingsStore.fileURL)
+
+        let controllerLegacy = WallStageController(
+            favoritesRootDirectory: preferredRoot,
+            tasteProfileURL: supportDir.appendingPathComponent("taste.json"),
+            feedSupportDirectory: supportDir,
+            hasInjectedFavoritesRoot: false,
+            launchdPlistURL: supportDir.appendingPathComponent("test.plist"),
+            allowLaunchctl: false
+        )
+        defer { controllerLegacy.detach() }
+        controllerLegacy.defaultHomeDirectory = fakeHome
+        controllerLegacy.attach(context: context)
+        #expect(controllerLegacy.favoritesStore.favoritesDirectory.standardizedFileURL == legacyFavs)
+        #expect(controllerLegacy.favoritesDirPath == legacyFavs.path)
+
+        // Removing the legacy video migrates unflagged legacy default forward to ~/Movies/Scena/Favorites.
+        try fm.removeItem(at: legacyFavs.appendingPathComponent("legacy.mp4"))
+        let controllerMigrated = WallStageController(
+            favoritesRootDirectory: legacyRoot,
+            tasteProfileURL: supportDir.appendingPathComponent("taste.json"),
+            feedSupportDirectory: supportDir,
+            hasInjectedFavoritesRoot: false,
+            launchdPlistURL: supportDir.appendingPathComponent("test.plist"),
+            allowLaunchctl: false
+        )
+        defer { controllerMigrated.detach() }
+        controllerMigrated.defaultHomeDirectory = fakeHome
+        controllerMigrated.attach(context: context)
+        #expect(controllerMigrated.favoritesStore.favoritesDirectory.standardizedFileURL == preferredFavs)
+        #expect(controllerMigrated.favoritesDirPath == preferredFavs.path)
+
+        // Explicit override (even back to an empty WallTube/Favorites) is persisted and honored.
+        controllerMigrated.updateFavoritesDirectory(legacyFavs)
+        let controllerOverride = WallStageController(
+            favoritesRootDirectory: preferredRoot,
+            tasteProfileURL: supportDir.appendingPathComponent("taste.json"),
+            feedSupportDirectory: supportDir,
+            hasInjectedFavoritesRoot: false,
+            launchdPlistURL: supportDir.appendingPathComponent("test.plist"),
+            allowLaunchctl: false
+        )
+        defer { controllerOverride.detach() }
+        controllerOverride.defaultHomeDirectory = fakeHome
+        controllerOverride.attach(context: context)
+        #expect(controllerOverride.favoritesStore.favoritesDirectory.standardizedFileURL == legacyFavs)
+        #expect(controllerOverride.favoritesDirPath == legacyFavs.path)
+    }
 }

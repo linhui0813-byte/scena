@@ -18,14 +18,68 @@ public final class FavoritesStore {
     static let maxCanonicalCacheEntries = 512
     private var didFailCorruptLoadWithoutBackup: Bool = false
 
+    public static let preferredDefaultFavoritesDirectoryPath = "~/Movies/Scena/Favorites"
+
+    public static func preferredDefaultRootDirectory(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL {
+        homeDirectory
+            .appendingPathComponent("Movies", isDirectory: true)
+            .appendingPathComponent("Scena", isDirectory: true)
+    }
+
+    public static func legacyRootDirectory(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL {
+        homeDirectory
+            .appendingPathComponent("Movies", isDirectory: true)
+            .appendingPathComponent("WallTube", isDirectory: true)
+    }
+
+    public static func resolveDefaultRootDirectory(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        explicitFavoritesDirOverride: String? = nil,
+        fileManager: FileManager = .default
+    ) -> URL {
+        let trimmedOverride = explicitFavoritesDirOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedOverride.isEmpty {
+            let expanded = (trimmedOverride as NSString).expandingTildeInPath
+            let chosenURL = URL(fileURLWithPath: expanded, isDirectory: true).standardizedFileURL
+            return chosenURL.lastPathComponent == "Favorites"
+                ? chosenURL.deletingLastPathComponent()
+                : chosenURL
+        }
+        let preferred = preferredDefaultRootDirectory(homeDirectory: homeDirectory)
+        let preferredFavorites = preferred.appendingPathComponent("Favorites", isDirectory: true)
+        let legacy = legacyRootDirectory(homeDirectory: homeDirectory)
+        let legacyFavorites = legacy.appendingPathComponent("Favorites", isDirectory: true)
+        if !directoryHasVisibleFiles(preferredFavorites, fileManager: fileManager)
+            && directoryHasVisibleFiles(legacyFavorites, fileManager: fileManager) {
+            return legacy
+        }
+        return preferred
+    }
+
+    private static func directoryHasVisibleFiles(_ url: URL, fileManager: FileManager) -> Bool {
+        var isDir: ObjCBool = false
+        guard fileManager.fileExists(atPath: url.path, isDirectory: &isDir),
+              isDir.boolValue,
+              let entries = try? fileManager.contentsOfDirectory(
+                  at: url,
+                  includingPropertiesForKeys: [.isRegularFileKey],
+                  options: [.skipsHiddenFiles]
+              ) else {
+            return false
+        }
+        return !entries.isEmpty
+    }
+
     public static func defaultRootDirectory() -> URL {
         if let override = ProcessInfo.processInfo.environment["SCENA_SUPPORT_DIR"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
                 .appendingPathComponent("WallTube", isDirectory: true)
         }
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Movies", isDirectory: true)
-            .appendingPathComponent("WallTube", isDirectory: true)
+        return resolveDefaultRootDirectory()
     }
 
     public static func canonicalKey(for url: URL) -> String {

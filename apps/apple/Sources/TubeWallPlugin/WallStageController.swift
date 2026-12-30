@@ -89,6 +89,7 @@ private struct TubeWallPersistedSettings: Codable {
     var styleDriftEnabled: Bool
     var randomIntervalSec: Double
     var favoritesDirPath: String
+    var hasExplicitFavoritesDirOverride: Bool?
     var manualFolderPaths: [String]
     var globalMuted: Bool
     var knownCollections: [String]
@@ -148,7 +149,7 @@ public final class WallStageController {
     public var styleDriftEnabled: Bool = false
     public var randomIntervalSec: Double = 18
     public var globalMuted: Bool = true
-    public var favoritesDirPath: String = ScenaTokens.Defaults.tubeWallFavoritesDir
+    public var favoritesDirPath: String = FavoritesStore.preferredDefaultFavoritesDirectoryPath
     public var chromeOpacity: Double = ScenaTokens.Opacity.chromeVisible
     public var isControlsPinned: Bool = false
     public var isControlsHovered: Bool = false
@@ -213,6 +214,8 @@ public final class WallStageController {
     public var liveTileCount: Int { tilesByID.count }
 
     private let hasInjectedFavoritesRoot: Bool
+    private var hasExplicitFavoritesDirOverride: Bool = false
+    var defaultHomeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
     private let scheduler = DirectorScheduler()
     private var watchTracker = TubeWallWatchTracker()
     private var tilesByID: [String: WallTileController] = [:]
@@ -542,12 +545,14 @@ public final class WallStageController {
     public func updateFavoritesDirectory(_ url: URL) {
         let previousStore = favoritesStore
         let previousFavoritesDirPath = favoritesDirPath
+        let previousHasExplicitOverride = hasExplicitFavoritesDirOverride
         let previousRoot = previousStore.rootDirectory
         let chosenURL = url.standardizedFileURL
         let rootURL = chosenURL.lastPathComponent == "Favorites"
             ? chosenURL.deletingLastPathComponent()
             : chosenURL
         dismissUndoToast()
+        hasExplicitFavoritesDirOverride = true
         favoritesStore = FavoritesStore(rootDirectory: rootURL, favoritesDirectory: chosenURL)
         favoritesDirPath = favoritesStore.favoritesDirectory.path
         persistSettings()
@@ -561,6 +566,7 @@ public final class WallStageController {
                 if outcome != .succeeded {
                     favoritesStore = previousStore
                     favoritesDirPath = previousFavoritesDirPath
+                    hasExplicitFavoritesDirOverride = previousHasExplicitOverride
                     if outcome == .failedUnloaded {
                         feedsDoc.scheduleEnabled = false
                         try? feedConfigStore.save(feedsDoc)
@@ -581,6 +587,7 @@ public final class WallStageController {
                         guard let self, self.favoritesStore.rootDirectory == rootURL else { return }
                         self.favoritesStore = previousStore
                         self.favoritesDirPath = previousFavoritesDirPath
+                        self.hasExplicitFavoritesDirOverride = previousHasExplicitOverride
                         if kind == .failedUnloaded {
                             self.feedsDoc.scheduleEnabled = false
                             try? self.feedConfigStore.save(self.feedsDoc)
@@ -2149,6 +2156,29 @@ public final class WallStageController {
         }
     }
 
+    static func isExplicitFavoritesDirOverride(
+        savedPath: String,
+        savedExplicitFlag: Bool?,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        let trimmed = savedPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if let savedExplicitFlag {
+            return savedExplicitFlag
+        }
+        let expanded = URL(
+            fileURLWithPath: (trimmed as NSString).expandingTildeInPath,
+            isDirectory: true
+        ).standardizedFileURL
+        let legacyDefault = FavoritesStore.legacyRootDirectory(homeDirectory: homeDirectory)
+            .appendingPathComponent("Favorites", isDirectory: true)
+            .standardizedFileURL
+        let preferredDefault = FavoritesStore.preferredDefaultRootDirectory(homeDirectory: homeDirectory)
+            .appendingPathComponent("Favorites", isDirectory: true)
+            .standardizedFileURL
+        return expanded != legacyDefault && expanded != preferredDefault
+    }
+
     private func loadSettings() {
         guard let saved = settingsStore?.load(TubeWallPersistedSettings.self) else { return }
         layoutStyle = saved.layoutStyle
@@ -2161,16 +2191,30 @@ public final class WallStageController {
         audioCrossfadeEnabled = saved.audioCrossfadeEnabled
         styleDriftEnabled = saved.styleDriftEnabled
         randomIntervalSec = saved.randomIntervalSec
-        favoritesDirPath = saved.favoritesDirPath
-        if !hasInjectedFavoritesRoot, !saved.favoritesDirPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let chosenURL = URL(fileURLWithPath: saved.favoritesDirPath, isDirectory: true).standardizedFileURL
-            if chosenURL != favoritesStore.favoritesDirectory {
-                let rootURL = chosenURL.lastPathComponent == "Favorites"
-                    ? chosenURL.deletingLastPathComponent()
-                    : chosenURL
-                favoritesStore = FavoritesStore(rootDirectory: rootURL, favoritesDirectory: chosenURL)
+        if !hasInjectedFavoritesRoot {
+            let trimmedSavedFav = saved.favoritesDirPath.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isExplicit = Self.isExplicitFavoritesDirOverride(
+                savedPath: trimmedSavedFav,
+                savedExplicitFlag: saved.hasExplicitFavoritesDirOverride,
+                homeDirectory: defaultHomeDirectory
+            )
+            hasExplicitFavoritesDirOverride = isExplicit
+            let resolvedURL: URL
+            if isExplicit, !trimmedSavedFav.isEmpty {
+                let expanded = (trimmedSavedFav as NSString).expandingTildeInPath
+                resolvedURL = URL(fileURLWithPath: expanded, isDirectory: true).standardizedFileURL
+            } else {
+                let resolvedRoot = FavoritesStore.resolveDefaultRootDirectory(homeDirectory: defaultHomeDirectory)
+                resolvedURL = resolvedRoot.appendingPathComponent("Favorites", isDirectory: true).standardizedFileURL
+            }
+            if resolvedURL != favoritesStore.favoritesDirectory {
+                let rootURL = resolvedURL.lastPathComponent == "Favorites"
+                    ? resolvedURL.deletingLastPathComponent()
+                    : resolvedURL
+                favoritesStore = FavoritesStore(rootDirectory: rootURL, favoritesDirectory: resolvedURL)
             }
         }
+        favoritesDirPath = favoritesStore.favoritesDirectory.path
         manualFolderURLs = saved.manualFolderPaths
             .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
@@ -2192,6 +2236,7 @@ public final class WallStageController {
             styleDriftEnabled: styleDriftEnabled,
             randomIntervalSec: randomIntervalSec,
             favoritesDirPath: favoritesDirPath,
+            hasExplicitFavoritesDirOverride: hasExplicitFavoritesDirOverride,
             manualFolderPaths: manualFolderURLs.map(\.path),
             globalMuted: globalMuted,
             knownCollections: knownCollections,

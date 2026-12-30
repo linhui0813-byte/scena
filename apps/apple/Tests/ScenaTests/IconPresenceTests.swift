@@ -656,4 +656,93 @@ struct IconPresenceTests {
         controller.handleWindowWillClose(windowID: mainID, hadFullScreenStyle: false, windows: [mainWin])
         #expect(controller.currentPolicy.motionSuppressed == systemSuppressed)
     }
+
+    @Test("B-06: Hiding menu bar icon skips tray frame rendering and trayIconState writes while Dock keeps animating")
+    @MainActor
+    func zeroTrayUpdatesWhenMenuBarIconHidden() async throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scena-icon-hidden-tray-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let suiteName = "scena-icon-hidden-tray-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let app = AppModel(arguments: ["scena"], appSupportDir: tmp, userDefaults: defaults)
+        app.showMenuBarIcon = false
+        app.dockAnimationEnabled = true
+        let desc = WebChannelCatalog.netflix
+        let _ = app.webChannelPool.webView(for: desc, pluginDirectoryURL: nil)
+        defer { app.webChannelPool.releaseAllSessions() }
+        app.webChannelPool.playbackStateProbe = { _ in .playing }
+        app.webChannelPool.audibleMediaProbe = { _ in true }
+        app.webChannelPool.markChannelActive(desc.id)
+        app.webChannelPool.handleMediaScriptMessage([
+            "event": "playing",
+            "playing": true,
+            "audible": true
+        ], for: desc.id)
+
+        let controller = ScenaIconPresenceController(resourcesURL: repoResourcesURL())
+        defer { controller.teardown() }
+
+        let trayImageDidMutate = OSAllocatedUnfairLock(initialState: false)
+        let trayMetaDidMutate = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = controller.trayIconState.trayImage
+        } onChange: {
+            trayImageDidMutate.withLock { $0 = true }
+        }
+        withObservationTracking {
+            _ = controller.trayIconState.isPlaying
+            _ = controller.trayIconState.statusText
+        } onChange: {
+            trayMetaDidMutate.withLock { $0 = true }
+        }
+
+        let _ = NSApplication.shared
+        controller.start(appModel: app)
+        controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+
+        var seenDockIDs: Set<ObjectIdentifier> = []
+        if let initialDock = controller.currentDockImage {
+            seenDockIDs.insert(ObjectIdentifier(initialDock))
+        }
+        for _ in 0..<40 {
+            if let dock = controller.currentDockImage {
+                seenDockIDs.insert(ObjectIdentifier(dock))
+            }
+            if seenDockIDs.count >= 4 {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        #expect(seenDockIDs.count >= 4)
+        #expect(!controller.hasLoadedTrayFrames)
+        #expect(controller.currentTrayImage == nil)
+        #expect(!trayImageDidMutate.withLock { $0 })
+        #expect(!trayMetaDidMutate.withLock { $0 })
+
+        // Re-enabling menu bar icon mid-playback lazily loads tray frames and catches up cleanly.
+        app.showMenuBarIcon = true
+        controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+        #expect(controller.hasLoadedTrayFrames)
+        #expect(controller.currentTrayImage != nil)
+        #expect(controller.trayIconState.isPlaying)
+        #expect(controller.trayIconState.statusText == ScenaLocalized.statusPlaying)
+
+        // Static/idle ticks with Dock animation disabled produce zero redundant trayImage writes.
+        app.dockAnimationEnabled = false
+        controller.reconcile(isPlaying: false, reduceMotion: true, lowPowerMode: false)
+        let staticWriteFlag = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = controller.trayIconState.trayImage
+        } onChange: {
+            staticWriteFlag.withLock { $0 = true }
+        }
+        controller.reconcile(isPlaying: false, reduceMotion: true, lowPowerMode: false)
+        controller.reconcile(isPlaying: true, reduceMotion: true, lowPowerMode: false)
+        #expect(!staticWriteFlag.withLock { $0 })
+    }
 }

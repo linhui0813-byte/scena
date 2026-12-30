@@ -196,6 +196,10 @@ public final class ScenaIconRenderer {
         dockFramesCache != nil || trayFramesCache != nil
     }
 
+    public var hasLoadedTrayFrames: Bool {
+        trayFramesCache != nil || trayCGFramesCache != nil
+    }
+
     public init(resourcesURL: URL? = ScenaIconRenderer.defaultResourcesURL()) {
         self.resourcesURL = resourcesURL
     }
@@ -316,22 +320,22 @@ public final class ScenaIconRenderer {
         return Self.sliceFrames(from: cg, frameCount: IconPresencePolicy.frameCount)
     }
 
-    /// Single-pass lazy decode that slices the strip, builds Dock & Tray frame arrays,
+    /// Single-pass lazy decode that slices the strip, builds only the requested Dock and/or Tray frame arrays,
     /// and immediately drops the raw sprite strip & intermediate slice references.
-    private func renderAllFramesIfNeeded() {
-        if dockCGFramesCache != nil && trayCGFramesCache != nil {
-            return
-        }
+    public func preloadFrames(includeDock: Bool, includeTray: Bool) {
+        let needsDock = includeDock && dockCGFramesCache == nil
+        let needsTray = includeTray && trayCGFramesCache == nil
+        guard needsDock || needsTray else { return }
         let slices = slicedFrames()
         guard !slices.isEmpty else {
-            dockCGFramesCache = []
-            trayCGFramesCache = []
+            if needsDock { dockCGFramesCache = [] }
+            if needsTray { trayCGFramesCache = [] }
             return
         }
-        if dockCGFramesCache == nil {
+        if needsDock {
             dockCGFramesCache = slices.compactMap { Self.renderDockTileCG(mask: $0) }
         }
-        if trayCGFramesCache == nil {
+        if needsTray {
             trayCGFramesCache = slices.compactMap { Self.renderTrayCG(mask: $0) }
         }
     }
@@ -354,7 +358,7 @@ public final class ScenaIconRenderer {
 
     public func dockCGFrames() -> [CGImage] {
         if let dockCGFramesCache { return dockCGFramesCache }
-        renderAllFramesIfNeeded()
+        preloadFrames(includeDock: true, includeTray: false)
         return dockCGFramesCache ?? []
     }
 
@@ -379,7 +383,7 @@ public final class ScenaIconRenderer {
 
     public func trayCGFrames() -> [CGImage] {
         if let trayCGFramesCache { return trayCGFramesCache }
-        renderAllFramesIfNeeded()
+        preloadFrames(includeDock: false, includeTray: true)
         return trayCGFramesCache ?? []
     }
 
