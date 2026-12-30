@@ -13,6 +13,13 @@ public readonly record struct WallTileFrame(
 
 public readonly record struct HeatmapPoint(double StartSeconds, double EndSeconds, double Value);
 
+public enum WallDirectorDecision
+{
+    Hold,
+    MarkUpNext,
+    SwitchNow,
+}
+
 /// <summary>
 /// Pure WinUI-free geometry, heatmap sampling, pre-cue selection, and 400ms audio crossfade math
 /// ported from macOS <c>WallGeometry.swift</c> for unit-tested Broadcast Video Wall parity.
@@ -23,6 +30,36 @@ public static class WallLayoutHelper
     public const double TargetAspect = 16.0 / 9.0;
     public const int DefaultCrossfadeDurationMs = 400;
     public const int CrossfadeStepMs = 25;
+
+    public static WallDirectorDecision EvaluateDirectorDecision(
+        string mode,
+        double elapsedSeconds,
+        double minHoldSeconds,
+        double maxHoldSeconds,
+        double currentHeat,
+        double pickHeat)
+    {
+        if (string.Equals(mode, "off", StringComparison.OrdinalIgnoreCase) || elapsedSeconds < minHoldSeconds)
+        {
+            return WallDirectorDecision.Hold;
+        }
+        bool isRandom = string.Equals(mode, "randomCruise", StringComparison.OrdinalIgnoreCase);
+        if (isRandom)
+        {
+            if (elapsedSeconds >= maxHoldSeconds) return WallDirectorDecision.SwitchNow;
+            return elapsedSeconds >= maxHoldSeconds - 4.0 ? WallDirectorDecision.MarkUpNext : WallDirectorDecision.Hold;
+        }
+        // Smart Heat switches promptly once elapsed >= minHold and a hotter tile beats current heat + margin.
+        if (pickHeat > currentHeat + 0.05)
+        {
+            return WallDirectorDecision.SwitchNow;
+        }
+        if (elapsedSeconds >= maxHoldSeconds)
+        {
+            return WallDirectorDecision.SwitchNow;
+        }
+        return elapsedSeconds >= maxHoldSeconds - 4.0 ? WallDirectorDecision.MarkUpNext : WallDirectorDecision.Hold;
+    }
 
     public static IReadOnlyList<WallTileFrame> ComputeFrames(
         int count,

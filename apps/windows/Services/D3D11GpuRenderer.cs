@@ -65,6 +65,7 @@ public sealed class D3D11GpuRenderer : IDisposable
     private const int SlotSetMatrixTransform = 34; // IDXGISwapChain2
 
     private readonly object _lock = new();
+    private readonly object _pendingResizeLock = new();
     private IntPtr _device;
     private IntPtr _immediateContext;
     private IntPtr _dxgiFactory;
@@ -72,10 +73,25 @@ public sealed class D3D11GpuRenderer : IDisposable
     private int _swapChainWidth;
     private int _swapChainHeight;
     private float _swapChainScale = 1.0f;
+    private int _pendingResizeWidth;
+    private int _pendingResizeHeight;
+    private float _pendingResizeScale = 1.0f;
+    private bool _hasPendingResize;
     private bool _disposed;
     private bool _deviceLost;
     private long _renderedFrameCount;
     private long _occludedFrameCount;
+
+    public bool HasPendingResize
+    {
+        get
+        {
+            lock (_pendingResizeLock)
+            {
+                return _hasPendingResize;
+            }
+        }
+    }
 
     public IntPtr DeviceHandle
     {
@@ -375,15 +391,50 @@ public sealed class D3D11GpuRenderer : IDisposable
 
     public bool Resize(double logicalWidth, double logicalHeight, double rasterizationScale)
     {
+        if (!IsSwapChainAttached)
+        {
+            return false;
+        }
         double safeScale = double.IsFinite(rasterizationScale) && rasterizationScale > 0 ? rasterizationScale : 1.0;
         var (pxW, pxH) = ClampSwapChainSize(logicalWidth, logicalHeight, safeScale);
-        lock (_lock)
+        float targetScale = (float)safeScale;
+        // Defer ResizeBuffers to the render thread so UI resize never stalls on blocking Present(1, 0).
+        lock (_pendingResizeLock)
         {
-            if (_disposed || _swapChain == IntPtr.Zero)
+            int curW = _hasPendingResize ? _pendingResizeWidth : Volatile.Read(ref _swapChainWidth);
+            int curH = _hasPendingResize ? _pendingResizeHeight : Volatile.Read(ref _swapChainHeight);
+            float curScale = _hasPendingResize ? _pendingResizeScale : Volatile.Read(ref _swapChainScale);
+            if (pxW == curW && pxH == curH && Math.Abs(targetScale - curScale) <= 0.001f)
             {
-                return false;
+                return true;
             }
-            return ResizeSwapChainLocked(pxW, pxH, (float)safeScale);
+            _pendingResizeWidth = pxW;
+            _pendingResizeHeight = pxH;
+            _pendingResizeScale = targetScale;
+            _hasPendingResize = true;
+        }
+        return true;
+    }
+
+    private void ApplyPendingResizeLocked()
+    {
+        int pxW;
+        int pxH;
+        float scale;
+        lock (_pendingResizeLock)
+        {
+            if (!_hasPendingResize)
+            {
+                return;
+            }
+            pxW = _pendingResizeWidth;
+            pxH = _pendingResizeHeight;
+            scale = _pendingResizeScale;
+            _hasPendingResize = false;
+        }
+        if (_swapChain != IntPtr.Zero && !_disposed)
+        {
+            _ = ResizeSwapChainLocked(pxW, pxH, scale);
         }
     }
 
@@ -392,6 +443,11 @@ public sealed class D3D11GpuRenderer : IDisposable
         if (swapChainPanelNativePtr != IntPtr.Zero)
         {
             _ = SetPanelSwapChain(swapChainPanelNativePtr, IntPtr.Zero);
+        }
+
+        lock (_pendingResizeLock)
+        {
+            _hasPendingResize = false;
         }
 
         lock (_lock)
@@ -418,6 +474,12 @@ public sealed class D3D11GpuRenderer : IDisposable
         lock (_lock)
         {
             if (_disposed || _deviceLost || _swapChain == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            ApplyPendingResizeLocked();
+            if (_deviceLost || _swapChain == IntPtr.Zero)
             {
                 return false;
             }

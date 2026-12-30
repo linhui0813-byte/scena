@@ -40,6 +40,11 @@ public sealed partial class MainWindow : Window
     private uint _quitArmGeneration;
     private SmtcService? _smtc;
     private TrayIconService? _trayIcon;
+    private bool _keepAwakeActive;
+
+    private const uint EsContinuous = 0x80000000;
+    private const uint EsSystemRequired = 0x00000001;
+    private const uint EsDisplayRequired = 0x00000002;
 
     public string ActiveTheme { get; private set; } = "dark";
     public MainViewModel ViewModel { get; }
@@ -54,6 +59,9 @@ public sealed partial class MainWindow : Window
     [DllImport("User32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint esFlags);
 
     public MainWindow(AppServices services, LaunchOptions initialOptions)
     {
@@ -81,7 +89,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
-        SizeWindowInDips(1280, 820);
+        RestoreOrSizeWindow();
         ApplyWindowIcon();
         ApplyTheme(_services.Preferences.Current.Theme);
 
@@ -130,8 +138,17 @@ public sealed partial class MainWindow : Window
                 else if (entry.SourceKind == "podcast") OpenPodcasts(resumeTarget: entry.ResumeTarget, resumePositionSeconds: WatchHistoryService.ResolveResumePosition(entry.PositionSeconds, entry.IsCompleted));
                 else OpenChannelByPluginIdOrUrl(entry.SourcePluginID, entry.ResumeTarget);
             }));
+        AppWindow.Changed += (_, args) =>
+        {
+            if (args.DidPresenterChange)
+            {
+                bool isFullscreen = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+                _trayIcon?.SetFullscreenSuspended(isFullscreen);
+            }
+        };
         AppWindow.Closing += (_, args) =>
         {
+            PersistWindowGeometry();
             if (!_forceQuit && _services.Preferences.Current.CloseToTray && _trayIcon?.IsRegistered == true)
             {
                 args.Cancel = true;
@@ -149,6 +166,7 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            UpdateKeepAwake(false);
             CancelQuitArm(hideBanner: false);
             PersistentWebStage.DisposeAllSessions();
             _smtc?.Dispose();
@@ -156,7 +174,13 @@ public sealed partial class MainWindow : Window
             _trayIcon?.Dispose();
             _trayIcon = null;
         };
-        _services.Playback.StateChanged += (_, snap) => DispatcherQueue.TryEnqueue(() => RefreshNowPlayingRow(snap));
+        _services.Playback.StateChanged += (_, snap) =>
+        {
+            bool keepAwake = snap.IsPlaying
+                && snap.SourceKind is PlaybackSourceKind.Cinema or PlaybackSourceKind.VideoWall or PlaybackSourceKind.WebChannel;
+            UpdateKeepAwake(keepAwake);
+            DispatcherQueue.TryEnqueue(() => RefreshNowPlayingRow(snap));
+        };
 
         var settingsAccel = new KeyboardAccelerator
         {
@@ -385,7 +409,7 @@ public sealed partial class MainWindow : Window
             : xmlPath;
         ContentFrame.Navigate(typeof(PodcastsPage), param);
         ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
-        ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "RSS/Atom 与 OPML" : "RSS/Atom & OPML";
+        ViewModel.ActiveSubtitle = LocalizedStrings.Get("nav_rssAtomOpml", "RSS · Atom · OPML");
         UpdateBackButtonState();
     }
 
@@ -506,6 +530,81 @@ public sealed partial class MainWindow : Window
         UpdateBackButtonState();
     }
 
+    private void UpdateKeepAwake(bool active)
+    {
+        if (_keepAwakeActive == active || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        _keepAwakeActive = active;
+        _ = SetThreadExecutionState(active
+            ? (EsContinuous | EsSystemRequired | EsDisplayRequired)
+            : EsContinuous);
+    }
+
+    private void RestoreOrSizeWindow()
+    {
+        var prefs = _services.Preferences.Current;
+        if (prefs.WindowWidth is >= 640 and <= 7680
+            && prefs.WindowHeight is >= 480 and <= 4320)
+        {
+            AppWindow.Resize(new SizeInt32(prefs.WindowWidth.Value, prefs.WindowHeight.Value));
+            if (prefs.WindowX is { } x && prefs.WindowY is { } y)
+            {
+                var pt = new PointInt32(x, y);
+                bool visibleOnDisplay = false;
+                try
+                {
+                    var areas = DisplayArea.FindAll();
+                    for (int i = 0; i < areas.Count; i++)
+                    {
+                        var work = areas[i].WorkArea;
+                        if (pt.X >= work.X - 64 && pt.X < work.X + work.Width - 64
+                            && pt.Y >= work.Y - 16 && pt.Y < work.Y + work.Height - 64)
+                        {
+                            visibleOnDisplay = true;
+                            break;
+                        }
+                    }
+                }
+                catch
+                {
+                    visibleOnDisplay = false;
+                }
+                if (visibleOnDisplay)
+                {
+                    AppWindow.Move(pt);
+                }
+            }
+            return;
+        }
+        SizeWindowInDips(1280, 820);
+    }
+
+    private void PersistWindowGeometry()
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter op || op.State != OverlappedPresenterState.Restored)
+        {
+            return;
+        }
+        var size = AppWindow.Size;
+        var pos = AppWindow.Position;
+        if (size.Width < 640 || size.Height < 480)
+        {
+            return;
+        }
+        _services.Preferences.Update(p =>
+        {
+            p.WindowWidth = size.Width;
+            p.WindowHeight = size.Height;
+            p.WindowX = pos.X;
+            p.WindowY = pos.Y;
+        });
+    }
+
+    public void EvictChannelSession(string pluginId) =>
+        PersistentWebStage.EvictChannel(pluginId);
+
     private void SizeWindowInDips(double dipWidth, double dipHeight)
     {
         IntPtr hwnd = WindowNative.GetWindowHandle(this);
@@ -545,13 +644,26 @@ public sealed partial class MainWindow : Window
 
     private void ShowWebStage(ChannelInfo channel, string? targetUrl)
     {
+        // Pause hidden video stages so they never fight the active WebChannel while leaving audio podcasts alive.
+        if (ContentFrame.Content is Views.CinemaStagePage)
+        {
+            if (_services.CinemaPlayer.State.IsPlaying)
+            {
+                _services.CinemaPlayer.Pause();
+                _services.Playback.ReportPaused(PlaybackSourceKind.Cinema);
+            }
+        }
+        else if (ContentFrame.Content is Views.VideoWallPage wall)
+        {
+            wall.PauseForHiddenStage();
+        }
         ContentFrame.Visibility = Visibility.Collapsed;
         PersistentWebStage.ActivateChannel(channel, targetUrl);
     }
 
     public void RefreshSidebarIndicators()
     {
-        PopulateNavigationItems();
+        OnCatalogChanged();
     }
 
     private void RefreshNowPlayingRow(PlaybackSnapshot snap)
@@ -587,7 +699,7 @@ public sealed partial class MainWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var title = new TextBlock
         {
-            Text = string.IsNullOrWhiteSpace(snap.Title) ? (LocalizedStrings.IsChinese ? "正在播放" : "Now Playing") : snap.Title,
+            Text = string.IsNullOrWhiteSpace(snap.Title) ? LocalizedStrings.Get("nav_nowPlaying", "Now Playing") : snap.Title,
             Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
@@ -688,7 +800,7 @@ public sealed partial class MainWindow : Window
             _services.Channels.Channels.Where(c => c.IsCustom && _services.ChannelsState.IsChannelEnabled(c.PluginId) && !_services.ChannelsState.IsChannelSecret(c.PluginId)));
         if (customChannels.Count > 0)
         {
-            NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.IsChinese ? "其他" : "OTHER" });
+            NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_sectionOther", "Other") });
             foreach (var ch in customChannels)
             {
                 NavView.MenuItems.Add(MakeChannelNavItem(ch, isDark));
@@ -759,13 +871,13 @@ public sealed partial class MainWindow : Window
         var flyout = new MenuFlyout();
         var pinItem = new MenuFlyoutItem { Text = isPinned ? (zh ? "取消置顶" : "Unpin") : (zh ? "置顶到侧栏" : "Pin to Sidebar") };
         pinItem.Click += (_, _) => { _services.ChannelsState.SetChannelPinned(ch.PluginId, !isPinned); OnCatalogChanged(); };
-        var openExtItem = new MenuFlyoutItem { Text = zh ? "在浏览器打开" : "Open in Browser" };
+        var openExtItem = new MenuFlyoutItem { Text = LocalizedStrings.Get("webChannel_openInBrowser", "Open in Browser") };
         openExtItem.Click += (_, _) =>
         {
             string url = PersistentWebStage.GetActiveUrlForChannel(ch.PluginId) ?? ch.Descriptor.HomeURL;
             if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) _ = global::Windows.System.Launcher.LaunchUriAsync(uri);
         };
-        var copyLinkItem = new MenuFlyoutItem { Text = zh ? "复制链接" : "Copy Link" };
+        var copyLinkItem = new MenuFlyoutItem { Text = LocalizedStrings.Get("webChannel_copyLink", "Copy Link") };
         copyLinkItem.Click += (_, _) =>
         {
             string url = PersistentWebStage.GetActiveUrlForChannel(ch.PluginId) ?? ch.Descriptor.HomeURL;
@@ -774,15 +886,15 @@ public sealed partial class MainWindow : Window
             global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
             ShowNotice(zh ? "已复制链接。" : "Copied link.");
         };
-        var muteItem = new MenuFlyoutItem { Text = isMuted ? (zh ? "取消静音" : "Unmute") : (zh ? "静音" : "Mute") };
+        var muteItem = new MenuFlyoutItem { Text = LocalizedStrings.Get(isMuted ? "nav_unmuteSource" : "nav_muteSource", isMuted ? "Unmute" : "Mute") };
         muteItem.Click += (_, _) => PersistentWebStage.ToggleMuteChannel(ch.PluginId);
-        var wallItem = new MenuFlyoutItem { Text = zh ? "发送到视频墙" : "Send to Video Wall" };
+        var wallItem = new MenuFlyoutItem { Text = LocalizedStrings.Get("webChannel_sendToVideoWall", "Send to Video Wall") };
         wallItem.Click += (_, _) =>
         {
             string url = PersistentWebStage.GetActiveUrlForChannel(ch.PluginId) ?? ch.Descriptor.HomeURL;
             if (_services.VideoWall.AddTile(ch.Name, url, "web") is not null) ShowNotice(zh ? $"已将 {ch.Name} 发送到视频墙。" : $"Sent {ch.Name} to Video Wall.");
         };
-        var signOutItem = new MenuFlyoutItem { Text = zh ? "退出登录 / 清除会话" : "Sign Out / Clear Session" };
+        var signOutItem = new MenuFlyoutItem { Text = LocalizedStrings.Get("webChannel_signOut", "Sign Out / Clear Session") };
         signOutItem.Click += (_, _) => PersistentWebStage.SignOutChannel(ch.PluginId);
 
         flyout.Items.Add(pinItem);
@@ -928,7 +1040,7 @@ public sealed partial class MainWindow : Window
                 SelectNavTag("podcasts");
                 ContentFrame.Navigate(typeof(PodcastsPage), podcastXml);
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
-                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "RSS/Atom 与 OPML" : "RSS/Atom & OPML";
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("nav_rssAtomOpml", "RSS · Atom · OPML");
                 break;
             default:
                 SelectNavTag("recently-enjoyed");
@@ -1025,7 +1137,7 @@ public sealed partial class MainWindow : Window
             case PodcastsPage:
                 SelectNavTag("podcasts");
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
-                ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "RSS/Atom 与 OPML" : "RSS/Atom & OPML";
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("nav_rssAtomOpml", "RSS · Atom · OPML");
                 break;
             case VideoWallPage:
                 SelectNavTag("video-wall");
@@ -1242,7 +1354,7 @@ public sealed partial class MainWindow : Window
 
     private void RootGrid_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Space && ContentFrame.Content is CinemaStagePage cinemaPage)
+        if (e.Key == VirtualKey.Space && !IsWebStageVisible && ContentFrame.Content is CinemaStagePage cinemaPage)
         {
             var focused = FocusManager.GetFocusedElement(RootGrid.XamlRoot);
             if (focused is TextBox or AutoSuggestBox or ComboBox)

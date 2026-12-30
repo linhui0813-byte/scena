@@ -654,6 +654,8 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         if (candidates.Count == 0) return;
 
         VideoWallTileViewModel? pick;
+        double currentHeat = 0;
+        double pickHeat = 0;
         if (string.Equals(mode, "randomCruise", StringComparison.OrdinalIgnoreCase))
         {
             pick = elapsed >= maxHold ? candidates[Random.Shared.Next(candidates.Count)] : candidates[0];
@@ -663,16 +665,18 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
             pick = candidates
                 .OrderByDescending(t => VideoWallService.SampleHeatAtPosition(t.SourceUri, t.CurrentPositionSeconds))
                 .FirstOrDefault();
-            double currentHeat = current is not null ? VideoWallService.SampleHeatAtPosition(current.SourceUri, current.CurrentPositionSeconds) : 0;
-            double pickHeat = pick is not null ? VideoWallService.SampleHeatAtPosition(pick.SourceUri, pick.CurrentPositionSeconds) : 0;
-            if (elapsed < maxHold && pickHeat <= currentHeat + 0.05)
-            {
-                return;
-            }
+            currentHeat = current is not null ? VideoWallService.SampleHeatAtPosition(current.SourceUri, current.CurrentPositionSeconds) : 0;
+            pickHeat = pick is not null ? VideoWallService.SampleHeatAtPosition(pick.SourceUri, pick.CurrentPositionSeconds) : 0;
         }
         if (pick is null) return;
+
+        var action = WallLayoutHelper.EvaluateDirectorDecision(mode, elapsed, minHold, maxHold, currentHeat, pickHeat);
+        if (action == WallDirectorDecision.Hold)
+        {
+            return;
+        }
         foreach (var t in Tiles) t.IsUpNext = false;
-        if (elapsed < maxHold - 4.0)
+        if (action == WallDirectorDecision.MarkUpNext)
         {
             pick.IsUpNext = true;
             return;

@@ -1967,6 +1967,9 @@ public sealed class RatingsService
     public UserPinRecord? GetPin(string subjectKey) =>
         WithCache(h => _kernel.GetPin(h, subjectKey), out _);
 
+    public IReadOnlyList<UserPinRecord> ListPins() =>
+        WithCache(h => _kernel.ListPins(h), out _) ?? [];
+
     public bool PutPin(UserPinRecord pin, out string? error) =>
         WithCache(h => _kernel.PutPin(h, pin), out error) && error is null;
 
@@ -2275,11 +2278,11 @@ public static class UpdateCheckerService
         get
         {
             var v = typeof(UpdateCheckerService).Assembly.GetName().Version;
-            return v is null ? "0.1.2" : $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+            return v is null ? "0.1.4" : $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
         }
     }
 
-    private static bool TryParseSemverCore(string? raw, out (int Major, int Minor, int Patch) version)
+    private static bool TryParseSemver(string? raw, out (int Major, int Minor, int Patch, string[] PreRelease) version)
     {
         version = default;
         if (string.IsNullOrWhiteSpace(raw))
@@ -2291,10 +2294,26 @@ public static class UpdateCheckerService
         {
             s = s[1..];
         }
-        int suffixIdx = s.IndexOfAny(['-', '+']);
-        if (suffixIdx >= 0)
+        int buildIdx = s.IndexOf('+');
+        if (buildIdx >= 0)
         {
-            s = s[..suffixIdx];
+            s = s[..buildIdx];
+        }
+        string[] preRelease = [];
+        int preIdx = s.IndexOf('-');
+        if (preIdx >= 0)
+        {
+            string pre = s[(preIdx + 1)..];
+            if (pre.Length == 0)
+            {
+                return false;
+            }
+            preRelease = pre.Split('.');
+            if (preRelease.Any(id => id.Length == 0))
+            {
+                return false;
+            }
+            s = s[..preIdx];
         }
         if (s.Length == 0)
         {
@@ -2314,16 +2333,17 @@ public static class UpdateCheckerService
             }
             nums[i] = n;
         }
-        version = (nums[0], nums[1], nums[2]);
+        version = (nums[0], nums[1], nums[2], preRelease);
         return true;
     }
 
     /// <summary>
     /// Returns -1 if <paramref name="current"/> &lt; <paramref name="latest"/>, 0 if equal (or invalid), and 1 if newer.
+    /// Honors SemVer 2.0.0 pre-release precedence (e.g. <c>0.1.4-beta &lt; 0.1.4</c>).
     /// </summary>
     public static int CompareSemver(string? current, string? latest)
     {
-        if (!TryParseSemverCore(current, out var a) || !TryParseSemverCore(latest, out var b))
+        if (!TryParseSemver(current, out var a) || !TryParseSemver(latest, out var b))
         {
             return 0;
         }
@@ -2331,7 +2351,32 @@ public static class UpdateCheckerService
         if (c != 0) return c;
         c = a.Minor.CompareTo(b.Minor);
         if (c != 0) return c;
-        return a.Patch.CompareTo(b.Patch);
+        c = a.Patch.CompareTo(b.Patch);
+        if (c != 0) return c;
+
+        bool aHasPre = a.PreRelease.Length > 0;
+        bool bHasPre = b.PreRelease.Length > 0;
+        if (!aHasPre && !bHasPre) return 0;
+        if (aHasPre && !bHasPre) return -1;
+        if (!aHasPre && bHasPre) return 1;
+
+        int shared = Math.Min(a.PreRelease.Length, b.PreRelease.Length);
+        for (int i = 0; i < shared; i++)
+        {
+            string pa = a.PreRelease[i];
+            string pb = b.PreRelease[i];
+            if (string.Equals(pa, pb, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            bool aNum = long.TryParse(pa, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long na);
+            bool bNum = long.TryParse(pb, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long nb);
+            if (aNum && bNum) return na.CompareTo(nb);
+            if (aNum) return -1;
+            if (bNum) return 1;
+            return string.CompareOrdinal(pa, pb);
+        }
+        return a.PreRelease.Length.CompareTo(b.PreRelease.Length);
     }
 
     public static bool IsSafeReleaseUrl(string? raw)

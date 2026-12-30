@@ -506,7 +506,7 @@
                     <ctk:SettingsCard x:Name="WallCrossfadeCard" Header="">
                         <ToggleSwitch IsOn="{x:Bind ViewModel.WallAudioCrossfade, Mode=TwoWay}" AutomationProperties.AutomationId="WallCrossfadeToggle" AutomationProperties.Name="Audio crossfade" />
                     </ctk:SettingsCard>
-                    <ctk:SettingsCard x:Name="WallFavoritesCard" Header="" Description="{x:Bind ViewModel.WallFavoritesDir, Mode=OneWay}" />
+                    <ctk:SettingsCard x:Name="WallFavoritesCard" Header="" />
                 </StackPanel>
             </ScrollViewer>
 

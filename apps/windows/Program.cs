@@ -22,9 +22,13 @@ public static class Program
         // so --version, --doctor, plugin, and channel --json work cleanly in SSH Session 0 and CI.
         if (CliRunner.IsHeadlessCliInvocation(args))
         {
-            if (OperatingSystem.IsWindows() && GetStdHandle(StdOutputHandle) == IntPtr.Zero)
+            if (OperatingSystem.IsWindows())
             {
-                _ = AttachConsole(unchecked((uint)-1));
+                IntPtr stdOut = GetStdHandle(StdOutputHandle);
+                if (stdOut == IntPtr.Zero || stdOut == new IntPtr(-1))
+                {
+                    _ = AttachConsole(unchecked((uint)-1));
+                }
             }
             return CliRunner.Execute(args, Console.Out, Console.Error);
         }

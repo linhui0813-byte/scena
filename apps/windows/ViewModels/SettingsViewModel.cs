@@ -71,6 +71,7 @@ public sealed class ChannelToggleRow : ObservableObject
     private readonly Action<string> _onError;
     private readonly Action<ChannelToggleRow, int> _onMove;
     private readonly Action<ChannelToggleRow> _onRemoveCustom;
+    private readonly Action<string>? _onSessionInvalidated;
     private bool _isEnabled;
     private bool _useIsolatedProfile;
     private bool _isSecret;
@@ -146,6 +147,7 @@ public sealed class ChannelToggleRow : ObservableObject
                 return;
             }
             _useIsolatedProfile = value;
+            _onSessionInvalidated?.Invoke(Info.PluginId);
             OnPropertyChanged();
             OnPropertyChanged(nameof(ProfileBadgeLabel));
         }
@@ -164,6 +166,7 @@ public sealed class ChannelToggleRow : ObservableObject
                 return;
             }
             _isSecret = value;
+            _onSessionInvalidated?.Invoke(Info.PluginId);
             OnPropertyChanged();
             OnPropertyChanged(nameof(ProfileBadgeLabel));
             _onChanged();
@@ -218,7 +221,8 @@ public sealed class ChannelToggleRow : ObservableObject
         Action onChanged,
         Action<string> onError,
         Action<ChannelToggleRow, int> onMove,
-        Action<ChannelToggleRow> onRemoveCustom)
+        Action<ChannelToggleRow> onRemoveCustom,
+        Action<string>? onSessionInvalidated = null)
     {
         Info = info;
         _services = services;
@@ -226,6 +230,7 @@ public sealed class ChannelToggleRow : ObservableObject
         _onError = onError;
         _onMove = onMove;
         _onRemoveCustom = onRemoveCustom;
+        _onSessionInvalidated = onSessionInvalidated;
         _isEnabled = services.ChannelsState.IsChannelEnabled(info.PluginId);
         _useIsolatedProfile = services.Preferences.IsChannelIsolated(info.PluginId);
         _isSecret = services.ChannelsState.IsChannelSecret(info.PluginId);
@@ -241,6 +246,7 @@ public sealed class SettingsViewModel : ObservableObject
     private readonly Action _onCatalogChanged;
     private readonly Action _onRatingsChanged;
     private readonly Action<bool>? _onDockAnimationChanged;
+    private readonly Action<string>? _onChannelSessionInvalidated;
 
     private int _selectedTabIndex;
     private double _volumePercent;
@@ -751,7 +757,9 @@ public sealed class SettingsViewModel : ObservableObject
                 return;
             }
             _audioEQEnabled = value;
+            ApplyLiveAudioEq();
             OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
         }
     }
 
@@ -763,8 +771,18 @@ public sealed class SettingsViewModel : ObservableObject
             if (_audioEQPreset == value) return;
             if (!_services.Preferences.Update(p => p.AudioEQPreset = value)) return;
             _audioEQPreset = value;
+            ApplyLiveAudioEq();
             OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
         }
+    }
+
+    private void ApplyLiveAudioEq()
+    {
+        double[] bands = string.Equals(_audioEQPreset, "custom", StringComparison.OrdinalIgnoreCase)
+            ? _services.Preferences.Current.AudioEQCustomBands
+            : AudioDspPresets.GetBandsForPreset(_audioEQPreset);
+        _services.CinemaPlayer.SetAudioFilterChain(AudioDspPresets.BuildCustomBandsFilterString(bands, _audioEQEnabled));
     }
 
     public double AudioDelayMs
@@ -776,7 +794,9 @@ public sealed class SettingsViewModel : ObservableObject
             if (Math.Abs(_audioDelayMs - clamped) < 0.5) return;
             if (!_services.Preferences.Update(p => p.AudioDelayMs = (long)Math.Round(clamped))) return;
             _audioDelayMs = clamped;
+            _services.CinemaPlayer.SetAudioDelay(clamped / 1000.0);
             OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
         }
     }
 
@@ -988,9 +1008,24 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    public static string ResolveDisplayFavoritesDir(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || raw.TrimStart().StartsWith("~/", StringComparison.Ordinal))
+        {
+            string videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+            return Path.Combine(
+                string.IsNullOrWhiteSpace(videos)
+                    ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                    : videos,
+                "Scena",
+                "Favorites");
+        }
+        return raw.Trim();
+    }
+
     public string WallFavoritesDir
     {
-        get => _wallFavoritesDir;
+        get => ResolveDisplayFavoritesDir(_wallFavoritesDir);
         set
         {
             if (_wallFavoritesDir == value) return;
@@ -1064,13 +1099,15 @@ public sealed class SettingsViewModel : ObservableObject
         Action<string> onThemeChanged,
         Action onCatalogChanged,
         Action onRatingsChanged,
-        Action<bool>? onDockAnimationChanged = null)
+        Action<bool>? onDockAnimationChanged = null,
+        Action<string>? onChannelSessionInvalidated = null)
     {
         _services = services;
         _onThemeChanged = onThemeChanged;
         _onCatalogChanged = onCatalogChanged;
         _onRatingsChanged = onRatingsChanged;
         _onDockAnimationChanged = onDockAnimationChanged;
+        _onChannelSessionInvalidated = onChannelSessionInvalidated;
 
         _volumePercent = Math.Round(services.Preferences.Current.Volume * 100.0);
         _playbackSpeed = services.Preferences.Current.PlaybackSpeed;
@@ -1103,7 +1140,7 @@ public sealed class SettingsViewModel : ObservableObject
         _wallCooldownSec = services.Preferences.Current.TubeWallCooldownSec;
         _wallPreCueEnabled = services.Preferences.Current.TubeWallPreCueEnabled;
         _wallAudioCrossfade = services.Preferences.Current.TubeWallAudioCrossfade;
-        _wallFavoritesDir = services.Preferences.Current.TubeWallFavoritesDir;
+        _wallFavoritesDir = ResolveDisplayFavoritesDir(services.Preferences.Current.TubeWallFavoritesDir);
         _isHistoryPaused = services.WatchHistory.Document.IsHistoryPaused;
         _supportDirText = services.Preferences.SupportDirectory;
         _imdbPathText = services.Preferences.ImdbDatabasePath;
@@ -1379,7 +1416,7 @@ public sealed class SettingsViewModel : ObservableObject
         ChannelRows.Clear();
         foreach (var ch in _services.ChannelsState.OrderChannels(_services.Channels.Channels))
         {
-            ChannelRows.Add(new ChannelToggleRow(ch, _services, _onCatalogChanged, ReportError, MoveChannelRow, RemoveCustomChannelRow));
+            ChannelRows.Add(new ChannelToggleRow(ch, _services, _onCatalogChanged, ReportError, MoveChannelRow, RemoveCustomChannelRow, _onChannelSessionInvalidated));
         }
     }
 }

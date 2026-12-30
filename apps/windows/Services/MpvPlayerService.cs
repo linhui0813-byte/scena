@@ -349,6 +349,7 @@ public sealed class BandwidthMemoryStore
         {
             return;
         }
+        string temp = $"{_filePath}.{Guid.NewGuid():N}.tmp";
         try
         {
             string? dir = Path.GetDirectoryName(_filePath);
@@ -357,7 +358,8 @@ public sealed class BandwidthMemoryStore
                 Directory.CreateDirectory(dir);
             }
             string json = JsonSerializer.Serialize(_samples);
-            File.WriteAllText(_filePath, json);
+            File.WriteAllText(temp, json);
+            File.Move(temp, _filePath, overwrite: true);
             _isDirty = false;
             _hasPersistedOnce = true;
             _lastPersistEpochSec = now;
@@ -365,6 +367,7 @@ public sealed class BandwidthMemoryStore
         }
         catch
         {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
             // Ignore read-only/transient cache write errors cleanly.
         }
     }
@@ -486,7 +489,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
     private bool _isPrivateSession;
     private bool _hasObservedBufferState;
     private bool _startupWaitReleased;
-    private bool _hasRenderedFrameForLoad;
+    private int _hasRenderedFrameForLoad;
     private long _loadGeneration;
     private CancellationTokenSource? _startupDeadlineCts;
 
@@ -807,7 +810,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
             float prevScale = gpu.SwapChainScale;
             if (gpu.Resize(logicalWidth, logicalHeight, rasterizationScale))
             {
-                if (gpu.SwapChainWidth != prevW || gpu.SwapChainHeight != prevH || Math.Abs(gpu.SwapChainScale - prevScale) > 0.001f)
+                if (gpu.HasPendingResize || gpu.SwapChainWidth != prevW || gpu.SwapChainHeight != prevH || Math.Abs(gpu.SwapChainScale - prevScale) > 0.001f)
                 {
                     Interlocked.Exchange(ref _forceGpuRedraw, 1);
                     SafeSetRenderSignal();
@@ -898,43 +901,11 @@ public sealed unsafe class MpvPlayerService : IDisposable
             return false;
         }
 
-        lock (_handleLock)
-        {
-            if (_mpv == IntPtr.Zero || _disposed)
-            {
-                return false;
-            }
+        string trimmedSource = pathOrUri.Trim();
+        bool isRemote = StreamStartupPolicy.IsRemoteHttpUri(trimmedSource);
 
-            _suppressEofAutoNext = false;
-            _hasObservedBufferState = false;
-            _startupWaitReleased = false;
-            _hasRenderedFrameForLoad = false;
-            CancelStartupDeadline();
-            long gen = Interlocked.Increment(ref _loadGeneration);
-            string trimmedSource = pathOrUri.Trim();
-            bool isRemote = StreamStartupPolicy.IsRemoteHttpUri(trimmedSource);
-            double? estBps = isRemote
-                ? BandwidthMemory.GetEstimatedBitrateBps(StreamStartupPolicy.ExtractHost(trimmedSource))
-                : null;
-            StreamStartupPlan plan = StreamStartupPolicy.Resolve(trimmedSource, isShortForm: false, estBps);
-            foreach (var (propName, propVal) in StreamStartupPolicy.GetMpvProperties(plan))
-            {
-                // Ignore unsupported options cleanly on older libmpv builds without failing load.
-                _ = MpvNative.SetPropertyString(_mpv, propName, propVal);
-            }
-            MpvNative.SetPropertyFlag(_mpv, "pause", !autoPlay);
-            int rc = MpvNative.Command(_mpv, "loadfile", trimmedSource, "replace");
-            if (rc < 0)
-            {
-                PlaybackError?.Invoke(this, $"loadfile failed: {MpvNative.GetErrorString(rc)}");
-                return false;
-            }
-            if (isRemote)
-            {
-                ScheduleStartupDeadline(gen);
-            }
-        }
-
+        // Publish CurrentSource/IsLoaded BEFORE issuing loadfile so synchronous mpv events
+        // and render callbacks immediately associate with the new media source.
         UpdateState(s => new MpvStateSnapshot
         {
             IsLoaded = true,
@@ -949,12 +920,60 @@ public sealed unsafe class MpvPlayerService : IDisposable
             VideoWidth = s.VideoWidth,
             VideoHeight = s.VideoHeight,
             HwdecCurrent = s.HwdecCurrent,
-            MediaTitle = Path.GetFileNameWithoutExtension(pathOrUri),
-            CurrentSource = pathOrUri.Trim(),
+            MediaTitle = Path.GetFileNameWithoutExtension(trimmedSource),
+            CurrentSource = trimmedSource,
             IsBuffering = false,
             BufferPercent = 0,
             CacheSpeedBps = 0,
         });
+
+        string? loadError = null;
+        bool aborted = false;
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed)
+            {
+                aborted = true;
+            }
+            else
+            {
+                _suppressEofAutoNext = false;
+                _hasObservedBufferState = false;
+                _startupWaitReleased = false;
+                Volatile.Write(ref _hasRenderedFrameForLoad, 0);
+                CancelStartupDeadline();
+                long gen = Interlocked.Increment(ref _loadGeneration);
+                double? estBps = isRemote
+                    ? BandwidthMemory.GetEstimatedBitrateBps(StreamStartupPolicy.ExtractHost(trimmedSource))
+                    : null;
+                StreamStartupPlan plan = StreamStartupPolicy.Resolve(trimmedSource, isShortForm: false, estBps);
+                foreach (var (propName, propVal) in StreamStartupPolicy.GetMpvProperties(plan))
+                {
+                    // Ignore unsupported options cleanly on older libmpv builds without failing load.
+                    _ = MpvNative.SetPropertyString(_mpv, propName, propVal);
+                }
+                MpvNative.SetPropertyFlag(_mpv, "pause", !autoPlay);
+                int rc = MpvNative.Command(_mpv, "loadfile", trimmedSource, "replace");
+                if (rc < 0)
+                {
+                    loadError = $"loadfile failed: {MpvNative.GetErrorString(rc)}";
+                }
+                else if (isRemote)
+                {
+                    ScheduleStartupDeadline(gen);
+                }
+            }
+        }
+
+        if (aborted || loadError is not null)
+        {
+            UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0, duration: 0, source: string.Empty, title: string.Empty, isBuffering: false, bufferPercent: 0, cacheSpeedBps: 0));
+            if (loadError is not null)
+            {
+                PlaybackError?.Invoke(this, loadError);
+            }
+            return false;
+        }
         return true;
     }
 
@@ -1060,7 +1079,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
             if (!StreamStartupPolicy.ShouldReleaseStartupBufferWait(
                 StreamStartupPolicy.StartupWaitCapSeconds,
                 StreamStartupPolicy.IsRemoteHttpUri(snap.CurrentSource),
-                _hasRenderedFrameForLoad,
+                Volatile.Read(ref _hasRenderedFrameForLoad) != 0,
                 snap.IsBuffering,
                 _startupWaitReleased))
             {
@@ -1362,7 +1381,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
         }
     }
 
-    public bool CaptureScreenshot(string outputPath, out string? error)
+    public bool CaptureScreenshot(string outputPath, out string? error, bool includeSubtitles = false)
     {
         error = null;
         if (string.IsNullOrWhiteSpace(outputPath))
@@ -1382,7 +1401,8 @@ public sealed unsafe class MpvPlayerService : IDisposable
             {
                 Directory.CreateDirectory(dir);
             }
-            int rc = MpvNative.Command(_mpv, "screenshot-to-file", Path.GetFullPath(outputPath), "video");
+            string mode = includeSubtitles ? "subtitles" : "video";
+            int rc = MpvNative.Command(_mpv, "screenshot-to-file", Path.GetFullPath(outputPath), mode);
             if (rc < 0)
             {
                 error = $"screenshot-to-file failed: {MpvNative.GetErrorString(rc)}";
@@ -1484,16 +1504,17 @@ public sealed unsafe class MpvPlayerService : IDisposable
                 bool hasNewFrame = (flags & MpvNative.MpvRenderUpdateFrame) != 0;
                 if (ok)
                 {
-                    if (hasNewFrame && !_hasRenderedFrameForLoad && State.IsLoaded)
+                    bool firstFrameForLoad = false;
+                    if (hasNewFrame && State.IsLoaded && Interlocked.Exchange(ref _hasRenderedFrameForLoad, 1) == 0)
                     {
-                        _hasRenderedFrameForLoad = true;
+                        firstFrameForLoad = true;
                         if (!State.IsBuffering)
                         {
                             CancelStartupDeadline();
                         }
                     }
                     long count = gpu.RenderedFrameCount;
-                    if (count == 1 || count % 30 == 0)
+                    if (firstFrameForLoad || count == 1 || count % 30 == 0)
                     {
                         RenderTelemetryChanged?.Invoke(this, EventArgs.Empty);
                     }
@@ -1608,16 +1629,17 @@ public sealed unsafe class MpvPlayerService : IDisposable
                     _hasPendingFrame = true;
                 }
 
-                if (!_hasRenderedFrameForLoad && State.IsLoaded)
+                bool firstFrameForLoad = false;
+                if (State.IsLoaded && Interlocked.Exchange(ref _hasRenderedFrameForLoad, 1) == 0)
                 {
-                    _hasRenderedFrameForLoad = true;
+                    firstFrameForLoad = true;
                     if (!State.IsBuffering)
                     {
                         CancelStartupDeadline();
                     }
                 }
                 long swCount = Interlocked.Increment(ref _swFrameCount);
-                if (swCount == 1 || swCount % 30 == 0)
+                if (firstFrameForLoad || swCount == 1 || swCount % 30 == 0)
                 {
                     RenderTelemetryChanged?.Invoke(this, EventArgs.Empty);
                 }
@@ -1783,7 +1805,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
                 if (StreamStartupPolicy.IsRemoteHttpUri(State.CurrentSource))
                 {
                     bool buffering = Marshal.ReadInt32(prop.Data) != 0;
-                    if (!buffering && _hasRenderedFrameForLoad)
+                    if (!buffering && Volatile.Read(ref _hasRenderedFrameForLoad) != 0)
                     {
                         CancelStartupDeadline();
                     }

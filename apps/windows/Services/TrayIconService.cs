@@ -66,6 +66,7 @@ public sealed class TrayIconService : IDisposable
     private readonly Func<IReadOnlyList<(string Id, string Title)>>? _getRecents;
     private readonly Action<string>? _onOpenRecent;
     private readonly WndProcDelegate _wndProc;
+    private readonly uint _taskbarCreatedMessage;
 
     private readonly List<string> _menuChannelIds = [];
     private readonly List<string> _menuRecentIds = [];
@@ -75,6 +76,7 @@ public sealed class TrayIconService : IDisposable
     private IntPtr _staticTaskbarIcon;
     private bool _isDarkTheme;
     private bool _animationEnabled;
+    private bool _isFullscreenSuspended;
     private bool _isPlaying;
     private bool _framesLoadAttempted;
     private List<byte[]>? _maskFrames;
@@ -85,6 +87,7 @@ public sealed class TrayIconService : IDisposable
     private bool _isAnimating;
     private bool _staticIconsApplied = true;
     private bool _added;
+    private bool _stateSubscribed;
     private bool _disposed;
     private string _lastTip = "Scena";
     private string? _activeIconPath;
@@ -120,6 +123,7 @@ public sealed class TrayIconService : IDisposable
         _getRecents = getRecents;
         _onOpenRecent = onOpenRecent;
         _wndProc = WindowProc;
+        _taskbarCreatedMessage = RegisterWindowMessageW("TaskbarCreated");
 
         try
         {
@@ -136,28 +140,35 @@ public sealed class TrayIconService : IDisposable
             }
 
             _prevWndProc = SetWindowLongPtrW(_ownerHwnd, GwlpWndProc, Marshal.GetFunctionPointerForDelegate(_wndProc));
-
-            var nid = new NotifyIconDataW
-            {
-                cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
-                hWnd = _ownerHwnd,
-                uID = 1,
-                uFlags = NifMessage | NifTip | (_hIcon != IntPtr.Zero ? NifIcon : 0u),
-                uCallbackMessage = WmAppTrayCallback,
-                hIcon = _hIcon,
-                szTip = "Scena",
-            };
-
-            _added = Shell_NotifyIconW(NimAdd, ref nid);
-            if (_added)
-            {
-                _coordinator.StateChanged += OnPlaybackStateChanged;
-            }
+            AddNotifyIcon();
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Tray icon registration skipped: {ex.Message}");
             _added = false;
+        }
+    }
+
+    private void AddNotifyIcon()
+    {
+        IntPtr icon = _isAnimating && _animFrame >= 0 && _animFrame < _trayAnimIcons.Count
+            ? _trayAnimIcons[_animFrame]
+            : _hIcon;
+        var nid = new NotifyIconDataW
+        {
+            cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
+            hWnd = _ownerHwnd,
+            uID = 1,
+            uFlags = NifMessage | NifTip | (icon != IntPtr.Zero ? NifIcon : 0u),
+            uCallbackMessage = WmAppTrayCallback,
+            hIcon = icon,
+            szTip = _lastTip.Length > 120 ? _lastTip[..120] : _lastTip,
+        };
+        _added = Shell_NotifyIconW(NimAdd, ref nid);
+        if (_added && !_stateSubscribed)
+        {
+            _coordinator.StateChanged += OnPlaybackStateChanged;
+            _stateSubscribed = true;
         }
     }
 
@@ -219,6 +230,17 @@ public sealed class TrayIconService : IDisposable
         });
     }
 
+    public void SetFullscreenSuspended(bool suspended)
+    {
+        if (_disposed) return;
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (_disposed || _isFullscreenSuspended == suspended) return;
+            _isFullscreenSuspended = suspended;
+            ReconcileAnimation();
+        });
+    }
+
     private void OnPlaybackStateChanged(object? sender, PlaybackSnapshot snapshot)
     {
         if (!_added || _disposed) return;
@@ -228,8 +250,8 @@ public sealed class TrayIconService : IDisposable
             _isPlaying = snapshot.IsPlaying;
             ReconcileAnimation();
             string statusPrefix = snapshot.IsPlaying
-                ? (LocalizedStrings.IsChinese ? "正在播放" : "Playing")
-                : (LocalizedStrings.IsChinese ? "已暂停" : "Paused");
+                ? LocalizedStrings.Get("osd_play", "Playing")
+                : LocalizedStrings.Get("osd_pause", "Paused");
             string tip = snapshot.SourceKind == PlaybackSourceKind.None
                 ? LocalizedStrings.Get("app_name", "Scena")
                 : $"{statusPrefix}: {snapshot.Title}";
@@ -251,7 +273,7 @@ public sealed class TrayIconService : IDisposable
     private void ReconcileAnimation()
     {
         if (!_added || _disposed) return;
-        if (_isPlaying && _animationEnabled)
+        if (_isPlaying && _animationEnabled && !_isFullscreenSuspended)
         {
             if (!EnsureAnimIconsLoaded()) return;
             if (_animTimer is null)
@@ -261,7 +283,7 @@ public sealed class TrayIconService : IDisposable
                 _animTimer.IsRepeating = true;
                 _animTimer.Tick += (_, _) =>
                 {
-                    if (_disposed || !_added || !_isPlaying || !_animationEnabled || _trayAnimIcons.Count == 0)
+                    if (_disposed || !_added || !_isPlaying || !_animationEnabled || _isFullscreenSuspended || _trayAnimIcons.Count == 0)
                     {
                         StopAnimationAndRestoreStatic();
                         return;
@@ -429,6 +451,11 @@ public sealed class TrayIconService : IDisposable
 
     private IntPtr WindowProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        if (_taskbarCreatedMessage != 0 && msg == _taskbarCreatedMessage && !_disposed)
+        {
+            AddNotifyIcon();
+            return IntPtr.Zero;
+        }
         if (msg == WmAppTrayCallback && !_disposed)
         {
             uint mouseMsg = (uint)(lParam.ToInt64() & 0xFFFF);
@@ -464,20 +491,19 @@ public sealed class TrayIconService : IDisposable
         {
             var snap = _coordinator.Snapshot;
             bool hasSource = snap.SourceKind != PlaybackSourceKind.None;
-            bool zh = LocalizedStrings.IsChinese;
 
             // Now Playing status line
             string nowLabel = hasSource
                 ? $"{(snap.IsPlaying ? "▶" : "❚❚")}  {(snap.Title.Length > 36 ? snap.Title[..36] + "…" : snap.Title)}"
-                : (zh ? "未在播放" : "Nothing Playing");
+                : LocalizedStrings.Get("tray_nothingPlaying", "Nothing Playing");
             AppendMenuW(menu, MfString | MfGrayed | MfDisabled, 0, nowLabel);
             AppendMenuW(menu, MfSeparator, 0, null);
 
             uint transportFlags = MfString | (hasSource ? 0u : (MfGrayed | MfDisabled));
-            AppendMenuW(menu, transportFlags, CmdPrev, zh ? "上一项" : "Previous");
-            AppendMenuW(menu, transportFlags, CmdPlayPause, snap.IsPlaying ? (zh ? "暂停" : "Pause") : (zh ? "播放" : "Play"));
-            AppendMenuW(menu, transportFlags, CmdNext, zh ? "下一项" : "Next");
-            AppendMenuW(menu, transportFlags, CmdMute, zh ? "静音 / 恢复" : "Toggle Mute");
+            AppendMenuW(menu, transportFlags, CmdPrev, LocalizedStrings.Get("tray_previousTrack", "Previous"));
+            AppendMenuW(menu, transportFlags, CmdPlayPause, snap.IsPlaying ? LocalizedStrings.Get("osd_pause", "Pause") : LocalizedStrings.Get("osd_play", "Play"));
+            AppendMenuW(menu, transportFlags, CmdNext, LocalizedStrings.Get("tray_nextTrack", "Next"));
+            AppendMenuW(menu, transportFlags, CmdMute, LocalizedStrings.Get("nav_muteSource", "Toggle Mute"));
             AppendMenuW(menu, MfSeparator, 0, null);
 
             // Quick-Switch Top Channels submenu
@@ -490,7 +516,7 @@ public sealed class TrayIconService : IDisposable
                     _menuChannelIds.Add(quickChannels[i].PluginId);
                     AppendMenuW(channelsSub, MfString, (nuint)(CmdChannelBase + i), quickChannels[i].Name);
                 }
-                AppendMenuW(menu, MfPopup, (nuint)channelsSub, zh ? "快速切换频道" : "Quick-Switch Channels");
+                AppendMenuW(menu, MfPopup, (nuint)channelsSub, LocalizedStrings.Get("tray_quickSwitch", "Quick-Switch Channels"));
             }
 
             // Recents submenu
@@ -504,14 +530,14 @@ public sealed class TrayIconService : IDisposable
                     string rTitle = recents[i].Title.Length > 40 ? recents[i].Title[..40] + "…" : recents[i].Title;
                     AppendMenuW(recentsSub, MfString, (nuint)(CmdRecentBase + i), rTitle);
                 }
-                AppendMenuW(menu, MfPopup, (nuint)recentsSub, zh ? "最近观看" : "Recents");
+                AppendMenuW(menu, MfPopup, (nuint)recentsSub, LocalizedStrings.Get("tray_recentlyWatched", "Recents"));
             }
 
             AppendMenuW(menu, MfSeparator, 0, null);
             AppendMenuW(menu, MfString, CmdSettings, LocalizedStrings.SettingsTitle);
-            AppendMenuW(menu, MfString, CmdShowWindow, LocalizedStrings.Get("tray_showWindow", zh ? "显示 Scena" : "Show Scena"));
+            AppendMenuW(menu, MfString, CmdShowWindow, LocalizedStrings.Get("tray_showWindow", "Show Scena"));
             AppendMenuW(menu, MfSeparator, 0, null);
-            AppendMenuW(menu, MfString, CmdQuit, LocalizedStrings.Get("tray_quitShort", zh ? "退出" : "Quit"));
+            AppendMenuW(menu, MfString, CmdQuit, LocalizedStrings.Get("tray_quitShort", "Quit"));
 
             GetCursorPos(out var pt);
             SetForegroundWindow(_ownerHwnd);
@@ -558,7 +584,11 @@ public sealed class TrayIconService : IDisposable
         _disposed = true;
         _animTimer?.Stop();
         _animTimer = null;
-        _coordinator.StateChanged -= OnPlaybackStateChanged;
+        if (_stateSubscribed)
+        {
+            _coordinator.StateChanged -= OnPlaybackStateChanged;
+            _stateSubscribed = false;
+        }
         if (_added)
         {
             var nid = new NotifyIconDataW { cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(), hWnd = _ownerHwnd, uID = 1 };
@@ -643,6 +673,8 @@ public sealed class TrayIconService : IDisposable
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool Shell_NotifyIconW(uint dwMessage, ref NotifyIconDataW lpData);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessageW(string lpString);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr LoadImageW(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
     [DllImport("user32.dll")]

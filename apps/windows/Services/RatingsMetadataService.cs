@@ -1118,7 +1118,8 @@ public sealed class DoubanPoliteClient
         string query = !string.IsNullOrWhiteSpace(originalTitle) && RatingsUrlHelper.HasCjk(originalTitle!)
             ? originalTitle!.Trim()
             : title.Trim();
-        string endpoint = RatingsUrlHelper.ValidateHttpsUrl(customEndpointUrl) ?? DefaultSuggestEndpoint;
+        string? validatedCustom = RatingsUrlHelper.ValidateHttpsUrl(customEndpointUrl);
+        string endpoint = validatedCustom ?? DefaultSuggestEndpoint;
         string requestUrl = $"{endpoint}{(endpoint.Contains('?') ? "&" : "?")}q={Uri.EscapeDataString(query)}";
 
         await _rateLock.WaitAsync(ct);
@@ -1138,8 +1139,9 @@ public sealed class DoubanPoliteClient
 
         using var req = new HttpRequestMessage(HttpMethod.Get, requestUrl);
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        // Only send the bearer token to an explicitly configured custom HTTPS endpoint, never to movie.douban.com.
         string? token = _secrets.Get(LocalSecretStore.DoubanTokenAccount);
-        if (!string.IsNullOrEmpty(token))
+        if (validatedCustom is not null && !string.IsNullOrEmpty(token))
         {
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }

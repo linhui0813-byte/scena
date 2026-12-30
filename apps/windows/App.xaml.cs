@@ -80,7 +80,7 @@ public sealed partial class App : Application
             && activatedArgs.Data is IProtocolActivatedEventArgs protoArgs
             && protoArgs.Uri is { } uri)
         {
-            return DeepLinkRouter.Parse([uri.ToString()]);
+            return DeepLinkRouter.Parse(["--", uri.ToString()]);
         }
 
         if (activatedArgs.Kind == ExtendedActivationKind.Launch
@@ -229,6 +229,8 @@ public sealed class AppServices : IDisposable
     public string? ActiveCinemaMediaPath { get; set; }
     public bool ActiveCinemaRecorded { get; set; }
     public bool CinemaAwaitingFileLoaded { get; set; }
+    public bool CinemaSleepAtEndOfItem { get; set; }
+    public bool CinemaSleepTriggeredPending { get; set; }
     public double? PendingCinemaResumePositionSeconds { get; set; }
     public double ActiveCinemaLastRecordedPos { get; set; } = -1;
     public double ActiveCinemaLastKnownDuration { get; set; }
@@ -497,11 +499,19 @@ public sealed class AppServices : IDisposable
                 isCompletedOverride: true);
         }
 
+        bool sleepAtEnd = CinemaSleepAtEndOfItem;
+        if (sleepAtEnd)
+        {
+            CinemaSleepAtEndOfItem = false;
+            CinemaSleepTriggeredPending = true;
+        }
         PlaylistHelper.HandleCinemaEof(
             Preferences.Current.AutoNextEpisode,
             CinemaCanNext,
             CinemaNextHandler,
-            Playback);
+            Playback,
+            sleepAtEndOfItem: sleepAtEnd,
+            pauseHandler: () => CinemaPlayer.Pause());
     }
 
     private void OnPodcastFileLoaded(object? sender, string path)
@@ -510,8 +520,7 @@ public sealed class AppServices : IDisposable
         {
             return;
         }
-        if (!string.IsNullOrWhiteSpace(path)
-            && !string.Equals(path.Trim(), ep.AudioUrl.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(path) && !Podcasts.MatchesEpisodeSource(ep, path))
         {
             return;
         }
@@ -553,7 +562,7 @@ public sealed class AppServices : IDisposable
     {
         if (snap.DurationSeconds > 0
             && Podcasts.ActiveEpisode is { } ep
-            && string.Equals(snap.CurrentSource?.Trim(), ep.AudioUrl.Trim(), StringComparison.OrdinalIgnoreCase))
+            && Podcasts.MatchesEpisodeSource(ep, snap.CurrentSource))
         {
             Podcasts.ActiveLastKnownDuration = snap.DurationSeconds;
         }
@@ -570,6 +579,7 @@ public sealed class AppServices : IDisposable
     {
         if (Podcasts.ActiveRecorded
             && Podcasts.ActiveEpisode is { } ep
+            && (string.IsNullOrWhiteSpace(path) || Podcasts.MatchesEpisodeSource(ep, path))
             && !string.IsNullOrWhiteSpace(Podcasts.ActiveNavKey)
             && Podcasts.ActiveLastKnownDuration > 0)
         {
