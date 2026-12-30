@@ -4186,5 +4186,345 @@
   "nav.drmWidevineChannel": {
     "value": "DRM Channel · Runtime Widevine L3",
     "description": "Subtitle for DRM web channel nav row"
+  },
+  "nav.settings": {
+    "value": "Settings",
+    "description": "Navigation item, menu entry, and toolbar label for Settings / Preferences"
+  },
+  "webChannel.notFound": {
+    "value": "Channel not found: ",
+    "description": "Toast prefix shown when a requested web channel ID is not found"
+  },
+  "ratings.sectionTitle": {
+    "value": "Ratings & Availability",
+    "description": "Section header for ratings and streaming availability"
+  },
+  "subtitle.sizeLabel": {
+    "value": "Subtitle Scale",
+    "description": "Label for subtitle scale selector in Preferences"
+  },
+  "wall.layout": {
+    "value": "Video Wall Layout",
+    "description": "Label and tooltip for Video Wall grid layout picker"
+  },
+  "wall.heatDirector": {
+    "value": "Heat Director",
+    "description": "Title and accessibility label for Heat Director auto-focus toggle"
+  },
+  "sleepTimer.endOfTrack": {
+    "value": "End of Track",
+    "description": "Sleep timer option that pauses at end of the current track"
+  },
+  "sleepTimer.sectionTitle": {
+    "value": "Sleep Timer",
+    "description": "Tooltip and accessibility label for the sleep timer control"
+  },
+  "sleepTimer.triggered": {
+    "value": "Sleep timer paused playback.",
+    "description": "Toast message shown when the sleep timer pauses playback"
+  },
+  "inspector.ratingDouban": {
+    "value": "Douban",
+    "description": "Douban rating pill label in title bar and inspector"
+  },
+  "library.selectItemHint": {
+    "value": "Select an item to inspect filename tags, NFO metadata, and offline IMDb rating.",
+    "description": "Empty inspector hint in Local Media library"
+  },
+  "nav.pinned": {
+    "value": "Pinned",
+    "description": "Sidebar section header for pinned web channels"
+  },
+  "podcasts.searchTitle": {
+    "value": "Search Podcasts",
+    "description": "Dialog title for searching podcast directories"
+  },
+  "podcasts.searchResults": {
+    "value": "Select Podcast to Subscribe",
+    "description": "Dialog title listing podcast search results"
+  },
+  "settings.sharedProfileTitle": {
+    "value": "Shared SSO Profile",
+    "description": "Info bar title explaining the shared SSO browser profile"
+  },
+  "webChannel.pin": {
+    "value": "Pin to Sidebar",
+    "description": "Action to pin a web channel to the sidebar"
+  },
+  "webChannel.unpin": {
+    "value": "Unpin from Sidebar",
+    "description": "Action to unpin a web channel from the sidebar"
+  },
+  "settings.removeAllowedHostA11y": {
+    "value": "Remove allowed host %@",
+    "description": "Accessibility name for removing an approved web channel host"
+  },
+  "settings.enableChannelA11y": {
+    "value": "Enable %@",
+    "description": "Accessibility name for enabling a channel in Settings"
+  },
+  "settings.removeHiddenFolderA11y": {
+    "value": "Remove hidden folder %@",
+    "description": "Accessibility name for removing a hidden folder from watch history"
+  },
+  "settings.isolateChannelA11y": {
+    "value": "Isolate profile for %@",
+    "description": "Accessibility name for toggling isolated profile on a channel"
+  },
+  "settings.secretChannelA11y": {
+    "value": "Mark %@ as secret",
+    "description": "Accessibility name for toggling secret mode on a channel"
+  },
+  "settings.pinChannelA11y": {
+    "value": "Pin %@ to sidebar",
+    "description": "Accessibility name for pinning a channel to the sidebar"
+  },
+  "settings.moveChannelUpA11y": {
+    "value": "Move %@ up",
+    "description": "Accessibility name for moving a channel up in order"
+  },
+  "settings.moveChannelDownA11y": {
+    "value": "Move %@ down",
+    "description": "Accessibility name for moving a channel down in order"
+  },
+  "settings.removeCustomChannelA11y": {
+    "value": "Remove custom channel %@",
+    "description": "Accessibility name for removing a custom user channel"
+  },
+  "webChannel.signOutShort": {
+    "value": "Sign Out",
+    "description": "Compact context menu label to sign out of a web channel"
+  },
+  "ratings.tmdbShort": {
+    "value": "TMDb",
+    "description": "Short badge label for TMDb"
+  },
+  "settings.tmdbApiKey": {
+    "value": "TMDb API Key",
+    "description": "Label for the TMDb API key field in Settings"
+  },
+  "settings.tmdbLanguageLabel": {
+    "value": "TMDb Language",
+    "description": "Label for the TMDb metadata language selector"
+  },
+  "settings.ratingsDoubanShowInToolbar": {
+    "value": "Show Douban in Toolbar",
+    "description": "Toggle label to show Douban shortcut button in toolbar"
+  },
+  "settings.ratingsDoubanEndpointShort": {
+    "value": "Douban Endpoint",
+    "description": "Label for optional authorized Douban API endpoint"
+  },
+  "settings.ratingsDoubanTokenShort": {
+    "value": "Douban Token",
+    "description": "Label for optional authorized Douban API token"
+  },
+  "ratings.empty": {
+    "value": "No ratings found",
+    "description": "Empty state label when no ratings are available"
+  },
+  "ratings.loading": {
+    "value": "Loading ratings…",
+    "description": "Progress label shown while fetching ratings"
+  },
+  "settings.imdbSqliteDatabase": {
+    "value": "IMDb Offline SQLite Database",
+    "description": "Section header for local IMDb SQLite ratings database"
+  },
+  "settings.imdbImportTsvGz": {
+    "value": "Import title.ratings.tsv.gz…",
+    "description": "Action button to import a local IMDb ratings TSV gzip archive"
+  },
+  "settings.cacheClearExpired": {
+    "value": "Clear Expired",
+    "description": "Action button to remove expired cached metadata entries"
+  },
+  "audio.eqTitle": {
+    "value": "Audio EQ",
+    "description": "Compact label for the audio equalizer panel"
+  },
+  "audio.eqTenBand": {
+    "value": "10-Band Equalizer",
+    "description": "Header label for the 10-band graphic equalizer"
+  },
+  "audio.boostLabel": {
+    "value": "Audio Boost",
+    "description": "Label for volume boost control above 100%"
+  },
+  "audio.eqPreset.offFlat": {
+    "value": "Off (Flat)",
+    "description": "Equalizer preset label representing bypassed flat response"
+  },
+  "transform.videoTitle": {
+    "value": "Video Transform",
+    "description": "Section header for video zoom, rotation, flip, and aspect controls"
+  },
+  "transform.aspectRatio": {
+    "value": "Aspect Ratio",
+    "description": "Label for video aspect ratio picker"
+  },
+  "screenshot.take": {
+    "value": "Take Screenshot",
+    "description": "Action label to capture a frame screenshot"
+  },
+  "abLoop.setPointA": {
+    "value": "Set Point A",
+    "description": "Action label to mark start point A for A–B loop"
+  },
+  "abLoop.setPointB": {
+    "value": "Set Point B",
+    "description": "Action label to mark end point B for A–B loop"
+  },
+  "subtitle.studioTitle": {
+    "value": "Subtitle Studio",
+    "description": "Title for subtitle typography and placement panel"
+  },
+  "subtitle.fontFamilyLabel": {
+    "value": "Font Family",
+    "description": "Full label for subtitle font family picker"
+  },
+  "subtitle.fontWeightLabel": {
+    "value": "Font Weight",
+    "description": "Full label for subtitle font weight picker"
+  },
+  "subtitle.textColorLabel": {
+    "value": "Text Color",
+    "description": "Full label for subtitle text color picker"
+  },
+  "subtitle.secondaryOffsetFull": {
+    "value": "Secondary Subtitle Offset",
+    "description": "Full label for secondary subtitle timing offset"
+  },
+  "cinema.fullscreen": {
+    "value": "Fullscreen",
+    "description": "Compact toolbar/button label for fullscreen mode"
+  },
+  "wall.sourceSuperFavorites": {
+    "value": "Super Favorites",
+    "description": "Video Wall filter/source label for super-favorited videos"
+  },
+  "wall.startAtFirstPeak": {
+    "value": "Start at First Peak",
+    "description": "Toggle to begin playback at the first detected heat peak"
+  },
+  "wall.randomHeatPoint": {
+    "value": "Random Heat Point",
+    "description": "Toggle to jump to a random high-heat segment"
+  },
+  "wall.audioCrossfadeLabel": {
+    "value": "Audio Crossfade",
+    "description": "Toggle label for smooth audio crossfade between Video Wall tiles"
+  },
+  "wall.heroWindow": {
+    "value": "Hero Window",
+    "description": "Label for the dedicated Hero output window"
+  },
+  "wall.tile.addEllipsis": {
+    "value": "Add Tile…",
+    "description": "Menu/button label opening the add Video Wall tile flow"
+  },
+  "wall.heatDirectorAutoSwitch": {
+    "value": "Heat Director auto-switching",
+    "description": "Accessibility and descriptive label for Heat Director auto-switching"
+  },
+  "wall.tile.bookmarkActive": {
+    "value": "Bookmark active tile",
+    "description": "Action/shortcut label to bookmark the current timestamp on the active tile"
+  },
+  "wall.resetLayout": {
+    "value": "Reset Layout",
+    "description": "Action button to restore default Video Wall tile layout"
+  },
+  "library.markWatchedShort": {
+    "value": "Mark Watched",
+    "description": "Compact context menu label to mark media as watched"
+  },
+  "library.markUnwatchedShort": {
+    "value": "Mark Unwatched",
+    "description": "Compact context menu label to mark media as unwatched"
+  },
+  "library.revealInFolder": {
+    "value": "Reveal in Folder",
+    "description": "Cross-platform action to reveal a media file in the system file manager"
+  },
+  "history.resumeOnFormat": {
+    "value": "Resume on %@",
+    "description": "Formatted button label to resume playback on a named source"
+  },
+  "library.emptyAllTitle": {
+    "value": "No Local Media Yet",
+    "description": "Empty state title when no local media folders have indexed files"
+  },
+  "library.emptySearchTitle": {
+    "value": "No Matching Media",
+    "description": "Empty state title when a library search returns zero matches"
+  },
+  "library.typeMovie": {
+    "value": "Movie",
+    "description": "Singular media type badge for a movie"
+  },
+  "library.typeEpisode": {
+    "value": "Episode",
+    "description": "Singular media type badge for a TV episode"
+  },
+  "status.offline": {
+    "value": "Offline",
+    "description": "Status badge indicating offline mode or uncached state"
+  },
+  "status.downloading": {
+    "value": "Downloading…",
+    "description": "Status label indicating an active download"
+  },
+  "webChannel.profileIsolatedBadge": {
+    "value": "Isolated",
+    "description": "Compact badge for an isolated channel browser profile"
+  },
+  "webChannel.profileSharedBadge": {
+    "value": "Shared",
+    "description": "Compact badge for the shared SSO browser profile"
+  },
+  "settings.sharedProfileResetTitle": {
+    "value": "Reset Shared Default Profile?",
+    "description": "Confirmation dialog title before resetting the shared default profile"
+  },
+  "webChannel.findInPage": {
+    "value": "Find in Page",
+    "description": "Header or tooltip label for the web channel find-in-page bar"
+  },
+  "webChannel.findNextMatch": {
+    "value": "Next Match",
+    "description": "Tooltip and label for jumping to the next find-in-page match"
+  },
+  "webChannel.findPreviousMatch": {
+    "value": "Previous Match",
+    "description": "Tooltip and label for jumping to the previous find-in-page match"
+  },
+  "plugins.configureEllipsis": {
+    "value": "Configure…",
+    "description": "Button label opening plugin or channel configuration"
+  },
+  "webChannel.sharedProfileShort": {
+    "value": "Shared Profile",
+    "description": "Compact badge/label for the shared SSO profile"
+  },
+  "webChannel.drmIsolatedBadge": {
+    "value": "DRM · Isolated",
+    "description": "Compact badge indicating a DRM-protected channel running in an isolated profile"
+  },
+  "webChannel.widevineNotConfiguredHint": {
+    "value": "Widevine CDM not configured…",
+    "description": "Status notice when Widevine CDM runtime discovery finds no local CDM"
+  },
+  "webChannel.processStoppedHint": {
+    "value": "WebChannel process stopped…",
+    "description": "Status notice when the embedded web channel helper process exits unexpectedly"
+  },
+  "webChannel.clearSessionTitle": {
+    "value": "Clear Session?",
+    "description": "Confirmation dialog title to clear a web channel session"
+  },
+  "webChannel.clearSessionNamedTitle": {
+    "value": "Clear %@ Session?",
+    "description": "Confirmation dialog title to clear a named web channel session"
   }
 }

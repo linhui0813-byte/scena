@@ -4186,5 +4186,345 @@
   "nav.drmWidevineChannel": {
     "value": "DRM 频道 · 运行时 Widevine L3",
     "description": "Subtitle for DRM web channel nav row"
+  },
+  "nav.settings": {
+    "value": "设置",
+    "description": "Navigation item, menu entry, and toolbar label for Settings / Preferences"
+  },
+  "webChannel.notFound": {
+    "value": "未找到频道：",
+    "description": "Toast prefix shown when a requested web channel ID is not found"
+  },
+  "ratings.sectionTitle": {
+    "value": "评分与观看平台",
+    "description": "Section header for ratings and streaming availability"
+  },
+  "subtitle.sizeLabel": {
+    "value": "字幕缩放",
+    "description": "Label for subtitle scale selector in Preferences"
+  },
+  "wall.layout": {
+    "value": "视频墙布局",
+    "description": "Label and tooltip for Video Wall grid layout picker"
+  },
+  "wall.heatDirector": {
+    "value": "热度导演",
+    "description": "Title and accessibility label for Heat Director auto-focus toggle"
+  },
+  "sleepTimer.endOfTrack": {
+    "value": "当前曲目结束时",
+    "description": "Sleep timer option that pauses at end of the current track"
+  },
+  "sleepTimer.sectionTitle": {
+    "value": "睡眠定时器",
+    "description": "Tooltip and accessibility label for the sleep timer control"
+  },
+  "sleepTimer.triggered": {
+    "value": "睡眠定时器已暂停播放。",
+    "description": "Toast message shown when the sleep timer pauses playback"
+  },
+  "inspector.ratingDouban": {
+    "value": "豆瓣",
+    "description": "Douban rating pill label in title bar and inspector"
+  },
+  "library.selectItemHint": {
+    "value": "选择一个项目以查看文件名标签、NFO 元数据和离线 IMDb 评分。",
+    "description": "Empty inspector hint in Local Media library"
+  },
+  "nav.pinned": {
+    "value": "已置顶",
+    "description": "Sidebar section header for pinned web channels"
+  },
+  "podcasts.searchTitle": {
+    "value": "搜索播客",
+    "description": "Dialog title for searching podcast directories"
+  },
+  "podcasts.searchResults": {
+    "value": "选择要订阅的播客",
+    "description": "Dialog title listing podcast search results"
+  },
+  "settings.sharedProfileTitle": {
+    "value": "共享 SSO 配置文件",
+    "description": "Info bar title explaining the shared SSO browser profile"
+  },
+  "webChannel.pin": {
+    "value": "置顶到侧边栏",
+    "description": "Action to pin a web channel to the sidebar"
+  },
+  "webChannel.unpin": {
+    "value": "从侧边栏取消置顶",
+    "description": "Action to unpin a web channel from the sidebar"
+  },
+  "settings.removeAllowedHostA11y": {
+    "value": "移除已允许的主机 %@",
+    "description": "Accessibility name for removing an approved web channel host"
+  },
+  "settings.enableChannelA11y": {
+    "value": "启用 %@",
+    "description": "Accessibility name for enabling a channel in Settings"
+  },
+  "settings.removeHiddenFolderA11y": {
+    "value": "移除已隐藏文件夹 %@",
+    "description": "Accessibility name for removing a hidden folder from watch history"
+  },
+  "settings.isolateChannelA11y": {
+    "value": "为 %@ 隔离配置文件",
+    "description": "Accessibility name for toggling isolated profile on a channel"
+  },
+  "settings.secretChannelA11y": {
+    "value": "将 %@ 标记为私密",
+    "description": "Accessibility name for toggling secret mode on a channel"
+  },
+  "settings.pinChannelA11y": {
+    "value": "将 %@ 置顶到侧边栏",
+    "description": "Accessibility name for pinning a channel to the sidebar"
+  },
+  "settings.moveChannelUpA11y": {
+    "value": "上移 %@",
+    "description": "Accessibility name for moving a channel up in order"
+  },
+  "settings.moveChannelDownA11y": {
+    "value": "下移 %@",
+    "description": "Accessibility name for moving a channel down in order"
+  },
+  "settings.removeCustomChannelA11y": {
+    "value": "移除自定义频道 %@",
+    "description": "Accessibility name for removing a custom user channel"
+  },
+  "webChannel.signOutShort": {
+    "value": "退出登录",
+    "description": "Compact context menu label to sign out of a web channel"
+  },
+  "ratings.tmdbShort": {
+    "value": "TMDb",
+    "description": "Short badge label for TMDb"
+  },
+  "settings.tmdbApiKey": {
+    "value": "TMDb API 密钥",
+    "description": "Label for the TMDb API key field in Settings"
+  },
+  "settings.tmdbLanguageLabel": {
+    "value": "TMDb 语言",
+    "description": "Label for the TMDb metadata language selector"
+  },
+  "settings.ratingsDoubanShowInToolbar": {
+    "value": "在工具栏中显示豆瓣",
+    "description": "Toggle label to show Douban shortcut button in toolbar"
+  },
+  "settings.ratingsDoubanEndpointShort": {
+    "value": "豆瓣接口地址",
+    "description": "Label for optional authorized Douban API endpoint"
+  },
+  "settings.ratingsDoubanTokenShort": {
+    "value": "豆瓣令牌",
+    "description": "Label for optional authorized Douban API token"
+  },
+  "ratings.empty": {
+    "value": "未找到评分",
+    "description": "Empty state label when no ratings are available"
+  },
+  "ratings.loading": {
+    "value": "正在加载评分…",
+    "description": "Progress label shown while fetching ratings"
+  },
+  "settings.imdbSqliteDatabase": {
+    "value": "IMDb 离线 SQLite 数据库",
+    "description": "Section header for local IMDb SQLite ratings database"
+  },
+  "settings.imdbImportTsvGz": {
+    "value": "导入 title.ratings.tsv.gz…",
+    "description": "Action button to import a local IMDb ratings TSV gzip archive"
+  },
+  "settings.cacheClearExpired": {
+    "value": "清理过期缓存",
+    "description": "Action button to remove expired cached metadata entries"
+  },
+  "audio.eqTitle": {
+    "value": "音频均衡器",
+    "description": "Compact label for the audio equalizer panel"
+  },
+  "audio.eqTenBand": {
+    "value": "10 段均衡器",
+    "description": "Header label for the 10-band graphic equalizer"
+  },
+  "audio.boostLabel": {
+    "value": "音频增益",
+    "description": "Label for volume boost control above 100%"
+  },
+  "audio.eqPreset.offFlat": {
+    "value": "关闭（平坦）",
+    "description": "Equalizer preset label representing bypassed flat response"
+  },
+  "transform.videoTitle": {
+    "value": "视频变换",
+    "description": "Section header for video zoom, rotation, flip, and aspect controls"
+  },
+  "transform.aspectRatio": {
+    "value": "宽高比",
+    "description": "Label for video aspect ratio picker"
+  },
+  "screenshot.take": {
+    "value": "截取画面",
+    "description": "Action label to capture a frame screenshot"
+  },
+  "abLoop.setPointA": {
+    "value": "设为 A 点",
+    "description": "Action label to mark start point A for A–B loop"
+  },
+  "abLoop.setPointB": {
+    "value": "设为 B 点",
+    "description": "Action label to mark end point B for A–B loop"
+  },
+  "subtitle.studioTitle": {
+    "value": "字幕工坊",
+    "description": "Title for subtitle typography and placement panel"
+  },
+  "subtitle.fontFamilyLabel": {
+    "value": "字体",
+    "description": "Full label for subtitle font family picker"
+  },
+  "subtitle.fontWeightLabel": {
+    "value": "字重",
+    "description": "Full label for subtitle font weight picker"
+  },
+  "subtitle.textColorLabel": {
+    "value": "文字颜色",
+    "description": "Full label for subtitle text color picker"
+  },
+  "subtitle.secondaryOffsetFull": {
+    "value": "副字幕偏移",
+    "description": "Full label for secondary subtitle timing offset"
+  },
+  "cinema.fullscreen": {
+    "value": "全屏",
+    "description": "Compact toolbar/button label for fullscreen mode"
+  },
+  "wall.sourceSuperFavorites": {
+    "value": "超级收藏",
+    "description": "Video Wall filter/source label for super-favorited videos"
+  },
+  "wall.startAtFirstPeak": {
+    "value": "从首个高潮开始",
+    "description": "Toggle to begin playback at the first detected heat peak"
+  },
+  "wall.randomHeatPoint": {
+    "value": "随机高能点",
+    "description": "Toggle to jump to a random high-heat segment"
+  },
+  "wall.audioCrossfadeLabel": {
+    "value": "音频交叉淡入淡出",
+    "description": "Toggle label for smooth audio crossfade between Video Wall tiles"
+  },
+  "wall.heroWindow": {
+    "value": "主画面窗口",
+    "description": "Label for the dedicated Hero output window"
+  },
+  "wall.tile.addEllipsis": {
+    "value": "添加磁贴…",
+    "description": "Menu/button label opening the add Video Wall tile flow"
+  },
+  "wall.heatDirectorAutoSwitch": {
+    "value": "热度导演自动切换",
+    "description": "Accessibility and descriptive label for Heat Director auto-switching"
+  },
+  "wall.tile.bookmarkActive": {
+    "value": "为当前磁贴添加书签",
+    "description": "Action/shortcut label to bookmark the current timestamp on the active tile"
+  },
+  "wall.resetLayout": {
+    "value": "重置布局",
+    "description": "Action button to restore default Video Wall tile layout"
+  },
+  "library.markWatchedShort": {
+    "value": "标为已看",
+    "description": "Compact context menu label to mark media as watched"
+  },
+  "library.markUnwatchedShort": {
+    "value": "标为未看",
+    "description": "Compact context menu label to mark media as unwatched"
+  },
+  "library.revealInFolder": {
+    "value": "在文件夹中显示",
+    "description": "Cross-platform action to reveal a media file in the system file manager"
+  },
+  "history.resumeOnFormat": {
+    "value": "继续在 %@",
+    "description": "Formatted button label to resume playback on a named source"
+  },
+  "library.emptyAllTitle": {
+    "value": "暂无本地媒体",
+    "description": "Empty state title when no local media folders have indexed files"
+  },
+  "library.emptySearchTitle": {
+    "value": "无匹配媒体",
+    "description": "Empty state title when a library search returns zero matches"
+  },
+  "library.typeMovie": {
+    "value": "电影",
+    "description": "Singular media type badge for a movie"
+  },
+  "library.typeEpisode": {
+    "value": "剧集单集",
+    "description": "Singular media type badge for a TV episode"
+  },
+  "status.offline": {
+    "value": "离线",
+    "description": "Status badge indicating offline mode or uncached state"
+  },
+  "status.downloading": {
+    "value": "正在下载…",
+    "description": "Status label indicating an active download"
+  },
+  "webChannel.profileIsolatedBadge": {
+    "value": "隔离",
+    "description": "Compact badge for an isolated channel browser profile"
+  },
+  "webChannel.profileSharedBadge": {
+    "value": "共享",
+    "description": "Compact badge for the shared SSO browser profile"
+  },
+  "settings.sharedProfileResetTitle": {
+    "value": "重置共享默认配置文件？",
+    "description": "Confirmation dialog title before resetting the shared default profile"
+  },
+  "webChannel.findInPage": {
+    "value": "在页面中查找",
+    "description": "Header or tooltip label for the web channel find-in-page bar"
+  },
+  "webChannel.findNextMatch": {
+    "value": "下一个匹配项",
+    "description": "Tooltip and label for jumping to the next find-in-page match"
+  },
+  "webChannel.findPreviousMatch": {
+    "value": "上一个匹配项",
+    "description": "Tooltip and label for jumping to the previous find-in-page match"
+  },
+  "plugins.configureEllipsis": {
+    "value": "配置…",
+    "description": "Button label opening plugin or channel configuration"
+  },
+  "webChannel.sharedProfileShort": {
+    "value": "共享配置文件",
+    "description": "Compact badge/label for the shared SSO profile"
+  },
+  "webChannel.drmIsolatedBadge": {
+    "value": "DRM · 隔离",
+    "description": "Compact badge indicating a DRM-protected channel running in an isolated profile"
+  },
+  "webChannel.widevineNotConfiguredHint": {
+    "value": "未配置 Widevine CDM…",
+    "description": "Status notice when Widevine CDM runtime discovery finds no local CDM"
+  },
+  "webChannel.processStoppedHint": {
+    "value": "网页频道进程已停止…",
+    "description": "Status notice when the embedded web channel helper process exits unexpectedly"
+  },
+  "webChannel.clearSessionTitle": {
+    "value": "清除会话？",
+    "description": "Confirmation dialog title to clear a web channel session"
+  },
+  "webChannel.clearSessionNamedTitle": {
+    "value": "清除 %@ 会话？",
+    "description": "Confirmation dialog title to clear a named web channel session"
   }
 }
