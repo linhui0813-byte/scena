@@ -55,7 +55,7 @@ let package = Package(
         ),
         .target(
             name: "RatingsCore",
-            dependencies: ["CSpinaKernel"],
+            dependencies: ["CSpinaKernel", "SpinaGenerated"],
             path: "Sources/RatingsCore",
             linkerSettings: [
                 .linkedLibrary("z")

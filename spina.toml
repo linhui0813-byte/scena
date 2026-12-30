@@ -26,3 +26,14 @@ linux = "go"
 macos = ["desktop_compact", "desktop_regular", "desktop_wide"]
 windows = ["narrow_960", "regular_1280", "wide_1920"]
 linux = ["narrow_960", "regular_1280", "wide_1920"]
+
+[renderers.macos]
+# "warn" until upstream spina/main recognizes ScenaLocalized.string(_:fallback:) / Bundle.main.localizedString.
+consumption_check = "warn"
+
+[renderers.windows]
+# "warn" until upstream spina/main recognizes LocalizedStrings.Get(key, fallback) wrapping MRT ResourceLoader + RESW XML fallback.
+consumption_check = "warn"
+
+[renderers.linux]
+consumption_check = "enforce"

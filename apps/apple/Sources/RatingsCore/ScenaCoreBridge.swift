@@ -1,6 +1,7 @@
 import CSpinaKernel
 import Darwin
 import Foundation
+import SpinaGenerated
 
 public struct ScenaCoreError: Error, LocalizedError, Sendable, Equatable {
     public let code: String
@@ -124,19 +125,27 @@ private final class LoadedCoreLibrary: @unchecked Sendable {
                 errors.append("\(path): \(detail)")
                 continue
             }
-            guard let abiFn: FnAbiVersion = loadSymbol(dl, "spina_kernel_abi_version"),
+            let required = Set(SpinaKernelBridge.symbols)
+            guard required.contains("spina_kernel_abi_version"),
+                  let abiFn: FnAbiVersion = loadSymbol(dl, "spina_kernel_abi_version"),
+                  required.contains("spina_kernel_open"),
                   let openFn: FnOpen = loadSymbol(dl, "spina_kernel_open"),
+                  required.contains("spina_kernel_dispatch"),
                   let dispatchFn: FnDispatch = loadSymbol(dl, "spina_kernel_dispatch"),
+                  required.contains("spina_kernel_snapshot"),
                   let snapshotFn: FnSnapshot = loadSymbol(dl, "spina_kernel_snapshot"),
+                  required.contains("spina_kernel_poll_effects"),
                   let pollFn: FnPollEffects = loadSymbol(dl, "spina_kernel_poll_effects"),
+                  required.contains("spina_kernel_close"),
                   let closeFn: FnClose = loadSymbol(dl, "spina_kernel_close"),
+                  required.contains("spina_buf_free"),
                   let freeFn: FnBufFree = loadSymbol(dl, "spina_buf_free") else {
                 dlclose(dl)
                 errors.append("\(path): missing required spina_kernel_* symbol")
                 continue
             }
             let actualVersion = abiFn()
-            guard actualVersion == ScenaCoreBridge.expectedAbiVersion else {
+            guard SpinaKernelBridge.verifyAbiVersion(actualVersion) else {
                 dlclose(dl)
                 errors.append("\(path): ABI version mismatch (expected \(ScenaCoreBridge.expectedAbiVersion), got \(actualVersion))")
                 continue
@@ -165,7 +174,7 @@ private final class LoadedCoreLibrary: @unchecked Sendable {
 
 /// Thread-safe Swift bridge over the 7-symbol Spina `cabi-bytes` Rust core (`libscena_core.dylib`).
 public final class ScenaCoreBridge: @unchecked Sendable {
-    public static let expectedAbiVersion: UInt32 = 1
+    public static let expectedAbiVersion: UInt32 = SpinaKernelBridge.expectedAbiVersion
 
     private let lib: LoadedCoreLibrary
     private let handle: OpaquePointer

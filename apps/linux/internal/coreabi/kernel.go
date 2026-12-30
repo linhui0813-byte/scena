@@ -12,9 +12,10 @@ import (
 	"unsafe"
 
 	"codeberg.org/puregotk/purego"
+	"github.com/xiaolai/scena/apps/linux/generated"
 )
 
-const ExpectedABIVersion uint32 = 1
+const ExpectedABIVersion uint32 = generated.SpinaKernelABIVersion
 
 // SpinaBuf matches the C ABI struct SpinaBuf { uint8_t *ptr; size_t len; size_t cap; }.
 type SpinaBuf struct {
@@ -122,15 +123,7 @@ func Open(libPath string, configJSON string) (*Kernel, error) {
 	}
 
 	// Verify every symbol exists via Dlsym before RegisterLibFunc so missing symbols fail cleanly instead of panicking.
-	requiredSyms := []string{
-		"spina_kernel_abi_version",
-		"spina_kernel_open",
-		"spina_kernel_dispatch",
-		"spina_kernel_snapshot",
-		"spina_kernel_poll_effects",
-		"spina_kernel_close",
-		"spina_buf_free",
-	}
+	requiredSyms := generated.SpinaKernelSymbols
 	syms := make(map[string]uintptr, len(requiredSyms))
 	for _, name := range requiredSyms {
 		sym, dErr := purego.Dlsym(lib, name)
@@ -148,7 +141,7 @@ func Open(libPath string, configJSON string) (*Kernel, error) {
 	k.fn.bufFreeSym = syms["spina_buf_free"]
 
 	abi := k.fn.abiVersion()
-	if abi != ExpectedABIVersion {
+	if !generated.VerifyABIVersion(abi) {
 		return nil, fmt.Errorf("ABI mismatch: expected %d, got %d", ExpectedABIVersion, abi)
 	}
 	k.abiVersion = abi
@@ -589,10 +582,10 @@ func (k *Kernel) MergeCover(existingArt, existingProv, existingAsp, incomingArt,
 func (k *Kernel) LoadChannelsState(filePath, legacyPath string, knownIDs []string, autoMigrate bool) (ChannelsStateLoadResult, error) {
 	var resp ChannelsStateLoadResult
 	err := k.Dispatch("channels_state.load", map[string]any{
-		"filePath":                filePath,
-		"legacyPluginsStatePath":  emptyToNil(legacyPath),
-		"knownChannelIds":         knownIDs,
-		"autoMigrate":             autoMigrate,
+		"filePath":               filePath,
+		"legacyPluginsStatePath": emptyToNil(legacyPath),
+		"knownChannelIds":        knownIDs,
+		"autoMigrate":            autoMigrate,
 	}, &resp)
 	return resp, err
 }

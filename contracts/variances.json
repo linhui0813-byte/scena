@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "variances": [
+    {
+      "id": "macos-libmpv-probe-only",
+      "platform": "macos",
+      "files": [
+        "apps/apple/Sources/ScenaEngine/LibMPVBackend.swift"
+      ],
+      "contract_key": "playback.video.renderBackend",
+      "reason": "LibMPVBackend is probe-only on macOS (supportsVideoRendering = false); native AVFoundationBackend is primary until the Metal render-context bridge is implemented.",
+      "permanent": false,
+      "review_by": "2027-03-30"
+    },
+    {
+      "id": "windows-arm64-libmpv-sw-dynamic",
+      "platform": "windows",
+      "files": [
+        "apps/windows/Services/MpvPlayerService.cs"
+      ],
+      "contract_key": "playback.video.renderBackend",
+      "reason": "Staged Windows ARM64 libmpv-2.dll lacks render_d3d11/ANGLE, so MpvPlayerService uses sw-dynamic (d3d11va-copy hwdec with dynamic-size software BGRA blit into WinUI 3 composition).",
+      "permanent": false,
+      "review_by": "2027-03-30"
+    },
+    {
+      "id": "linux-glarea-sw-fallback",
+      "platform": "linux",
+      "files": [
+        "apps/linux/internal/ui/video_surface.go"
+      ],
+      "contract_key": "playback.video.renderBackend",
+      "reason": "Zero-cgo GtkGLArea with MPV_RENDER_API_TYPE_OPENGL falls back to MPV_RENDER_API_TYPE_SW (GtkPicture + GdkMemoryTexture) on headless or no-GL sessions.",
+      "permanent": true
+    }
+  ]
+}

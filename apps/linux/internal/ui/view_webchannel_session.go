@@ -1,0 +1,425 @@
+package ui
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"codeberg.org/puregotk/puregotk/v4/gdk"
+	"codeberg.org/puregotk/puregotk/v4/glib"
+	"codeberg.org/puregotk/puregotk/v4/gtk"
+	"github.com/xiaolai/scena/apps/linux/internal/cefclient"
+	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
+	"github.com/xiaolai/scena/apps/linux/internal/models"
+	"github.com/xiaolai/scena/apps/linux/internal/state"
+)
+
+func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) {
+	v.ensurePumpTimer()
+	// Reset stale blocked/cross-plugin state on every channel navigation.
+	v.pendingBlockHst = ""
+	v.pendingBlockURL = ""
+	v.lastCrossURL = ""
+	v.activeChannel = &ch
+	v.updateRegionPicker(ch)
+	targetURL := v.effectiveHomeURL(ch)
+	if overrideURL != "" {
+		targetURL = overrideURL
+	} else if v.app.Opts.ChannelURL != "" {
+		targetURL = v.app.Opts.ChannelURL
+	}
+	v.currentURL = targetURL
+	v.addressLbl.SetText(targetURL)
+
+	// Unified Shared Profile (§6): normal channels share Default, secret channels share Secret,
+	// opt-in per-channel isolated toggle uses ch.DataStoreUUID.
+	isSecret := v.app.IsChannelSecret(ch.PluginID())
+	useIsolated := v.app.Prefs.IsChannelIsolated(ch.PluginID())
+	profileUUID, mode, badgeLabel := state.EffectiveProfileUUID(
+		ch, isSecret, useIsolated,
+		v.app.Catalog.DefaultProfileUUID,
+		v.app.Catalog.SecretProfileUUID,
+	)
+	if ch.DrmProtected {
+		v.isoBadge.SetText("DRM · " + badgeLabel)
+		v.isoBadge.RemoveCssClass("scena-chip-badge")
+		v.isoBadge.AddCssClass("scena-drm-badge")
+	} else if mode == "isolated" || mode == "secret" {
+		v.isoBadge.SetText(badgeLabel)
+		v.isoBadge.RemoveCssClass("scena-chip-badge")
+		v.isoBadge.AddCssClass("scena-drm-badge")
+	} else {
+		v.isoBadge.SetText(badgeLabel)
+		v.isoBadge.RemoveCssClass("scena-drm-badge")
+		v.isoBadge.AddCssClass("scena-chip-badge")
+	}
+
+	v.blockedBanner.SetRevealed(false)
+	v.crashBanner.SetRevealed(false)
+	v.restartBtn.SetVisible(false)
+	v.popupCloseBtn.SetVisible(false)
+	v.RefreshWidevineBanner()
+
+	wv := v.app.WidevineStatus()
+	darkMode := v.app.IsDarkMode()
+	// Restart helper when switching channelID, profileUUID, or Widevine path so policies stay strict
+	// while cookies/SSO persist cleanly in the shared profile directory.
+	reused, err := v.ensureClientForChannel(ch.PluginID(), profileUUID, wv.Path, darkMode)
+	if err != nil {
+		v.fallbackStatus.SetTitle("CEF Helper Unavailable")
+		v.fallbackStatus.SetDescription(err.Error() + " — You can open this channel in your system browser.")
+		v.restartBtn.SetVisible(true)
+		v.contentStack.SetVisibleChildName("fallback")
+		return
+	}
+
+	var cmd cefclient.Command
+	if reused {
+		cmd = cefclient.Command{Type: "navigate", URL: targetURL}
+	} else {
+		vw, vh := v.currentViewportSize()
+		sf := v.currentScaleFactor()
+		v.lastSentW, v.lastSentH, v.lastSentScale = vw, vh, sf
+		cachePath := filepath.Join(v.app.Prefs.WebChannelsRoot(), profileUUID)
+		var titleSel, subSel, coverSel []string
+		var coverTplJSON string
+		if ch.Descriptor.RecentlyEnjoyed != nil {
+			if ch.Descriptor.RecentlyEnjoyed.DomSelectors != nil {
+				titleSel = ch.Descriptor.RecentlyEnjoyed.DomSelectors.Title
+				subSel = ch.Descriptor.RecentlyEnjoyed.DomSelectors.Subtitle
+				coverSel = ch.Descriptor.RecentlyEnjoyed.DomSelectors.CoverImage
+			}
+			if len(ch.Descriptor.RecentlyEnjoyed.CoverURLTemplates) > 0 {
+				if b, err := json.Marshal(ch.Descriptor.RecentlyEnjoyed.CoverURLTemplates); err == nil {
+					coverTplJSON = string(b)
+				}
+			}
+		}
+		darkScheme, darkStorageJS := buildDarkThemeHints(ch.Descriptor.DarkTheme)
+		userScript, customCSS := loadChannelUserAssets(ch.ManifestPath)
+		cmd = cefclient.Command{
+			Type:               "open",
+			ChannelID:          ch.PluginID(),
+			StoreUUID:          profileUUID,
+			CachePath:          cachePath,
+			URL:                targetURL,
+			AllowedHosts:       v.effectiveAllowedHosts(ch),
+			AuthHosts:          ch.Descriptor.AuthHosts,
+			ExtraAllowedHosts:  v.app.GetExtraAllowedHosts(ch.PluginID()),
+			DarkMode:           cefclient.BoolPtr(darkMode),
+			Width:              vw,
+			Height:             vh,
+			ScaleFactor:        sf,
+			TitleSelectors:     titleSel,
+			SubSelectors:       subSel,
+			CoverSelectors:     coverSel,
+			UserAgent:          ch.Descriptor.UserAgent,
+			DarkThemeScheme:    darkScheme,
+			DarkThemeStorageJS: darkStorageJS,
+			CoverTemplatesJSON: coverTplJSON,
+			UserScript:         userScript,
+			CustomCSS:          customCSS,
+		}
+	}
+	if err := v.client.Send(cmd); err != nil {
+		v.mw.ShowToast("CEF command failed: " + err.Error())
+		v.restartBtn.SetVisible(true)
+		v.contentStack.SetVisibleChildName("fallback")
+		return
+	}
+	// Explicitly sync unmuted state on return (fixes P0-2 permanent mute!).
+	_ = v.client.Send(cefclient.Command{Type: "mute", Muted: cefclient.BoolPtr(v.backgroundMuted)})
+	v.contentStack.SetVisibleChildName("osr")
+}
+
+func (v *WebChannelView) ensureClientForChannel(channelID, profileUUID, widevineDir string, darkMode bool) (bool, error) {
+	if v.client != nil {
+		if v.activeChannelID == channelID && v.activeProfileID == profileUUID && v.client.WidevineDir() == widevineDir {
+			return true, nil
+		}
+		v.client.Close()
+		v.client = nil
+		v.evMu.Lock()
+		v.pendingFrame = nil
+		v.pendingEvs = nil
+		v.evMu.Unlock()
+	}
+	var c *cefclient.Client
+	var err error
+	c, err = cefclient.Start("", widevineDir, profileUUID, darkMode, func(ev cefclient.Event) {
+		v.enqueueEvent(c, ev)
+	})
+	if err != nil {
+		return false, err
+	}
+	v.client = c
+	v.activeChannelID = channelID
+	v.activeProfileID = profileUUID
+	return false, nil
+}
+
+// Runs on IPC reader goroutine: zero GTK/GLib callback allocation.
+func (v *WebChannelView) enqueueEvent(c *cefclient.Client, ev cefclient.Event) {
+	if ev.Type == "frame" {
+		if c == nil {
+			return
+		}
+		bgra, err := c.ReadFrameBGRA(ev.ShmPath, ev.Width, ev.Height, ev.Stride)
+		if err != nil || len(bgra) == 0 {
+			return
+		}
+		v.evMu.Lock()
+		v.pendingFrame = &pendingCEFFrame{bgra: bgra, width: ev.Width, height: ev.Height, stride: ev.Stride}
+		v.evMu.Unlock()
+		return
+	}
+	v.evMu.Lock()
+	v.pendingEvs = append(v.pendingEvs, ev)
+	v.evMu.Unlock()
+}
+
+func (v *WebChannelView) drainPendingOnUI() {
+	// Dynamic "resize" IPC when widget allocation or HiDPI scale changes (replaces hardcoded 980x620, P1-9).
+	if v.client != nil && time.Since(v.lastResizeCheck) > 120*time.Millisecond {
+		v.lastResizeCheck = time.Now()
+		w := int(v.picture.GetWidth())
+		h := int(v.picture.GetHeight())
+		sf := v.currentScaleFactor()
+		if w >= 320 && h >= 240 && (math.Abs(float64(w-v.lastSentW)) >= 2 || math.Abs(float64(h-v.lastSentH)) >= 2 || sf != v.lastSentScale) {
+			v.lastSentW, v.lastSentH, v.lastSentScale = w, h, sf
+			_ = v.client.Send(cefclient.Command{Type: "resize", Width: w, Height: h, ScaleFactor: sf})
+		}
+	}
+
+	v.evMu.Lock()
+	frame := v.pendingFrame
+	v.pendingFrame = nil
+	evs := v.pendingEvs
+	v.pendingEvs = nil
+	v.evMu.Unlock()
+
+	if frame != nil {
+		v.frameW = frame.width
+		v.frameH = frame.height
+		bytes := glib.NewBytes(frame.bgra, uint(len(frame.bgra)))
+		tex := gdk.NewMemoryTexture(int32(frame.width), int32(frame.height), gdk.MemoryB8g8r8a8PremultipliedValue, bytes, uint(frame.stride))
+		v.picture.SetPaintable(tex)
+		tex.Unref()
+		bytes.Unref()
+		v.contentStack.SetVisibleChildName("osr")
+	}
+
+	for _, ev := range evs {
+		switch ev.Type {
+		case "ready":
+			if v.client != nil {
+				_ = v.client.Send(cefclient.Command{Type: "mute", Muted: cefclient.BoolPtr(v.backgroundMuted)})
+			}
+		case "nav":
+			if ev.URL != "" {
+				v.currentURL = ev.URL
+				v.addressLbl.SetText(ev.URL)
+			}
+			v.backBtn.SetSensitive(ev.CanGoBack)
+			v.fwdBtn.SetSensitive(ev.CanGoForward)
+		case "popup_open":
+			v.popupCloseBtn.SetVisible(true)
+			v.mw.ShowToast("Sign-in popup opened")
+		case "popup_closed":
+			v.popupCloseBtn.SetVisible(false)
+		case "blocked":
+			// Cross-plugin routing (e.g., Mini4K -> IMDb, P1-9).
+			if v.activeChannel != nil && ev.URL != "" && ev.URL != v.lastCrossURL {
+				if target := v.app.Catalog.FindChannelForURL(ev.URL, v.activeChannel.PluginID(), v.app.Prefs.IsChannelEnabled); target != nil {
+					v.lastCrossURL = ev.URL
+					v.mw.OpenChannelAtURL(target.Slug, ev.URL)
+					v.mw.ShowToast("Opened in " + target.Name())
+					return
+				}
+			}
+			v.pendingBlockURL = ev.URL
+			v.pendingBlockHst = ev.BlockedHost
+			v.blockedBanner.SetTitle(fmt.Sprintf("Blocked host '%s' outside channel allowlist.", ev.BlockedHost))
+			v.blockedBanner.SetButtonLabel("Allow Host")
+			v.blockedBanner.SetRevealed(true)
+		case "error":
+			// Hide Allow Host action and clear pending blocked state on load errors.
+			v.pendingBlockURL = ""
+			v.pendingBlockHst = ""
+			v.blockedBanner.SetButtonLabel("")
+			v.blockedBanner.SetTitle(fmt.Sprintf("Channel load failed (%s). Use Open in Browser if network-restricted.", ev.ErrorText))
+			v.blockedBanner.SetRevealed(true)
+		case "media":
+			v.recordMediaEvent(ev)
+		case "session_cleared":
+			name := "channel"
+			if v.activeChannel != nil {
+				name = v.activeChannel.Name()
+			}
+			if ev.Reason == "cookies_and_storage" {
+				v.mw.ShowToast("Session cleared (cookies & storage) for " + name)
+			} else {
+				v.mw.ShowToast("Cookies cleared for " + name + " (other origin storage preserved)")
+			}
+		case "disconnected":
+			// Clear crash/disconnect recovery UI instead of frozen black frame (P1-8).
+			v.client = nil
+			v.activeChannelID = ""
+			v.backBtn.SetSensitive(false)
+			v.fwdBtn.SetSensitive(false)
+			v.popupCloseBtn.SetVisible(false)
+			detail := ev.ErrorText
+			if detail == "" {
+				detail = "IPC connection closed"
+			}
+			v.crashBanner.SetTitle("WebChannel process stopped (" + detail + ").")
+			v.crashBanner.SetRevealed(true)
+			v.fallbackStatus.SetTitle("WebChannel Process Stopped")
+			v.fallbackStatus.SetDescription("The browser helper exited unexpectedly (" + detail + "). Click Restart Channel to resume.")
+			v.restartBtn.SetVisible(true)
+			v.contentStack.SetVisibleChildName("fallback")
+		}
+	}
+}
+
+func (v *WebChannelView) recordMediaEvent(ev cefclient.Event) {
+	if v.activeChannel == nil || v.app.Kernel == nil || ev.URL == "" {
+		return
+	}
+	if v.app.IsChannelSecret(v.activeChannel.PluginID()) {
+		return
+	}
+	item, err := v.app.Kernel.ParseWatchURL(ev.URL, ev.Title, ev.OGImageURL, v.activeChannel.Descriptor, ev.Subtitle, ev.ArtworkStrat)
+	if err != nil || item == nil {
+		return
+	}
+	artURL := item.ArtworkURL
+	selRegion := v.app.Prefs.GetSelectedRegion(v.activeChannel.PluginID(), v.activeChannel.Descriptor.DefaultRegionID)
+	policy := "none"
+	if v.activeChannel.Descriptor.RecentlyEnjoyed != nil && v.activeChannel.Descriptor.RecentlyEnjoyed.RefererPolicy != "" {
+		policy = v.activeChannel.Descriptor.RecentlyEnjoyed.RefererPolicy
+	}
+	if cov, cErr := v.app.Kernel.ResolveCover(&v.activeChannel.Descriptor, item.CanonicalURL, policy, selRegion); cErr == nil {
+		if (artURL == nil || *artURL == "") && cov.TemplateCoverURL != nil && *cov.TemplateCoverURL != "" {
+			artURL = cov.TemplateCoverURL
+		}
+		if artURL != nil && *artURL != "" && cov.RefererURL != nil && *cov.RefererURL != "" && v.mw != nil && v.mw.RecentlyEnjoyed != nil {
+			v.mw.RecentlyEnjoyed.covers.resolveLocalWithReferer(*artURL, *cov.RefererURL, nil)
+		}
+	}
+	entryID := v.app.History.CanonicalID("channel", "", "", item.PluginID, item.ContentID)
+	sub := v.activeChannel.Name()
+	if item.Subtitle != nil && *item.Subtitle != "" {
+		sub = *item.Subtitle
+		if !strings.Contains(sub, v.activeChannel.Name()) {
+			sub = sub + " · " + v.activeChannel.Name()
+		}
+	}
+	var aspPtr *string
+	if v.activeChannel.CoverAspect != "" {
+		as := v.activeChannel.CoverAspect
+		aspPtr = &as
+	}
+	_ = v.app.History.Record(coreabi.WatchHistoryEntry{
+		ID:               entryID,
+		SourcePluginID:   item.PluginID,
+		SourceKind:       "webChannel",
+		Title:            item.Title,
+		Subtitle:         &sub,
+		ResumeTarget:     item.CanonicalURL,
+		ArtworkPathOrURL: artURL,
+		CoverAspect:      aspPtr,
+		CoverProvenance:  item.ArtworkStrategy,
+	})
+}
+
+func (v *WebChannelView) OpenInSystemBrowser() {
+	target := v.currentURL
+	if target == "" && v.activeChannel != nil {
+		target = v.effectiveHomeURL(*v.activeChannel)
+	}
+	if target == "" {
+		return
+	}
+	launcher := gtk.NewUriLauncher(target)
+	cb, token := registerAsyncCallback(func(resPtr uintptr) {
+		ok, err := launcher.LaunchFinish(wrapAsyncResult(resPtr))
+		if err != nil || !ok {
+			msg := "Could not open URL in system browser"
+			if err != nil {
+				msg += ": " + err.Error()
+			}
+			v.mw.ShowToast(msg)
+		}
+	})
+	launcher.Launch(&v.mw.Win.Window, nil, cb, token)
+}
+
+func buildDarkThemeHints(dt *coreabi.WebChannelDarkThemeConfig) (scheme, storageJS string) {
+	if dt == nil {
+		return "", ""
+	}
+	if dt.ColorScheme != nil {
+		scheme = *dt.ColorScheme
+	}
+	var parts []string
+	for k, val := range dt.LocalStorage {
+		kj, _ := json.Marshal(k)
+		vj, _ := json.Marshal(val)
+		parts = append(parts, fmt.Sprintf("try{localStorage.setItem(%s,%s);}catch(_){}", string(kj), string(vj)))
+	}
+	for _, ck := range dt.Cookies {
+		if ck.Name == "" {
+			continue
+		}
+		cv, _ := json.Marshal(ck.Name + "=" + ck.Value + "; path=/; SameSite=Lax")
+		parts = append(parts, fmt.Sprintf("try{document.cookie=%s;}catch(_){}", string(cv)))
+	}
+	if len(parts) > 0 {
+		storageJS = "(() => {" + strings.Join(parts, "") + "})();"
+	}
+	return scheme, storageJS
+}
+
+func loadChannelUserAssets(manifestPath string) (userScript, customCSS string) {
+	if manifestPath == "" {
+		return "", ""
+	}
+	dir := filepath.Dir(manifestPath)
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", ""
+	}
+	readCapped := func(name string) string {
+		p := filepath.Join(dir, name)
+		lst, err := os.Lstat(p)
+		if err != nil || lst.Mode()&os.ModeSymlink != 0 || lst.IsDir() || lst.Size() > 256*1024 {
+			return ""
+		}
+		realFile, err := filepath.EvalSymlinks(p)
+		if err != nil || filepath.Dir(realFile) != realDir {
+			return ""
+		}
+		b, err := os.ReadFile(realFile)
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
+	return readCapped("userscript.js"), readCapped("custom.css")
+}
+
+func (v *WebChannelView) Close() {
+	if v.pumpTimerID != 0 {
+		glib.SourceRemove(v.pumpTimerID)
+		v.pumpTimerID = 0
+	}
+	if v.client != nil {
+		v.client.Close()
+		v.client = nil
+	}
+}
