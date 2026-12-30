@@ -3810,7 +3810,7 @@ final class WebChannelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate 
                         onNotice(ScenaLocalized.webChannelOpenedIn(routedName))
                     } else {
                         NSWorkspace.shared.open(url)
-                        onNotice("Opened external link in your browser.")
+                        onNotice(ScenaLocalized.webChannelOpenedExternalBrowser)
                     }
                 } else {
                     let host = url.host ?? url.absoluteString
@@ -3818,7 +3818,7 @@ final class WebChannelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate 
                     state.isLoading = false
                     state.lastBlockedHost = url.host
                     state.lastBlockedURL = url
-                    state.lastError = "Blocked navigation to \(host) (outside \(descriptor.name) allowed hosts). Click Reload or open in Safari."
+                    state.lastError = ScenaLocalized.webChannelBlockedRedirect(host, channelName: descriptor.name)
                 }
             }
             return .cancel
@@ -3957,14 +3957,14 @@ final class WebChannelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate 
                     return true
                 }
                 openExternal(url)
-                onNotice("Opened external link in your browser.")
+                onNotice(ScenaLocalized.webChannelOpenedExternalBrowser)
                 return true
             }
             let host = url.host ?? url.absoluteString
             webChannelLogger.error("Blocked popup navigation for \(self.descriptor.id, privacy: .public) to \(host, privacy: .public)")
             state.lastBlockedHost = url.host
             state.lastBlockedURL = url
-            state.lastError = "Blocked popup navigation to \(host) (outside \(descriptor.name) allowed hosts)."
+            state.lastError = ScenaLocalized.webChannelBlockedPopup(host, channelName: descriptor.name)
             return false
         case .block(let reason):
             state.lastError = reason

@@ -245,7 +245,7 @@ public struct SettingsView: View {
                 }
 
                 Toggle(
-                    "Loop playback",
+                    ScenaLocalized.settingsLoopPlayback,
                     isOn: Binding(
                         get: { app.defaultLoopEnabled },
                         set: { app.defaultLoopEnabled = $0 }
@@ -280,7 +280,7 @@ public struct SettingsView: View {
                     )
                 )
                 Toggle(
-                    "Pause playback when headphones disconnect",
+                    ScenaLocalized.settingsAutoPauseOnOutputDisconnect,
                     isOn: Binding(
                         get: { app.autoPauseOnOutputDisconnect },
                         set: { app.autoPauseOnOutputDisconnect = $0 }
@@ -304,16 +304,16 @@ public struct SettingsView: View {
             }
             subtitleStudioSection
             Section(ScenaLocalized.settingsBackends) {
-                LabeledContent("AVFoundation", value: "Ready (Native Hardware Decode)")
+                LabeledContent("AVFoundation", value: ScenaLocalized.settingsBackendAVFoundationReady)
                 DisclosureGroup(ScenaLocalized.wallAdvanced) {
                     LabeledContent(
                         "libmpv",
                         value: mpv.available
-                            ? "Preview (probe only — video rendering pending)"
-                            : "Not Found"
+                            ? ScenaLocalized.settingsBackendLibmpvPreview
+                            : ScenaLocalized.settingsBackendNotFound
                     )
                     if let path = mpv.loadedPath {
-                        LabeledContent("libmpv Path", value: path)
+                        LabeledContent(ScenaLocalized.settingsBackendLibmpvPath, value: path)
                     }
                 }
             }
@@ -903,7 +903,7 @@ public struct SettingsView: View {
 
                 Button {
                     app.reloadWebChannels()
-                    feedbackBanner = PluginFeedbackBanner(isError: false, message: "Reloaded channels from disk.")
+                    feedbackBanner = PluginFeedbackBanner(isError: false, message: ScenaLocalized.settingsReloadedChannelsFromDisk)
                 } label: {
                     Label(ScenaLocalized.pluginsReload, systemImage: "arrow.clockwise")
                         .labelStyle(.iconOnly)
@@ -995,7 +995,7 @@ public struct SettingsView: View {
 
                 Button {
                     app.reloadExternalPlugins()
-                    feedbackBanner = PluginFeedbackBanner(isError: false, message: "Reloaded plugins from disk.")
+                    feedbackBanner = PluginFeedbackBanner(isError: false, message: ScenaLocalized.settingsReloadedPluginsFromDisk)
                 } label: {
                     Label(ScenaLocalized.pluginsReload, systemImage: "arrow.clockwise")
                         .labelStyle(.iconOnly)
@@ -1090,7 +1090,7 @@ public struct SettingsView: View {
         app.promptImportChannel { result in
             switch result {
             case .success(let channel):
-                feedbackBanner = PluginFeedbackBanner(isError: false, message: "Imported \"\(channel.name)\".")
+                feedbackBanner = PluginFeedbackBanner(isError: false, message: ScenaLocalized.settingsImportedItem(channel.name))
             case .failure(let error):
                 feedbackBanner = PluginFeedbackBanner(isError: true, message: error.localizedDescription)
             }
@@ -1107,7 +1107,7 @@ public struct SettingsView: View {
                         message: ScenaLocalized.settingsImportedChannelRedirect(outcome.name)
                     )
                 } else {
-                    feedbackBanner = PluginFeedbackBanner(isError: false, message: "Imported \"\(outcome.name)\".")
+                    feedbackBanner = PluginFeedbackBanner(isError: false, message: ScenaLocalized.settingsImportedItem(outcome.name))
                 }
             case .failure(let error):
                 feedbackBanner = PluginFeedbackBanner(isError: true, message: error.localizedDescription)
@@ -1120,10 +1120,10 @@ public struct SettingsView: View {
             switch target {
             case .channel(let ch):
                 try app.removeWebChannel(id: ch.id)
-                feedbackBanner = PluginFeedbackBanner(isError: false, message: "Removed \"\(ch.name)\".")
+                feedbackBanner = PluginFeedbackBanner(isError: false, message: ScenaLocalized.settingsRemovedItem(ch.name))
             case .plugin(let manifest):
                 try app.removeExternalPlugin(id: manifest.id)
-                feedbackBanner = PluginFeedbackBanner(isError: false, message: "Removed \"\(manifest.name)\".")
+                feedbackBanner = PluginFeedbackBanner(isError: false, message: ScenaLocalized.settingsRemovedItem(manifest.name))
             }
         } catch {
             feedbackBanner = PluginFeedbackBanner(isError: true, message: error.localizedDescription)

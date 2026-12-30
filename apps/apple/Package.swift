@@ -40,6 +40,7 @@ let package = Package(
         ),
         .target(
             name: "WebChannelCore",
+            dependencies: ["RatingsCore"],
             path: "Sources/WebChannelCore"
         ),
         .target(

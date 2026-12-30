@@ -148,17 +148,17 @@ struct WallTileView: View {
             tile.isHovered = hovering
         }
         .contextMenu {
-            Button(isHero ? (tile.isPlaying ? ScenaLocalized.actionPause : ScenaLocalized.actionPlay) : "Make Hero") {
+            Button(isHero ? (tile.isPlaying ? ScenaLocalized.actionPause : ScenaLocalized.actionPlay) : ScenaLocalized.wallTileMakeHero) {
                 if isHero {
                     tile.togglePlayPause()
                 } else {
                     onPromoteHero()
                 }
             }
-            Button(isFavorite ? "Remove Favorite" : ScenaLocalized.tubeWallFavorite) {
+            Button(isFavorite ? ScenaLocalized.wallTileRemoveFavorite : ScenaLocalized.tubeWallFavorite) {
                 onToggleFavorite()
             }
-            Button(isSuperFavorite ? "Remove Super Favorite" : ScenaLocalized.tubeWallSuperFavorite) {
+            Button(isSuperFavorite ? ScenaLocalized.wallTileRemoveSuperFavorite : ScenaLocalized.tubeWallSuperFavorite) {
                 onToggleSuperFavorite()
             }
             Button(ScenaLocalized.tubeWallBookmarkMoment) {
@@ -371,7 +371,7 @@ struct WallTileView: View {
             .accessibilityLabel(ScenaLocalized.tubeWallFavorite)
             .contextMenu {
                 Section {
-                    Button(isSuperFavorite ? "Remove Super Favorite" : ScenaLocalized.tubeWallSuperFavorite) {
+                    Button(isSuperFavorite ? ScenaLocalized.wallTileRemoveSuperFavorite : ScenaLocalized.tubeWallSuperFavorite) {
                         onToggleSuperFavorite()
                     }
                 }

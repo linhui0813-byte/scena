@@ -181,7 +181,7 @@ struct InspectorVideoTransformSection: View {
                 )
             ) {
                 ForEach(AspectMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
+                    Text(mode.localizedDisplayName).tag(mode)
                 }
             }
             .pickerStyle(.menu)
@@ -286,6 +286,16 @@ struct InspectorVideoTransformSection: View {
                 .controlSize(.small)
                 .disabled(session.currentURL?.isFileURL != true)
             }
+        }
+    }
+}
+
+extension AspectMode {
+    var localizedDisplayName: String {
+        switch self {
+        case .fit: return ScenaLocalized.aspectFit
+        case .fill: return ScenaLocalized.aspectFill
+        case .r16x9, .r4x3, .r21x9, .r235x1: return displayName
         }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import ScenaDesignSystem
 import SwiftUI
 import WebChannelCore
 
@@ -9,9 +10,9 @@ public enum PluginKind: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .inProcess: return "Built-in"
-        case .externalStdio: return "External"
-        case .externalWebChannel: return "External Channel"
+        case .inProcess: return ScenaLocalized.pluginKindInProcess
+        case .externalStdio: return ScenaLocalized.pluginKindExternalStdio
+        case .externalWebChannel: return ScenaLocalized.pluginKindExternalWebChannel
         }
     }
 }
@@ -30,14 +31,14 @@ public enum PluginCapability: String, Codable, Sendable, CaseIterable, Identifia
 
     public var displayName: String {
         switch self {
-        case .mediaSource: return "Media Source"
-        case .workspaceStage: return "Workspace Stage"
-        case .webChannel: return "Streaming Channel"
-        case .settingsPane: return "Settings Pane"
-        case .playerOverlay: return "Player Overlay"
-        case .inspectorPane: return "Inspector Pane"
-        case .urlResolver: return "URL Resolver"
-        case .commandPalette: return "Command Palette"
+        case .mediaSource: return ScenaLocalized.pluginCapabilityMediaSource
+        case .workspaceStage: return ScenaLocalized.pluginCapabilityWorkspaceStage
+        case .webChannel: return ScenaLocalized.pluginCapabilityWebChannel
+        case .settingsPane: return ScenaLocalized.pluginCapabilitySettingsPane
+        case .playerOverlay: return ScenaLocalized.pluginCapabilityPlayerOverlay
+        case .inspectorPane: return ScenaLocalized.pluginCapabilityInspectorPane
+        case .urlResolver: return ScenaLocalized.pluginCapabilityURLResolver
+        case .commandPalette: return ScenaLocalized.pluginCapabilityCommandPalette
         }
     }
 

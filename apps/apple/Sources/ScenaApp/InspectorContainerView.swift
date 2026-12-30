@@ -23,7 +23,7 @@ public struct InspectorContainerView: View {
 
             VStack(spacing: ScenaTokens.Space.none) {
                 if hasPluginTabs {
-                    Picker("Inspector Section", selection: $app.selectedInspectorTabID) {
+                    Picker(ScenaLocalized.inspectorSectionPickerLabel, selection: $app.selectedInspectorTabID) {
                         Text(ScenaLocalized.inspectorTracksInfo).tag("core.tracks")
                         ForEach(pluginPanes) { pane in
                             Text(pane.title).tag(pane.id)
@@ -69,9 +69,9 @@ public struct InspectorContainerView: View {
 
             List {
                 Section(ScenaLocalized.inspectorChannelInfo) {
-                    inspectorRow("Service", value: descriptor.name)
+                    inspectorRow(ScenaLocalized.inspectorChannelService, value: descriptor.name)
                     if let host = activeURL?.host {
-                        inspectorRow("Host", value: host)
+                        inspectorRow(ScenaLocalized.inspectorChannelHost, value: host)
                     }
                     if let region = activeRegion {
                         Picker(
@@ -87,12 +87,12 @@ public struct InspectorContainerView: View {
                         }
                     }
                     inspectorRow(
-                        "Session",
+                        ScenaLocalized.inspectorChannelSession,
                         value: app.webChannelPool.isChannelPlaying(descriptor.id)
                             ? ScenaLocalized.statusPlaying
-                            : (state.isLoading ? "Loading…" : ScenaLocalized.statusReady)
+                            : (state.isLoading ? ScenaLocalized.inspectorChannelLoading : ScenaLocalized.statusReady)
                     )
-                    inspectorRow("Zoom", value: "\(Int((state.pageZoom * 100).rounded()))%")
+                    inspectorRow(ScenaLocalized.inspectorChannelZoom, value: "\(Int((state.pageZoom * 100).rounded()))%")
                 }
 
                 if let rating = app.activeWebChannelRating {
@@ -168,7 +168,7 @@ public struct InspectorContainerView: View {
         return List {
             Section(ScenaLocalized.inspectorWallInfo) {
                 inspectorRow(ScenaLocalized.inspectorTiles, value: "\(controller.visibleTiles.count)")
-                inspectorRow(ScenaLocalized.tubeWallLayout, value: controller.layoutStyle.displayName)
+                inspectorRow(ScenaLocalized.tubeWallLayout, value: controller.layoutStyle.localizedDisplayName)
                 if let heroTile {
                     inspectorRow(ScenaLocalized.inspectorHero, value: heroTile.displayTitle)
                     inspectorRow(ScenaLocalized.inspectorHeroTime, value: WallStageController.formatClock(heroTile.currentTime))
@@ -436,7 +436,7 @@ public struct InspectorContainerView: View {
                                         .font(.system(size: ScenaTokens.FontSize.caption, weight: .semibold).monospaced())
                                         .foregroundStyle(.secondary)
                                 }
-                                Text(isActiveSub ? "Subtitle · External · Active" : "Subtitle · External")
+                                Text(isActiveSub ? ScenaLocalized.inspectorSubtitleExternalActive : ScenaLocalized.inspectorSubtitleExternal)
                                     .font(.system(size: ScenaTokens.FontSize.caption))
                                     .foregroundStyle(.secondary)
                             }

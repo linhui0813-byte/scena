@@ -113,7 +113,7 @@ final class CinemaContextMenuBuilder {
         // Video Aspect/Rotate submenu
         let videoSub = NSMenu()
         for mode in AspectMode.allCases {
-            let item = makeItem(mode.displayName) { [weak app] in
+            let item = makeItem(mode.localizedDisplayName) { [weak app] in
                 app?.session.videoTransform.aspect = mode
             }
             item.state = session.videoTransform.aspect == mode ? .on : .off

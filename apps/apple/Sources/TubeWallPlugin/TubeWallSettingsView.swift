@@ -280,7 +280,7 @@ public struct TubeWallSettingsView: View {
                         HStack(spacing: ScenaTokens.Space.md) {
                             Picker(ScenaLocalized.wallMode, selection: $feed.deliveryMode) {
                                 ForEach(FeedDeliveryMode.allCases) { mode in
-                                    Text(mode.displayName).tag(mode)
+                                    Text(mode.localizedDisplayName).tag(mode)
                                 }
                             }
                             .pickerStyle(.menu)
@@ -464,5 +464,35 @@ private struct RenameCollectionSheetView: View {
             minHeight: ScenaTokens.Space.wallCollectionSheetHeight,
             idealHeight: ScenaTokens.Space.wallCollectionSheetHeight
         )
+    }
+}
+
+public extension WallLayoutStyle {
+    var localizedDisplayName: String {
+        switch self {
+        case .grid: return ScenaLocalized.wallLayoutGrid
+        case .stageRail: return ScenaLocalized.wallLayoutStageRail
+        case .dualHero: return ScenaLocalized.wallLayoutDualHero
+        case .spotlight: return ScenaLocalized.wallLayoutSpotlight
+        }
+    }
+}
+
+public extension DirectorMode {
+    var localizedDisplayName: String {
+        switch self {
+        case .off: return ScenaLocalized.wallDirectorOff
+        case .smartHeat: return ScenaLocalized.wallDirectorSmartHeat
+        case .randomCruise: return ScenaLocalized.wallDirectorRandomCruise
+        }
+    }
+}
+
+public extension FeedDeliveryMode {
+    var localizedDisplayName: String {
+        switch self {
+        case .offlineNightly: return ScenaLocalized.wallFeedOfflineNightly
+        case .streamLive: return ScenaLocalized.wallFeedStreamLive
+        }
     }
 }

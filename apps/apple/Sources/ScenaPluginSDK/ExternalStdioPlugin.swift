@@ -1398,7 +1398,7 @@ public struct ExternalInspectorPaneView: View {
                                let overlay = state.overlay,
                                overlay.kind == "timelineCurve",
                                overlay.points.count >= 2 {
-                                Section("Timeline Curve") {
+                                Section(ScenaLocalized.pluginInspectorTimelineCurve) {
                                     curvePreviewBlock(overlay: overlay, title: inspector.title, caption: inspector.caption, systemImage: inspector.systemImage)
                                 }
                             }
@@ -1513,7 +1513,7 @@ public struct ExternalInspectorPaneView: View {
         VStack(alignment: .leading, spacing: ScenaTokens.Space.sm) {
             if let overlay = state.overlay, overlay.kind == "timelineCurve", overlay.points.count >= 2 {
                 VStack(alignment: .leading, spacing: ScenaTokens.Space.xs) {
-                    Text("Timeline Curve")
+                    Text(ScenaLocalized.pluginInspectorTimelineCurve)
                         .font(.system(size: ScenaTokens.FontSize.caption, weight: .semibold))
                         .foregroundStyle(.secondary)
                     TimelineCurveOverlayView(

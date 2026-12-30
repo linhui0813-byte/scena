@@ -124,7 +124,7 @@ public struct AudioDSPControlsView: View {
                     )
                 ) {
                     ForEach(AudioEQPreset.allCases) { preset in
-                        Text(preset.displayName).tag(preset)
+                        Text(preset.localizedDisplayName).tag(preset)
                     }
                 }
                 .labelsHidden()
@@ -244,6 +244,21 @@ public struct AudioDSPControlsView: View {
             .font(.system(size: ScenaTokens.FontSize.caption))
             .fixedSize()
             .disabled(dspUnavailable || settings.delayMs == 0)
+        }
+    }
+}
+
+extension AudioEQPreset {
+    var localizedDisplayName: String {
+        switch self {
+        case .flat: return ScenaLocalized.audioEQPresetFlat
+        case .dialogue: return ScenaLocalized.audioEQPresetDialogue
+        case .cinema: return ScenaLocalized.audioEQPresetCinema
+        case .lateNight: return ScenaLocalized.audioEQPresetLateNight
+        case .bassBoost: return ScenaLocalized.audioEQPresetBassBoost
+        case .trebleLift: return ScenaLocalized.audioEQPresetTrebleLift
+        case .music: return ScenaLocalized.audioEQPresetMusic
+        case .custom: return ScenaLocalized.audioEQPresetCustom
         }
     }
 }

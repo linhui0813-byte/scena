@@ -3070,5 +3070,1121 @@
   "settings.playbackDefaultRate": {
     "value": "Default Speed",
     "description": "Label for persisted default playback speed"
+  },
+  "settings.loopPlayback": {
+    "value": "Loop playback",
+    "description": "Toggle for default loop playback"
+  },
+  "settings.autoPauseOnOutputDisconnect": {
+    "value": "Pause playback when headphones disconnect",
+    "description": "Toggle to pause playback when audio output disconnects"
+  },
+  "settings.backendAVFoundationReady": {
+    "value": "Ready (Native Hardware Decode)",
+    "description": "AVFoundation backend readiness status"
+  },
+  "settings.backendLibmpvPreview": {
+    "value": "Preview (probe only — video rendering pending)",
+    "description": "libmpv probe-only status"
+  },
+  "settings.backendNotFound": {
+    "value": "Not Found",
+    "description": "Optional backend not found status"
+  },
+  "settings.backendLibmpvPath": {
+    "value": "libmpv Path",
+    "description": "Label for loaded libmpv library path"
+  },
+  "settings.reloadedChannelsFromDisk": {
+    "value": "Reloaded channels from disk.",
+    "description": "Feedback banner after reloading web channels"
+  },
+  "settings.reloadedPluginsFromDisk": {
+    "value": "Reloaded plugins from disk.",
+    "description": "Feedback banner after reloading external plugins"
+  },
+  "settings.importedItemFormat": {
+    "value": "Imported \"%@\".",
+    "description": "Feedback banner after importing a channel or plugin"
+  },
+  "settings.removedItemFormat": {
+    "value": "Removed \"%@\".",
+    "description": "Feedback banner after removing a channel or plugin"
+  },
+  "inspector.sectionPickerLabel": {
+    "value": "Inspector Section",
+    "description": "Segmented picker accessibility label in inspector"
+  },
+  "inspector.channelService": {
+    "value": "Service",
+    "description": "Web channel service name row label"
+  },
+  "inspector.channelHost": {
+    "value": "Host",
+    "description": "Web channel active host row label"
+  },
+  "inspector.channelSession": {
+    "value": "Session",
+    "description": "Web channel session state row label"
+  },
+  "inspector.channelLoading": {
+    "value": "Loading…",
+    "description": "Web channel loading status text"
+  },
+  "inspector.channelZoom": {
+    "value": "Zoom",
+    "description": "Web channel zoom percentage row label"
+  },
+  "inspector.subtitleExternalActive": {
+    "value": "Subtitle · External · Active",
+    "description": "Active external subtitle row badge"
+  },
+  "inspector.subtitleExternal": {
+    "value": "Subtitle · External",
+    "description": "Inactive external subtitle row badge"
+  },
+  "audio.eqPreset.flat": {
+    "value": "Flat",
+    "description": "Flat 10-band EQ preset"
+  },
+  "audio.eqPreset.dialogue": {
+    "value": "Dialogue / Voice",
+    "description": "Dialogue and voice boost EQ preset"
+  },
+  "audio.eqPreset.cinema": {
+    "value": "Cinema",
+    "description": "Cinema EQ preset"
+  },
+  "audio.eqPreset.lateNight": {
+    "value": "Late Night",
+    "description": "Late night EQ preset"
+  },
+  "audio.eqPreset.bassBoost": {
+    "value": "Bass Boost",
+    "description": "Bass boost EQ preset"
+  },
+  "audio.eqPreset.trebleLift": {
+    "value": "Treble Lift",
+    "description": "Treble lift EQ preset"
+  },
+  "audio.eqPreset.music": {
+    "value": "Music",
+    "description": "Music EQ preset"
+  },
+  "audio.eqPreset.custom": {
+    "value": "Custom",
+    "description": "Custom EQ preset"
+  },
+  "wall.layout.grid": {
+    "value": "Grid",
+    "description": "Video Wall grid layout name"
+  },
+  "wall.layout.stageRail": {
+    "value": "Stage + Rail",
+    "description": "Video Wall stage and rail layout name"
+  },
+  "wall.layout.dualHero": {
+    "value": "Dual Hero",
+    "description": "Video Wall dual hero layout name"
+  },
+  "wall.layout.spotlight": {
+    "value": "Spotlight",
+    "description": "Video Wall spotlight layout name"
+  },
+  "wall.director.off": {
+    "value": "Off",
+    "description": "Video Wall auto-director off mode"
+  },
+  "wall.director.smartHeat": {
+    "value": "Smart Heat",
+    "description": "Video Wall smart heat director mode"
+  },
+  "wall.director.randomCruise": {
+    "value": "Random",
+    "description": "Video Wall random cruise director mode"
+  },
+  "wall.feed.offlineNightly": {
+    "value": "Offline Nightly",
+    "description": "Feed delivery mode for nightly offline download"
+  },
+  "wall.feed.streamLive": {
+    "value": "Stream Live",
+    "description": "Feed delivery mode for live streaming"
+  },
+  "wall.dualDisplaySingle": {
+    "value": "Single Display",
+    "description": "Badge when dual-hero mode has only one display"
+  },
+  "wall.shortcut.playPauseHero": {
+    "value": "Play / Pause Hero",
+    "description": "Video Wall Space shortcut description"
+  },
+  "wall.shortcut.exitHeroDisplay": {
+    "value": "Exit Hero Display",
+    "description": "Video Wall Escape shortcut description"
+  },
+  "wall.tile.makeHero": {
+    "value": "Make Hero",
+    "description": "Context menu action to promote a wall tile to hero"
+  },
+  "wall.tile.removeFavorite": {
+    "value": "Remove Favorite",
+    "description": "Context menu action to unfavorite a wall tile"
+  },
+  "wall.tile.removeSuperFavorite": {
+    "value": "Remove Super Favorite",
+    "description": "Context menu action to remove super favorite"
+  },
+  "wall.tile.addLocal": {
+    "value": "Add Local Video Tile",
+    "description": "Button to add a local video tile to Video Wall"
+  },
+  "wall.tile.addStream": {
+    "value": "Add stream tile",
+    "description": "Button to add a stream URL tile to Video Wall"
+  },
+  "wall.tile.addTitle": {
+    "value": "Add Tile",
+    "description": "Short button label to add a Video Wall tile"
+  },
+  "wall.tile.addURLPlaceholder": {
+    "value": "Stream URL or local path",
+    "description": "Placeholder for Video Wall tile URL or path"
+  },
+  "wall.tile.emptySlot": {
+    "value": "Empty Slot",
+    "description": "Label for an empty Video Wall slot"
+  },
+  "wall.tile.addToStart": {
+    "value": "Add a local video file to start",
+    "description": "Hint inside an empty Video Wall slot"
+  },
+  "wall.tile.buildTitle": {
+    "value": "Build Your Video Wall",
+    "description": "Empty Video Wall heading"
+  },
+  "wall.tile.gridSubtitle": {
+    "value": "Multi-tile native playback grid with single active-audio switching.",
+    "description": "Video Wall subtitle"
+  },
+  "wall.tile.openInCinema": {
+    "value": "Open tile in Cinema",
+    "description": "Action to promote a Video Wall tile into Cinema"
+  },
+  "wall.tile.remove": {
+    "value": "Remove tile",
+    "description": "Action to remove a Video Wall tile"
+  },
+  "wall.tile.switchAudio": {
+    "value": "Switch active audio to this tile",
+    "description": "Accessibility label for tile audio toggle"
+  },
+  "wall.tile.muteAll": {
+    "value": "Mute all tiles",
+    "description": "Button/tooltip to mute all Video Wall tiles"
+  },
+  "wall.tile.webNotice": {
+    "value": "Web tiles are not available on this platform yet.",
+    "description": "Notice when web Video Wall tiles are unsupported"
+  },
+  "wall.tile.addFirst": {
+    "value": "Add first video tile",
+    "description": "Accessibility label for adding first Video Wall tile"
+  },
+  "wall.tile.playPause": {
+    "value": "Play or pause tile",
+    "description": "Accessibility label for Video Wall tile play/pause"
+  },
+  "wall.a11y.gridLayout": {
+    "value": "Video wall grid layout",
+    "description": "Accessibility label for Video Wall layout selector"
+  },
+  "wall.a11y.streamInput": {
+    "value": "Video wall stream URL or path",
+    "description": "Accessibility label for Video Wall URL input"
+  },
+  "wall.a11y.tilesList": {
+    "value": "Video wall tiles",
+    "description": "Accessibility label for Video Wall tile grid"
+  },
+  "aspect.fit": {
+    "value": "Fit",
+    "description": "Aspect ratio fit mode"
+  },
+  "aspect.fill": {
+    "value": "Fill",
+    "description": "Aspect ratio fill mode"
+  },
+  "plugin.kind.inProcess": {
+    "value": "Built-in",
+    "description": "Built-in in-process plugin kind"
+  },
+  "plugin.kind.externalStdio": {
+    "value": "External",
+    "description": "External stdio plugin kind"
+  },
+  "plugin.kind.externalWebChannel": {
+    "value": "External Channel",
+    "description": "External web channel plugin kind"
+  },
+  "plugin.capability.mediaSource": {
+    "value": "Media Source",
+    "description": "Plugin capability: media source"
+  },
+  "plugin.capability.workspaceStage": {
+    "value": "Workspace Stage",
+    "description": "Plugin capability: workspace stage"
+  },
+  "plugin.capability.webChannel": {
+    "value": "Streaming Channel",
+    "description": "Plugin capability: web channel"
+  },
+  "plugin.capability.settingsPane": {
+    "value": "Settings Pane",
+    "description": "Plugin capability: settings pane"
+  },
+  "plugin.capability.playerOverlay": {
+    "value": "Player Overlay",
+    "description": "Plugin capability: player overlay"
+  },
+  "plugin.capability.inspectorPane": {
+    "value": "Inspector Pane",
+    "description": "Plugin capability: inspector pane"
+  },
+  "plugin.capability.urlResolver": {
+    "value": "URL Resolver",
+    "description": "Plugin capability: URL resolver"
+  },
+  "plugin.capability.commandPalette": {
+    "value": "Command Palette",
+    "description": "Plugin capability: command palette"
+  },
+  "plugin.inspector.timelineCurve": {
+    "value": "Timeline Curve",
+    "description": "Section header for external plugin timeline curve"
+  },
+  "webChannel.icon.playTv": {
+    "value": "TV Play",
+    "description": "Icon label for play.tv"
+  },
+  "webChannel.icon.film": {
+    "value": "Film",
+    "description": "Icon label for film"
+  },
+  "webChannel.icon.tv": {
+    "value": "Television",
+    "description": "Icon label for tv"
+  },
+  "webChannel.icon.playRectangle": {
+    "value": "Video Frame",
+    "description": "Icon label for play.rectangle.fill"
+  },
+  "webChannel.icon.musicNoteList": {
+    "value": "Music Video",
+    "description": "Icon label for music.note.list"
+  },
+  "webChannel.icon.headphones": {
+    "value": "Audio",
+    "description": "Icon label for headphones"
+  },
+  "webChannel.icon.waveform": {
+    "value": "Waveform",
+    "description": "Icon label for waveform"
+  },
+  "webChannel.icon.mic": {
+    "value": "Podcast",
+    "description": "Icon label for mic"
+  },
+  "webChannel.icon.radio": {
+    "value": "Radio",
+    "description": "Icon label for radio"
+  },
+  "webChannel.icon.sparklesTv": {
+    "value": "Featured TV",
+    "description": "Icon label for sparkles.tv"
+  },
+  "webChannel.icon.tv4k": {
+    "value": "4K TV",
+    "description": "Icon label for 4k.tv"
+  },
+  "webChannel.icon.globe": {
+    "value": "Web Globe",
+    "description": "Icon label for globe"
+  },
+  "webChannel.icon.liveBroadcast": {
+    "value": "Live Broadcast",
+    "description": "Icon label for dot.radiowaves.left.and.right"
+  },
+  "webChannel.icon.flame": {
+    "value": "Trending",
+    "description": "Icon label for flame.fill"
+  },
+  "webChannel.icon.sports": {
+    "value": "Sports",
+    "description": "Icon label for sportscourt.fill"
+  },
+  "webChannel.icon.playlist": {
+    "value": "Playlist",
+    "description": "Icon label for play.square.stack"
+  },
+  "webChannel.openedExternalBrowser": {
+    "value": "Opened external link in your browser.",
+    "description": "Notice when link opens in system browser"
+  },
+  "webChannel.blockedRedirectFormat": {
+    "value": "Blocked navigation to %@ (outside %@ allowed hosts). Click Reload or open in Safari.",
+    "description": "Blocked main-frame redirect error message"
+  },
+  "webChannel.blockedPopupFormat": {
+    "value": "Blocked popup navigation to %@ (outside %@ allowed hosts).",
+    "description": "Blocked popup navigation error message"
+  },
+  "settings.tab.general": {
+    "value": "General",
+    "description": "General settings tab label"
+  },
+  "settings.tab.playback": {
+    "value": "Playback",
+    "description": "Playback settings tab label"
+  },
+  "settings.tab.channels": {
+    "value": "Channels",
+    "description": "Channels settings tab label"
+  },
+  "settings.tab.plugins": {
+    "value": "Plugins",
+    "description": "Plugins settings tab label"
+  },
+  "settings.tab.videoWall": {
+    "value": "Video Wall",
+    "description": "Video Wall settings tab label"
+  },
+  "settings.tab.ratings": {
+    "value": "Ratings",
+    "description": "Ratings settings tab label"
+  },
+  "settings.tab.diagnostics": {
+    "value": "Diagnostics",
+    "description": "Diagnostics settings tab label"
+  },
+  "settings.title": {
+    "value": "Settings",
+    "description": "Settings page title"
+  },
+  "settings.subtitle": {
+    "value": "Manage appearance, shared SSO profile, watch history privacy, playback defaults, channels, and local ratings.",
+    "description": "Settings page description"
+  },
+  "settings.colorScheme": {
+    "value": "Color Scheme",
+    "description": "Color scheme preference label"
+  },
+  "settings.colorSchemeSubtitle": {
+    "value": "Apply System, Light, or Dark style immediately.",
+    "description": "Color scheme description"
+  },
+  "settings.defaultVolume": {
+    "value": "Default Volume",
+    "description": "Default playback volume setting"
+  },
+  "settings.playbackSpeed": {
+    "value": "Playback Speed",
+    "description": "Playback speed setting label"
+  },
+  "settings.queueAndLoopBehavior": {
+    "value": "Queue & Loop Behavior",
+    "description": "Playback queue and loop settings section"
+  },
+  "settings.autoNextEpisode": {
+    "value": "Auto-Next",
+    "description": "Auto-next episode short toggle label"
+  },
+  "settings.autoNextEpisodeDesc": {
+    "value": "Advance automatically when an episode finishes",
+    "description": "Auto-next episode description"
+  },
+  "settings.loopActiveMediaDesc": {
+    "value": "Continuously repeat the current video or episode",
+    "description": "Loop active media description"
+  },
+  "settings.masterWebChannels": {
+    "value": "Enable Web Channels",
+    "description": "Master toggle for all web streaming channels"
+  },
+  "settings.masterWebChannelsDesc": {
+    "value": "Turn off to hide all web channels from the sidebar and release live sessions.",
+    "description": "Master web channels toggle description"
+  },
+  "settings.sharedSSOProfile": {
+    "value": "Shared SSO Profile",
+    "description": "Shared SSO profile section header"
+  },
+  "settings.sharedSSOProfileDesc": {
+    "value": "Default channels share one SSO profile. Toggle Isolate per channel for multi-account or strict separation.",
+    "description": "Shared SSO profile explanation"
+  },
+  "settings.sharedProfileReset": {
+    "value": "Reset Shared Default Profile",
+    "description": "Button to reset shared default web profile"
+  },
+  "settings.sharedProfileResetDesc": {
+    "value": "Signs out all non-isolated channels sharing the Default profile",
+    "description": "Warning subtitle for resetting shared profile"
+  },
+  "settings.sharedProfileResetBody": {
+    "value": "This deletes cookies and cached logins for all channels using the shared Default profile.",
+    "description": "Confirmation dialog body for resetting shared profile"
+  },
+  "settings.sharedProfileResetDone": {
+    "value": "Shared Default profile reset.",
+    "description": "Toast after resetting shared default profile"
+  },
+  "settings.clearSecretOnExit": {
+    "value": "Clear Secret Profile on Exit",
+    "description": "Toggle to wipe isolated secret profile on close"
+  },
+  "settings.clearSecretOnExitDesc": {
+    "value": "Wipe the isolated Secret profile cache directory when Scena closes",
+    "description": "Description for clearing secret profile on exit"
+  },
+  "settings.revokeApprovedHostHint": {
+    "value": "Click any user-approved host to revoke it.",
+    "description": "Hint for revoking extra allowed hosts"
+  },
+  "settings.revokedHostFormat": {
+    "value": "Revoked host: %@",
+    "description": "Toast after revoking an extra allowed host"
+  },
+  "settings.appSupportDir": {
+    "value": "App Support Directory",
+    "description": "Diagnostics row for app support directory"
+  },
+  "settings.configDir": {
+    "value": "Config Directory",
+    "description": "Diagnostics row for config directory"
+  },
+  "settings.profileDir": {
+    "value": "WebChannels Profile Directory",
+    "description": "Diagnostics row for web profile directory"
+  },
+  "settings.runtimeStatus": {
+    "value": "Runtime Status",
+    "description": "Diagnostics runtime status header"
+  },
+  "settings.runtimeAndCoreABI": {
+    "value": "Runtime & Core ABI",
+    "description": "Diagnostics section header"
+  },
+  "settings.rustCoreKernel": {
+    "value": "Shared Rust Core Kernel",
+    "description": "Label for Rust core kernel"
+  },
+  "settings.coreConnectedFormat": {
+    "value": "Connected · ABI v%d · %@",
+    "description": "Rust core connected status format"
+  },
+  "settings.coreUnavailable": {
+    "value": "Unavailable (fail-closed)",
+    "description": "Rust core unavailable status"
+  },
+  "settings.watchHistoryPrivacy": {
+    "value": "Watch History & Privacy",
+    "description": "Settings section header for watch history privacy"
+  },
+  "settings.clearRecentlyWatched": {
+    "value": "Clear Recently Watched",
+    "description": "Dialog title for clearing watch history"
+  },
+  "settings.ratingsAndEnrichment": {
+    "value": "Ratings & Enrichment",
+    "description": "Settings section for ratings and metadata"
+  },
+  "settings.ratingsPolicyNote": {
+    "value": "Offline IMDb SQLite stays local. External Douban lookup is opt-in and disabled by default.",
+    "description": "Privacy policy note for ratings lookup"
+  },
+  "settings.imdbOfflineIndex": {
+    "value": "Offline IMDb Ratings Index",
+    "description": "Label for local IMDb SQLite database"
+  },
+  "settings.imdbDatabasePath": {
+    "value": "IMDb Database Path",
+    "description": "Label for IMDb database file path"
+  },
+  "settings.imdbRatingsStatus": {
+    "value": "IMDb Ratings Status",
+    "description": "Label for IMDb database status"
+  },
+  "settings.imdbImportGzip": {
+    "value": "Import IMDb Gzip…",
+    "description": "Action to import IMDb title.ratings.tsv.gz"
+  },
+  "settings.doubanRatingsEnabled": {
+    "value": "Enable Douban Ratings Lookup",
+    "description": "Opt-in toggle for Douban ratings lookup"
+  },
+  "settings.doubanShortcutPill": {
+    "value": "Douban Shortcut Pill (Optional)",
+    "description": "Optional Douban link-only shortcut pill label"
+  },
+  "settings.showDoubanPillInTitleBar": {
+    "value": "Show Douban pill in title bar",
+    "description": "Toggle to display Douban shortcut pill"
+  },
+  "settings.doubanComingSoonDisabled": {
+    "value": "Coming soon on this platform — disabled (off by default)",
+    "description": "Placeholder note when Douban lookup is disabled"
+  },
+  "settings.drmRuntimeStatus": {
+    "value": "DRM Runtime Status",
+    "description": "Diagnostics label for DRM runtime discovery"
+  },
+  "settings.drmNoBundledNote": {
+    "value": "Zero bundled DRM binaries — runtime discovery only or Open in Browser fallback.",
+    "description": "Policy note for Widevine/DRM discovery"
+  },
+  "settings.widevineTitle": {
+    "value": "Widevine CDM (Runtime Discovery)",
+    "description": "Settings row for Widevine CDM path"
+  },
+  "settings.widevineDetected": {
+    "value": "Widevine CDM Detected",
+    "description": "Status badge when Widevine CDM is found"
+  },
+  "settings.widevineNotConfigured": {
+    "value": "Widevine CDM Not Configured",
+    "description": "Status badge when Widevine CDM is missing"
+  },
+  "settings.widevineChoosePath": {
+    "value": "Choose Path…",
+    "description": "Button to pick local Widevine CDM folder"
+  },
+  "settings.widevineSelectFolder": {
+    "value": "Select WidevineCdm Directory",
+    "description": "File picker title for Widevine CDM directory"
+  },
+  "settings.widevineBlockedNote": {
+    "value": "DRM channels offer Open in System Browser until a local CDM is configured.",
+    "description": "Hint explaining DRM fallback"
+  },
+  "settings.cefHelperSubprocess": {
+    "value": "CEF Helper Subprocess",
+    "description": "Linux diagnostics label for cef-helper binary"
+  },
+  "settings.channelsValidatedFormat": {
+    "value": "Streaming Channels (%d validated)",
+    "description": "Settings header showing validated channel count"
+  },
+  "settings.channelsToggleHint": {
+    "value": "Toggle sidebar visibility, isolated profile override, and secret mode per channel.",
+    "description": "Subtitle for per-channel settings list"
+  },
+  "settings.showInSidebar": {
+    "value": "Show in Sidebar",
+    "description": "Toggle to show/hide a channel in sidebar"
+  },
+  "settings.secretChannel": {
+    "value": "Secret channel",
+    "description": "Toggle/badge marking a channel as secret"
+  },
+  "settings.secretChannelDesc": {
+    "value": "Uses isolated Secret profile and omits watch history",
+    "description": "Description for secret channel mode"
+  },
+  "settings.secretReveal": {
+    "value": "Reveal Secret Channels",
+    "description": "Action to reveal secret channels"
+  },
+  "settings.secretHide": {
+    "value": "Hide Secret Channels",
+    "description": "Action to hide secret channels"
+  },
+  "settings.saveFailedFormat": {
+    "value": "Failed to save %@.",
+    "description": "Generic save failure message"
+  },
+  "settings.addLibraryFolder": {
+    "value": "Add Local Media Folder",
+    "description": "Button to add a local media folder"
+  },
+  "settings.selectLibraryFolder": {
+    "value": "Select Library Folder",
+    "description": "Folder picker title for local library"
+  },
+  "settings.removeLibraryFolderTitle": {
+    "value": "Remove Library Folder?",
+    "description": "Confirmation dialog title"
+  },
+  "settings.libraryFoldersSubtitle": {
+    "value": "Folders scanned asynchronously with Rust filename and Kodi/Plex NFO parsers.",
+    "description": "Subtitle for library folder list"
+  },
+  "settings.hwDecodeNote": {
+    "value": "Hardware decode uses auto-safe with automatic software fallback.",
+    "description": "Playback hardware decode note"
+  },
+  "settings.streamingPluginsSubtitle": {
+    "value": "Streaming channels and plugins",
+    "description": "Subtitle for channels/plugins settings"
+  },
+  "settings.standardWeb": {
+    "value": "Standard Web",
+    "description": "Badge for standard non-DRM web channel"
+  },
+  "settings.drmWidevineL3": {
+    "value": "DRM (Widevine L3)",
+    "description": "Badge for Widevine L3 DRM web channel"
+  },
+  "settings.unifiedSharedProfile": {
+    "value": "Unified Shared Profile",
+    "description": "Badge for shared SSO web profile"
+  },
+  "settings.isolateProfileShort": {
+    "value": "Keep cookies and logins separate from the shared default profile",
+    "description": "Short hint for per-channel profile isolation"
+  },
+  "settings.clearChannelSession": {
+    "value": "Clear this channel's cookies & storage (host-scoped)",
+    "description": "Tooltip for clearing a single channel's session"
+  },
+  "settings.signOutChannel": {
+    "value": "Sign out / Clear session for this channel",
+    "description": "Button label for signing out of a channel"
+  },
+  "a11y.channelToggle": {
+    "value": "Channel toggle",
+    "description": "Accessibility label for channel enable/disable switch"
+  },
+  "a11y.channelIsolateToggle": {
+    "value": "Channel isolated profile toggle",
+    "description": "Accessibility label for per-channel isolated profile switch"
+  },
+  "a11y.channelSecretToggle": {
+    "value": "Channel secret mode toggle",
+    "description": "Accessibility label for per-channel secret switch"
+  },
+  "a11y.toggleSidebar": {
+    "value": "Toggle navigation sidebar",
+    "description": "Accessibility label for sidebar toggle button"
+  },
+  "a11y.mainMenu": {
+    "value": "Main menu",
+    "description": "Accessibility label for primary hamburger menu"
+  },
+  "a11y.mainNavigation": {
+    "value": "Main Navigation",
+    "description": "Accessibility label for sidebar navigation list"
+  },
+  "a11y.titleBar": {
+    "value": "Scena Title Bar",
+    "description": "Accessibility label for custom title bar"
+  },
+  "a11y.cinemaSurface": {
+    "value": "Cinema video playback surface",
+    "description": "Accessibility label for video surface"
+  },
+  "a11y.playbackSeekBar": {
+    "value": "Playback seek bar",
+    "description": "Accessibility label for main playback seek slider"
+  },
+  "a11y.podcastSeekBar": {
+    "value": "Podcast seek bar",
+    "description": "Accessibility label for podcast seek slider"
+  },
+  "a11y.audioTrack": {
+    "value": "Audio track",
+    "description": "Accessibility label for audio track selector"
+  },
+  "a11y.primarySubtitleTrack": {
+    "value": "Primary subtitle track",
+    "description": "Accessibility label for primary subtitle selector"
+  },
+  "a11y.secondarySubtitleTrack": {
+    "value": "Secondary subtitle track",
+    "description": "Accessibility label for secondary subtitle selector"
+  },
+  "a11y.previousItem": {
+    "value": "Previous item",
+    "description": "Accessibility label for previous track/episode button"
+  },
+  "a11y.nextItem": {
+    "value": "Next item",
+    "description": "Accessibility label for next track/episode button"
+  },
+  "a11y.toggleMute": {
+    "value": "Toggle mute",
+    "description": "Accessibility label for mute toggle button"
+  },
+  "a11y.toggleFullscreen": {
+    "value": "Toggle fullscreen",
+    "description": "Accessibility label for fullscreen toggle button"
+  },
+  "a11y.pauseOrResumeHistory": {
+    "value": "Pause or resume watch history",
+    "description": "Accessibility label for history pause button"
+  },
+  "a11y.clearAllHistory": {
+    "value": "Clear all watch history entries",
+    "description": "Accessibility label for clear history button"
+  },
+  "a11y.searchHistory": {
+    "value": "Search history",
+    "description": "Accessibility label for history search box"
+  },
+  "a11y.searchLibrary": {
+    "value": "Search local media library",
+    "description": "Accessibility label for library search box"
+  },
+  "a11y.localMediaItems": {
+    "value": "Local media items",
+    "description": "Accessibility label for local media grid"
+  },
+  "a11y.recentlyEnjoyedItems": {
+    "value": "Recently enjoyed items",
+    "description": "Accessibility label for recently enjoyed list"
+  },
+  "a11y.webChannelStage": {
+    "value": "Web channel stage",
+    "description": "Accessibility label for web channel viewport"
+  },
+  "a11y.channelHome": {
+    "value": "Channel home",
+    "description": "Accessibility label for channel home button"
+  },
+  "a11y.channelRegionPreset": {
+    "value": "Channel region preset",
+    "description": "Accessibility label for channel region selector"
+  },
+  "a11y.reloadPage": {
+    "value": "Reload page",
+    "description": "Accessibility label for reload button"
+  },
+  "a11y.goBack": {
+    "value": "Go back",
+    "description": "Accessibility label for back navigation button"
+  },
+  "a11y.goForward": {
+    "value": "Go forward",
+    "description": "Accessibility label for forward navigation button"
+  },
+  "a11y.allowBlockedHost": {
+    "value": "Allow blocked host",
+    "description": "Accessibility label for allow host button"
+  },
+  "a11y.openBlockedURL": {
+    "value": "Open blocked URL in browser",
+    "description": "Accessibility label for open blocked URL button"
+  },
+  "a11y.openInBrowser": {
+    "value": "Open current page in default browser",
+    "description": "Accessibility label for open in browser button"
+  },
+  "a11y.retryChannel": {
+    "value": "Retry loading channel",
+    "description": "Accessibility label for channel retry button"
+  },
+  "a11y.closeSignInPopup": {
+    "value": "Close sign-in popup",
+    "description": "Accessibility label for auth popup close button"
+  },
+  "a11y.stopScanning": {
+    "value": "Stop scanning",
+    "description": "Accessibility label for cancel library scan button"
+  },
+  "cinema.title": {
+    "value": "Cinema Player",
+    "description": "Cinema player stage title"
+  },
+  "cinema.stageReady": {
+    "value": "Cinema Stage Ready",
+    "description": "Cinema empty state heading"
+  },
+  "cinema.stageReadyHint": {
+    "value": "Open a file or select media from Local Media / Podcasts. Space plays/pauses; double-click toggles fullscreen.",
+    "description": "Cinema empty state instructions"
+  },
+  "cinema.openVideoFile": {
+    "value": "Open Video File",
+    "description": "Button to open a local video file"
+  },
+  "cinema.openMediaFileEllipsis": {
+    "value": "Open Media File…",
+    "description": "Menu action to open a local media file"
+  },
+  "cinema.skipBack15": {
+    "value": "Skip back 15 seconds",
+    "description": "Skip backward 15s tooltip/accessibility label"
+  },
+  "cinema.skipForward30": {
+    "value": "Skip forward 30 seconds",
+    "description": "Skip forward 30s tooltip/accessibility label"
+  },
+  "cinema.back15Short": {
+    "value": "-15s",
+    "description": "Short button label for back 15s"
+  },
+  "cinema.forward30Short": {
+    "value": "+30s",
+    "description": "Short button label for forward 30s"
+  },
+  "cinema.fullscreenHint": {
+    "value": "Fullscreen (Double-click video)",
+    "description": "Tooltip for fullscreen button"
+  },
+  "cinema.captureScreenshot": {
+    "value": "Capture Frame Screenshot",
+    "description": "Action to capture current video frame"
+  },
+  "cinema.loadPrimarySubtitle": {
+    "value": "Load Primary Subtitle (.srt, .vtt, .ass, .ssa)",
+    "description": "Action to load primary subtitle file"
+  },
+  "cinema.loadSecondarySubtitle": {
+    "value": "Load Secondary Subtitle (.srt, .vtt, .ass, .ssa)",
+    "description": "Action to load secondary subtitle file"
+  },
+  "cinema.subSlot1": {
+    "value": "Sub 1",
+    "description": "Compact label for primary subtitle slot"
+  },
+  "cinema.subSlot2": {
+    "value": "Sub 2",
+    "description": "Compact label for secondary subtitle slot"
+  },
+  "cinema.selectSubtitleFile": {
+    "value": "Select Subtitle File",
+    "description": "File picker title for loading subtitle"
+  },
+  "cinema.openInCinema": {
+    "value": "Open in Cinema Stage",
+    "description": "Action to open media in Cinema stage"
+  },
+  "cinema.playInCinema": {
+    "value": "Play in Cinema",
+    "description": "Action to play selected item in Cinema"
+  },
+  "library.tabMovies": {
+    "value": "Movies",
+    "description": "Library Movies tab"
+  },
+  "library.tabTV": {
+    "value": "TV Shows",
+    "description": "Library TV Shows tab"
+  },
+  "library.tabAudio": {
+    "value": "Audio",
+    "description": "Library Audio tab"
+  },
+  "library.backToLocalMedia": {
+    "value": "Back to Local Media",
+    "description": "Button to return to top-level Local Media"
+  },
+  "library.genres": {
+    "value": "Genres",
+    "description": "Media metadata genres header"
+  },
+  "library.sourceTags": {
+    "value": "Source Tags",
+    "description": "Parsed filename source tags header"
+  },
+  "library.inspectHint": {
+    "value": "Select an item to inspect filename tags, NFO metadata, and offline IMDb rating.",
+    "description": "Library inspector empty state hint"
+  },
+  "library.notice": {
+    "value": "Library Notice",
+    "description": "InfoBar/banner title for library notices"
+  },
+  "library.historyNotice": {
+    "value": "History Notice",
+    "description": "InfoBar/banner title for watch history notices"
+  },
+  "library.crossChannelSubtitle": {
+    "value": "Continue watching, listening, and reading across shared channels, podcasts, and local media.",
+    "description": "Recently Enjoyed subtitle"
+  },
+  "library.emptyHistoryHint": {
+    "value": "Play a local video, listen to a podcast, or open any enabled streaming channel to see items here.",
+    "description": "Recently Enjoyed empty state hint"
+  },
+  "library.parsedByRustNote": {
+    "value": "Parsed by Rust core filename & NFO engine with sidecar posters and offline IMDb lookups.",
+    "description": "Library architecture/help caption"
+  },
+  "podcasts.showsTitle": {
+    "value": "Shows",
+    "description": "Podcast shows list heading"
+  },
+  "podcasts.subscribeURL": {
+    "value": "Subscribe URL…",
+    "description": "Button to open podcast URL subscription dialog"
+  },
+  "podcasts.importRSSXML": {
+    "value": "Import RSS XML…",
+    "description": "Button to import a local RSS/Atom XML file"
+  },
+  "podcasts.openLocalFeedXML": {
+    "value": "Open local feed XML",
+    "description": "Button label for local RSS XML file picker"
+  },
+  "podcasts.refreshFeed": {
+    "value": "Refresh Feed",
+    "description": "Button to refresh single podcast feed"
+  },
+  "podcasts.refreshAllFeeds": {
+    "value": "Refresh all feeds",
+    "description": "Button/tooltip to refresh all podcast feeds"
+  },
+  "podcasts.backToShows": {
+    "value": "Back to subscribed shows",
+    "description": "Accessibility label for podcast back button"
+  },
+  "podcasts.noSubscriptions": {
+    "value": "No Podcast Subscriptions",
+    "description": "Empty podcast library heading"
+  },
+  "podcasts.emptyHint": {
+    "value": "Subscribe to an HTTPS feed, import an OPML file, or open a local RSS XML fixture.",
+    "description": "Empty podcast library instructions"
+  },
+  "podcasts.selectShowHint": {
+    "value": "Select or add a podcast show to browse episodes.",
+    "description": "Podcast detail pane empty state hint"
+  },
+  "podcasts.playEpisode": {
+    "value": "Play episode",
+    "description": "Accessibility label for podcast episode play button"
+  },
+  "podcasts.playOrPause": {
+    "value": "Play or pause podcast",
+    "description": "Accessibility label for podcast transport play/pause"
+  },
+  "podcasts.noDownloadsYet": {
+    "value": "No episodes downloaded yet",
+    "description": "Empty offline downloads state"
+  },
+  "podcasts.downloadEpisode": {
+    "value": "Download Episode",
+    "description": "Action to download a podcast episode offline"
+  },
+  "podcasts.perShowSpeed": {
+    "value": "Show Playback Speed",
+    "description": "Label for per-show podcast speed setting"
+  },
+  "podcasts.voiceClarityEQ": {
+    "value": "Voice Clarity EQ",
+    "description": "Label for podcast voice clarity EQ toggle"
+  },
+  "podcasts.opmlImportedHint": {
+    "value": "Imported from OPML · click to open or refresh episodes",
+    "description": "Hint on podcast row imported via OPML"
+  },
+  "podcasts.refreshToFetch": {
+    "value": "Click Refresh Feed to fetch episodes",
+    "description": "Hint on newly added podcast show"
+  },
+  "podcasts.searchShows": {
+    "value": "Search Podcasts",
+    "description": "Placeholder for iTunes/podcast search"
+  },
+  "webChannel.allowHost": {
+    "value": "Allow Host",
+    "description": "Button to allow a blocked web channel host"
+  },
+  "webChannel.openInBrowser": {
+    "value": "Open in System Browser",
+    "description": "Button to open web channel in external browser"
+  },
+  "webChannel.restartChannel": {
+    "value": "Restart Channel",
+    "description": "Button to restart crashed web channel process"
+  },
+  "webChannel.navHeldTitle": {
+    "value": "Navigation Held by Channel Allowlist",
+    "description": "Heading when navigation is blocked by allowlist"
+  },
+  "webChannel.pageFailedTitle": {
+    "value": "Page Failed to Load",
+    "description": "Heading when web channel page fails to load"
+  },
+  "webChannel.webview2Required": {
+    "value": "WebView2 Runtime Required",
+    "description": "Windows WebView2 missing heading"
+  },
+  "webChannel.cefUnavailable": {
+    "value": "CEF Helper Unavailable",
+    "description": "Linux CEF helper missing heading"
+  },
+  "webChannel.cefProcessStopped": {
+    "value": "WebChannel Process Stopped",
+    "description": "Linux CEF helper crashed/stopped heading"
+  },
+  "webChannel.cefHelperMissing": {
+    "value": "Not built yet (CEF helper unavailable)",
+    "description": "Diagnostics note when cef-helper binary is missing"
+  },
+  "webChannel.drmRequiresWidevine": {
+    "value": "DRM Playback Requires Widevine CDM",
+    "description": "Heading when Widevine CDM is missing for DRM channel"
+  },
+  "webChannel.drmPolicyDesc": {
+    "value": "Scena never bundles proprietary Google Widevine binaries. Configure an existing local CDM in Preferences, or open this channel directly in your system browser.",
+    "description": "Explanation of zero-bundled Widevine policy"
+  },
+  "webChannel.configureWidevine": {
+    "value": "Configure Widevine CDM…",
+    "description": "Button to open Widevine CDM preferences"
+  },
+  "tray.mediaTheater": {
+    "value": "Media Theater",
+    "description": "Tray/window subtitle label"
+  },
+  "tray.playPause": {
+    "value": "Play / Pause",
+    "description": "Tray Play / Pause menu item"
+  },
+  "tray.backShortcut": {
+    "value": "Back (Alt+Left)",
+    "description": "Back button tooltip with shortcut"
+  },
+  "tray.forwardShortcut": {
+    "value": "Forward (Alt+Right)",
+    "description": "Forward button tooltip with shortcut"
+  },
+  "tray.reloadShortcut": {
+    "value": "Reload (F5)",
+    "description": "Reload button tooltip with shortcut"
+  },
+  "tray.refreshFeedsShortcut": {
+    "value": "Refresh feeds (F5)",
+    "description": "Podcast refresh tooltip with shortcut"
+  },
+  "nav.stage": {
+    "value": "Stage",
+    "description": "Short label for active stage pane"
+  },
+  "nav.rssAtomOpml": {
+    "value": "RSS · Atom · OPML",
+    "description": "Subtitle for Podcasts nav row"
+  },
+  "nav.crossChannelLibrary": {
+    "value": "Cross-channel library",
+    "description": "Subtitle for Recently Enjoyed nav row"
+  },
+  "nav.singleActiveAudio": {
+    "value": "Single active-audio tile switching",
+    "description": "Subtitle for Video Wall nav row"
+  },
+  "nav.rustFilenameParser": {
+    "value": "Rust filename & NFO parser",
+    "description": "Subtitle for Local Media nav row"
+  },
+  "nav.cefWebChannel": {
+    "value": "Web Channel",
+    "description": "Generic subtitle for web channel nav row"
+  },
+  "nav.drmWidevineChannel": {
+    "value": "DRM Channel · Runtime Widevine L3",
+    "description": "Subtitle for DRM web channel nav row"
   }
 }

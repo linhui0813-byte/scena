@@ -295,7 +295,7 @@ public struct WallStageView: View {
                     Label(
                         controller.dualHeroWindow.hasSecondaryDisplay
                             ? ScenaLocalized.tubeWallDualDisplayActive
-                            : "Single Display",
+                            : ScenaLocalized.wallDualDisplaySingle,
                         systemImage: "display.2"
                     )
                     .font(.system(size: ScenaTokens.FontSize.wallMicro, weight: .medium))
@@ -318,13 +318,13 @@ public struct WallStageView: View {
                     VStack(alignment: .leading, spacing: ScenaTokens.Space.sm) {
                         Text(ScenaLocalized.wallShortcuts)
                             .font(.system(size: ScenaTokens.FontSize.headline, weight: .medium))
-                        shortcutRow("Space", "Play / Pause Hero")
+                        shortcutRow("Space", ScenaLocalized.wallShortcutPlayPauseHero)
                         shortcutRow("N", ScenaLocalized.tubeWallNextCut)
                         shortcutRow("L", ScenaLocalized.tubeWallFavorite)
                         shortcutRow("B", ScenaLocalized.tubeWallBookmarkMoment)
                         shortcutRow("⌘Z", ScenaLocalized.tubeWallUndoTrash)
                         shortcutRow("⌘⌥⌫", ScenaLocalized.tubeWallMoveToTrash)
-                        shortcutRow("Esc", "Exit Hero Display")
+                        shortcutRow("Esc", ScenaLocalized.wallShortcutExitHeroDisplay)
                     }
                     .padding(ScenaTokens.Space.base)
                     .frame(

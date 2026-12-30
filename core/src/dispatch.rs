@@ -5,8 +5,8 @@ use serde_json::{json, Value};
 
 use crate::ffi::KernelResources;
 use crate::{
-    current_utc_year, decode_base64_or_text, media, podcast, ratings_cache_ops, ratings_db,
-    subtitle, watch_history, webchannel, CoreError,
+    channels_state, current_utc_year, decode_base64_or_text, media, podcast, ratings_cache_ops,
+    ratings_db, subtitle, watch_history, webchannel, CoreError,
 };
 
 const STATUS_OK: i32 = 0;
@@ -66,6 +66,9 @@ fn handle_op(
     }
     if op.starts_with("ratings_cache.") {
         return ratings_cache_ops::dispatch(op, payload, resources);
+    }
+    if op.starts_with("channels_state.") {
+        return channels_state::dispatch(op, payload);
     }
     if op.starts_with("watch_history.") {
         return watch_history::dispatch(op, payload);

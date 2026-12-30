@@ -4,6 +4,7 @@
 #[path = "../generated/spina_defaults.rs"]
 pub mod spina_defaults;
 
+pub mod channels_state;
 pub mod dispatch;
 #[allow(unsafe_code)]
 pub mod ffi;

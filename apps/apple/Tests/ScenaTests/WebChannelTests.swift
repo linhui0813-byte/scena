@@ -432,9 +432,10 @@ struct WebChannelTests {
         #expect(persisted.contains("com.scenaplayer.plugin.netflix"))
         #expect(persisted.contains("com.scenaplayer.plugin.primevideo"))
         #expect(!persisted.contains("com.scena.plugin."))
-        let channelsState = try String(contentsOf: tmp.appendingPathComponent("channels-state.json"), encoding: .utf8)
-        #expect(channelsState.contains("com.scenaplayer.plugin.primevideo"))
-        #expect(channelsState.contains("\"migratedFromPluginsState\" : true"))
+        let channelsStateData = try Data(contentsOf: tmp.appendingPathComponent("channels-state.json"))
+        let channelsStateJSON = try JSONSerialization.jsonObject(with: channelsStateData) as? [String: Any]
+        #expect((channelsStateJSON?["disabledIds"] as? [String])?.contains("com.scenaplayer.plugin.primevideo") == true)
+        #expect(channelsStateJSON?["migratedFromPluginsState"] as? Bool == true)
     }
 
     @Test("WebChannelSessionPool uses applicationNameForUserAgent by default and honors explicit customUserAgent override")

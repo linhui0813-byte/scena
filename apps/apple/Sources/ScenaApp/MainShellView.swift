@@ -685,9 +685,9 @@ public struct MainShellView: View {
                                 wall.applyDirectorMode(mode)
                             } label: {
                                 if wall.directorMode == mode {
-                                    Label(mode.displayName, systemImage: "checkmark")
+                                    Label(mode.localizedDisplayName, systemImage: "checkmark")
                                 } else {
-                                    Text(mode.displayName)
+                                    Text(mode.localizedDisplayName)
                                 }
                             }
                         }
@@ -716,9 +716,9 @@ public struct MainShellView: View {
                                 wall.applyLayoutStyle(style)
                             } label: {
                                 if wall.layoutStyle == style {
-                                    Label(style.displayName, systemImage: "checkmark")
+                                    Label(style.localizedDisplayName, systemImage: "checkmark")
                                 } else {
-                                    Label(style.displayName, systemImage: style.systemImage)
+                                    Label(style.localizedDisplayName, systemImage: style.systemImage)
                                 }
                             }
                         }

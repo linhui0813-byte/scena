@@ -1340,7 +1340,7 @@ public final class AppModel {
             activePlaybackMeta?.lastLoggedAt = now
             let localPath = isLocalMeta ? meta.resumeTarget : nil
             guard watchHistoryStore.shouldRecord(localPath: localPath) else { return }
-            let resolvedTitle = session.title != "No Media" ? session.title : meta.title
+            let resolvedTitle = (session.currentURL != nil && !session.title.isEmpty) ? session.title : meta.title
             watchHistoryStore.record(
                 id: meta.entryID,
                 sourcePluginID: meta.sourcePluginID,

@@ -669,7 +669,7 @@ public enum CLIRunner {
           --open-url-sheet          Open the Open URL sheet on launch
           --show-inspector          Open the right-side Inspector on launch
           --inspector-tab <id>      Select inspector tab ("tracks", plugin ID, or pane title)
-          --open-settings <tab>     Open Settings ("general", "playback", "plugins", or plugin tab)
+          --open-settings <tab>     Open Settings ("general", "playback", "channels", "plugins", "videowall", or plugin tab)
           --settings-tab <tab>      Alias for --open-settings (order-independent)
           --appearance <mode>       Override appearance (dark, system, light)
           --tubewall                Open directly into the TubeWall stage

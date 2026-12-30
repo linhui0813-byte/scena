@@ -9,24 +9,26 @@ private struct ChannelIconOption: Identifiable {
     var id: String { symbol }
 }
 
-private let channelIconOptions: [ChannelIconOption] = [
-    ChannelIconOption(symbol: "play.tv", label: "TV Play"),
-    ChannelIconOption(symbol: "film", label: "Film"),
-    ChannelIconOption(symbol: "tv", label: "Television"),
-    ChannelIconOption(symbol: "play.rectangle.fill", label: "Video Frame"),
-    ChannelIconOption(symbol: "music.note.list", label: "Music Video"),
-    ChannelIconOption(symbol: "headphones", label: "Audio"),
-    ChannelIconOption(symbol: "waveform", label: "Waveform"),
-    ChannelIconOption(symbol: "mic", label: "Podcast"),
-    ChannelIconOption(symbol: "radio", label: "Radio"),
-    ChannelIconOption(symbol: "sparkles.tv", label: "Featured TV"),
-    ChannelIconOption(symbol: "4k.tv", label: "4K TV"),
-    ChannelIconOption(symbol: "globe", label: "Web Globe"),
-    ChannelIconOption(symbol: "dot.radiowaves.left.and.right", label: "Live Broadcast"),
-    ChannelIconOption(symbol: "flame.fill", label: "Trending"),
-    ChannelIconOption(symbol: "sportscourt.fill", label: "Sports"),
-    ChannelIconOption(symbol: "play.square.stack", label: "Playlist")
-]
+private var channelIconOptions: [ChannelIconOption] {
+    [
+        ChannelIconOption(symbol: "play.tv", label: ScenaLocalized.webChannelIconPlayTv),
+        ChannelIconOption(symbol: "film", label: ScenaLocalized.webChannelIconFilm),
+        ChannelIconOption(symbol: "tv", label: ScenaLocalized.webChannelIconTv),
+        ChannelIconOption(symbol: "play.rectangle.fill", label: ScenaLocalized.webChannelIconPlayRectangle),
+        ChannelIconOption(symbol: "music.note.list", label: ScenaLocalized.webChannelIconMusicNoteList),
+        ChannelIconOption(symbol: "headphones", label: ScenaLocalized.webChannelIconHeadphones),
+        ChannelIconOption(symbol: "waveform", label: ScenaLocalized.webChannelIconWaveform),
+        ChannelIconOption(symbol: "mic", label: ScenaLocalized.webChannelIconMic),
+        ChannelIconOption(symbol: "radio", label: ScenaLocalized.webChannelIconRadio),
+        ChannelIconOption(symbol: "sparkles.tv", label: ScenaLocalized.webChannelIconSparklesTv),
+        ChannelIconOption(symbol: "4k.tv", label: ScenaLocalized.webChannelIconTv4k),
+        ChannelIconOption(symbol: "globe", label: ScenaLocalized.webChannelIconGlobe),
+        ChannelIconOption(symbol: "dot.radiowaves.left.and.right", label: ScenaLocalized.webChannelIconLiveBroadcast),
+        ChannelIconOption(symbol: "flame.fill", label: ScenaLocalized.webChannelIconFlame),
+        ChannelIconOption(symbol: "sportscourt.fill", label: ScenaLocalized.webChannelIconSports),
+        ChannelIconOption(symbol: "play.square.stack", label: ScenaLocalized.webChannelIconPlaylist)
+    ]
+}
 
 public struct AddWebChannelSheet: View {
     @Bindable var app: AppModel
