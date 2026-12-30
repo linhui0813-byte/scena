@@ -576,4 +576,51 @@ struct IconPresenceTests {
         #expect(controller.currentTrayImage === idleTray)
         #expect(controller.currentDockImage == nil)
     }
+
+    @Test("ScenaIconPresenceController suspends icon animation during fullscreen and resumes afterward")
+    @MainActor
+    func suspendsIconAnimationDuringFullScreen() async throws {
+        #expect(ScenaIconPresenceController.hasActiveFullScreenWindow(in: [], presentationOptions: [.fullScreen]))
+        #expect(!ScenaIconPresenceController.hasActiveFullScreenWindow(in: [], presentationOptions: []))
+
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scena-icon-fs-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let suiteName = "scena-icon-fs-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let app = AppModel(arguments: ["scena"], appSupportDir: tmp, userDefaults: defaults)
+        app.dockAnimationEnabled = true
+        let desc = WebChannelCatalog.netflix
+        let _ = app.webChannelPool.webView(for: desc, pluginDirectoryURL: nil)
+        defer { app.webChannelPool.releaseAllSessions() }
+        app.webChannelPool.playbackStateProbe = { _ in .playing }
+        app.webChannelPool.audibleMediaProbe = { _ in true }
+        app.webChannelPool.markChannelActive(desc.id)
+        app.webChannelPool.handleMediaScriptMessage([
+            "event": "playing",
+            "playing": true,
+            "audible": true
+        ], for: desc.id)
+
+        let controller = ScenaIconPresenceController(resourcesURL: repoResourcesURL())
+        defer { controller.teardown() }
+        let _ = NSApplication.shared
+        controller.start(appModel: app)
+
+        let systemSuppressed = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            || ProcessInfo.processInfo.isLowPowerModeEnabled
+        controller.handleFullScreenStateChange(true)
+        #expect(controller.currentPolicy.motionSuppressed)
+        #expect(!controller.isAnimating)
+        #expect(controller.currentDockImage == nil)
+
+        controller.handleFullScreenStateChange(false)
+        #expect(controller.currentPolicy.motionSuppressed == systemSuppressed)
+        if !systemSuppressed {
+            #expect(controller.isAnimating)
+        }
+    }
 }

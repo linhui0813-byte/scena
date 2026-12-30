@@ -39,8 +39,9 @@ final class ScenaIconPresenceController: NSObject {
     private var isAppHidden = false
     private var isScreenSleeping = false
     private var isSessionInactive = false
+    private var isAnyWindowFullScreen = false
     private var motionState = IconPresenceMotionState()
-    private var isSuspendedBySystem: Bool { isScreenSleeping || isSessionInactive }
+    private var isSuspendedBySystem: Bool { isScreenSleeping || isSessionInactive || isAnyWindowFullScreen }
     private(set) var currentPolicy = IconPresencePolicy.resolve(
         isPlaying: false,
         reduceMotion: false,
@@ -79,6 +80,7 @@ final class ScenaIconPresenceController: NSObject {
             return
         }
         isStarted = true
+        isAnyWindowFullScreen = Self.hasActiveFullScreenWindow()
         syncTrayIconImage(staticTrayImage(forPlaying: false))
 
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -127,6 +129,30 @@ final class ScenaIconPresenceController: NSObject {
             self,
             selector: #selector(powerStateChanged),
             name: .NSProcessInfoPowerStateDidChange,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(windowWillEnterFullScreen),
+            name: NSWindow.willEnterFullScreenNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(windowDidEnterFullScreen),
+            name: NSWindow.didEnterFullScreenNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(windowDidExitFullScreen(_:)),
+            name: NSWindow.didExitFullScreenNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(windowWillClose(_:)),
+            name: NSWindow.willCloseNotification,
             object: nil
         )
 
@@ -258,6 +284,63 @@ final class ScenaIconPresenceController: NSObject {
         Task { @MainActor [weak self] in
             self?.isSessionInactive = true
             self?.syncFromSystem()
+        }
+    }
+
+    static func hasActiveFullScreenWindow(
+        in windows: [NSWindow]? = nil,
+        excludingWindowID: ObjectIdentifier? = nil,
+        presentationOptions: NSApplication.PresentationOptions? = nil
+    ) -> Bool {
+        let opts = presentationOptions ?? NSApp?.currentSystemPresentationOptions ?? []
+        if opts.contains(.fullScreen) {
+            return true
+        }
+        let list = windows ?? NSApp?.windows ?? []
+        return list.contains { win in
+            if let excludingWindowID, ObjectIdentifier(win) == excludingWindowID {
+                return false
+            }
+            return win.isVisible && win.styleMask.contains(.fullScreen)
+        }
+    }
+
+    func handleFullScreenStateChange(_ active: Bool) {
+        isAnyWindowFullScreen = active
+        syncFromSystem()
+    }
+
+    @objc nonisolated private func windowWillEnterFullScreen() {
+        Task { @MainActor [weak self] in
+            self?.handleFullScreenStateChange(true)
+        }
+    }
+
+    @objc nonisolated private func windowDidEnterFullScreen() {
+        Task { @MainActor [weak self] in
+            self?.handleFullScreenStateChange(true)
+        }
+    }
+
+    @objc nonisolated private func windowDidExitFullScreen(_ note: Notification) {
+        let exitedID = (note.object as? NSWindow).map(ObjectIdentifier.init)
+        Task { @MainActor [weak self] in
+            let stillFullScreen = Self.hasActiveFullScreenWindow(
+                excludingWindowID: exitedID,
+                presentationOptions: []
+            )
+            self?.handleFullScreenStateChange(stillFullScreen)
+        }
+    }
+
+    @objc nonisolated private func windowWillClose(_ note: Notification) {
+        let closingID = (note.object as? NSWindow).map(ObjectIdentifier.init)
+        Task { @MainActor [weak self] in
+            let stillFullScreen = Self.hasActiveFullScreenWindow(
+                excludingWindowID: closingID,
+                presentationOptions: []
+            )
+            self?.handleFullScreenStateChange(stillFullScreen)
         }
     }
 
