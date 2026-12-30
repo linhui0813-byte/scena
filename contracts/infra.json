@@ -202,6 +202,11 @@
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
     },
     {
+      "path": "apps/linux/assets/ScenaReelFrames.png",
+      "kind": "asset_bundle",
+      "reason": "Linux StatusNotifierItem animated tray reel sprite sheet asset."
+    },
+    {
       "path": "apps/linux/assets/channel-symbols/apple-music.svg",
       "kind": "asset_bundle",
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
@@ -362,11 +367,6 @@
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
     },
     {
-      "path": "apps/linux/assets/ScenaReelFrames.png",
-      "kind": "asset_bundle",
-      "reason": "Linux StatusNotifierItem animated tray reel sprite sheet asset."
-    },
-    {
       "path": "apps/linux/assets/embed.go",
       "kind": "asset_bundle",
       "reason": "Go go:embed wrapper bundling Linux hicolor application and tray icons."
@@ -507,6 +507,46 @@
       "reason": "Go wire DTOs for Rust C-ABI kernel requests and responses."
     },
     {
+      "path": "apps/linux/internal/dbus/power_monitor.go",
+      "kind": "native_glue",
+      "reason": "Linux D-Bus monitor for login1 sleep, ScreenSaver lock, and portal reduced-motion tray animation suspension."
+    },
+    {
+      "path": "apps/linux/internal/dbus/secrets.go",
+      "kind": "native_glue",
+      "reason": "Pure-Go org.freedesktop.secrets client storing API tokens in GNOME Keyring or KWallet with zero CGO."
+    },
+    {
+      "path": "apps/linux/internal/state/ratings_search.go",
+      "kind": "native_glue",
+      "reason": "IMDb v3 suggestion API fallback and TMDb title search helpers for Fix Match and CLI parity."
+    },
+    {
+      "path": "apps/linux/internal/state/secrets_store.go",
+      "kind": "native_glue",
+      "reason": "SecretStore facade bridging optional OS Secret Service backends with 0600 preferences.json fallback."
+    },
+    {
+      "path": "apps/linux/internal/ui/fix_match_dialog.go",
+      "kind": "native_glue",
+      "reason": "GTK4/Libadwaita Fix Match dialog with live clickable IMDb/TMDb search results and manual overrides."
+    },
+    {
+      "path": "apps/linux/internal/ui/nav_history.go",
+      "kind": "native_glue",
+      "reason": "Shell navigation back/forward history stack with header bar buttons and Alt+Left/Right bindings."
+    },
+    {
+      "path": "apps/linux/internal/ui/scrub_preview.go",
+      "kind": "native_glue",
+      "reason": "Throttled Cinema seek-bar hover popover with bounded LRU async ffmpeg keyframe thumbnails."
+    },
+    {
+      "path": "apps/linux/internal/ui/view_cinema_audio_stage.go",
+      "kind": "native_glue",
+      "reason": "Dedicated native GTK4/Libadwaita Now-Playing card stage for audio-only media and podcasts."
+    },
+    {
       "path": "apps/linux/packaging/com.scenaplayer.app.desktop",
       "kind": "config",
       "reason": "Freedesktop desktop entry manifest for Linux packaging."
@@ -555,6 +595,11 @@
       "path": "apps/windows/Assets/Icons/BadgeLogo.scale-400.png",
       "kind": "asset_bundle",
       "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/ScenaReelFrames.png",
+      "kind": "asset_bundle",
+      "reason": "Windows taskbar and system tray animated reel sprite sheet asset."
     },
     {
       "path": "apps/windows/Assets/Icons/Square150x150Logo.png",
@@ -665,11 +710,6 @@
       "path": "apps/windows/Assets/Icons/tray-32.png",
       "kind": "asset_bundle",
       "reason": "Windows MSIX tile, app, and system tray icon asset."
-    },
-    {
-      "path": "apps/windows/Assets/Icons/ScenaReelFrames.png",
-      "kind": "asset_bundle",
-      "reason": "Windows taskbar and system tray animated reel sprite sheet asset."
     },
     {
       "path": "apps/windows/Assets/Icons/tray-dark.ico",

@@ -104,6 +104,7 @@ type AppController struct {
 	Catalog            *state.ChannelCatalog
 	History            *state.WatchHistoryStore
 	Podcasts           *state.PodcastStore
+	Secrets            *state.SecretStore
 	Ratings            *state.RatingsService
 	RatingsCacheHandle string
 	SecretRevealed     bool
@@ -111,6 +112,9 @@ type AppController struct {
 	MPRIS              *dbus.MPRISService
 	SNI                *dbus.SNIService
 	Inhibitor          *dbus.SleepInhibitor
+	PowerMonitor       *dbus.PowerMonitor
+	secretSvc          *dbus.FreeDesktopSecrets
+	gtkAnimNotify      notifySlot
 	Window             *MainWindow
 	QuitProtection     *QuitProtectionPolicy
 	exitCode           int
@@ -187,7 +191,20 @@ func NewAppController(opts LaunchOptions) *AppController {
 		flags |= gio.GApplicationNonUniqueValue
 	}
 	app := adw.NewApplication(AppID, flags)
+	var secretSvc *dbus.FreeDesktopSecrets
+	var secretBackend state.SecretBackend
+	if opts.SnapshotPath == "" {
+		if svc, err := dbus.NewFreeDesktopSecrets(); err == nil {
+			secretSvc = svc
+			secretBackend = svc
+		}
+	}
+	secrets := state.NewSecretStore(prefs, secretBackend)
+	if opts.SnapshotPath == "" {
+		secrets.MigrateFromPreferences()
+	}
 	ratingsSvc := state.NewRatingsService(k, prefs, ratingsHandle)
+	ratingsSvc.SetSecretStore(secrets)
 	ac := &AppController{
 		AdwApp:             app,
 		Opts:               opts,
@@ -198,10 +215,12 @@ func NewAppController(opts LaunchOptions) *AppController {
 		Catalog:            catalog,
 		History:            history,
 		Podcasts:           podcasts,
+		Secrets:            secrets,
 		Ratings:            ratingsSvc,
 		RatingsCacheHandle: ratingsHandle,
 		BandwidthStore:     mpv.NewBandwidthMemoryStore(mpv.DefaultBandwidthMemoryPath()),
 		QuitProtection:     NewQuitProtectionPolicy(QuitProtectionWindow, nil),
+		secretSvc:          secretSvc,
 		isSnapshotMode:     opts.SnapshotPath != "",
 	}
 	if !ac.isSnapshotMode {
@@ -279,6 +298,7 @@ func (a *AppController) Run(args []string) int {
 		if !a.didInitialLaunch {
 			a.didInitialLaunch = true
 			a.applyLaunchOptions(a.Opts)
+			a.maybeStartAutoUpdateCheck()
 		}
 	}
 	a.AdwApp.ConnectActivate(&a.onActivate)
@@ -892,6 +912,7 @@ func (a *AppController) startDBusServices() {
 	}
 	if !a.isSnapshotMode {
 		a.Inhibitor = dbus.NewSleepInhibitor()
+		a.startSystemMonitors()
 	}
 }
 
@@ -943,6 +964,14 @@ func (a *AppController) Shutdown() {
 	}
 	if a.BandwidthStore != nil {
 		a.BandwidthStore.Flush()
+	}
+	if a.PowerMonitor != nil {
+		a.PowerMonitor.Close()
+		a.PowerMonitor = nil
+	}
+	if a.secretSvc != nil {
+		a.secretSvc.Close()
+		a.secretSvc = nil
 	}
 	if a.Inhibitor != nil {
 		a.Inhibitor.Close()

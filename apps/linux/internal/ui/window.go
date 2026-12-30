@@ -52,6 +52,12 @@ type MainWindow struct {
 	confirmAction     func()
 	onConfirmResponse func(adw.AlertDialog, string)
 
+	navHistory        *navHistoryStack
+	inHistoryJump     bool
+	navBackBtn        *gtk.Button
+	navFwdBtn         *gtk.Button
+	onNavBack         func(gtk.Button)
+	onNavForward      func(gtk.Button)
 	activeRoute       models.Route
 	activeMediaStage  string
 	narrowMode        bool
@@ -79,6 +85,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 		App:              appCtrl,
 		activeRoute:      models.Route{Kind: "recently-enjoyed"},
 		activeMediaStage: "cinema",
+		navHistory:       newNavHistoryStack(models.Route{Kind: "recently-enjoyed"}),
 	}
 
 	win := adw.NewApplicationWindow(&appCtrl.AdwApp.Application)
@@ -189,6 +196,9 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	}
 	sidebarToggle.ConnectClicked(&mw.onSidebarToggle)
 	contentHeader.PackStart(&sidebarToggle.Widget)
+	mw.navBackBtn, mw.navFwdBtn = mw.buildNavHistoryButtons()
+	contentHeader.PackStart(&mw.navBackBtn.Widget)
+	contentHeader.PackStart(&mw.navFwdBtn.Widget)
 
 	imdbBtn, imdbLbl := makeRatingPillButton("scena-ch-imdb-symbolic", "scena-header-rating-imdb")
 	mw.imdbPillBtn = imdbBtn
@@ -288,6 +298,15 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	keyCtrl := gtk.NewEventControllerKey()
 	mw.onKeyPressed = func(_ gtk.EventControllerKey, keyval uint32, _ uint32, mods gdk.ModifierType) bool {
 		ctrl := (mods & gdk.ControlMaskValue) != 0
+		alt := (mods & gdk.AltMaskValue) != 0
+		if alt && !ctrl {
+			if keyval == uint32(gdk.KEY_Left) {
+				return mw.NavigateBack()
+			}
+			if keyval == uint32(gdk.KEY_Right) {
+				return mw.NavigateForward()
+			}
+		}
 		if ctrl {
 			switch keyval {
 			case 'f', 'F':
@@ -596,6 +615,10 @@ func (mw *MainWindow) Navigate(route models.Route) {
 	if mw.narrowMode {
 		mw.SplitView.SetShowContent(true)
 	}
+	if !mw.inHistoryJump {
+		mw.navHistory.Push(route)
+	}
+	mw.syncNavButtons()
 	mw.Sidebar.SelectRoute(route)
 }
 
@@ -621,6 +644,10 @@ func (mw *MainWindow) OpenChannelAtURL(slugOrID, targetURL string) {
 	if mw.narrowMode {
 		mw.SplitView.SetShowContent(true)
 	}
+	if !mw.inHistoryJump {
+		mw.navHistory.Push(mw.activeRoute)
+	}
+	mw.syncNavButtons()
 	mw.Sidebar.SelectRoute(mw.activeRoute)
 }
 

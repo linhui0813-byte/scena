@@ -572,3 +572,24 @@ func (p *Player) VideoDimensions() (w, h int64, codec string) {
 	}
 	return p.getInt64Locked("width"), p.getInt64Locked("height"), p.getStringLocked("video-codec")
 }
+
+// AudioMetadata describes active audio codec telemetry reported by libmpv.
+type AudioMetadata struct {
+	Codec        string
+	BitrateBps   float64
+	SampleRateHz int64
+}
+
+// AudioMetadata reads the active audio codec name, bitrate, and sample rate from libmpv.
+func (p *Player) AudioMetadata() AudioMetadata {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return AudioMetadata{}
+	}
+	return AudioMetadata{
+		Codec:        p.getStringLocked("audio-codec-name"),
+		BitrateBps:   p.getDoubleLocked("audio-bitrate"),
+		SampleRateHz: p.getInt64Locked("audio-params/samplerate"),
+	}
+}

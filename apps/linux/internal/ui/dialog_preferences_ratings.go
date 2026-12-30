@@ -70,7 +70,11 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 	h.tmdbKeyRow = tmdbKeyRow
 	h.onTMDBKeyApply = func(_ adw.EntryRow) {
 		val := strings.TrimSpace(h.tmdbKeyRow.GetText())
-		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.TMDBAPIKey = val })
+		if h.app.Secrets != nil {
+			_, _ = h.app.Secrets.Set(state.SecretKeyTMDBAPIKey, val)
+		} else {
+			_ = h.app.Prefs.Update(func(p *models.Preferences) { p.TMDBAPIKey = val })
+		}
 		h.mw.ShowToast(state.Tr("settings.tmdbKeyUpdated", "TMDb API key updated"))
 	}
 	tmdbKeyRow.ConnectApply(&h.onTMDBKeyApply)
@@ -79,7 +83,11 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 			return
 		}
 		val := strings.TrimSpace(raw)
-		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.TMDBAPIKey = val })
+		if h.app.Secrets != nil {
+			_, _ = h.app.Secrets.Set(state.SecretKeyTMDBAPIKey, val)
+		} else {
+			_ = h.app.Prefs.Update(func(p *models.Preferences) { p.TMDBAPIKey = val })
+		}
 	})
 	tmdbGrp.Add(&tmdbKeyRow.Widget)
 
@@ -160,23 +168,29 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 		}
 		val := strings.TrimSpace(raw)
 		clearedToken := false
+		hasSecretToken := h.app.Secrets != nil && h.app.Secrets.Get(state.SecretKeyDoubanToken) != ""
 		_ = h.app.Prefs.Update(func(p *models.Preferences) {
 			nextOrigin := state.EndpointOrigin(val)
 			prevOrigin := state.EndpointOrigin(p.DoubanEndpoint)
 			p.DoubanEndpoint = val
 			// Clear bound credentials whenever endpoint is cleared, invalidated, or changes origin.
 			if nextOrigin == "" || nextOrigin != prevOrigin || (p.DoubanTokenOrigin != "" && nextOrigin != state.EndpointOrigin(p.DoubanTokenOrigin)) {
-				if p.DoubanToken != "" || p.DoubanTokenOrigin != "" {
+				if p.DoubanToken != "" || p.DoubanTokenOrigin != "" || hasSecretToken {
 					clearedToken = true
 				}
 				p.DoubanToken = ""
 				p.DoubanTokenOrigin = ""
 			}
 		})
-		if clearedToken && h.doubanTokenRow != nil {
-			h.suppressEvents = true
-			h.doubanTokenRow.SetText("")
-			h.suppressEvents = false
+		if clearedToken {
+			if h.app.Secrets != nil {
+				_, _ = h.app.Secrets.Set(state.SecretKeyDoubanToken, "")
+			}
+			if h.doubanTokenRow != nil {
+				h.suppressEvents = true
+				h.doubanTokenRow.SetText("")
+				h.suppressEvents = false
+			}
 		}
 	})
 	doubanGrp.Add(&doubanEP.Widget)
@@ -190,6 +204,7 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 			return
 		}
 		val := strings.TrimSpace(raw)
+		origin := ""
 		_ = h.app.Prefs.Update(func(p *models.Preferences) {
 			if val == "" {
 				p.DoubanToken = ""
@@ -197,15 +212,23 @@ func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
 				return
 			}
 			// Bind token strictly to the current validated custom HTTPS endpoint origin.
-			origin := state.EndpointOrigin(p.DoubanEndpoint)
+			origin = state.EndpointOrigin(p.DoubanEndpoint)
 			if origin == "" {
 				p.DoubanToken = ""
 				p.DoubanTokenOrigin = ""
 				return
 			}
-			p.DoubanToken = val
 			p.DoubanTokenOrigin = origin
 		})
+		if h.app.Secrets != nil {
+			if val == "" || origin == "" {
+				_, _ = h.app.Secrets.Set(state.SecretKeyDoubanToken, "")
+			} else {
+				_, _ = h.app.Secrets.Set(state.SecretKeyDoubanToken, val)
+			}
+		} else if val != "" && origin != "" {
+			_ = h.app.Prefs.Update(func(p *models.Preferences) { p.DoubanToken = val })
+		}
 	})
 	doubanGrp.Add(&doubanTok.Widget)
 
@@ -306,7 +329,11 @@ func (h *PreferencesDialogHolder) refreshRatingsFields(snap models.Preferences) 
 		h.imdbAutoRow.SetActive(snap.IMDbAutoRefresh)
 	}
 	if h.tmdbKeyRow != nil {
-		h.tmdbKeyRow.SetText(snap.TMDBAPIKey)
+		if h.app.Secrets != nil {
+			h.tmdbKeyRow.SetText(h.app.Secrets.Get(state.SecretKeyTMDBAPIKey))
+		} else {
+			h.tmdbKeyRow.SetText(snap.TMDBAPIKey)
+		}
 	}
 	if h.tmdbLangRow != nil {
 		langs := []string{"en-US", "zh-CN", "ja-JP", "ko-KR", "fr-FR", "de-DE"}
@@ -330,7 +357,11 @@ func (h *PreferencesDialogHolder) refreshRatingsFields(snap models.Preferences) 
 		h.doubanEndpointRow.SetText(snap.DoubanEndpoint)
 	}
 	if h.doubanTokenRow != nil {
-		h.doubanTokenRow.SetText(snap.DoubanToken)
+		if h.app.Secrets != nil {
+			h.doubanTokenRow.SetText(h.app.Secrets.Get(state.SecretKeyDoubanToken))
+		} else {
+			h.doubanTokenRow.SetText(snap.DoubanToken)
+		}
 	}
 	if h.doubanBreakerRow != nil {
 		now := time.Now().Unix()

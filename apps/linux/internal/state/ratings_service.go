@@ -104,10 +104,12 @@ type TitleRatingsResult struct {
 
 // RatingsService coordinates local IMDb SQLite, optional TMDb API, and opt-in polite Douban lookup.
 type RatingsService struct {
-	kernel      *coreabi.Kernel
-	prefs       *PreferencesStore
-	cacheHandle string
-	httpClient  *http.Client
+	kernel             *coreabi.Kernel
+	prefs              *PreferencesStore
+	secrets            *SecretStore
+	cacheHandle        string
+	imdbSuggestBaseURL string
+	httpClient         *http.Client
 
 	mu               sync.Mutex
 	doubanMu         sync.Mutex
@@ -182,14 +184,40 @@ func (s *RatingsService) client() *http.Client {
 	return s.httpClient
 }
 
-// EffectiveTMDBKey prefers explicit Preferences value and falls back to TMDB_API_KEY env var.
+// SetSecretStore wires optional OS keyring secret retrieval (falling back to preferences.json).
+func (s *RatingsService) SetSecretStore(store *SecretStore) {
+	s.mu.Lock()
+	s.secrets = store
+	s.mu.Unlock()
+}
+
+// EffectiveTMDBKey prefers SecretStore (keyring -> Preferences) and falls back to TMDB_API_KEY env var.
 func (s *RatingsService) EffectiveTMDBKey() string {
-	if s.prefs != nil {
+	s.mu.Lock()
+	sec := s.secrets
+	s.mu.Unlock()
+	if sec != nil {
+		if k := sec.Get(SecretKeyTMDBAPIKey); k != "" {
+			return k
+		}
+	} else if s.prefs != nil {
 		if k := strings.TrimSpace(s.prefs.Snapshot().TMDBAPIKey); k != "" {
 			return k
 		}
 	}
 	return strings.TrimSpace(os.Getenv("TMDB_API_KEY"))
+}
+
+func (s *RatingsService) effectiveDoubanToken(snap models.Preferences) string {
+	s.mu.Lock()
+	sec := s.secrets
+	s.mu.Unlock()
+	if sec != nil {
+		if tok := sec.Get(SecretKeyDoubanToken); tok != "" {
+			return tok
+		}
+	}
+	return strings.TrimSpace(snap.DoubanToken)
 }
 
 // ShouldWeeklyRefreshIMDb reports whether an automatic IMDb dataset refresh is due.
@@ -504,9 +532,10 @@ func (s *RatingsService) LookupDouban(ctx context.Context, title, originalTitle 
 	}
 	req.Header.Set("User-Agent", "Scena/1.0 (Linux)")
 	boundOrigin := ""
-	if ShouldSendDoubanToken(endpoint, snap.DoubanToken, snap.DoubanTokenOrigin) {
+	doubanToken := s.effectiveDoubanToken(snap)
+	if ShouldSendDoubanToken(endpoint, doubanToken, snap.DoubanTokenOrigin) {
 		boundOrigin = EndpointOrigin(snap.DoubanTokenOrigin)
-		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(snap.DoubanToken))
+		req.Header.Set("Authorization", "Bearer "+doubanToken)
 	}
 	resp, err := doubanRedirectClient(s.client(), boundOrigin).Do(req)
 	if err != nil {

@@ -61,10 +61,10 @@ type SNIService struct {
 	registered    bool
 	reelFrames    [][]sniPixmap
 	reelLoadTried bool
-	animEnabled   bool
-	isPlaying     bool
-	suspended     bool
-	showingStatic bool
+	animEnabled    bool
+	isPlaying      bool
+	suspendReasons map[string]bool
+	showingStatic  bool
 	animInterval  time.Duration
 	animStop      chan struct{}
 	animDone      chan struct{}
@@ -590,17 +590,48 @@ func (s *SNIService) SetPlaying(playing bool) {
 
 // SetSuspended pauses SNI tray reel animation while fullscreen without clearing logical playback state.
 func (s *SNIService) SetSuspended(suspended bool) {
-	if s == nil {
+	s.SetSuspendedReason("fullscreen", suspended)
+}
+
+// SetSuspendedReason adds or clears a named suspension reason (fullscreen, sleep, lock, reduced-motion,
+// gtk-animations) so independent pause sources never clobber one another.
+func (s *SNIService) SetSuspendedReason(reason string, suspended bool) {
+	if s == nil || reason == "" {
 		return
 	}
 	s.mu.Lock()
-	if s.closed || s.suspended == suspended {
+	if s.closed {
 		s.mu.Unlock()
 		return
 	}
-	s.suspended = suspended
+	if s.suspendReasons == nil {
+		s.suspendReasons = map[string]bool{}
+	}
+	if suspended {
+		if s.suspendReasons[reason] {
+			s.mu.Unlock()
+			return
+		}
+		s.suspendReasons[reason] = true
+	} else {
+		if !s.suspendReasons[reason] {
+			s.mu.Unlock()
+			return
+		}
+		delete(s.suspendReasons, reason)
+	}
 	s.mu.Unlock()
 	s.reconcileAnimation()
+}
+
+// IsSuspended reports whether any suspension reason is currently active.
+func (s *SNIService) IsSuspended() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.suspendReasons) > 0
 }
 
 func (s *SNIService) IsAnimating() bool {
@@ -636,7 +667,7 @@ func (s *SNIService) reconcileAnimation() {
 		s.mu.Unlock()
 		return
 	}
-	shouldRun := s.isPlaying && s.animEnabled && !s.suspended
+	shouldRun := s.isPlaying && s.animEnabled && len(s.suspendReasons) == 0
 	if shouldRun {
 		if s.animStop != nil {
 			s.mu.Unlock()

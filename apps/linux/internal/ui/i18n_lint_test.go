@@ -43,6 +43,7 @@ func TestLinuxUIAllStringsLocalized(t *testing.T) {
 		"NewWindowTitle":           true,
 		"NewStringList":            true,
 		"AddResponse":              true,
+		"menu.Append":              true,
 	}
 	// Genuine technical symbols, proper nouns, unit tokens, and format-only templates.
 	allowedLiterals := map[string]bool{
@@ -65,7 +66,7 @@ func TestLinuxUIAllStringsLocalized(t *testing.T) {
 		"en-US": true, "zh-CN": true, "ja-JP": true, "ko-KR": true, "fr-FR": true, "de-DE": true,
 		"US": true, "CN": true, "JP": true, "GB": true, "DE": true, "CA": true, "AU": true,
 		"Sans": true, "Serif": true, "Monospace": true, "Noto Sans CJK SC": true,
-		" (Ctrl+,)": true, " (Ctrl+I)": true, " (Ctrl+Alt+Shift+H)": true, " (?)": true,
+		" (Ctrl+,)": true, " (Ctrl+I)": true, " (Ctrl+Alt+Shift+H)": true, " (?)": true, " (Alt+←)": true, " (Alt+→)": true,
 		"%d": true, "%.1f": true, "%.0f%%": true, "%+.0f": true, "%+.1fs": true, "%+dms": true,
 		"%dm": true, "%s · %s": true, "%s · %s · %s": true, "%s / %s": true, "%s %d%%": true,
 		"%s %.1f": true, "%dx%d · %s · %s": true, "%s → %s": true, "@ %s · %s": true,
@@ -107,17 +108,30 @@ func TestLinuxUIAllStringsLocalized(t *testing.T) {
 				return true
 			}
 			callee := ""
+			qualified := ""
 			switch fn := call.Fun.(type) {
 			case *ast.Ident:
 				callee = fn.Name
 			case *ast.SelectorExpr:
 				callee = fn.Sel.Name
+				if recv, ok := fn.X.(*ast.Ident); ok {
+					qualified = recv.Name + "." + fn.Sel.Name
+				}
 			}
-			if !checkedMethods[callee] {
+			checkKey := ""
+			if checkedMethods[callee] {
+				checkKey = callee
+			} else if qualified != "" && checkedMethods[qualified] {
+				checkKey = qualified
+			}
+			if checkKey == "" {
 				return true
 			}
 			for idx, arg := range call.Args {
-				if callee == "AddResponse" && idx == 0 {
+				if checkKey == "AddResponse" && idx == 0 {
+					continue
+				}
+				if checkKey == "menu.Append" && idx > 0 {
 					continue
 				}
 				ast.Inspect(arg, func(sub ast.Node) bool {
@@ -139,7 +153,7 @@ func TestLinuxUIAllStringsLocalized(t *testing.T) {
 							return true
 						}
 						pos := fset.Position(lit.Pos())
-						t.Errorf("%s:%d: unlocalized literal %q passed to %s", filepath.Base(pos.Filename), pos.Line, val, callee)
+						t.Errorf("%s:%d: unlocalized literal %q passed to %s", filepath.Base(pos.Filename), pos.Line, val, checkKey)
 					}
 					return true
 				})

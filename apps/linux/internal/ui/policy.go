@@ -382,8 +382,29 @@ func IsSafeReleaseURL(raw string) bool {
 	return true
 }
 
+// AutoUpdateCheckInterval bounds background startup release checks to once per 24h.
+const AutoUpdateCheckInterval = 24 * time.Hour
+
+// ShouldAutoCheckUpdates reports whether a silent background update check is due.
+func ShouldAutoCheckUpdates(enabled *bool, lastCheckUnix int64, now time.Time) bool {
+	if enabled != nil && !*enabled {
+		return false
+	}
+	if lastCheckUnix <= 0 {
+		return true
+	}
+	return now.Sub(time.Unix(lastCheckUnix, 0)) >= AutoUpdateCheckInterval
+}
+
 // CheckLatestRelease queries GitHub Releases (10s timeout) and validates the returned release link.
 func CheckLatestRelease(ctx context.Context, currentVersion, apiURL string) (LatestReleaseInfo, bool, error) {
+	info, _, _, hasUpdate, err := CheckLatestReleaseConditional(ctx, currentVersion, apiURL, "", nil)
+	return info, hasUpdate, err
+}
+
+// CheckLatestReleaseConditional sends If-None-Match when prevETag is non-empty so HTTP 304 Not Modified
+// reuses the cached release metadata without consuming GitHub's 60 req/hr unauthenticated rate limit.
+func CheckLatestReleaseConditional(ctx context.Context, currentVersion, apiURL, prevETag string, cached *LatestReleaseInfo) (info LatestReleaseInfo, newETag string, notModified bool, hasUpdate bool, err error) {
 	if strings.TrimSpace(apiURL) == "" {
 		apiURL = LatestReleaseAPIURL
 	}
@@ -392,34 +413,48 @@ func CheckLatestRelease(ctx context.Context, currentVersion, apiURL string) (Lat
 
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, apiURL, nil)
 	if err != nil {
-		return LatestReleaseInfo{}, false, err
+		return LatestReleaseInfo{}, "", false, false, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "Scena/"+strings.TrimSpace(currentVersion))
+	etag := strings.TrimSpace(prevETag)
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return LatestReleaseInfo{}, false, err
+		return LatestReleaseInfo{}, "", false, false, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified {
+		newETag = strings.TrimSpace(resp.Header.Get("ETag"))
+		if newETag == "" {
+			newETag = etag
+		}
+		if cached != nil && strings.TrimSpace(cached.TagName) != "" && IsSafeReleaseURL(cached.HTMLURL) {
+			return *cached, newETag, true, CompareSemver(currentVersion, cached.TagName) < 0, nil
+		}
+		return LatestReleaseInfo{}, newETag, true, false, nil
+	}
 	if resp.StatusCode != http.StatusOK {
-		return LatestReleaseInfo{}, false, fmt.Errorf("unexpected status %d", resp.StatusCode)
+		return LatestReleaseInfo{}, "", false, false, fmt.Errorf("unexpected status %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return LatestReleaseInfo{}, false, err
+		return LatestReleaseInfo{}, "", false, false, err
 	}
-	var info LatestReleaseInfo
 	if err := json.Unmarshal(body, &info); err != nil {
-		return LatestReleaseInfo{}, false, err
+		return LatestReleaseInfo{}, "", false, false, err
 	}
 	if strings.TrimSpace(info.TagName) == "" {
-		return LatestReleaseInfo{}, false, fmt.Errorf("missing tag_name")
+		return LatestReleaseInfo{}, "", false, false, fmt.Errorf("missing tag_name")
 	}
 	if !IsSafeReleaseURL(info.HTMLURL) {
-		return LatestReleaseInfo{}, false, fmt.Errorf("unsafe release url")
+		return LatestReleaseInfo{}, "", false, false, fmt.Errorf("unsafe release url")
 	}
-	hasUpdate := CompareSemver(currentVersion, info.TagName) < 0
-	return info, hasUpdate, nil
+	newETag = strings.TrimSpace(resp.Header.Get("ETag"))
+	hasUpdate = CompareSemver(currentVersion, info.TagName) < 0
+	return info, newETag, false, hasUpdate, nil
 }

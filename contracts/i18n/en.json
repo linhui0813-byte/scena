@@ -5626,5 +5626,17 @@
   "webChannel.zoomOutTooltip": {
     "value": "Zoom Out (Ctrl+-)",
     "description": "Tooltip for WebChannel zoom out button"
+  },
+  "cinema.audioNowPlaying": {
+    "value": "Now Playing",
+    "description": "Default title shown on the dedicated audio-only Now-Playing stage"
+  },
+  "library.fixMatchResultCountFormat": {
+    "value": "%d match(es) — select a row to populate IMDb ID.",
+    "description": "Result count hint in the Fix Match live search dialog"
+  },
+  "library.fixMatchSelectedFormat": {
+    "value": "Selected %s (%s)",
+    "description": "Confirmation message when selecting a Fix Match search result"
   }
 }

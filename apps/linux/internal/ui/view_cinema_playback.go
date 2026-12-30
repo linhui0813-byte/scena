@@ -19,10 +19,14 @@ import (
 )
 
 func (v *CinemaView) OpenMedia(uriOrPath, title, subtitlePath string, seekSec float64) {
-	v.OpenMediaWithArtwork(uriOrPath, title, subtitlePath, "", seekSec)
+	v.OpenMediaWithMeta(uriOrPath, title, "", subtitlePath, "", seekSec)
 }
 
 func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artworkPath string, seekSec float64) {
+	v.OpenMediaWithMeta(uriOrPath, title, "", subtitlePath, artworkPath, seekSec)
+}
+
+func (v *CinemaView) OpenMediaWithMeta(uriOrPath, title, subtitle, subtitlePath, artworkPath string, seekSec float64) {
 	if v.player == nil {
 		v.mw.ShowToast(state.Tr("cinema.libmpvUnavailablePrefix", "libmpv unavailable: ") + v.playerErr)
 		return
@@ -31,8 +35,10 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 		title = filepath.Base(uriOrPath)
 	}
 	v.activeTitle = title
+	v.activeSubtitle = strings.TrimSpace(subtitle)
 	v.activeURI = uriOrPath
 	v.activeArtwork = artworkPath
+	audioOnly := isAudioOnlyURI(uriOrPath)
 	v.activePodcastEpID = ""
 	v.lastHistorySec = -1
 	v.trackCountSeen = -1
@@ -56,7 +62,7 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.lastPreconnectKey = ""
 	v.hasShownFirstFrame = false
 	if v.posterRev != nil && v.posterPic != nil {
-		if artworkPath != "" && !mpv.IsRemoteHTTPURI(artworkPath) {
+		if !audioOnly && artworkPath != "" && !mpv.IsRemoteHTTPURI(artworkPath) {
 			localArt := artworkPath
 			if strings.HasPrefix(strings.ToLower(localArt), "file://") {
 				if u, err := url.Parse(localArt); err == nil && u.Path != "" {
@@ -85,11 +91,15 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	if loadErr != nil {
 		v.activeURI = ""
 		v.activeTitle = ""
+		v.activeSubtitle = ""
 		v.activeArtwork = ""
 		v.activePodcastEpID = ""
 		v.activeEntryID = ""
 		v.isPlaying = false
 		v.playBtn.SetIconName("media-playback-start-symbolic")
+		if v.audioStage != nil {
+			v.audioStage.SetPlaying(false)
+		}
 		v.stageStack.SetVisibleChildName("empty")
 		v.mw.ShowToast(state.Tr("cinema.loadFailed", "Failed to load media: ") + loadErr.Error())
 		v.app.SyncSNIPlayback()
@@ -102,7 +112,15 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.player.SetPaused(false)
 	v.isPlaying = true
 	v.playBtn.SetIconName("media-playback-pause-symbolic")
-	v.stageStack.SetVisibleChildName("video")
+	if audioOnly {
+		v.stageStack.SetVisibleChildName("audio")
+		if v.audioStage != nil {
+			v.audioStage.Update(v.app, v.activeTitle, v.activeSubtitle, v.activeArtwork, true)
+			v.audioStage.UpdateMetadata(v.player.AudioMetadata())
+		}
+	} else {
+		v.stageStack.SetVisibleChildName("video")
+	}
 	v.syncMiniPlayer()
 	v.updateQueueNavState()
 
@@ -319,11 +337,17 @@ func (v *CinemaView) SetPaused(paused bool) {
 	if paused {
 		v.persistPodcastResume(snap.Position, snap.Duration, false)
 		v.playBtn.SetIconName("media-playback-start-symbolic")
+		if v.audioStage != nil {
+			v.audioStage.SetPlaying(false)
+		}
 		v.publishMPRIS("Paused", snap.Position, snap.Duration)
 		v.app.SNI.SetStatusText(state.Tr("status.paused", "Paused") + " · " + v.activeTitle)
 		v.app.SyncSNIPlayback()
 	} else {
 		v.playBtn.SetIconName("media-playback-pause-symbolic")
+		if v.audioStage != nil {
+			v.audioStage.SetPlaying(true)
+		}
 		v.publishMPRIS("Playing", snap.Position, snap.Duration)
 		v.app.SNI.SetStatusText(state.Tr("status.playing", "Playing") + " · " + v.activeTitle)
 		v.app.SyncSNIPlayback()
@@ -371,6 +395,7 @@ func (v *CinemaView) Stop() {
 	v.isPlaying = false
 	v.activeURI = ""
 	v.activeTitle = ""
+	v.activeSubtitle = ""
 	v.activeArtwork = ""
 	v.activePodcastEpID = ""
 	v.activeEntryID = ""
@@ -378,6 +403,12 @@ func (v *CinemaView) Stop() {
 	v.hasShownFirstFrame = false
 	if v.posterRev != nil {
 		v.posterRev.SetRevealChild(false)
+	}
+	if v.audioStage != nil {
+		v.audioStage.SetPlaying(false)
+	}
+	if v.scrub != nil {
+		v.scrub.Hide()
 	}
 	v.resetBufferingIndicator()
 	v.playBtn.SetIconName("media-playback-start-symbolic")
@@ -530,6 +561,9 @@ func (v *CinemaView) tick() {
 		}
 		v.isPlaying = false
 		v.playBtn.SetIconName("media-playback-start-symbolic")
+		if v.audioStage != nil {
+			v.audioStage.SetPlaying(false)
+		}
 		snap := v.player.Snapshot()
 		v.publishMPRIS("Stopped", snap.Duration, snap.Duration)
 		v.app.SNI.SetStatusText(state.Tr("app.tagline", "Media Theater"))
@@ -561,6 +595,9 @@ func (v *CinemaView) tick() {
 	}
 	v.refreshTracksIfChanged()
 	v.renderOnce(false)
+	if v.audioStage != nil && isAudioOnlyURI(v.activeURI) {
+		v.audioStage.UpdateMetadata(v.player.AudioMetadata())
+	}
 
 	if !v.isSeeking && time.Since(v.lastUserSeekAt) > 400*time.Millisecond {
 		v.ignoreSeek = true
@@ -685,6 +722,10 @@ func (v *CinemaView) Close() {
 	if v.timerID != 0 {
 		glib.SourceRemove(v.timerID)
 		v.timerID = 0
+	}
+	if v.scrub != nil {
+		v.scrub.Close()
+		v.scrub = nil
 	}
 	if v.miniWin != nil {
 		v.miniWin.Destroy()

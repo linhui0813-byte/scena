@@ -5626,5 +5626,17 @@
   "webChannel.zoomOutTooltip": {
     "value": "缩小 (Ctrl+-)",
     "description": "Tooltip for WebChannel zoom out button"
+  },
+  "cinema.audioNowPlaying": {
+    "value": "正在播放",
+    "description": "Default title shown on the dedicated audio-only Now-Playing stage"
+  },
+  "library.fixMatchResultCountFormat": {
+    "value": "共 %d 个匹配项 — 选择一行以填入 IMDb ID。",
+    "description": "Result count hint in the Fix Match live search dialog"
+  },
+  "library.fixMatchSelectedFormat": {
+    "value": "已选择 %s（%s）",
+    "description": "Confirmation message when selecting a Fix Match search result"
   }
 }

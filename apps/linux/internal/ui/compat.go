@@ -12,6 +12,7 @@ import (
 	"codeberg.org/puregotk/puregotk/v4/glib"
 	"codeberg.org/puregotk/puregotk/v4/gobject"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
+	"github.com/xiaolai/scena/apps/linux/internal/dbus"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
@@ -168,11 +169,57 @@ func (a *AppController) SyncSNIPlayback() {
 		}
 	}
 	if a.SNI != nil {
+		a.SNI.SetSuspendedReason("gtk-animations", !readGTKAnimationsEnabled())
 		a.SNI.SetPlaying(playing)
 	}
 	if a.Inhibitor != nil {
 		a.Inhibitor.SetActive(videoPlaying, state.Tr("app.name", "Scena"), state.Tr("status.playing", "Playing"))
 	}
+}
+
+func readGTKAnimationsEnabled() bool {
+	settings := gtk.SettingsGetDefault()
+	if settings == nil {
+		return true
+	}
+	var v gobject.Value
+	v.Init(gobject.TypeBooleanVal)
+	settings.GetProperty("gtk-enable-animations", &v)
+	enabled := v.GetBoolean()
+	v.Unset()
+	return enabled
+}
+
+func (a *AppController) startSystemMonitors() {
+	if a.SNI == nil || a.isSnapshotMode {
+		return
+	}
+	a.SNI.SetSuspendedReason("gtk-animations", !readGTKAnimationsEnabled())
+	if settings := gtk.SettingsGetDefault(); settings != nil {
+		a.gtkAnimNotify.watchBool(&settings.Object, readGTKAnimationsEnabled, func(enabled bool) {
+			if a.SNI != nil {
+				a.SNI.SetSuspendedReason("gtk-animations", !enabled)
+			}
+		})
+	}
+	a.PowerMonitor = dbus.StartPowerMonitor(func(reason string, suspended bool) {
+		a.dispatchUI(func() {
+			if a.SNI != nil {
+				a.SNI.SetSuspendedReason(reason, suspended)
+			}
+		})
+	})
+}
+
+func (a *AppController) maybeStartAutoUpdateCheck() {
+	if a.isSnapshotMode || a.Prefs == nil || a.Window == nil {
+		return
+	}
+	snap := a.Prefs.Snapshot()
+	if !ShouldAutoCheckUpdates(snap.AutoCheckUpdates, snap.UpdateCheckLastUnix, time.Now()) {
+		return
+	}
+	a.Window.checkForUpdatesInternal(false, true)
 }
 
 func (a *AppController) handleQuitShortcut() {
@@ -252,28 +299,58 @@ func (mw *MainWindow) CheckForUpdates() {
 }
 
 func (mw *MainWindow) checkForUpdates(preferPrefs bool) {
+	mw.checkForUpdatesInternal(preferPrefs, false)
+}
+
+func (mw *MainWindow) checkForUpdatesInternal(preferPrefs, silent bool) {
 	if mw == nil || mw.App == nil || mw.App.updateCheckBusy {
 		return
 	}
 	mw.App.updateCheckBusy = true
-	checking := adw.NewToast(state.Tr("updates.checking", "Checking for updates…"))
-	checking.SetTimeout(4)
-	mw.showUpdateToast(checking, preferPrefs)
+	if !silent {
+		checking := adw.NewToast(state.Tr("updates.checking", "Checking for updates…"))
+		checking.SetTimeout(4)
+		mw.showUpdateToast(checking, preferPrefs)
+	}
+	snap := mw.App.Prefs.Snapshot()
+	var cached *LatestReleaseInfo
+	if strings.TrimSpace(snap.UpdateCheckCachedTag) != "" && IsSafeReleaseURL(snap.UpdateCheckCachedURL) {
+		cached = &LatestReleaseInfo{
+			TagName: snap.UpdateCheckCachedTag,
+			HTMLURL: snap.UpdateCheckCachedURL,
+		}
+	}
+	prevETag := snap.UpdateCheckETag
 	go func() {
-		info, hasUpdate, err := CheckLatestRelease(context.Background(), AppVersion, LatestReleaseAPIURL)
+		info, newETag, notModified, hasUpdate, err := CheckLatestReleaseConditional(context.Background(), AppVersion, LatestReleaseAPIURL, prevETag, cached)
 		mw.App.dispatchUI(func() {
 			mw.App.updateCheckBusy = false
 			if err != nil {
-				t := adw.NewToast(state.Tr("updates.checkFailed", "Could not check for updates"))
-				t.SetTimeout(4)
-				mw.showUpdateToast(t, preferPrefs)
+				if !silent {
+					t := adw.NewToast(state.Tr("updates.checkFailed", "Could not check for updates"))
+					t.SetTimeout(4)
+					mw.showUpdateToast(t, preferPrefs)
+				}
 				return
 			}
+			nowUnix := time.Now().Unix()
+			_ = mw.App.Prefs.Update(func(p *models.Preferences) {
+				p.UpdateCheckLastUnix = nowUnix
+				if newETag != "" {
+					p.UpdateCheckETag = newETag
+				}
+				if !notModified && strings.TrimSpace(info.TagName) != "" && IsSafeReleaseURL(info.HTMLURL) {
+					p.UpdateCheckCachedTag = info.TagName
+					p.UpdateCheckCachedURL = info.HTMLURL
+				}
+			})
 			if !hasUpdate {
 				mw.App.latestReleaseURL = ""
-				t := adw.NewToast(state.Tr("updates.upToDate", "Scena is up to date"))
-				t.SetTimeout(4)
-				mw.showUpdateToast(t, preferPrefs)
+				if !silent {
+					t := adw.NewToast(state.Tr("updates.upToDate", "Scena is up to date"))
+					t.SetTimeout(4)
+					mw.showUpdateToast(t, preferPrefs)
+				}
 				return
 			}
 			mw.App.latestReleaseURL = info.HTMLURL
