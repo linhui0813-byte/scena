@@ -105,7 +105,7 @@ func NewCinemaInspector(c *CinemaView) *CinemaInspector {
 	ins.Root = root
 
 	hdr := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	title := gtk.NewLabel(state.Tr("inspector.title", "Inspector"))
+	title := gtk.NewLabel(state.Tr("nav.inspector", "Inspector"))
 	title.AddCssClass("heading")
 	title.SetHexpand(true)
 	title.SetXalign(0)

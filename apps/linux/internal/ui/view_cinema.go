@@ -421,7 +421,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	inspBtn := gtk.NewToggleButton()
 	inspBtn.SetIconName("sidebar-show-right-symbolic")
 	inspBtn.AddCssClass("flat")
-	inspBtn.SetTooltipText(state.Tr("inspector.title", "Inspector") + " (Ctrl+I)")
+	inspBtn.SetTooltipText(state.Tr("nav.inspector", "Inspector") + " (Ctrl+I)")
 	setA11yLabel(inspBtn, state.Tr("shortcuts.toggleInspector", "Toggle Cinema Inspector"))
 	v.inspBtn = inspBtn
 	v.onInspToggle = func(b gtk.ToggleButton) {

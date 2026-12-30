@@ -173,6 +173,8 @@ func TestZhCNLocalizationLookup(t *testing.T) {
 		{"ratings.votesFormat", "(%s votes)", "（%s 人评分）"},
 		{"transform.flipHShort", "Flip H", "水平翻转"},
 		{"inspector.close", "Close Inspector", "关闭检查器"},
+		{"nav.inspector", "Inspector", "检查器"},
+		{"wall.layout.stageRail", "Stage + Rail", "主舞台 + 边栏"},
 	}
 	for _, tc := range cases {
 		if got := state.Tr(tc.key, tc.fallback); got != tc.want {

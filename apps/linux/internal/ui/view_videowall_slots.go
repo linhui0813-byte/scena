@@ -2,7 +2,7 @@ package ui
 
 import (
 	"fmt"
-
+	"strings"
 	"time"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
@@ -344,7 +344,11 @@ func (v *VideoWallView) HandleKey(keyval uint32, _ gdk.ModifierType) bool {
 			if l == v.layout {
 				next := order[(i+1)%len(order)]
 				v.SetLayout(next)
-				v.mw.ShowToast(state.Tr("wall.layoutToastPrefix", "Wall Layout: ") + next)
+				label := strings.ReplaceAll(next, "x", "×")
+				if next == "stageRail" {
+					label = state.Tr("wall.layout.stageRail", "Stage + Rail")
+				}
+				v.mw.ShowToast(state.Tr("wall.layoutToastPrefix", "Wall Layout: ") + label)
 				return true
 			}
 		}
