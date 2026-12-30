@@ -457,4 +457,154 @@ struct Wave2HardeningTests {
         #expect(updater.supportsGentleScheduledUpdateReminders)
         updater.checkForUpdates()
     }
+
+    @Test
+    func streamStartupPolicyAndBandwidthMemory() {
+        let localURL = URL(fileURLWithPath: "/tmp/movie.mp4")
+        let localPlan = StreamStartupPolicy.resolve(url: localURL, isShortForm: false, estimatedBitrateBps: 20_000_000)
+        #expect(localPlan.profile == .localFile)
+        #expect(!localPlan.waitToMinimizeStalling)
+        #expect(localPlan.initialCachePauseWaitSeconds == 0)
+        #expect(localPlan.preferredForwardBufferSeconds == 0)
+        #expect(!localPlan.mpvCacheEnabled)
+        #expect(localPlan.mpvHLSBitrate == "auto")
+        let localProps = Dictionary(uniqueKeysWithValues: LibMPVBackend.startupProperties(for: localPlan))
+        #expect(localProps["cache"] == "no")
+        #expect(localProps["cache-pause-initial"] == "no")
+
+        let remoteURL = URL(string: "https://cdn.example.com/stream.m3u8")!
+        let shortCold = StreamStartupPolicy.resolve(url: remoteURL, isShortForm: true, estimatedBitrateBps: nil)
+        #expect(shortCold.profile == .remoteShortForm)
+        #expect(!shortCold.waitToMinimizeStalling)
+        #expect(shortCold.initialCachePauseWaitSeconds == 0)
+        #expect(shortCold.preferredForwardBufferSeconds == 2.0)
+        #expect(shortCold.mpvCacheEnabled)
+        #expect(shortCold.mpvHLSBitrate == "auto")
+
+        let shortWarmFloor = StreamStartupPolicy.resolve(url: remoteURL, isShortForm: true, estimatedBitrateBps: 500_000)
+        #expect(shortWarmFloor.mpvHLSBitrate == "2500000")
+        let shortWarmMid = StreamStartupPolicy.resolve(url: remoteURL, isShortForm: true, estimatedBitrateBps: 10_000_000)
+        #expect(shortWarmMid.mpvHLSBitrate == "7000000")
+        let shortWarmCap = StreamStartupPolicy.resolve(url: remoteURL, isShortForm: true, estimatedBitrateBps: 100_000_000)
+        #expect(shortWarmCap.mpvHLSBitrate == "35000000")
+
+        let longCold = StreamStartupPolicy.resolve(url: remoteURL, isShortForm: false, estimatedBitrateBps: nil)
+        #expect(longCold.profile == .remoteLongForm)
+        #expect(longCold.waitToMinimizeStalling)
+        #expect(longCold.initialCachePauseWaitSeconds == StreamStartupPolicy.startupWaitCapSeconds)
+        #expect(longCold.preferredForwardBufferSeconds == 6.0)
+        #expect(longCold.mpvHLSBitrate == "auto")
+
+        let longMid = StreamStartupPolicy.resolve(url: remoteURL, isShortForm: false, estimatedBitrateBps: 10_000_000)
+        #expect(longMid.mpvHLSBitrate == "7000000")
+
+        let longHigh = StreamStartupPolicy.resolve(url: remoteURL, isShortForm: false, estimatedBitrateBps: 20_000_000)
+        #expect(longHigh.mpvHLSBitrate == "max")
+        let longProps = Dictionary(uniqueKeysWithValues: LibMPVBackend.startupProperties(for: longHigh))
+        #expect(longProps["cache"] == "yes")
+        #expect(longProps["cache-secs"] == "15")
+        #expect(longProps["demuxer-readahead-secs"] == "10")
+        #expect(longProps["demuxer-max-bytes"] == "64MiB")
+        #expect(longProps["cache-pause"] == "yes")
+        #expect(longProps["cache-pause-initial"] == "yes")
+        #expect(longProps["cache-pause-wait"] == "1.2")
+        #expect(longProps["hls-bitrate"] == "max")
+
+        let suiteName = "scena.tests.bandwidth.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = BandwidthMemoryStore(userDefaults: defaults, storageKey: "bw.test")
+        let t0: TimeInterval = 1_700_000_000
+
+        // Reject invalid and private samples
+        for bad in [0.0, -500.0, .nan, .infinity, 2_500_000_000.0] {
+            store.recordSample(host: "cdn.example.com", bitsPerSecond: bad, now: t0, isPrivate: false)
+        }
+        store.recordSample(host: "cdn.example.com", bitsPerSecond: 50_000_000, now: t0, isPrivate: true)
+        #expect(store.estimatedBitrateBps(for: "cdn.example.com", now: t0) == nil)
+
+        // EWMA convergence + case-insensitive host + global fallback
+        store.recordSample(host: "CDN.Example.COM", bitsPerSecond: 10_000_000, now: t0, isPrivate: false)
+        store.recordSample(host: "cdn.example.com", bitsPerSecond: 20_000_000, now: t0 + 10, isPrivate: false)
+        let hostEst = store.estimatedBitrateBps(for: "cdn.example.com", now: t0 + 20)
+        #expect(hostEst != nil)
+        #expect(abs((hostEst ?? 0) - 13_000_000) < 1.0)
+        let globalFallback = store.estimatedBitrateBps(for: "other.example.org", now: t0 + 20)
+        #expect(globalFallback != nil)
+        #expect(abs((globalFallback ?? 0) - 13_000_000) < 1.0)
+
+        // Persistence round-trip via UserDefaults
+        let reloaded = BandwidthMemoryStore(userDefaults: defaults, storageKey: "bw.test")
+        #expect(abs((reloaded.estimatedBitrateBps(for: "cdn.example.com", now: t0 + 30) ?? 0) - 13_000_000) < 1.0)
+
+        // 24h TTL expiry
+        #expect(reloaded.estimatedBitrateBps(for: "cdn.example.com", now: t0 + 10 + 86_400) == nil)
+        #expect(reloaded.estimatedBitrateBps(for: "other.example.org", now: t0 + 10 + 86_400) == nil)
+    }
+
+    @Test
+    @MainActor
+    func playbackSessionBufferingDebounceFirstFrameAndPreconnect() async throws {
+        let suiteName = "scena.tests.session.bw.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = BandwidthMemoryStore(userDefaults: defaults, storageKey: "bw.session")
+        let session = PlaybackSession(bandwidthMemory: store)
+
+        // First-frame reset & reveal
+        let videoURL = URL(string: "https://media.example.com/a.mp4")!
+        let nextURL = URL(string: "https://media.example.com/b.mp4")!
+        session.queue.setExplicitItems([videoURL, nextURL], startAt: 0)
+        session.open(url: videoURL, autoPlay: false, preserveExplicitQueue: true)
+        #expect(!session.hasRenderedFirstVideoFrame)
+        session.engineDidUpdatePlaying(true)
+        session.engineDidUpdateTime(0.25)
+        #expect(session.hasRenderedFirstVideoFrame)
+
+        // Re-open resets first-frame flag and explicit mark reveals it
+        session.open(url: videoURL, autoPlay: false, preserveExplicitQueue: true)
+        #expect(!session.hasRenderedFirstVideoFrame)
+        session.markFirstVideoFrameRendered()
+        #expect(session.hasRenderedFirstVideoFrame)
+
+        // Short (<200ms) buffering blip never flashes indicator
+        session.engineDidUpdateBuffering(isBuffering: true, progress: 0.2)
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(!session.shouldShowBufferingIndicator)
+        session.engineDidUpdateBuffering(isBuffering: false, progress: nil)
+        try await Task.sleep(for: .milliseconds(360))
+        #expect(!session.shouldShowBufferingIndicator)
+
+        // Sustained (>=450ms) buffering flips indicator true; clearing resets immediately
+        session.engineDidUpdateBuffering(isBuffering: true, progress: 0.42)
+        try await Task.sleep(for: .milliseconds(480))
+        #expect(session.shouldShowBufferingIndicator)
+        #expect(session.bufferingProgress == 0.42)
+        session.engineDidUpdateBuffering(isBuffering: false, progress: nil)
+        #expect(!session.shouldShowBufferingIndicator)
+        #expect(session.bufferingProgress == nil)
+
+        // Next-queue remote preconnect fires once within last 30s
+        var preconnected: [URL] = []
+        session.onPreconnectNextRemoteURL = { url in
+            preconnected.append(url)
+        }
+        session.seedMediaInfoForTesting(duration: 100.0, time: 0.0)
+        session.engineDidUpdateTime(60.0)
+        #expect(preconnected.isEmpty)
+        session.engineDidUpdateTime(72.0)
+        #expect(preconnected == [nextURL])
+        session.engineDidUpdateTime(85.0)
+        #expect(preconnected.count == 1)
+
+        // Private queue never preconnects or persists bandwidth samples
+        session.queue.setExplicitItems([URL(fileURLWithPath: "/private/secret.mp4"), nextURL], startAt: 0, hiddenFolderPaths: ["/private"])
+        preconnected.removeAll()
+        session.seedMediaInfoForTesting(duration: 100.0, time: 0.0)
+        session.engineDidUpdateTime(80.0)
+        #expect(preconnected.isEmpty)
+        session.engineDidObserveThroughput(bitsPerSecond: 40_000_000, host: "private.example.com")
+        #expect(store.estimatedBitrateBps(for: "private.example.com") == nil)
+        session.close()
+    }
 }

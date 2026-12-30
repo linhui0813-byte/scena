@@ -58,6 +58,7 @@ public final class LibMPVBackend: MediaEngine {
     nonisolated public static let supportsVideoRendering = true
     public let backendKind: BackendKind = .libmpv
     public weak var delegate: MediaEngineDelegate?
+    public var estimatedBitrateProvider: ((URL) -> Double?)?
 
     private let searchPaths: [String]
     private var loader: LibMPVLoader?
@@ -83,6 +84,9 @@ public final class LibMPVBackend: MediaEngine {
     private var surfaceOwnershipGeneration: UInt64 = 0
     public private(set) var activeSurfaceToken: UInt64 = 0
     private var loadGeneration: UInt64 = 0
+    private var didEmitFirstFrameForGeneration: UInt64 = 0
+    private var lastObservedBuffering: Bool = false
+    private var lastObservedBufferProgress: Double?
     private var pendingLoad: PendingLoad?
     private var pendingLoadFallbackTask: Task<Void, Never>?
     private var isSWFallbackActive: Bool = false
@@ -369,11 +373,20 @@ public final class LibMPVBackend: MediaEngine {
     }
 
     private func handleRenderFrameAvailable() {
+        emitFirstFrameIfNeeded()
         if isSWFallbackActive {
             scheduleSoftwareFrameRender()
         } else if let gl = attachedGLLayer {
             gl.setNeedsDisplay()
         }
+    }
+
+    private func emitFirstFrameIfNeeded() {
+        guard hasFileLoaded, loadGeneration > 0, didEmitFirstFrameForGeneration != loadGeneration else {
+            return
+        }
+        didEmitFirstFrameForGeneration = loadGeneration
+        delegate?.engineDidRenderFirstFrame()
     }
 
     private func scheduleSoftwareFrameRender() {
@@ -402,6 +415,7 @@ public final class LibMPVBackend: MediaEngine {
         swLayer.contentsGravity = lastVideoAspectFitMode ? .resizeAspect : .resizeAspectFill
         swLayer.contents = image
         CATransaction.commit()
+        emitFirstFrameIfNeeded()
     }
 
     /// Headless software frame capture helper (used by automated tests & offscreen fallback).
@@ -424,7 +438,11 @@ public final class LibMPVBackend: MediaEngine {
             syncSWFallbackFlagWithRenderBridge()
             flushPendingLoadIfNeeded()
         }
-        return renderBridge.renderSoftwareFrame(width: width, height: height)
+        let image = renderBridge.renderSoftwareFrame(width: width, height: height)
+        if image != nil {
+            emitFirstFrameIfNeeded()
+        }
+        return image
     }
 
     private func handleRenderContextCreated() {
@@ -603,6 +621,9 @@ public final class LibMPVBackend: MediaEngine {
         loader.observeProperty(handle, name: "track-list", format: MPVFormat.none)
         loader.observeProperty(handle, name: "chapter-list", format: MPVFormat.none)
         loader.observeProperty(handle, name: "audio-params", format: MPVFormat.none)
+        loader.observeProperty(handle, name: "paused-for-cache", format: MPVFormat.flag)
+        loader.observeProperty(handle, name: "cache-buffering-state", format: MPVFormat.int64)
+        loader.observeProperty(handle, name: "cache-speed", format: MPVFormat.int64)
 
         if let httpHeaders, !httpHeaders.isEmpty, !url.isFileURL {
             let formatted = httpHeaders.map { "\($0.key): \($0.value)" }.joined(separator: ",")
@@ -707,6 +728,15 @@ public final class LibMPVBackend: MediaEngine {
 
         let ext = pending.url.pathExtension.lowercased()
         let label = ext.isEmpty ? "this format" : ".\(ext)"
+        let startupPlan = StreamStartupPolicy.resolve(
+            url: pending.url,
+            isShortForm: false,
+            estimatedBitrateBps: estimatedBitrateProvider?(pending.url)
+        )
+        for (propName, propValue) in Self.startupProperties(for: startupPlan) {
+            // Ignore unsupported option codes silently on older libmpv builds so loadfile never fails.
+            _ = loader.setPropertyString(handle, name: propName, value: propValue)
+        }
         let target = pending.url.isFileURL ? pending.url.path : pending.url.absoluteString
         let args = Self.loadFileCommandArgs(apiVersion: loader.clientAPIVersionRaw, target: target, startAt: pending.startAt)
         let cmdRC = loader.commandAsync(handle, args)
@@ -892,10 +922,35 @@ public final class LibMPVBackend: MediaEngine {
         audioTrackOptions = []
         embeddedSubtitleOptions = []
         currentMediaInfo = nil
+        if lastObservedBuffering || lastObservedBufferProgress != nil {
+            lastObservedBuffering = false
+            lastObservedBufferProgress = nil
+            delegate?.engineDidUpdateBuffering(isBuffering: false, progress: nil)
+        }
         delegate?.engineDidUpdatePlaying(false)
     }
 
     // MARK: - Helpers & Pure Builders (Unit-Testable)
+
+    nonisolated public static func startupProperties(for plan: StreamStartupPlan) -> [(String, String)] {
+        if !plan.mpvCacheEnabled {
+            return [
+                ("cache", "no"),
+                ("cache-pause-initial", "no")
+            ]
+        }
+        let waitStr = String(format: "%.1f", max(0, plan.initialCachePauseWaitSeconds))
+        return [
+            ("cache", "yes"),
+            ("cache-secs", "15"),
+            ("demuxer-readahead-secs", "10"),
+            ("demuxer-max-bytes", "64MiB"),
+            ("cache-pause", "yes"),
+            ("cache-pause-initial", "yes"),
+            ("cache-pause-wait", waitStr),
+            ("hls-bitrate", plan.mpvHLSBitrate)
+        ]
+    }
 
     nonisolated public static func loadFileCommandArgs(apiVersion: UInt, target: String, startAt: Double) -> [String] {
         guard startAt.isFinite, startAt > 0.05 else {
@@ -1112,6 +1167,45 @@ public final class LibMPVBackend: MediaEngine {
 
         case "audio-params":
             refreshAudioParams(loader: loader, handle: handle)
+
+        case "paused-for-cache":
+            guard prop.format == MPVFormat.flag, let ptr = prop.data,
+                  let url = currentURL, !url.isFileURL else { return }
+            let paused = ptr.assumingMemoryBound(to: Int32.self).pointee != 0
+            lastObservedBuffering = paused
+            delegate?.engineDidUpdateBuffering(isBuffering: paused, progress: paused ? lastObservedBufferProgress : nil)
+
+        case "cache-buffering-state":
+            guard let ptr = prop.data, let url = currentURL, !url.isFileURL else { return }
+            let rawPct: Double
+            if prop.format == MPVFormat.int64 {
+                rawPct = Double(ptr.assumingMemoryBound(to: Int64.self).pointee)
+            } else if prop.format == MPVFormat.double {
+                rawPct = ptr.assumingMemoryBound(to: Double.self).pointee
+            } else {
+                return
+            }
+            guard rawPct.isFinite else { return }
+            let normalized = max(0.0, min(1.0, rawPct / 100.0))
+            lastObservedBufferProgress = normalized
+            if lastObservedBuffering || rawPct < 100.0 {
+                delegate?.engineDidUpdateBuffering(isBuffering: lastObservedBuffering, progress: normalized)
+            }
+
+        case "cache-speed":
+            guard let ptr = prop.data, let url = currentURL, !url.isFileURL else { return }
+            let bytesPerSec: Double
+            if prop.format == MPVFormat.int64 {
+                bytesPerSec = Double(ptr.assumingMemoryBound(to: Int64.self).pointee)
+            } else if prop.format == MPVFormat.double {
+                bytesPerSec = ptr.assumingMemoryBound(to: Double.self).pointee
+            } else {
+                return
+            }
+            let bitsPerSec = bytesPerSec * 8.0
+            if bitsPerSec.isFinite, bitsPerSec > 0 {
+                delegate?.engineDidObserveThroughput(bitsPerSecond: bitsPerSec, host: url.host)
+            }
 
         default:
             break

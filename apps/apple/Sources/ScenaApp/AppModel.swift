@@ -294,6 +294,8 @@ public final class AppModel {
     private var previousPlaybackActive: Bool = false
     private var activePlaybackMeta: ActivePlaybackMeta?
     private var inFlightHistoryThumbs: Set<String> = []
+    private var preconnectHostCooldowns: [String: Date] = [:]
+    private static let preconnectHostCooldownSeconds: TimeInterval = 60
 
     public var activeRemoteArtworkURL: String? {
         activePlaybackMeta?.remoteArtworkURL
@@ -908,6 +910,9 @@ public final class AppModel {
         }
         playback.onQueueJump = { [weak self] item in
             self?.playQueueItem(item)
+        }
+        playback.onPreconnectNextRemoteURL = { [weak self] url in
+            self?.preconnectNextRemoteURL(url)
         }
         playback.onNowPlayingStateChanged = { [weak self] in
             self?.syncNowPlaying()
@@ -2810,6 +2815,35 @@ public final class AppModel {
             return
         }
         webChannelPool.preconnect(to: descriptor)
+    }
+
+    public func preconnectNextRemoteURL(_ url: URL) {
+        guard !session.queue.isCurrentSessionPrivate,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https",
+              let host = url.host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !host.isEmpty else {
+            return
+        }
+        let now = Date()
+        if let last = preconnectHostCooldowns[host],
+           now.timeIntervalSince(last) < Self.preconnectHostCooldownSeconds {
+            return
+        }
+        preconnectHostCooldowns[host] = now
+
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.timeoutIntervalForRequest = 5
+        config.timeoutIntervalForResource = 5
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        Task.detached(priority: .utility) {
+            let ephemeral = URLSession(configuration: config)
+            defer { ephemeral.finishTasksAndInvalidate() }
+            _ = try? await ephemeral.data(for: request)
+        }
     }
 
     public func categoryForChannelSidebarID(_ sidebarID: String) -> WebChannelCategory {

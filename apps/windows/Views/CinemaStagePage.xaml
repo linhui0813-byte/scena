@@ -324,6 +324,30 @@
                            Foreground="{ThemeResource ScenaCinemaTextBrush}" />
             </Border>
 
+            <!-- 400ms-debounced remote buffering pill positioned cleanly above floating HUD -->
+            <Border x:Name="BufferingPill"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,0,126"
+                    Padding="14,8"
+                    CornerRadius="{StaticResource ScenaCornerHudCapsule}"
+                    Background="{ThemeResource ScenaCinemaHudBrush}"
+                    BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                    BorderThickness="1"
+                    IsHitTestVisible="False"
+                    Visibility="{x:Bind BoolToVisibility(ViewModel.ShowBufferingIndicator), Mode=OneWay}"
+                    AutomationProperties.AutomationId="CinemaBufferingPill">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
+                    <ProgressRing Width="16"
+                                  Height="16"
+                                  IsActive="{x:Bind ViewModel.ShowBufferingIndicator, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind ViewModel.BufferingLabel, Mode=OneWay}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource ScenaCinemaTextBrush}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+
             <!-- Unified top subtitle host (prevents overlap when both Primary and Secondary sit at Top) -->
             <StackPanel x:Name="TopSubtitlesHost"
                         VerticalAlignment="Top"

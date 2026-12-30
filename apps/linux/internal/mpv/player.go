@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unsafe"
 )
 
@@ -20,17 +21,21 @@ type Track struct {
 
 // StateSnapshot captures live playback telemetry without locking GTK widgets.
 type StateSnapshot struct {
-	Loaded   bool
-	Paused   bool
-	Position float64
-	Duration float64
-	Volume   float64
-	Speed    float64
-	Loop     bool
-	Mute     bool
-	MediaURI string
-	LastErr  string
-	EOF      bool
+	Loaded           bool
+	Paused           bool
+	Position         float64
+	Duration         float64
+	Volume           float64
+	Speed            float64
+	Loop             bool
+	Mute             bool
+	MediaURI         string
+	LastErr          string
+	EOF              bool
+	Buffering        bool
+	BufferPercent    int
+	CacheSpeedBps    float64
+	HasRenderedFrame bool
 }
 
 // EventOutcome reports end-of-file or load errors observed from mpv_wait_event.
@@ -54,6 +59,7 @@ type Player struct {
 	glRenderer     string
 	glVersion      string
 	framesRendered atomic.Uint64
+	framesAtLoad   uint64
 	width          int
 	height         int
 	frameBuf       []byte
@@ -61,6 +67,9 @@ type Player struct {
 	mediaURI       string
 	lastErr        string
 	eof            eofEdgeTracker
+	bandwidth      *BandwidthMemoryStore
+	privateSession bool
+	lastSpeedBps   float64
 }
 
 type eofEdgeTracker struct {
@@ -141,13 +150,28 @@ func NewCore(width, height int) (*Player, error) {
 	}
 
 	return &Player{
-		fn:       fn,
-		lib:      lib,
-		ctx:      ctx,
-		width:    width,
-		height:   height,
-		frameBuf: make([]byte, width*height*4),
+		fn:        fn,
+		lib:       lib,
+		ctx:       ctx,
+		width:     width,
+		height:    height,
+		frameBuf:  make([]byte, width*height*4),
+		bandwidth: NewBandwidthMemoryStore(""),
 	}, nil
+}
+
+// SetBandwidthStore replaces the throughput memory store (nil disables recording).
+func (p *Player) SetBandwidthStore(store *BandwidthMemoryStore) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.bandwidth = store
+}
+
+// SetPrivateSession prevents throughput samples from being recorded/persisted while private.
+func (p *Player) SetPrivateSession(isPrivate bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.privateSession = isPrivate
 }
 
 // New creates a libmpv player with hwdec=auto-safe (automatic SW fallback), vo=libmpv, and SW render context.
@@ -484,8 +508,19 @@ func (p *Player) LoadAt(uriOrPath string, startSec float64) error {
 		return errors.New("player closed")
 	}
 	p.lastErr = ""
+	p.lastSpeedBps = 0
+	p.framesAtLoad = p.framesRendered.Load()
 	p.eof.reset(true)
 	p.mediaURI = uriOrPath
+	var estBps float64
+	var hasEst bool
+	if p.bandwidth != nil && IsRemoteHTTPURI(uriOrPath) {
+		estBps, hasEst = p.bandwidth.EstimatedBitrateBps(HostFromURI(uriOrPath), float64(time.Now().UnixNano())/1e9)
+	}
+	plan := ResolveStreamStartupPlan(uriOrPath, false, estBps, hasEst)
+	for _, prop := range StartupMPVProperties(plan) {
+		p.setStringLocked(prop[0], prop[1])
+	}
 	args := loadFileCommandArgs(p.fn.clientAPIVersion(), uriOrPath, startSec)
 	if err := p.fn.execCommand(p.ctx, args...); err != nil {
 		p.mediaURI = ""
@@ -725,18 +760,50 @@ func (p *Player) Snapshot() StateSnapshot {
 		return StateSnapshot{}
 	}
 	loopStr := p.getStringLocked("loop-file")
+	buffering := false
+	bufPct := 0
+	cacheSpeedBps := 0.0
+	if IsRemoteHTTPURI(p.mediaURI) {
+		buffering = p.getFlagLocked("paused-for-cache")
+		rawPct := p.getInt64Locked("cache-buffering-state")
+		if rawPct < 0 {
+			rawPct = 0
+		} else if rawPct > 100 {
+			rawPct = 100
+		}
+		bufPct = int(rawPct)
+		bytesPerSec := p.getInt64Locked("cache-speed")
+		if bytesPerSec > 0 {
+			cacheSpeedBps = float64(bytesPerSec) * 8.0
+			if cacheSpeedBps != p.lastSpeedBps {
+				p.lastSpeedBps = cacheSpeedBps
+				if p.bandwidth != nil {
+					p.bandwidth.RecordSample(
+						HostFromURI(p.mediaURI),
+						cacheSpeedBps,
+						float64(time.Now().UnixNano())/1e9,
+						p.privateSession,
+					)
+				}
+			}
+		}
+	}
 	return StateSnapshot{
-		Loaded:   p.mediaURI != "",
-		Paused:   p.getFlagLocked("pause"),
-		Position: p.getDoubleLocked("time-pos"),
-		Duration: p.getDoubleLocked("duration"),
-		Volume:   p.getDoubleLocked("volume"),
-		Speed:    p.getDoubleLocked("speed"),
-		Loop:     loopStr == "inf" || loopStr == "yes",
-		Mute:     p.getFlagLocked("mute"),
-		MediaURI: p.mediaURI,
-		LastErr:  p.lastErr,
-		EOF:      p.eof.hit,
+		Loaded:           p.mediaURI != "",
+		Paused:           p.getFlagLocked("pause"),
+		Position:         p.getDoubleLocked("time-pos"),
+		Duration:         p.getDoubleLocked("duration"),
+		Volume:           p.getDoubleLocked("volume"),
+		Speed:            p.getDoubleLocked("speed"),
+		Loop:             loopStr == "inf" || loopStr == "yes",
+		Mute:             p.getFlagLocked("mute"),
+		MediaURI:         p.mediaURI,
+		LastErr:          p.lastErr,
+		EOF:              p.eof.hit,
+		Buffering:        buffering,
+		BufferPercent:    bufPct,
+		CacheSpeedBps:    cacheSpeedBps,
+		HasRenderedFrame: p.framesRendered.Load() > p.framesAtLoad,
 	}
 }
 

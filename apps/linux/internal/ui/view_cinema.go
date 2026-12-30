@@ -37,6 +37,11 @@ type CinemaView struct {
 	botHUDRev       *gtk.Revealer
 	osdRev          *gtk.Revealer
 	osdLbl          *gtk.Label
+	bufferRev       *gtk.Revealer
+	bufferSpinner   *gtk.Spinner
+	bufferLbl       *gtk.Label
+	isBuffering     bool
+	bufferingSince  time.Time
 	hudPinned       bool
 	freezeRender    bool
 	lastHUDWakeAt   time.Time
@@ -144,6 +149,7 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 		v.playerErr = err.Error()
 	} else {
 		v.player = p
+		p.SetBandwidthStore(mpv.NewBandwidthMemoryStore(mpv.DefaultBandwidthMemoryPath()))
 		snap := app.Prefs.Snapshot()
 		p.SetVolume(snap.Volume * 100.0)
 		p.SetSpeed(snap.PlaybackSpeed)
@@ -273,6 +279,28 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 	v.osdRev = osdRev
 	v.osdLbl = osdLbl
 	overlay.AddOverlay(&osdRev.Widget)
+
+	// 400ms-debounced remote buffering pill positioned cleanly above the bottom HUD.
+	bufferRev := gtk.NewRevealer()
+	bufferRev.SetTransitionType(gtk.RevealerTransitionTypeCrossfadeValue)
+	bufferRev.SetTransitionDuration(160)
+	bufferRev.SetRevealChild(false)
+	bufferRev.SetHalign(gtk.AlignCenterValue)
+	bufferRev.SetValign(gtk.AlignEndValue)
+	bufferRev.SetMarginBottom(118)
+	bufferRev.SetCanTarget(false)
+	bufferBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	bufferBox.AddCssClass("scena-osd-pill")
+	bufferSpinner := gtk.NewSpinner()
+	bufferLbl := gtk.NewLabel(state.Tr("inspector.channelLoading", "Loading…"))
+	bufferLbl.AddCssClass("caption")
+	bufferBox.Append(&bufferSpinner.Widget)
+	bufferBox.Append(&bufferLbl.Widget)
+	bufferRev.SetChild(&bufferBox.Widget)
+	v.bufferRev = bufferRev
+	v.bufferSpinner = bufferSpinner
+	v.bufferLbl = bufferLbl
+	overlay.AddOverlay(&bufferRev.Widget)
 
 	// Floating TOP dark glass HUD capsule (ZERO light-grey top strip even in Light Mode!).
 	topRev := gtk.NewRevealer()

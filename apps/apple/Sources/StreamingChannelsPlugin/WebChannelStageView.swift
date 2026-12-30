@@ -13,6 +13,7 @@ public struct WebChannelStageView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isFindFieldFocused: Bool
+    @State private var isDebouncedLoadingVisible: Bool = false
 
     public init(
         descriptor: WebChannelDescriptor,
@@ -57,7 +58,7 @@ public struct WebChannelStageView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea(edges: isEdgeToEdge ? .top : [])
 
-            if showsInitialLoadingIndicator {
+            if isDebouncedLoadingVisible && showsInitialLoadingIndicator {
                 Group {
                     if reduceMotion {
                         Text(ScenaLocalized.webChannelLoading(descriptor.name))
@@ -99,7 +100,20 @@ public struct WebChannelStageView: View {
                 }
             }
         }
-        .animation(reduceMotion ? nil : ScenaTokens.Motion.subtleSnap, value: showsInitialLoadingIndicator)
+        .animation(reduceMotion ? nil : ScenaTokens.Motion.subtleSnap, value: isDebouncedLoadingVisible && showsInitialLoadingIndicator)
+        .task(id: showsInitialLoadingIndicator) {
+            guard showsInitialLoadingIndicator else {
+                isDebouncedLoadingVisible = false
+                return
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(400))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            isDebouncedLoadingVisible = true
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             pool.markChannelActive(descriptor.id)

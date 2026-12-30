@@ -369,3 +369,219 @@ public struct ABLoopRange: Equatable, Sendable {
         return currentTime >= b
     }
 }
+
+public enum StreamStartupProfile: String, Sendable, Equatable, Codable {
+    case localFile
+    case remoteShortForm
+    case remoteLongForm
+}
+
+public struct StreamStartupPlan: Sendable, Equatable {
+    public let profile: StreamStartupProfile
+    public let waitToMinimizeStalling: Bool
+    public let initialCachePauseWaitSeconds: Double
+    public let preferredForwardBufferSeconds: Double
+    public let mpvCacheEnabled: Bool
+    public let mpvHLSBitrate: String
+    public let warmStartBitrateBps: Double?
+
+    public init(
+        profile: StreamStartupProfile,
+        waitToMinimizeStalling: Bool,
+        initialCachePauseWaitSeconds: Double,
+        preferredForwardBufferSeconds: Double,
+        mpvCacheEnabled: Bool,
+        mpvHLSBitrate: String,
+        warmStartBitrateBps: Double?
+    ) {
+        self.profile = profile
+        self.waitToMinimizeStalling = waitToMinimizeStalling
+        self.initialCachePauseWaitSeconds = initialCachePauseWaitSeconds
+        self.preferredForwardBufferSeconds = preferredForwardBufferSeconds
+        self.mpvCacheEnabled = mpvCacheEnabled
+        self.mpvHLSBitrate = mpvHLSBitrate
+        self.warmStartBitrateBps = warmStartBitrateBps
+    }
+}
+
+public enum StreamStartupPolicy {
+    public static let startupWaitCapSeconds: Double = 1.2
+    public static let spinnerDelayMilliseconds: Int = 400
+    public static let bandwidthDecayTTLSeconds: TimeInterval = 86_400
+    public static let ewmaAlpha: Double = 0.30
+    public static let warmStartSafetyFactor: Double = 0.70
+    public static let minWarmStartBitrateBps: Double = 2_500_000
+    public static let maxWarmStartBitrateBps: Double = 35_000_000
+    public static let maxValidSampleBitrateBps: Double = 2_000_000_000
+    public static let highBitrateMaxThresholdBps: Double = 12_000_000
+    public static let nextQueuePreconnectLeadSeconds: Double = 30.0
+    public static let globalBandwidthKey: String = "__global__"
+
+    public static func warmStartBitrate(from estimatedBitrateBps: Double?) -> Double? {
+        guard let estimate = estimatedBitrateBps, estimate.isFinite, estimate > 0 else {
+            return nil
+        }
+        let scaled = estimate * warmStartSafetyFactor
+        return max(minWarmStartBitrateBps, min(maxWarmStartBitrateBps, scaled))
+    }
+
+    public static func resolve(
+        url: URL,
+        isShortForm: Bool = false,
+        estimatedBitrateBps: Double? = nil
+    ) -> StreamStartupPlan {
+        if url.isFileURL {
+            return StreamStartupPlan(
+                profile: .localFile,
+                waitToMinimizeStalling: false,
+                initialCachePauseWaitSeconds: 0,
+                preferredForwardBufferSeconds: 0,
+                mpvCacheEnabled: false,
+                mpvHLSBitrate: "auto",
+                warmStartBitrateBps: nil
+            )
+        }
+
+        let warmStart = warmStartBitrate(from: estimatedBitrateBps)
+        if isShortForm {
+            let hlsBitrate = warmStart.map { String(Int($0.rounded())) } ?? "auto"
+            return StreamStartupPlan(
+                profile: .remoteShortForm,
+                waitToMinimizeStalling: false,
+                initialCachePauseWaitSeconds: 0,
+                preferredForwardBufferSeconds: 2.0,
+                mpvCacheEnabled: true,
+                mpvHLSBitrate: hlsBitrate,
+                warmStartBitrateBps: warmStart
+            )
+        }
+
+        let hlsBitrate: String
+        if let warmStart {
+            hlsBitrate = warmStart >= highBitrateMaxThresholdBps
+                ? "max"
+                : String(Int(warmStart.rounded()))
+        } else {
+            hlsBitrate = "auto"
+        }
+        return StreamStartupPlan(
+            profile: .remoteLongForm,
+            waitToMinimizeStalling: true,
+            initialCachePauseWaitSeconds: startupWaitCapSeconds,
+            preferredForwardBufferSeconds: 6.0,
+            mpvCacheEnabled: true,
+            mpvHLSBitrate: hlsBitrate,
+            warmStartBitrateBps: warmStart
+        )
+    }
+}
+
+public final class BandwidthMemoryStore: @unchecked Sendable {
+    public struct Sample: Codable, Equatable, Sendable {
+        public let ewmaBps: Double
+        public let updatedAtEpochSec: TimeInterval
+
+        public init(ewmaBps: Double, updatedAtEpochSec: TimeInterval) {
+            self.ewmaBps = ewmaBps
+            self.updatedAtEpochSec = updatedAtEpochSec
+        }
+    }
+
+    public static let defaultStorageKey = "scena.stream.bandwidthMemory.v1"
+
+    private let lock = NSLock()
+    private let userDefaults: UserDefaults?
+    private let storageKey: String
+    private var samples: [String: Sample] = [:]
+
+    public init(userDefaults: UserDefaults? = .standard, storageKey: String = BandwidthMemoryStore.defaultStorageKey) {
+        self.userDefaults = userDefaults
+        self.storageKey = storageKey
+        self.samples = Self.load(from: userDefaults, key: storageKey)
+    }
+
+    public func recordSample(
+        host: String?,
+        bitsPerSecond: Double,
+        now: TimeInterval = Date().timeIntervalSince1970,
+        isPrivate: Bool = false
+    ) {
+        guard !isPrivate,
+              now.isFinite,
+              bitsPerSecond.isFinite,
+              bitsPerSecond > 0,
+              bitsPerSecond <= StreamStartupPolicy.maxValidSampleBitrateBps else {
+            return
+        }
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        updateEntryLocked(key: StreamStartupPolicy.globalBandwidthKey, sampleBps: bitsPerSecond, now: now)
+        if let normalizedHost = Self.normalizeHost(host) {
+            updateEntryLocked(key: normalizedHost, sampleBps: bitsPerSecond, now: now)
+        }
+        persistLocked()
+    }
+
+    public func estimatedBitrateBps(
+        for host: String?,
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) -> Double? {
+        guard now.isFinite else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+
+        if let normalizedHost = Self.normalizeHost(host),
+           let entry = samples[normalizedHost],
+           Self.isFresh(entry, now: now) {
+            return entry.ewmaBps
+        }
+        if let global = samples[StreamStartupPolicy.globalBandwidthKey],
+           Self.isFresh(global, now: now) {
+            return global.ewmaBps
+        }
+        return nil
+    }
+
+    private func updateEntryLocked(key: String, sampleBps: Double, now: TimeInterval) {
+        let nextEWMA: Double
+        if let existing = samples[key], Self.isFresh(existing, now: now) {
+            let alpha = StreamStartupPolicy.ewmaAlpha
+            nextEWMA = alpha * sampleBps + (1.0 - alpha) * existing.ewmaBps
+        } else {
+            nextEWMA = sampleBps
+        }
+        samples[key] = Sample(ewmaBps: nextEWMA, updatedAtEpochSec: now)
+    }
+
+    private func persistLocked() {
+        guard let userDefaults,
+              let data = try? JSONEncoder().encode(samples) else {
+            return
+        }
+        userDefaults.set(data, forKey: storageKey)
+    }
+
+    private static func load(from userDefaults: UserDefaults?, key: String) -> [String: Sample] {
+        guard let data = userDefaults?.data(forKey: key),
+              let decoded = try? JSONDecoder().decode([String: Sample].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    private static func isFresh(_ sample: Sample, now: TimeInterval) -> Bool {
+        guard sample.ewmaBps.isFinite, sample.ewmaBps > 0, sample.updatedAtEpochSec.isFinite else {
+            return false
+        }
+        let age = now - sample.updatedAtEpochSec
+        return age >= 0 && age < StreamStartupPolicy.bandwidthDecayTTLSeconds
+    }
+
+    private static func normalizeHost(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}

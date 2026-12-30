@@ -55,6 +55,9 @@ public sealed class CinemaStageViewModel : ObservableObject
     private int _videoRotateDeg;
     private bool _videoFlipH;
     private bool _videoFlipV;
+    private bool _isBuffering;
+    private int _bufferPercent;
+    private bool _showBufferingIndicator;
 
     public ObservableCollection<MediaTrackInfo> AudioTracks { get; } = [];
     public ObservableCollection<SubtitleTrackOption> SubtitleOptions { get; } = [];
@@ -69,6 +72,52 @@ public sealed class CinemaStageViewModel : ObservableObject
     public int VideoRotateDeg => _videoRotateDeg;
     public bool VideoFlipH => _videoFlipH;
     public bool VideoFlipV => _videoFlipV;
+
+    public bool IsBuffering
+    {
+        get => _isBuffering;
+        private set
+        {
+            if (SetProperty(ref _isBuffering, value) && !value)
+            {
+                SetShowBufferingIndicator(false);
+            }
+        }
+    }
+
+    public int BufferPercent
+    {
+        get => _bufferPercent;
+        private set
+        {
+            if (SetProperty(ref _bufferPercent, value))
+            {
+                OnPropertyChanged(nameof(BufferingLabel));
+            }
+        }
+    }
+
+    public bool ShowBufferingIndicator
+    {
+        get => _showBufferingIndicator;
+        private set => SetProperty(ref _showBufferingIndicator, value);
+    }
+
+    public string BufferingLabel
+    {
+        get
+        {
+            string baseLabel = LocalizedStrings.Get("inspector_channelLoading", "Loading…");
+            return _bufferPercent is > 0 and < 100
+                ? $"{baseLabel} {_bufferPercent}%"
+                : baseLabel;
+        }
+    }
+
+    public void SetShowBufferingIndicator(bool show)
+    {
+        ShowBufferingIndicator = show && _isBuffering;
+    }
 
     public bool IsInspectorVisible
     {
@@ -909,6 +958,8 @@ public sealed class CinemaStageViewModel : ObservableObject
         }
         IsPlaying = snapshot.IsPlaying;
         IsMuted = snapshot.IsMuted;
+        IsBuffering = snapshot.IsBuffering;
+        BufferPercent = snapshot.BufferPercent;
         if (!_isScrubbing && (snapshot.IsLoaded || snapshot.PositionSeconds > 0))
         {
             PositionSeconds = snapshot.PositionSeconds;

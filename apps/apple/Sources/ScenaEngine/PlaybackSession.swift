@@ -11,6 +11,10 @@ public final class PlaybackSession {
     public private(set) var isPlaying: Bool = false
     public private(set) var isExternalPlaybackActive: Bool = false
     public private(set) var isSwitchingMedia: Bool = false
+    public private(set) var isBuffering: Bool = false
+    public private(set) var bufferingProgress: Double?
+    public private(set) var shouldShowBufferingIndicator: Bool = false
+    public private(set) var hasRenderedFirstVideoFrame: Bool = false
     public private(set) var currentTime: Double = 0
     public private(set) var duration: Double = 0
     public private(set) var rate: Double
@@ -56,6 +60,7 @@ public final class PlaybackSession {
 
     public let queue: PlaybackQueue
     public let scrubThumbnails: ScrubThumbnailProvider
+    public let bandwidthMemory: BandwidthMemoryStore
     public let avBackend: AVFoundationBackend
     public let mpvBackend: LibMPVBackend
     private var activeBackend: any MediaEngine
@@ -66,6 +71,8 @@ public final class PlaybackSession {
     private var subtitleLoadGeneration: Int = 0
     private var secondarySubtitleLoadGeneration: Int = 0
     private var sidecarDiscoveryTask: Task<Void, Never>?
+    private var bufferingDelayTask: Task<Void, Never>?
+    private var lastPreconnectedKey: String?
     private var discoveredSidecars: [DiscoveredSubtitle] = []
     private var didFinishTrackInspection: Bool = false
     private var didFinishSidecarDiscovery: Bool = false
@@ -99,6 +106,7 @@ public final class PlaybackSession {
     public var onPlayingChanged: ((Bool) -> Void)?
     public var onBeforeMediaSwitch: ((URL, Double, Double) -> Void)?
     public var onQueueJump: ((PlaybackQueueItem) -> Void)?
+    public var onPreconnectNextRemoteURL: ((URL) -> Void)?
     public var onNowPlayingStateChanged: (() -> Void)?
     public var onAudioDSPSettingsChanged: ((AudioDSPSettings) -> Void)?
     public var onUserVolumeChanged: (() -> Void)?
@@ -182,7 +190,8 @@ public final class PlaybackSession {
         defaultLoop: Bool = false,
         defaultAutoNext: Bool = true,
         initialAudioDSP: AudioDSPSettings? = nil,
-        mpvSearchPaths: [String] = LibMPVLoader.defaultSearchPaths()
+        mpvSearchPaths: [String] = LibMPVLoader.defaultSearchPaths(),
+        bandwidthMemory: BandwidthMemoryStore = BandwidthMemoryStore()
     ) {
         let clampedRate = PlaybackRatePreset.clamp(defaultRate)
         let dsp = initialAudioDSP ?? AudioDSPSettings(volume: defaultVolume)
@@ -193,10 +202,17 @@ public final class PlaybackSession {
         self.repeatMode = initialRepeat
         self.queue = PlaybackQueue(autoNextEnabled: defaultAutoNext, repeatMode: initialRepeat)
         self.scrubThumbnails = ScrubThumbnailProvider()
+        self.bandwidthMemory = bandwidthMemory
         self.avBackend = AVFoundationBackend()
         self.mpvBackend = LibMPVBackend(searchPaths: mpvSearchPaths)
         self.activeBackend = avBackend
 
+        self.avBackend.estimatedBitrateProvider = { [weak self] url in
+            self?.bandwidthMemory.estimatedBitrateBps(for: url.host)
+        }
+        self.mpvBackend.estimatedBitrateProvider = { [weak self] url in
+            self?.bandwidthMemory.estimatedBitrateBps(for: url.host)
+        }
         self.avBackend.applyAudioDSPSettings(dsp)
         self.avBackend.delegate = self
         self.mpvBackend.delegate = self
@@ -239,6 +255,9 @@ public final class PlaybackSession {
             effectiveStartAt = nil
         }
         resetSubtitleAndTrackState()
+        clearBufferingState()
+        hasRenderedFirstVideoFrame = PlaybackFormatSupport.isAudioOnlyExtension(url.pathExtension)
+        lastPreconnectedKey = nil
         chapters = []
         abLoop.clear()
         audioDSPAvailable = false
@@ -316,6 +335,9 @@ public final class PlaybackSession {
         lastRequestedAutoPlay = false
         lastRequestedHTTPHeaders = nil
         resetSubtitleAndTrackState()
+        clearBufferingState()
+        hasRenderedFirstVideoFrame = false
+        lastPreconnectedKey = nil
         chapters = []
         abLoop.clear()
         videoTransform.reset()
@@ -390,6 +412,25 @@ public final class PlaybackSession {
 
     public func dismissError() {
         statusError = nil
+    }
+
+    public func markFirstVideoFrameRendered() {
+        guard !hasRenderedFirstVideoFrame else { return }
+        hasRenderedFirstVideoFrame = true
+    }
+
+    private func clearBufferingState() {
+        bufferingDelayTask?.cancel()
+        bufferingDelayTask = nil
+        if isBuffering {
+            isBuffering = false
+        }
+        if bufferingProgress != nil {
+            bufferingProgress = nil
+        }
+        if shouldShowBufferingIndicator {
+            shouldShowBufferingIndicator = false
+        }
     }
 
     @discardableResult
@@ -976,10 +1017,30 @@ extension PlaybackSession: MediaEngineDelegate {
         if isTimeDisplayVisible {
             currentTime = clamped
         }
+        if !hasRenderedFirstVideoFrame && isPlaying && clamped > 0.15 {
+            markFirstVideoFrameRendered()
+        }
+        maybePreconnectNextQueueRemoteItem(currentPosition: clamped)
         refreshActiveSubtitleText()
         if let url = currentURL, duration > 0 {
             onPositionSample?(url, clamped, duration)
         }
+    }
+
+    private func maybePreconnectNextQueueRemoteItem(currentPosition: Double) {
+        guard duration > 0,
+              (duration - currentPosition) <= StreamStartupPolicy.nextQueuePreconnectLeadSeconds,
+              !queue.isCurrentSessionPrivate,
+              queue.hasNext,
+              let nextURL = queue.nextItem?.url,
+              let scheme = nextURL.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return
+        }
+        let key = "\(mediaGeneration)|\(nextURL.absoluteString)"
+        guard lastPreconnectedKey != key else { return }
+        lastPreconnectedKey = key
+        onPreconnectNextRemoteURL?(nextURL)
     }
 
     public func engineDidUpdateDuration(_ duration: Double) {
@@ -1065,6 +1126,46 @@ extension PlaybackSession: MediaEngineDelegate {
         self.isExternalPlaybackActive = isActive
     }
 
+    public func engineDidUpdateBuffering(isBuffering: Bool, progress: Double?) {
+        let clampedProgress = progress.flatMap { $0.isFinite ? max(0.0, min(1.0, $0)) : nil }
+        if isBuffering {
+            self.bufferingProgress = clampedProgress
+            guard !self.isBuffering else { return }
+            self.isBuffering = true
+            bufferingDelayTask?.cancel()
+            let delayMs = StreamStartupPolicy.spinnerDelayMilliseconds
+            let expectedGen = mediaGeneration
+            bufferingDelayTask = Task { @MainActor [weak self] in
+                do {
+                    try await Task.sleep(for: .milliseconds(delayMs))
+                } catch {
+                    return
+                }
+                guard let self,
+                      !Task.isCancelled,
+                      self.mediaGeneration == expectedGen,
+                      self.isBuffering else {
+                    return
+                }
+                self.shouldShowBufferingIndicator = true
+            }
+        } else {
+            clearBufferingState()
+        }
+    }
+
+    public func engineDidRenderFirstFrame() {
+        markFirstVideoFrameRendered()
+    }
+
+    public func engineDidObserveThroughput(bitsPerSecond: Double, host: String?) {
+        bandwidthMemory.recordSample(
+            host: host,
+            bitsPerSecond: bitsPerSecond,
+            isPrivate: queue.isCurrentSessionPrivate
+        )
+    }
+
     public func engineDidReachEnd() {
         if onShouldStopAtEnd?() == true {
             pause()
@@ -1111,6 +1212,8 @@ extension PlaybackSession: MediaEngineDelegate {
         let savedHeaders = lastRequestedHTTPHeaders
 
         avBackend.stop()
+        clearBufferingState()
+        hasRenderedFirstVideoFrame = false
         statusError = nil
         backendKind = .libmpv
         activeBackend = mpvBackend

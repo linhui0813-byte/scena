@@ -8,6 +8,7 @@ public final class AVFoundationBackend: MediaEngine {
 
     public let player = AVPlayer()
     public let audioDSPProcessor = AudioDSPProcessor()
+    public var estimatedBitrateProvider: ((URL) -> Double?)?
     public private(set) var naturalVideoAspectRatio: Double?
     public private(set) var artworkData: Data?
     private var primaryAudioTrack: AVAssetTrack?
@@ -22,6 +23,9 @@ public final class AVFoundationBackend: MediaEngine {
     private var timeControlObservation: NSKeyValueObservation?
     private var externalPlaybackObservation: NSKeyValueObservation?
     private var loadTask: Task<Void, Never>?
+    private var startupDeadlineTask: Task<Void, Never>?
+    private var lastAccessLogEventCount: Int = 0
+    private var lastEmittedBuffering: Bool = false
     private var currentRate: Double = 1.0
     private var currentURL: URL?
     private var audibleGroup: AVMediaSelectionGroup?
@@ -75,10 +79,22 @@ public final class AVFoundationBackend: MediaEngine {
         // Note: AVPlayer.usesExternalPlaybackWhileExternalScreenIsActive is unavailable on macOS SDK.
         installPeriodicObserver()
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] avPlayer, _ in
-            let playing = Self.shouldEmitPlaying(timeControlStatus: avPlayer.timeControlStatus)
+            let status = avPlayer.timeControlStatus
+            let playing = Self.shouldEmitPlaying(timeControlStatus: status)
             Task { @MainActor [weak self] in
-                guard let self, self.currentURL != nil else { return }
+                guard let self, let url = self.currentURL else { return }
+                if status == .playing {
+                    self.startupDeadlineTask?.cancel()
+                    self.startupDeadlineTask = nil
+                }
                 self.delegate?.engineDidUpdatePlaying(playing)
+                if !url.isFileURL {
+                    let buffering = (status == .waitingToPlayAtSpecifiedRate)
+                    if buffering != self.lastEmittedBuffering {
+                        self.lastEmittedBuffering = buffering
+                        self.delegate?.engineDidUpdateBuffering(isBuffering: buffering, progress: nil)
+                    }
+                }
             }
         }
         externalPlaybackObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] avPlayer, _ in
@@ -90,6 +106,7 @@ public final class AVFoundationBackend: MediaEngine {
     }
 
     deinit {
+        startupDeadlineTask?.cancel()
         statusObservation?.invalidate()
         timeControlObservation?.invalidate()
         externalPlaybackObservation?.invalidate()
@@ -114,6 +131,13 @@ public final class AVFoundationBackend: MediaEngine {
         startAt: Double? = nil
     ) {
         loadTask?.cancel()
+        startupDeadlineTask?.cancel()
+        startupDeadlineTask = nil
+        lastAccessLogEventCount = 0
+        if lastEmittedBuffering {
+            lastEmittedBuffering = false
+            delegate?.engineDidUpdateBuffering(isBuffering: false, progress: nil)
+        }
         statusObservation?.invalidate()
         statusObservation = nil
         pendingStartAt = nil
@@ -148,6 +172,16 @@ public final class AVFoundationBackend: MediaEngine {
         let asset = ScenaAVAssetFactory.makeAsset(url: url, httpHeaders: httpHeaders)
         let item = AVPlayerItem(asset: asset)
         item.audioTimePitchAlgorithm = .spectral
+        let startupPlan = StreamStartupPolicy.resolve(
+            url: url,
+            isShortForm: false,
+            estimatedBitrateBps: estimatedBitrateProvider?(url)
+        )
+        player.automaticallyWaitsToMinimizeStalling = startupPlan.waitToMinimizeStalling
+        item.preferredForwardBufferDuration = startupPlan.preferredForwardBufferSeconds
+        if !url.isFileURL {
+            item.canUseNetworkResourcesForLiveStreamingWhilePaused = false
+        }
         player.replaceCurrentItem(with: item)
         player.volume = currentDSPSettings.playerVolume
         player.isMuted = isMuted
@@ -162,6 +196,9 @@ public final class AVFoundationBackend: MediaEngine {
                 guard let self, self.player.currentItem === item else { return }
                 let statusCode = item.errorLog()?.events.last?.errorStatusCode
                 let outcome = Self.evaluateItemStatus(.failed, error: error, httpStatusCode: statusCode.flatMap { $0 != 0 ? abs($0) : nil })
+                self.startupDeadlineTask?.cancel()
+                self.startupDeadlineTask = nil
+                self.clearBufferingFlag()
                 self.delegate?.engineDidUpdatePlaying(false)
                 if case .failed(let message) = outcome {
                     if self.currentURL?.isFileURL == true {
@@ -191,7 +228,7 @@ public final class AVFoundationBackend: MediaEngine {
             player.pause()
             delegate?.engineDidUpdatePlaying(false)
         } else if autoPlay {
-            player.playImmediately(atRate: Float(safeRate))
+            startPlayback(for: item, url: url, rate: safeRate)
         } else {
             player.pause()
             delegate?.engineDidUpdatePlaying(false)
@@ -222,6 +259,9 @@ public final class AVFoundationBackend: MediaEngine {
             httpStatusCode: statusCode.flatMap { $0 != 0 ? abs($0) : nil }
         )
         if case .failed(let message) = outcome {
+            startupDeadlineTask?.cancel()
+            startupDeadlineTask = nil
+            clearBufferingFlag()
             delegate?.engineDidUpdatePlaying(false)
             if currentURL?.isFileURL == true {
                 delegate?.engineDidDetectUndecodableVideo(codec: message)
@@ -276,7 +316,48 @@ public final class AVFoundationBackend: MediaEngine {
             delegate?.engineDidUpdateTime(targetSeconds)
         }
         if shouldAutoPlay {
-            player.playImmediately(atRate: Float(currentRate))
+            if let url = currentURL, let item = player.currentItem {
+                startPlayback(for: item, url: url, rate: currentRate)
+            } else {
+                player.playImmediately(atRate: Float(currentRate))
+            }
+        }
+    }
+
+    private func startPlayback(for item: AVPlayerItem, url: URL, rate: Double) {
+        let safeRate = Float(PlaybackRatePreset.clamp(rate))
+        startupDeadlineTask?.cancel()
+        startupDeadlineTask = nil
+        if url.isFileURL {
+            player.playImmediately(atRate: safeRate)
+            return
+        }
+        player.rate = safeRate
+        let waitCap = StreamStartupPolicy.startupWaitCapSeconds
+        startupDeadlineTask = Task { @MainActor [weak self, weak item] in
+            do {
+                try await Task.sleep(for: .seconds(waitCap))
+            } catch {
+                return
+            }
+            guard let self,
+                  !Task.isCancelled,
+                  let item,
+                  self.player.currentItem === item,
+                  self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+                  item.status == .readyToPlay,
+                  !item.loadedTimeRanges.isEmpty else {
+                return
+            }
+            self.startupDeadlineTask = nil
+            self.player.playImmediately(atRate: safeRate)
+        }
+    }
+
+    private func clearBufferingFlag() {
+        if lastEmittedBuffering {
+            lastEmittedBuffering = false
+            delegate?.engineDidUpdateBuffering(isBuffering: false, progress: nil)
         }
     }
 
@@ -293,9 +374,12 @@ public final class AVFoundationBackend: MediaEngine {
 
     public func pause() {
         playbackCommandGeneration += 1
+        startupDeadlineTask?.cancel()
+        startupDeadlineTask = nil
         pendingAutoPlay = false
         isPendingSeekInFlight = false
         player.pause()
+        clearBufferingFlag()
         delegate?.engineDidUpdatePlaying(false)
     }
 
@@ -436,6 +520,10 @@ public final class AVFoundationBackend: MediaEngine {
     public func stop() {
         loadTask?.cancel()
         loadTask = nil
+        startupDeadlineTask?.cancel()
+        startupDeadlineTask = nil
+        lastAccessLogEventCount = 0
+        clearBufferingFlag()
         statusObservation?.invalidate()
         statusObservation = nil
         pendingStartAt = nil
@@ -473,6 +561,15 @@ public final class AVFoundationBackend: MediaEngine {
         guard pendingStartAt == nil, !isPendingSeekInFlight else { return }
         delegate?.engineDidUpdateTime(seconds)
         delegate?.engineDidUpdatePlaying(playing)
+        if let url = currentURL,
+           !url.isFileURL,
+           let events = player.currentItem?.accessLog()?.events,
+           events.count != lastAccessLogEventCount {
+            lastAccessLogEventCount = events.count
+            if let bps = events.last?.observedBitrate, bps.isFinite, bps > 0 {
+                delegate?.engineDidObserveThroughput(bitsPerSecond: bps, host: url.host)
+            }
+        }
     }
 
     public func setSubtitleTrackingActive(_ active: Bool) {

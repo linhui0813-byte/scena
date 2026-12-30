@@ -13,6 +13,7 @@ import (
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
+	"github.com/xiaolai/scena/apps/linux/internal/mpv"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
@@ -49,6 +50,7 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.sub2Label.SetVisible(false)
 	v.abLoopA, v.abLoopB = -1, -1
 	v.player.SetABLoop(-1, -1)
+	v.resetBufferingIndicator()
 
 	var loadErr error
 	if v.surface != nil {
@@ -304,6 +306,7 @@ func (v *CinemaView) Stop() {
 	}
 	v.isPlaying = false
 	v.activeEntryID = ""
+	v.resetBufferingIndicator()
 	v.playBtn.SetIconName("media-playback-start-symbolic")
 	v.subLabel.SetVisible(false)
 	v.sub2Label.SetVisible(false)
@@ -450,8 +453,10 @@ func (v *CinemaView) tick() {
 	}
 	snap := v.player.Snapshot()
 	if !snap.Loaded {
+		v.resetBufferingIndicator()
 		return
 	}
+	v.updateBufferingIndicator(snap.Buffering, snap.BufferPercent)
 	v.refreshTracksIfChanged()
 	v.renderOnce(false)
 
@@ -531,6 +536,46 @@ func (v *CinemaView) renderOnce(force bool) {
 		return
 	}
 	v.surface.Present(force)
+}
+
+func (v *CinemaView) resetBufferingIndicator() {
+	v.isBuffering = false
+	v.bufferingSince = time.Time{}
+	if v.bufferSpinner != nil {
+		v.bufferSpinner.Stop()
+	}
+	if v.bufferRev != nil {
+		v.bufferRev.SetRevealChild(false)
+	}
+}
+
+func (v *CinemaView) updateBufferingIndicator(buffering bool, percent int) {
+	if !buffering {
+		v.resetBufferingIndicator()
+		return
+	}
+	if !v.isBuffering {
+		v.isBuffering = true
+		v.bufferingSince = time.Now()
+		return
+	}
+	if time.Since(v.bufferingSince) < mpv.SpinnerDelayMilliseconds*time.Millisecond {
+		return
+	}
+	if v.bufferLbl != nil {
+		base := state.Tr("inspector.channelLoading", "Loading…")
+		if percent > 0 && percent < 100 {
+			v.bufferLbl.SetText(fmt.Sprintf("%s %d%%", base, percent))
+		} else {
+			v.bufferLbl.SetText(base)
+		}
+	}
+	if v.bufferSpinner != nil {
+		v.bufferSpinner.Start()
+	}
+	if v.bufferRev != nil && !v.bufferRev.GetRevealChild() {
+		v.bufferRev.SetRevealChild(true)
+	}
 }
 
 func (v *CinemaView) Close() {

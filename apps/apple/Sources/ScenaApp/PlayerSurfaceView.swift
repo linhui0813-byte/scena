@@ -18,6 +18,7 @@ public struct PlayerSurfaceView: NSViewRepresentable {
     let onDoubleClick: ((NSWindow?) -> Void)?
     let onPlayPause: (() -> Void)?
     let onSkip: ((Double) -> Void)?
+    let onFirstVideoFrameReady: (() -> Void)?
     let contextMenuBuilder: (() -> NSMenu?)?
 
     public init(
@@ -31,6 +32,7 @@ public struct PlayerSurfaceView: NSViewRepresentable {
         onDoubleClick: ((NSWindow?) -> Void)? = nil,
         onPlayPause: (() -> Void)? = nil,
         onSkip: ((Double) -> Void)? = nil,
+        onFirstVideoFrameReady: (() -> Void)? = nil,
         contextMenuBuilder: (() -> NSMenu?)? = nil
     ) {
         self.player = player
@@ -43,6 +45,7 @@ public struct PlayerSurfaceView: NSViewRepresentable {
         self.onDoubleClick = onDoubleClick
         self.onPlayPause = onPlayPause
         self.onSkip = onSkip
+        self.onFirstVideoFrameReady = onFirstVideoFrameReady
         self.contextMenuBuilder = contextMenuBuilder
     }
 
@@ -50,6 +53,7 @@ public struct PlayerSurfaceView: NSViewRepresentable {
         let view = PlayerLayerContainerView()
         view.playerLayer.player = player
         view.singleClickPauseEnabled = singleClickPauseEnabled
+        view.onFirstVideoFrameReady = onFirstVideoFrameReady
         view.applyBackend(activeBackendKind, mpvBackend: mpvBackend)
         view.applyTransform(videoTransform, naturalAspectRatio: naturalAspectRatio)
         view.onSingleClick = onSingleClick
@@ -61,11 +65,19 @@ public struct PlayerSurfaceView: NSViewRepresentable {
     }
 
     public func updateNSView(_ nsView: PlayerLayerContainerView, context: Context) {
+        let itemChanged = nsView.observeCurrentItemChange(player.currentItem)
         if nsView.playerLayer.player !== player {
             nsView.playerLayer.player = player
         }
         nsView.singleClickPauseEnabled = singleClickPauseEnabled
+        nsView.onFirstVideoFrameReady = onFirstVideoFrameReady
         nsView.applyBackend(activeBackendKind, mpvBackend: mpvBackend)
+        if itemChanged,
+           activeBackendKind == .avFoundation,
+           nsView.playerLayer.isReadyForDisplay,
+           player.currentItem?.status == .readyToPlay {
+            onFirstVideoFrameReady?()
+        }
         nsView.applyTransform(videoTransform, naturalAspectRatio: naturalAspectRatio)
         nsView.onSingleClick = onSingleClick
         nsView.onDoubleClick = onDoubleClick
@@ -88,9 +100,12 @@ public final class PlayerLayerContainerView: NSView {
     public var onDoubleClick: ((NSWindow?) -> Void)?
     public var onPlayPause: (() -> Void)?
     public var onSkip: ((Double) -> Void)?
+    public var onFirstVideoFrameReady: (() -> Void)?
     public var contextMenuBuilder: (() -> NSMenu?)?
 
     private var pendingSingleClickTask: Task<Void, Never>?
+    private var readyForDisplayObservation: NSKeyValueObservation?
+    private weak var lastObservedItem: AVPlayerItem?
     private var lastTransform: VideoTransform = .identity
     private var lastNaturalAspectRatio: Double?
     private var activeBackendKind: BackendKind = .avFoundation
@@ -120,6 +135,14 @@ public final class PlayerLayerContainerView: NSView {
         mpvSoftwareLayer.contentsGravity = .resizeAspect
         mpvSoftwareLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         rootLayer.addSublayer(mpvSoftwareLayer)
+
+        readyForDisplayObservation = playerLayer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] layer, _ in
+            guard layer.isReadyForDisplay else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.activeBackendKind == .avFoundation else { return }
+                self.onFirstVideoFrameReady?()
+            }
+        }
     }
 
     @available(*, unavailable)
@@ -129,6 +152,13 @@ public final class PlayerLayerContainerView: NSView {
 
     deinit {
         pendingSingleClickTask?.cancel()
+        readyForDisplayObservation?.invalidate()
+    }
+
+    func observeCurrentItemChange(_ item: AVPlayerItem?) -> Bool {
+        let changed = lastObservedItem !== item
+        lastObservedItem = item
+        return changed
     }
 
     public override func viewDidMoveToWindow() {
@@ -190,6 +220,9 @@ public final class PlayerLayerContainerView: NSView {
             }
         }
         updatePlayerLayerFrameAndTransform()
+        if backendChanged && kind == .avFoundation && playerLayer.isReadyForDisplay {
+            onFirstVideoFrameReady?()
+        }
     }
 
     public func detachMPVIfNeeded() {

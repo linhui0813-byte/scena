@@ -36,6 +36,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     private DispatcherTimer? _sleepTimer;
     private DispatcherTimer? _hudIdleTimer;
     private DispatcherTimer? _osdTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _bufferingDelayTimer;
     private bool _hudVisible = true;
     private bool _pointerOverHud;
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcher;
@@ -327,6 +328,9 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         _hudIdleTimer = null;
         _osdTimer?.Stop();
         _osdTimer = null;
+        _bufferingDelayTimer?.Stop();
+        _bufferingDelayTimer = null;
+        ViewModel.SetShowBufferingIndicator(false);
 
         if (_eventsSubscribed && App.Services is not null)
         {
@@ -413,7 +417,36 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             _suppressSeekChange = true;
             ViewModel.ApplyPlayerState(snapshot);
             _suppressSeekChange = false;
+            UpdateBufferingDebounce(snapshot.IsBuffering);
         });
+    }
+
+    private void UpdateBufferingDebounce(bool isBuffering)
+    {
+        if (!isBuffering)
+        {
+            _bufferingDelayTimer?.Stop();
+            ViewModel.SetShowBufferingIndicator(false);
+            return;
+        }
+        if (ViewModel.ShowBufferingIndicator || (_bufferingDelayTimer?.IsRunning == true))
+        {
+            return;
+        }
+        if (_bufferingDelayTimer is null)
+        {
+            _bufferingDelayTimer = _dispatcher.CreateTimer();
+            _bufferingDelayTimer.Interval = TimeSpan.FromMilliseconds(StreamStartupPolicy.SpinnerDelayMilliseconds);
+            _bufferingDelayTimer.IsRepeating = false;
+            _bufferingDelayTimer.Tick += (_, _) =>
+            {
+                if (_isActive && ViewModel.IsBuffering)
+                {
+                    ViewModel.SetShowBufferingIndicator(true);
+                }
+            };
+        }
+        _bufferingDelayTimer.Start();
     }
 
     private void Player_TracksChanged(object? sender, EventArgs e)

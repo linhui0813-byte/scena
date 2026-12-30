@@ -1,8 +1,301 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Scena.Windows.Models;
 
 namespace Scena.Windows.Services;
+
+public enum StreamStartupProfile
+{
+    LocalFile,
+    RemoteShortForm,
+    RemoteLongForm,
+}
+
+public sealed record StreamStartupPlan(
+    StreamStartupProfile Profile,
+    bool WaitToMinimizeStalling,
+    double InitialCachePauseWaitSeconds,
+    double PreferredForwardBufferSeconds,
+    bool MpvCacheEnabled,
+    string MpvHlsBitrate,
+    double? WarmStartBitrateBps);
+
+public static class StreamStartupPolicy
+{
+    public const double StartupWaitCapSeconds = 1.2;
+    public const int SpinnerDelayMilliseconds = 400;
+    public const double BandwidthDecayTtlSeconds = 86_400.0;
+    public const double EwmaAlpha = 0.30;
+    public const double WarmStartSafetyFactor = 0.70;
+    public const double MinWarmStartBitrateBps = 2_500_000.0;
+    public const double MaxWarmStartBitrateBps = 35_000_000.0;
+    public const double MaxValidSampleBitrateBps = 2_000_000_000.0;
+    public const double HighBitrateMaxThresholdBps = 12_000_000.0;
+    public const double NextQueuePreconnectLeadSeconds = 30.0;
+    public const string GlobalBandwidthKey = "__global__";
+
+    public static bool IsRemoteHttpUri(string? pathOrUri)
+    {
+        if (string.IsNullOrWhiteSpace(pathOrUri))
+        {
+            return false;
+        }
+        string trimmed = pathOrUri.Trim();
+        return trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string? ExtractHost(string? pathOrUri)
+    {
+        if (!IsRemoteHttpUri(pathOrUri))
+        {
+            return null;
+        }
+        return Uri.TryCreate(pathOrUri!.Trim(), UriKind.Absolute, out Uri? uri)
+            ? NormalizeHost(uri.Host)
+            : null;
+    }
+
+    public static double? ComputeWarmStartBitrate(double? estimatedBitrateBps)
+    {
+        if (estimatedBitrateBps is not { } est || !double.IsFinite(est) || est <= 0)
+        {
+            return null;
+        }
+        double scaled = est * WarmStartSafetyFactor;
+        return Math.Clamp(scaled, MinWarmStartBitrateBps, MaxWarmStartBitrateBps);
+    }
+
+    public static StreamStartupPlan Resolve(string? pathOrUri, bool isShortForm = false, double? estimatedBitrateBps = null)
+    {
+        if (!IsRemoteHttpUri(pathOrUri))
+        {
+            return new StreamStartupPlan(
+                StreamStartupProfile.LocalFile,
+                WaitToMinimizeStalling: false,
+                InitialCachePauseWaitSeconds: 0,
+                PreferredForwardBufferSeconds: 0,
+                MpvCacheEnabled: false,
+                MpvHlsBitrate: "auto",
+                WarmStartBitrateBps: null);
+        }
+
+        double? warmStart = ComputeWarmStartBitrate(estimatedBitrateBps);
+        if (isShortForm)
+        {
+            string hls = warmStart is { } sw
+                ? ((long)Math.Round(sw)).ToString(CultureInfo.InvariantCulture)
+                : "auto";
+            return new StreamStartupPlan(
+                StreamStartupProfile.RemoteShortForm,
+                WaitToMinimizeStalling: false,
+                InitialCachePauseWaitSeconds: 0,
+                PreferredForwardBufferSeconds: 2.0,
+                MpvCacheEnabled: true,
+                MpvHlsBitrate: hls,
+                WarmStartBitrateBps: warmStart);
+        }
+
+        string longHls = warmStart is { } lw
+            ? (lw >= HighBitrateMaxThresholdBps ? "max" : ((long)Math.Round(lw)).ToString(CultureInfo.InvariantCulture))
+            : "auto";
+        return new StreamStartupPlan(
+            StreamStartupProfile.RemoteLongForm,
+            WaitToMinimizeStalling: true,
+            InitialCachePauseWaitSeconds: StartupWaitCapSeconds,
+            PreferredForwardBufferSeconds: 6.0,
+            MpvCacheEnabled: true,
+            MpvHlsBitrate: longHls,
+            WarmStartBitrateBps: warmStart);
+    }
+
+    public static IReadOnlyList<(string Name, string Value)> GetMpvProperties(StreamStartupPlan plan)
+    {
+        if (!plan.MpvCacheEnabled)
+        {
+            return
+            [
+                ("cache", "no"),
+                ("cache-pause-initial", "no"),
+            ];
+        }
+        string waitStr = Math.Max(0, plan.InitialCachePauseWaitSeconds).ToString("0.0", CultureInfo.InvariantCulture);
+        return
+        [
+            ("cache", "yes"),
+            ("cache-secs", "15"),
+            ("demuxer-readahead-secs", "10"),
+            ("demuxer-max-bytes", "64MiB"),
+            ("cache-pause", "yes"),
+            ("cache-pause-initial", "yes"),
+            ("cache-pause-wait", waitStr),
+            ("hls-bitrate", plan.MpvHlsBitrate),
+        ];
+    }
+
+    internal static string? NormalizeHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return null;
+        }
+        string norm = host.Trim().ToLowerInvariant();
+        return norm.Length == 0 ? null : norm;
+    }
+}
+
+public sealed class BandwidthMemoryStore
+{
+    public sealed class Sample
+    {
+        [JsonPropertyName("ewmaBps")]
+        public double EwmaBps { get; init; }
+
+        [JsonPropertyName("updatedAtEpochSec")]
+        public double UpdatedAtEpochSec { get; init; }
+    }
+
+    private readonly object _lock = new();
+    private readonly string? _filePath;
+    private Dictionary<string, Sample> _samples = new(StringComparer.Ordinal);
+
+    public static string? GetDefaultFilePath()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(localAppData))
+        {
+            return null;
+        }
+        return Path.Combine(localAppData, "Scena", "bandwidth-memory.json");
+    }
+
+    public BandwidthMemoryStore(string? filePath = null)
+    {
+        _filePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath.Trim();
+        LoadFromDisk();
+    }
+
+    public void RecordSample(string? host, double bitsPerSecond, double? nowEpochSec = null, bool isPrivate = false)
+    {
+        if (isPrivate)
+        {
+            return;
+        }
+        double now = nowEpochSec ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+        if (!double.IsFinite(now)
+            || !double.IsFinite(bitsPerSecond)
+            || bitsPerSecond <= 0
+            || bitsPerSecond > StreamStartupPolicy.MaxValidSampleBitrateBps)
+        {
+            return;
+        }
+
+        lock (_lock)
+        {
+            UpdateLocked(StreamStartupPolicy.GlobalBandwidthKey, bitsPerSecond, now);
+            string? normHost = StreamStartupPolicy.NormalizeHost(host);
+            if (normHost is not null)
+            {
+                UpdateLocked(normHost, bitsPerSecond, now);
+            }
+            PersistLocked();
+        }
+    }
+
+    public double? GetEstimatedBitrateBps(string? host, double? nowEpochSec = null)
+    {
+        double now = nowEpochSec ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+        if (!double.IsFinite(now))
+        {
+            return null;
+        }
+        lock (_lock)
+        {
+            string? normHost = StreamStartupPolicy.NormalizeHost(host);
+            if (normHost is not null
+                && _samples.TryGetValue(normHost, out Sample? hostSample)
+                && IsFresh(hostSample, now))
+            {
+                return hostSample.EwmaBps;
+            }
+            if (_samples.TryGetValue(StreamStartupPolicy.GlobalBandwidthKey, out Sample? globalSample)
+                && IsFresh(globalSample, now))
+            {
+                return globalSample.EwmaBps;
+            }
+            return null;
+        }
+    }
+
+    private void UpdateLocked(string key, double sampleBps, double now)
+    {
+        double next = sampleBps;
+        if (_samples.TryGetValue(key, out Sample? existing) && IsFresh(existing, now))
+        {
+            next = (StreamStartupPolicy.EwmaAlpha * sampleBps) + ((1.0 - StreamStartupPolicy.EwmaAlpha) * existing.EwmaBps);
+        }
+        _samples[key] = new Sample
+        {
+            EwmaBps = next,
+            UpdatedAtEpochSec = now,
+        };
+    }
+
+    private void LoadFromDisk()
+    {
+        if (_filePath is null || !File.Exists(_filePath))
+        {
+            return;
+        }
+        try
+        {
+            string json = File.ReadAllText(_filePath);
+            var decoded = JsonSerializer.Deserialize<Dictionary<string, Sample>>(json);
+            if (decoded is not null)
+            {
+                _samples = decoded;
+            }
+        }
+        catch
+        {
+            // Ignore unreadable cache file cleanly.
+        }
+    }
+
+    private void PersistLocked()
+    {
+        if (_filePath is null)
+        {
+            return;
+        }
+        try
+        {
+            string? dir = Path.GetDirectoryName(_filePath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+            string json = JsonSerializer.Serialize(_samples);
+            File.WriteAllText(_filePath, json);
+        }
+        catch
+        {
+            // Ignore read-only/transient cache write errors cleanly.
+        }
+    }
+
+    private static bool IsFresh(Sample sample, double now)
+    {
+        if (!double.IsFinite(sample.EwmaBps) || sample.EwmaBps <= 0 || !double.IsFinite(sample.UpdatedAtEpochSec))
+        {
+            return false;
+        }
+        double age = now - sample.UpdatedAtEpochSec;
+        return age >= 0 && age < StreamStartupPolicy.BandwidthDecayTtlSeconds;
+    }
+}
 
 public enum MpvRenderMode
 {
@@ -44,6 +337,9 @@ public sealed class MpvStateSnapshot
     public string? AudioCodec { get; init; }
     public string? MediaTitle { get; init; }
     public string? CurrentSource { get; init; }
+    public bool IsBuffering { get; init; }
+    public int BufferPercent { get; init; }
+    public double CacheSpeedBps { get; init; }
 }
 
 /// <summary>
@@ -65,6 +361,9 @@ public sealed unsafe class MpvPlayerService : IDisposable
     private const ulong ObsWidth = 5;
     private const ulong ObsHeight = 6;
     private const ulong ObsTitle = 7;
+    private const ulong ObsPausedForCache = 8;
+    private const ulong ObsCacheBufferingState = 9;
+    private const ulong ObsCacheSpeed = 10;
 
     private readonly object _handleLock = new();
     private readonly object _stateLock = new();
@@ -100,8 +399,16 @@ public sealed unsafe class MpvPlayerService : IDisposable
     private int _latestFrameStride;
     private bool _hasPendingFrame;
     private bool _suppressEofAutoNext;
+    private bool _isPrivateSession;
 
     private MpvStateSnapshot _state = new();
+
+    public BandwidthMemoryStore BandwidthMemory { get; } = new(BandwidthMemoryStore.GetDefaultFilePath());
+    public bool IsPrivateSession
+    {
+        get => _isPrivateSession;
+        set => _isPrivateSession = value;
+    }
 
     public const int MinRenderWidth = 160;
     public const int MinRenderHeight = 90;
@@ -231,6 +538,9 @@ public sealed unsafe class MpvPlayerService : IDisposable
         MpvNative.ObserveProperty(_mpv, ObsWidth, "width", MpvNative.MpvFormatInt64);
         MpvNative.ObserveProperty(_mpv, ObsHeight, "height", MpvNative.MpvFormatInt64);
         MpvNative.ObserveProperty(_mpv, ObsTitle, "media-title", MpvNative.MpvFormatString);
+        MpvNative.ObserveProperty(_mpv, ObsPausedForCache, "paused-for-cache", MpvNative.MpvFormatFlag);
+        MpvNative.ObserveProperty(_mpv, ObsCacheBufferingState, "cache-buffering-state", MpvNative.MpvFormatInt64);
+        MpvNative.ObserveProperty(_mpv, ObsCacheSpeed, "cache-speed", MpvNative.MpvFormatInt64);
 
         if (_mode == MpvRenderMode.AudioOnly)
         {
@@ -507,8 +817,18 @@ public sealed unsafe class MpvPlayerService : IDisposable
             }
 
             _suppressEofAutoNext = false;
+            string trimmedSource = pathOrUri.Trim();
+            double? estBps = StreamStartupPolicy.IsRemoteHttpUri(trimmedSource)
+                ? BandwidthMemory.GetEstimatedBitrateBps(StreamStartupPolicy.ExtractHost(trimmedSource))
+                : null;
+            StreamStartupPlan plan = StreamStartupPolicy.Resolve(trimmedSource, isShortForm: false, estBps);
+            foreach (var (propName, propVal) in StreamStartupPolicy.GetMpvProperties(plan))
+            {
+                // Ignore unsupported options cleanly on older libmpv builds without failing load.
+                _ = MpvNative.SetPropertyString(_mpv, propName, propVal);
+            }
             MpvNative.SetPropertyFlag(_mpv, "pause", !autoPlay);
-            int rc = MpvNative.Command(_mpv, "loadfile", pathOrUri.Trim(), "replace");
+            int rc = MpvNative.Command(_mpv, "loadfile", trimmedSource, "replace");
             if (rc < 0)
             {
                 PlaybackError?.Invoke(this, $"loadfile failed: {MpvNative.GetErrorString(rc)}");
@@ -532,6 +852,9 @@ public sealed unsafe class MpvPlayerService : IDisposable
             HwdecCurrent = s.HwdecCurrent,
             MediaTitle = Path.GetFileNameWithoutExtension(pathOrUri),
             CurrentSource = pathOrUri.Trim(),
+            IsBuffering = false,
+            BufferPercent = 0,
+            CacheSpeedBps = 0,
         });
         return true;
     }
@@ -581,7 +904,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
             _suppressEofAutoNext = true;
             MpvNative.Command(_mpv, "stop");
         }
-        UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0));
+        UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0, isBuffering: false, bufferPercent: 0, cacheSpeedBps: 0));
     }
 
     public bool Seek(double seconds)
@@ -1169,13 +1492,13 @@ public sealed unsafe class MpvPlayerService : IDisposable
                             if (end.Reason == MpvNative.MpvEndFileReasonError)
                             {
                                 string errMsg = MpvNative.GetErrorString(end.Error);
-                                UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0));
+                                UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0, isBuffering: false, bufferPercent: 0, cacheSpeedBps: 0));
                                 PlaybackError?.Invoke(this, $"Playback error: {errMsg}");
                             }
                             else if (end.Reason == MpvNative.MpvEndFileReasonEof && !_suppressEofAutoNext)
                             {
                                 string finishedSrc = State.CurrentSource ?? string.Empty;
-                                UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0));
+                                UpdateState(s => CloneWith(s, isLoaded: false, isPlaying: false, isPaused: true, position: 0, isBuffering: false, bufferPercent: 0, cacheSpeedBps: 0));
                                 EndOfFileReached?.Invoke(this, finishedSrc);
                             }
                         }
@@ -1265,6 +1588,33 @@ public sealed unsafe class MpvPlayerService : IDisposable
                     UpdateState(s => CloneWith(s, title: title));
                 }
                 break;
+            case ObsPausedForCache when prop.Format == MpvNative.MpvFormatFlag:
+                if (StreamStartupPolicy.IsRemoteHttpUri(State.CurrentSource))
+                {
+                    bool buffering = Marshal.ReadInt32(prop.Data) != 0;
+                    UpdateState(s => CloneWith(s, isBuffering: buffering, bufferPercent: buffering ? s.BufferPercent : 0));
+                }
+                break;
+            case ObsCacheBufferingState when prop.Format == MpvNative.MpvFormatInt64:
+                if (StreamStartupPolicy.IsRemoteHttpUri(State.CurrentSource))
+                {
+                    int pct = (int)Math.Clamp(*(long*)prop.Data, 0, 100);
+                    UpdateState(s => CloneWith(s, bufferPercent: pct));
+                }
+                break;
+            case ObsCacheSpeed when prop.Format == MpvNative.MpvFormatInt64:
+                if (StreamStartupPolicy.IsRemoteHttpUri(State.CurrentSource))
+                {
+                    double bytesPerSec = *(long*)prop.Data;
+                    double bps = bytesPerSec * 8.0;
+                    if (double.IsFinite(bps) && bps > 0)
+                    {
+                        string? host = StreamStartupPolicy.ExtractHost(State.CurrentSource);
+                        BandwidthMemory.RecordSample(host, bps, isPrivate: _isPrivateSession);
+                        UpdateState(s => CloneWith(s, cacheSpeedBps: bps));
+                    }
+                }
+                break;
         }
     }
 
@@ -1296,7 +1646,10 @@ public sealed unsafe class MpvPlayerService : IDisposable
         string? videoCodec = null,
         string? audioCodec = null,
         string? title = null,
-        string? source = null) => new()
+        string? source = null,
+        bool? isBuffering = null,
+        int? bufferPercent = null,
+        double? cacheSpeedBps = null) => new()
         {
             IsLoaded = isLoaded ?? s.IsLoaded,
             IsPlaying = isPlaying ?? s.IsPlaying,
@@ -1314,6 +1667,9 @@ public sealed unsafe class MpvPlayerService : IDisposable
             AudioCodec = audioCodec ?? s.AudioCodec,
             MediaTitle = title ?? s.MediaTitle,
             CurrentSource = source ?? s.CurrentSource,
+            IsBuffering = isBuffering ?? s.IsBuffering,
+            BufferPercent = bufferPercent ?? s.BufferPercent,
+            CacheSpeedBps = cacheSpeedBps ?? s.CacheSpeedBps,
         };
 
     private void FreeNativeHandlesAndSignal()

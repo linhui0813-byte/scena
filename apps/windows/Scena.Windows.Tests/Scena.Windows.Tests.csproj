@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +26,7 @@
     <Compile Include="..\Services\CoreKernelService.cs" Link="Services\CoreKernelService.cs" />
     <Compile Include="..\Services\D3D11GpuRenderer.cs" Link="Services\D3D11GpuRenderer.cs" />
     <Compile Include="..\Services\MpvNative.cs" Link="Services\MpvNative.cs" />
+    <Compile Include="..\Services\MpvPlayerService.cs" Link="Services\MpvPlayerService.cs" />
     <Compile Include="..\Services\ChannelCatalogService.cs" Link="Services\ChannelCatalogService.cs" />
     <Compile Include="..\Services\ChannelIconService.cs" Link="Services\ChannelIconService.cs" />
     <Compile Include="..\Services\ChannelsStateService.cs" Link="Services\ChannelsStateService.cs" />

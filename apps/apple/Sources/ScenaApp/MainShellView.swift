@@ -845,11 +845,21 @@ public struct MainShellView: View {
                         onSkip: { delta in
                             app.skipWithOSD(by: delta)
                         },
+                        onFirstVideoFrameReady: {
+                            app.session.markFirstVideoFrameRendered()
+                        },
                         contextMenuBuilder: {
                             cinemaContextMenuBuilder?.buildMenu()
                         }
                     )
                     .ignoresSafeArea()
+
+                    if !app.session.hasRenderedFirstVideoFrame {
+                        cinemaStartupPosterOverlay()
+                            .allowsHitTesting(false)
+                            .ignoresSafeArea()
+                            .transition(.opacity)
+                    }
 
                     if app.session.isExternalPlaybackActive {
                         airPlayActiveStageCard(session: app.session)
@@ -903,6 +913,26 @@ public struct MainShellView: View {
 
             PlaybackOSDView(message: app.osdMessage)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+
+            if app.session.shouldShowBufferingIndicator {
+                let bufferingBottomLift: CGFloat = isHUDShown && hudHeight > 0
+                    ? hudHeight + ScenaTokens.Space.hudBottomOffset + ScenaTokens.Space.md
+                    : ScenaTokens.Space.lg
+                HStack(spacing: ScenaTokens.Space.sm) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(bufferingStatusText)
+                        .font(.system(size: ScenaTokens.FontSize.caption, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                }
+                .padding(.horizontal, ScenaTokens.Space.md)
+                .padding(.vertical, ScenaTokens.Space.sm)
+                .adaptiveGlass(in: Capsule())
+                .padding(.bottom, bufferingBottomLift)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
 
             if let errorText = app.session.statusError {
                 VStack {
@@ -969,11 +999,59 @@ public struct MainShellView: View {
             }
         }
         .animation(fadeAnim, value: isHUDShown)
+        .animation(reduceMotion ? nil : .easeOut(duration: ScenaTokens.Motion.baseSeconds), value: app.session.hasRenderedFirstVideoFrame)
+        .animation(reduceMotion ? nil : ScenaTokens.Motion.subtleSnap, value: app.session.shouldShowBufferingIndicator)
         .onChange(of: isHUDShown) { _, shown in
             app.session.setTimeDisplayVisible(shown, for: "cinema-hud")
         }
         .environment(\.colorScheme, .dark)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var bufferingStatusText: String {
+        let base = ScenaLocalized.inspectorChannelLoading
+        guard let progress = app.session.bufferingProgress,
+              progress.isFinite,
+              progress >= 0,
+              progress <= 1 else {
+            return base
+        }
+        let pct = Int((progress * 100).rounded())
+        return "\(base) \(pct)%"
+    }
+
+    @ViewBuilder
+    private func cinemaStartupPosterOverlay() -> some View {
+        if let data = app.session.artworkData, let nsImage = NSImage(data: data) {
+            ZStack {
+                ScenaTokens.Palette.cinemaStage
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ScenaTokens.Palette.cinemaStage
+                    .opacity(ScenaTokens.Opacity.wallScrim)
+            }
+        } else if let raw = app.activeRemoteArtworkURL,
+                  let url = URL(string: raw),
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https" {
+            ZStack {
+                ScenaTokens.Palette.cinemaStage
+                AsyncImage(url: url) { phase in
+                    if case .success(let image) = phase {
+                        image
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        Color.clear
+                    }
+                }
+                ScenaTokens.Palette.cinemaStage
+                    .opacity(ScenaTokens.Opacity.wallScrim)
+            }
+        }
     }
 
     private func airPlayActiveStageCard(session: PlaybackSession) -> some View {

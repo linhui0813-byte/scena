@@ -665,6 +665,82 @@ public sealed class Wave2Tests : IDisposable
         Assert.False(evil.Succeeded);
     }
 
+    [Fact]
+    public void StreamStartupPolicyAndBandwidthMemoryWorkAcrossProfiles()
+    {
+        var localPlan = StreamStartupPolicy.Resolve(@"C:\media\movie.mp4", isShortForm: false, estimatedBitrateBps: 20_000_000);
+        Assert.Equal(StreamStartupProfile.LocalFile, localPlan.Profile);
+        Assert.False(localPlan.WaitToMinimizeStalling);
+        Assert.Equal(0, localPlan.InitialCachePauseWaitSeconds);
+        Assert.Equal(0, localPlan.PreferredForwardBufferSeconds);
+        Assert.False(localPlan.MpvCacheEnabled);
+        Assert.Equal("auto", localPlan.MpvHlsBitrate);
+        Assert.Equal(
+            [("cache", "no"), ("cache-pause-initial", "no")],
+            StreamStartupPolicy.GetMpvProperties(localPlan));
+
+        var shortCold = StreamStartupPolicy.Resolve("https://cdn.example.com/a.m3u8", isShortForm: true, estimatedBitrateBps: null);
+        Assert.Equal(StreamStartupProfile.RemoteShortForm, shortCold.Profile);
+        Assert.False(shortCold.WaitToMinimizeStalling);
+        Assert.Equal(0, shortCold.InitialCachePauseWaitSeconds);
+        Assert.Equal(2.0, shortCold.PreferredForwardBufferSeconds);
+        Assert.True(shortCold.MpvCacheEnabled);
+        Assert.Equal("auto", shortCold.MpvHlsBitrate);
+        Assert.Equal("2500000", StreamStartupPolicy.Resolve("https://cdn.example.com/a.m3u8", isShortForm: true, 500_000).MpvHlsBitrate);
+        Assert.Equal("7000000", StreamStartupPolicy.Resolve("https://cdn.example.com/a.m3u8", isShortForm: true, 10_000_000).MpvHlsBitrate);
+        Assert.Equal("35000000", StreamStartupPolicy.Resolve("https://cdn.example.com/a.m3u8", isShortForm: true, 100_000_000).MpvHlsBitrate);
+
+        var longMid = StreamStartupPolicy.Resolve("https://cdn.example.com/movie.m3u8", isShortForm: false, 10_000_000);
+        Assert.Equal(StreamStartupProfile.RemoteLongForm, longMid.Profile);
+        Assert.True(longMid.WaitToMinimizeStalling);
+        Assert.Equal(StreamStartupPolicy.StartupWaitCapSeconds, longMid.InitialCachePauseWaitSeconds);
+        Assert.Equal(6.0, longMid.PreferredForwardBufferSeconds);
+        Assert.Equal("7000000", longMid.MpvHlsBitrate);
+
+        var longHigh = StreamStartupPolicy.Resolve("https://cdn.example.com/movie.m3u8", isShortForm: false, 20_000_000);
+        Assert.Equal("max", longHigh.MpvHlsBitrate);
+        Assert.Equal(
+            [
+                ("cache", "yes"),
+                ("cache-secs", "15"),
+                ("demuxer-readahead-secs", "10"),
+                ("demuxer-max-bytes", "64MiB"),
+                ("cache-pause", "yes"),
+                ("cache-pause-initial", "yes"),
+                ("cache-pause-wait", "1.2"),
+                ("hls-bitrate", "max"),
+            ],
+            StreamStartupPolicy.GetMpvProperties(longHigh));
+
+        string bwPath = Path.Combine(_tempDir, "bw-memory.json");
+        var store = new BandwidthMemoryStore(bwPath);
+        double t0 = 1_700_000_000.0;
+
+        foreach (double bad in new[] { 0.0, -500.0, double.NaN, double.PositiveInfinity, 2_500_000_000.0 })
+        {
+            store.RecordSample("cdn.example.com", bad, t0, isPrivate: false);
+        }
+        store.RecordSample("cdn.example.com", 50_000_000, t0, isPrivate: true);
+        Assert.Null(store.GetEstimatedBitrateBps("cdn.example.com", t0));
+
+        store.RecordSample("CDN.Example.COM", 10_000_000, t0, isPrivate: false);
+        store.RecordSample("cdn.example.com", 20_000_000, t0 + 10, isPrivate: false);
+        double? hostEst = store.GetEstimatedBitrateBps("cdn.example.com", t0 + 20);
+        Assert.NotNull(hostEst);
+        Assert.InRange(hostEst!.Value, 12_999_999, 13_000_001);
+        double? globalEst = store.GetEstimatedBitrateBps("other.example.org", t0 + 20);
+        Assert.NotNull(globalEst);
+        Assert.InRange(globalEst!.Value, 12_999_999, 13_000_001);
+
+        var reloaded = new BandwidthMemoryStore(bwPath);
+        double? persisted = reloaded.GetEstimatedBitrateBps("cdn.example.com", t0 + 30);
+        Assert.NotNull(persisted);
+        Assert.InRange(persisted!.Value, 12_999_999, 13_000_001);
+
+        Assert.Null(reloaded.GetEstimatedBitrateBps("cdn.example.com", t0 + 10 + StreamStartupPolicy.BandwidthDecayTtlSeconds));
+        Assert.Null(reloaded.GetEstimatedBitrateBps("other.example.org", t0 + 10 + StreamStartupPolicy.BandwidthDecayTtlSeconds));
+    }
+
     public void Dispose()
     {
         try
