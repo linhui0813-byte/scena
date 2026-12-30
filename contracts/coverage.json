@@ -313,14 +313,20 @@
         {
           "platform": "windows",
           "variant": "winui3",
-          "supported": false,
-          "reason": "Dedicated full Windows ratings enrichment UI is not implemented yet; core ratings_imdb and ratings_cache ops are implemented."
+          "supported": true,
+          "targets": [
+            "windows_native_build",
+            "windows_xunit_tests"
+          ]
         },
         {
           "platform": "linux",
           "variant": "gtk4-go",
-          "supported": false,
-          "reason": "Dedicated full Linux ratings enrichment UI is not implemented yet; core ratings_imdb (lookup/status/import_gzip) and ratings_cache ops are implemented."
+          "supported": true,
+          "targets": [
+            "linux_go_tests",
+            "linux_cef_tests"
+          ]
         }
       ]
     },
