@@ -46,7 +46,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         TabPlayback.Text = LocalizedStrings.Get("settings_tab_playback", zh ? "播放" : "Playback");
         TabChannels.Text = LocalizedStrings.Get("settings_tab_channels", zh ? "频道" : "Channels");
         TabPlugins.Text = LocalizedStrings.Get("settings_tab_plugins", zh ? "插件" : "Plugins");
-        TabVideoWall.Text = LocalizedStrings.Get("settings_tab_videoWall", zh ? "电视墙" : "Video Wall");
+        TabVideoWall.Text = LocalizedStrings.Get("settings_tab_videoWall", zh ? "视频墙" : "Video Wall");
         TabRatings.Text = LocalizedStrings.Get("settings_tab_ratings", zh ? "评分" : "Ratings");
 
         ThemeSystemRadio.Content = LocalizedStrings.Get("settings_appearanceSystem", zh ? "跟随系统" : "System");
@@ -77,8 +77,8 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         LoopCard.Header = zh ? "循环播放" : "Loop Playback";
         AudioDspExpander.Header = LocalizedStrings.Get("audio_dspSection", "Audio DSP");
         AudioDspExpander.Description = zh ? "Cinema 与播客实时 10 段均衡与音频延迟。" : "Real-time mpv 10-band EQ preset and audio delay.";
-        AudioEqEnableCard.Header = LocalizedStrings.Get("audio_eqEnable", "10-Band EQ");
-        AudioEqPresetCard.Header = LocalizedStrings.Get("audio_eqPreset", "Preset");
+        AudioEqEnableCard.Header = LocalizedStrings.Get("audio_eqEnable", zh ? "10 段均衡器" : "10-Band EQ");
+        AudioEqPresetCard.Header = LocalizedStrings.Get("audio_eqPreset", zh ? "预设" : "Preset");
         EqFlatItem.Content = LocalizedStrings.Get("audio_eqPreset_flat", zh ? "平坦" : "Flat");
         EqDialogueItem.Content = LocalizedStrings.Get("audio_eqPreset_dialogue", zh ? "对白 / 人声" : "Dialogue / Voice");
         EqBassItem.Content = LocalizedStrings.Get("audio_eqPreset_bassBoost", zh ? "重低音" : "Bass Boost");
@@ -86,16 +86,32 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         EqMusicItem.Content = LocalizedStrings.Get("audio_eqPreset_music", zh ? "音乐" : "Music");
         EqLateNightItem.Content = LocalizedStrings.Get("audio_eqPreset_lateNight", zh ? "深夜模式" : "Late Night");
         EqTrebleItem.Content = LocalizedStrings.Get("audio_eqPreset_trebleLift", zh ? "高频提升" : "Treble Lift");
-        AudioDelayCard.Header = LocalizedStrings.Get("audio_delay", "Audio Delay (ms)");
-        SubtitleStudioExpander.Header = LocalizedStrings.Get("subtitle_externalSection", "Subtitle Studio");
-        SubtitleStudioExpander.Description = zh ? "自定义字幕字号、背景样式与位置。" : "Customize font size, backdrop style, vertical margin, and secondary position.";
-        SubFontSizeCard.Header = zh ? "字幕字号" : "Subtitle Font Size";
-        SubBackdropCard.Header = LocalizedStrings.Get("subtitle_backdrop", "Backdrop");
+        AudioDelayCard.Header = LocalizedStrings.Get("audio_delay", zh ? "音频延迟 (ms)" : "Audio Delay (ms)");
+        SubtitleStudioExpander.Header = LocalizedStrings.Get("subtitle_studioTitle", zh ? "字幕工坊" : "Subtitle Studio");
+        SubtitleStudioExpander.Description = zh ? "自定义字体、字号、粗细、颜色、背景样式与位置。" : "Customize font family, size, weight, color, backdrop style, and position.";
+        SubFontSizeCard.Header = LocalizedStrings.Get("subtitle_size", zh ? "字号" : "Size");
+        SubFontFamilyCard.Header = LocalizedStrings.Get("subtitle_fontFamily", zh ? "字体" : "Font Family");
+        SubFontSystemItem.Content = LocalizedStrings.Get("settings_appearanceSystem", zh ? "跟随系统" : "System");
+        SubFontWeightCard.Header = LocalizedStrings.Get("subtitle_fontWeight", zh ? "字重" : "Weight");
+        SubWeightRegularItem.Content = LocalizedStrings.Get("subtitle_weightRegular", zh ? "常规" : "Regular");
+        SubWeightMediumItem.Content = LocalizedStrings.Get("subtitle_weightMedium", zh ? "中等" : "Medium");
+        SubWeightSemiboldItem.Content = LocalizedStrings.Get("subtitle_weightSemibold", zh ? "半粗" : "Semibold");
+        SubWeightBoldItem.Content = LocalizedStrings.Get("subtitle_weightBold", zh ? "粗体" : "Bold");
+        SubTextColorCard.Header = LocalizedStrings.Get("subtitle_textColor", zh ? "颜色" : "Color");
+        SubColorWhiteItem.Content = zh ? "白色" : "White";
+        SubColorYellowItem.Content = zh ? "琥珀黄" : "Yellow";
+        SubColorCyanItem.Content = zh ? "青色" : "Cyan";
+        SubColorGreenItem.Content = zh ? "柔绿" : "Green";
+        SubBackdropCard.Header = LocalizedStrings.Get("subtitle_backdrop", zh ? "背景样式" : "Backdrop");
         SubShadowItem.Content = LocalizedStrings.Get("subtitle_backdropCinemaShadow", zh ? "影院阴影" : "Cinema Shadow");
         SubPillItem.Content = LocalizedStrings.Get("subtitle_backdropTranslucentPill", zh ? "半透明胶囊" : "Translucent Pill");
         SubHighContrastItem.Content = LocalizedStrings.Get("subtitle_backdropHighContrastBox", zh ? "高对比度底框" : "High Contrast Box");
-        SubMarginCard.Header = zh ? "垂直边距 (%)" : "Vertical Margin (%)";
-        SubSecondaryTopCard.Header = zh ? "副字幕置于顶部" : "Anchor Secondary Subtitle at Top";
+        SubPositionCard.Header = LocalizedStrings.Get("subtitle_verticalPosition", zh ? "垂直位置" : "Position");
+        SubPosBottomItem.Content = LocalizedStrings.Get("subtitle_positionBottom", zh ? "底部" : "Bottom");
+        SubPosLowerItem.Content = LocalizedStrings.Get("subtitle_positionLower", zh ? "贴近底边" : "Lower");
+        SubPosTopItem.Content = LocalizedStrings.Get("subtitle_positionTop", zh ? "顶部" : "Top");
+        SubMarginCard.Header = LocalizedStrings.Get("subtitle_verticalMargin", zh ? "垂直边距 (%)" : "Vertical Margin (%)");
+        SubSecondaryTopCard.Header = LocalizedStrings.Get("subtitle_secondaryTopAnchored", zh ? "副字幕置于顶部" : "Anchor Secondary Subtitle at Top");
         ScreenshotSubsCard.Header = zh ? "截图包含字幕" : "Include Subtitles in Screenshots";
 
         LegacyProfileInfoBar.Title = zh ? "共享 SSO 配置文件迁移" : "Shared SSO Profile Migration";
@@ -154,7 +170,11 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         try
         {
             SelectComboTag(AudioEqPresetCombo, ViewModel.AudioEQPreset);
+            SelectComboTag(SubFontFamilyCombo, ViewModel.SubtitleFontFamily);
+            SelectComboTag(SubFontWeightCombo, ViewModel.SubtitleFontWeight);
+            SelectComboTag(SubTextColorCombo, ViewModel.SubtitleTextColor);
             SelectComboTag(SubBackdropCombo, ViewModel.SubtitleBackdropStyle);
+            SelectComboTag(SubPositionCombo, ViewModel.SubtitleVerticalPosition);
             SelectComboTag(WallLayoutPrefCombo, ViewModel.WallLayoutStyle);
             SelectComboTag(WallDirectorCombo, ViewModel.WallDirectorMode);
         }
@@ -249,10 +269,34 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             ViewModel.AudioEQPreset = tag;
     }
 
+    private void SubFontFamilyCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && SubFontFamilyCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.SubtitleFontFamily = tag;
+    }
+
+    private void SubFontWeightCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && SubFontWeightCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.SubtitleFontWeight = tag;
+    }
+
+    private void SubTextColorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && SubTextColorCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.SubtitleTextColor = tag;
+    }
+
     private void SubBackdropCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_suppressComboEvents && SubBackdropCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
             ViewModel.SubtitleBackdropStyle = tag;
+    }
+
+    private void SubPositionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && SubPositionCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.SubtitleVerticalPosition = tag;
     }
 
     private void WallLayoutPrefCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -65,8 +65,17 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         AppTitleBar.Title = LocalizedStrings.Get("app_name", "Scena");
         DoubanPillText.Text = LocalizedStrings.Get("inspector_ratingDouban", "Douban");
-        StartupInfoBar.Title = LocalizedStrings.Get("settings_tab_diagnostics", "Runtime Status");
-        ToolTipService.SetToolTip(DoubanPillButton, LocalizedStrings.Get("settings_ratings_douban_showInToolbar", "Optional Douban ratings enabled in Settings"));
+        StartupInfoBar.Title = LocalizedStrings.Get("settings_tab_diagnostics", "Diagnostics");
+        ToolTipService.SetToolTip(DoubanPillButton, LocalizedStrings.Get("settings_ratings_douban_showInToolbar", "Show in toolbar"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+            DoubanPillButton,
+            LocalizedStrings.Get("inspector_ratingDouban", "Douban"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+            ImdbPillButton,
+            LocalizedStrings.Get("settings_ratingsImdbSection", "IMDb Ratings Index"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+            NavView,
+            LocalizedStrings.Get("nav_toggleSidebar", "Main Navigation"));
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -233,9 +242,41 @@ public sealed partial class MainWindow : Window
         }
 
         _trayIcon?.UpdateThemeIcon(effectiveDark);
+        RefreshChannelNavIcons(effectiveDark);
         if (ContentFrame.Content is WebChannelStagePage webPage)
         {
             webPage.ApplyTheme(normalized);
+        }
+    }
+
+    public static string LocalizeChannelSection(ChannelSection section) => section switch
+    {
+        ChannelSection.Listening => LocalizedStrings.Get("nav_sectionAudio", "Listening"),
+        ChannelSection.Reading => LocalizedStrings.Get("nav_sectionReading", "Reading"),
+        _ => LocalizedStrings.Get("nav_sectionVideo", "Watching"),
+    };
+
+    private static string FormatChannelSubtitle(ChannelInfo channel) =>
+        channel.DrmProtected
+            ? LocalizedStrings.Get("webChannel_drmIsolatedBadge", LocalizedStrings.IsChinese ? "DRM · 隔离" : "DRM · Isolated")
+            : LocalizeChannelSection(channel.Section);
+
+    private void RefreshChannelNavIcons(bool isDarkTheme)
+    {
+        foreach (object entry in NavView.MenuItems)
+        {
+            if (entry is NavigationViewItem item
+                && item.Tag is string tag
+                && tag.StartsWith("channel/", StringComparison.OrdinalIgnoreCase))
+            {
+                string slug = tag["channel/".Length..];
+                var ch = _services.Channels.FindBySlug(slug);
+                ChannelIconFactory.UpdateNavIcon(
+                    item,
+                    slug,
+                    isDarkTheme,
+                    ch?.Glyph ?? ChannelIconService.FallbackGlyphForSlug(slug));
+            }
         }
     }
 
@@ -286,6 +327,8 @@ public sealed partial class MainWindow : Window
         UpdateBackButtonState();
     }
 
+    public void OpenVideoWall() => NavigateToRoute("video-wall");
+
     public void OpenCinema(
         string? mediaPath,
         IReadOnlyList<string>? playlist = null,
@@ -298,7 +341,7 @@ public sealed partial class MainWindow : Window
             typeof(CinemaStagePage),
             new CinemaNavArgs(mediaPath, playlist, primarySub, secondarySub, resumePositionSeconds));
         ViewModel.ActiveTitle = string.IsNullOrWhiteSpace(mediaPath)
-            ? "Cinema Stage"
+            ? LocalizedStrings.Get("cinema_title", "Cinema Player")
             : Path.GetFileNameWithoutExtension(mediaPath);
         ViewModel.ActiveSubtitle = LocalizedStrings.IsChinese ? "原生 libmpv 播放器" : "Native libmpv Player";
         UpdateBackButtonState();
@@ -337,15 +380,15 @@ public sealed partial class MainWindow : Window
         {
             if (!_services.ChannelsState.IsChannelEnabled(channel.PluginId))
             {
-                ShowNotice($"Channel '{channel.Name}' is disabled. Enable it in Settings → Channels to open it.");
+                ShowNotice(LocalizedStrings.IsChinese
+                    ? $"频道“{channel.Name}”已禁用，请在“设置 → 频道”中启用。"
+                    : $"Channel '{channel.Name}' is disabled. Enable it in Settings → Channels to open it.");
                 return;
             }
             SelectNavTag($"channel/{channel.Slug}");
             ContentFrame.Navigate(typeof(WebChannelStagePage), new WebChannelNavArgs(channel, targetUrl));
             ViewModel.ActiveTitle = channel.Name;
-            ViewModel.ActiveSubtitle = channel.DrmProtected
-                ? (LocalizedStrings.IsChinese ? "DRM 隔离频道" : "DRM-Isolated Channel")
-                : channel.Section.ToString();
+            ViewModel.ActiveSubtitle = FormatChannelSubtitle(channel);
             UpdateBackButtonState();
             return;
         }
@@ -416,6 +459,7 @@ public sealed partial class MainWindow : Window
     {
         _suppressNavSelection = true;
         NavView.MenuItems.Clear();
+        bool isDark = ResolveEffectiveIsDark(ActiveTheme);
 
         // Library
         NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_librarySection", "Library") });
@@ -432,7 +476,7 @@ public sealed partial class MainWindow : Window
             NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_pinned", "Pinned") });
             foreach (var ch in pinned)
             {
-                NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+                NavView.MenuItems.Add(MakeChannelNavItem(ch, isDark));
             }
         }
 
@@ -444,7 +488,7 @@ public sealed partial class MainWindow : Window
         }
         foreach (var ch in ViewModel.GetEnabledChannels(ChannelSection.Watching))
         {
-            NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+            NavView.MenuItems.Add(MakeChannelNavItem(ch, isDark));
         }
 
         // Listening
@@ -455,7 +499,7 @@ public sealed partial class MainWindow : Window
         }
         foreach (var ch in ViewModel.GetEnabledChannels(ChannelSection.Listening))
         {
-            NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+            NavView.MenuItems.Add(MakeChannelNavItem(ch, isDark));
         }
 
         // Reading
@@ -465,7 +509,7 @@ public sealed partial class MainWindow : Window
             NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_sectionReading", "Reading") });
             foreach (var ch in readingChannels)
             {
-                NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+                NavView.MenuItems.Add(MakeChannelNavItem(ch, isDark));
             }
         }
 
@@ -476,11 +520,25 @@ public sealed partial class MainWindow : Window
             NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("settings_secretPlugin", "Secret") });
             foreach (var ch in secretChannels)
             {
-                NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", "\uE72E"));
+                NavView.MenuItems.Add(MakeChannelNavItem(ch, isDark, fallbackGlyph: "\uE72E"));
             }
         }
 
         _suppressNavSelection = false;
+    }
+
+    private static NavigationViewItem MakeChannelNavItem(ChannelInfo ch, bool isDarkTheme, string? fallbackGlyph = null)
+    {
+        string tag = $"channel/{ch.Slug}";
+        var item = new NavigationViewItem
+        {
+            Content = ch.Name,
+            Tag = tag,
+            Icon = ChannelIconFactory.CreateNavIcon(ch.Slug, isDarkTheme, fallbackGlyph ?? ch.Glyph),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, $"Nav_{tag.Replace('/', '_')}");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, ch.Name);
+        return item;
     }
 
     private static NavigationViewItem MakeNavItem(string label, string tag, string glyph)
@@ -516,21 +574,23 @@ public sealed partial class MainWindow : Window
                 }
                 else
                 {
-                    ShowNotice($"Channel '{channelSlug}' was not found.");
+                    ShowNotice($"{LocalizedStrings.Get("webChannel_notFound", "Channel not found: ")}{channelSlug}");
                 }
                 NavigateToRoute("recently-enjoyed");
                 return;
             }
             if (!_services.ChannelsState.IsChannelEnabled(ch.PluginId))
             {
-                ShowNotice($"Channel '{ch.Name}' is disabled. Enable it in Settings → Channels to open it.");
+                ShowNotice(LocalizedStrings.IsChinese
+                    ? $"频道“{ch.Name}”已禁用，请在“设置 → 频道”中启用。"
+                    : $"Channel '{ch.Name}' is disabled. Enable it in Settings → Channels to open it.");
                 NavigateToRoute("recently-enjoyed");
                 return;
             }
             SelectNavTag($"channel/{ch.Slug}");
             ContentFrame.Navigate(typeof(WebChannelStagePage), new WebChannelNavArgs(ch, null));
             ViewModel.ActiveTitle = ch.Name;
-            ViewModel.ActiveSubtitle = ch.DrmProtected ? "DRM-Isolated Channel" : ch.Section.ToString();
+            ViewModel.ActiveSubtitle = FormatChannelSubtitle(ch);
             UpdateBackButtonState();
             return;
         }
@@ -670,9 +730,7 @@ public sealed partial class MainWindow : Window
                 {
                     SelectNavTag($"channel/{channel.Slug}");
                     ViewModel.ActiveTitle = channel.Name;
-                    ViewModel.ActiveSubtitle = channel.DrmProtected
-                ? (LocalizedStrings.IsChinese ? "DRM 隔离频道" : "DRM-Isolated Channel")
-                : channel.Section.ToString();
+                    ViewModel.ActiveSubtitle = FormatChannelSubtitle(channel);
                 }
                 break;
             case SettingsPage settingsPage:

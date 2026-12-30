@@ -35,18 +35,26 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
             ? "通过 Rust 核心本地解析 RSS/Atom 与 OPML，并使用 libmpv 播放音频。"
             : "RSS/Atom & OPML parsed locally via Rust core with libmpv audio playback.";
         FeedUrlBox.PlaceholderText = zh ? "https:// 订阅源 URL 或 .xml" : "https:// feed URL or .xml";
-        SubscribeLabel.Text = LocalizedStrings.Get("podcasts_addFeed", zh ? "订阅" : "Subscribe");
-        ImportLabel.Text = LocalizedStrings.Get("podcasts_importOpml", zh ? "导入" : "Import");
-        ExportLabel.Text = LocalizedStrings.Get("podcasts_exportOpml", zh ? "导出" : "Export");
-        ShowsHeaderText.Text = zh ? "节目" : "Shows";
+        SubscribeLabel.Text = LocalizedStrings.Get("podcasts_addFeed", zh ? "添加订阅" : "Subscribe");
+        ImportLabel.Text = LocalizedStrings.Get("podcasts_importShort", zh ? "导入…" : "Import");
+        ExportLabel.Text = LocalizedStrings.Get("podcasts_exportShort", zh ? "导出…" : "Export");
+        ShowsHeaderText.Text = LocalizedStrings.Get("podcasts_showsTitle", zh ? "节目" : "Shows");
         EmptyShowsText.Text = zh
             ? "订阅 HTTPS 源、导入 OPML 文件或打开本地 RSS XML 文件。"
             : "Subscribe to an HTTPS feed, import an OPML file, or open a local RSS XML fixture.";
         SelectShowHintText.Text = zh
             ? "请选择或添加播客节目以浏览剧集。"
             : "Select or add a podcast show to browse episodes.";
-        ToolTipService.SetToolTip(ImportOpmlButton, LocalizedStrings.Get("podcasts_importOpml", "Import OPML subscriptions"));
-        ToolTipService.SetToolTip(ExportOpmlButton, LocalizedStrings.Get("podcasts_exportOpml", "Export OPML subscriptions"));
+        ToolTipService.SetToolTip(ImportOpmlButton, LocalizedStrings.Get("podcasts_importOPML", "Import OPML…"));
+        ToolTipService.SetToolTip(ExportOpmlButton, LocalizedStrings.Get("podcasts_exportOPML", "Export OPML…"));
+        ToolTipService.SetToolTip(SearchPodcastsButton, LocalizedStrings.Get("podcasts_searchTitle", "Search Podcasts"));
+        ToolTipService.SetToolTip(RefreshButton, LocalizedStrings.Get("tray_refreshFeedsShortcut", "Refresh feeds (F5)"));
+        PodcastOverflowImportItem.Text = LocalizedStrings.Get("podcasts_importOPML", "Import OPML…");
+        PodcastOverflowExportItem.Text = LocalizedStrings.Get("podcasts_exportOPML", "Export OPML…");
+        PodcastOverflowSearchItem.Text = LocalizedStrings.Get("podcasts_searchTitle", "Search Podcasts");
+        PodcastOverflowRefreshItem.Text = LocalizedStrings.Get("tray_refreshFeedsShortcut", "Refresh feeds (F5)");
+        PodcastBack15Text.Text = LocalizedStrings.Get("cinema_back15Short", "-15s");
+        PodcastFwd30Text.Text = LocalizedStrings.Get("cinema_forward30Short", "+30s");
         PodcastSeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(PodcastSeekSlider_PointerPressed), handledEventsToo: true);
         PodcastSeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(PodcastSeekSlider_PointerReleased), handledEventsToo: true);
         PodcastSeekSlider.PointerCaptureLost += PodcastSeekSlider_PointerCaptureLost;
@@ -288,7 +296,7 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
     {
         try
         {
-            var queryBox = new TextBox { PlaceholderText = "Search Apple/iTunes podcasts…" };
+            var queryBox = new TextBox { PlaceholderText = LocalizedStrings.Get("podcasts_searchPlaceholder", "Search podcasts…") };
             var queryDialog = new ContentDialog
             {
                 Title = LocalizedStrings.Get("podcasts_searchTitle", "Search Podcasts"),

@@ -890,6 +890,65 @@ public sealed class WatchHistoryService
         });
     }
 
+    public bool SetLocalMediaCompleted(string filePath, bool isCompleted, string? title = null, string? artworkUrl = null, double? durationSeconds = null)
+    {
+        if (!_kernel.IsAvailable || string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(filePath.Trim());
+        }
+        catch
+        {
+            return false;
+        }
+
+        return WithHistoryMutex(() =>
+        {
+            LoadLocked();
+            var canonical = _kernel.CanonicalEntryId("local", path: fullPath);
+            string resumeTarget = canonical.CanonicalPath ?? fullPath;
+            var existing = Document.Entries.FirstOrDefault(e => e.Id == canonical.EntryId);
+            if (existing is not null)
+            {
+                existing.IsCompleted = isCompleted;
+                if (isCompleted && existing.DurationSeconds is > 0)
+                {
+                    existing.PositionSeconds = existing.DurationSeconds;
+                }
+                else if (!isCompleted)
+                {
+                    existing.PositionSeconds = 0;
+                }
+                existing.LastWatchedAt = DateTimeOffset.UtcNow.ToString("O");
+            }
+            else if (isCompleted)
+            {
+                Document.Entries.Insert(0, new WatchHistoryEntry
+                {
+                    Id = canonical.EntryId,
+                    SourcePluginID = "com.scenaplayer.plugin.library",
+                    SourceKind = "localFile",
+                    Title = string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(fullPath) : title!,
+                    Subtitle = LocalizedStrings.Get("history_localSource", "Local"),
+                    ResumeTarget = resumeTarget,
+                    ArtworkPathOrURL = artworkUrl,
+                    CoverAspect = "poster",
+                    PositionSeconds = durationSeconds is > 0 ? durationSeconds : 0,
+                    DurationSeconds = durationSeconds,
+                    IsCompleted = true,
+                    LastWatchedAt = DateTimeOffset.UtcNow.ToString("O"),
+                    PlayCount = 1,
+                });
+            }
+            return SaveTrimmedLocked(navDedupeKeyToMark: null);
+        });
+    }
+
     public bool ClearHistory()
     {
         if (!_kernel.IsAvailable)

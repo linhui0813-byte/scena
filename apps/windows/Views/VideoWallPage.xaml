@@ -6,6 +6,16 @@
     xmlns:vm="using:Scena.Windows.ViewModels"
     xmlns:local="using:Scena.Windows.Views"
     Background="Transparent">
+    <Page.Resources>
+        <MenuFlyout x:Key="WallOverflowMenuFlyout">
+            <MenuFlyoutItem x:Name="WallOverflowAddStreamItem" Text="" Click="AddStreamButton_Click" />
+            <MenuFlyoutItem x:Name="WallOverflowDirectorItem" Text="" Click="WallOverflowDirector_Click" />
+            <MenuFlyoutItem x:Name="WallOverflowBookmarkItem" Text="" Click="BookmarkTileButton_Click" />
+            <MenuFlyoutItem x:Name="WallOverflowHeroItem" Text="" Click="HeroWindowButton_Click" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="WallOverflowMuteAllItem" Text="" Click="MuteAllButton_Click" />
+        </MenuFlyout>
+    </Page.Resources>
     <Grid RowDefinitions="Auto,Auto,*" Padding="{StaticResource ScenaPadPage}" RowSpacing="{StaticResource ScenaSpaceMd}">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
@@ -14,9 +24,12 @@
                         <AdaptiveTrigger MinWindowWidth="0" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="StreamUrlBox.MinWidth" Value="100" />
-                        <Setter Target="StreamUrlBox.MaxWidth" Value="150" />
+                        <Setter Target="StreamUrlBox.MinWidth" Value="110" />
+                        <Setter Target="StreamUrlBox.MaxWidth" Value="170" />
                         <Setter Target="PageSubtitleText.Visibility" Value="Collapsed" />
+                        <Setter Target="WallSecondaryInlineActions.Visibility" Value="Collapsed" />
+                        <Setter Target="WallOverflowButton.Visibility" Value="Visible" />
+                        <Setter Target="AddLocalTileLabel.Visibility" Value="Collapsed" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="WallWideState">
@@ -27,13 +40,16 @@
                         <Setter Target="StreamUrlBox.MinWidth" Value="150" />
                         <Setter Target="StreamUrlBox.MaxWidth" Value="240" />
                         <Setter Target="PageSubtitleText.Visibility" Value="Visible" />
+                        <Setter Target="WallSecondaryInlineActions.Visibility" Value="Visible" />
+                        <Setter Target="WallOverflowButton.Visibility" Value="Collapsed" />
+                        <Setter Target="AddLocalTileLabel.Visibility" Value="Visible" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
         <!-- Header & Wall Controls -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
             <StackPanel Spacing="{StaticResource ScenaDimTwo}">
                 <TextBlock x:Name="PageTitleText" Text="" Style="{StaticResource TitleTextBlockStyle}" />
                 <TextBlock x:Name="PageSubtitleText"
@@ -53,17 +69,8 @@
                      AutomationProperties.AutomationId="WallStreamUrlBox"
                      AutomationProperties.Name="Video wall stream URL or path" />
 
-            <Button x:Name="AddStreamButton"
-                    Grid.Column="2"
-                    VerticalAlignment="Center"
-                    Click="AddStreamButton_Click"
-                    AutomationProperties.AutomationId="WallAddStreamButton"
-                    AutomationProperties.Name="Add stream tile">
-                <TextBlock x:Name="AddUrlLabel" Text="" />
-            </Button>
-
             <Button x:Name="AddLocalTileButton"
-                    Grid.Column="3"
+                    Grid.Column="2"
                     VerticalAlignment="Center"
                     Style="{StaticResource AccentButtonStyle}"
                     Click="AddLocalTileButton_Click"
@@ -71,43 +78,64 @@
                     AutomationProperties.Name="Add local video tile">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
                     <FontIcon Glyph="&#xE710;" FontSize="{StaticResource ScenaDimGlyphSm}" />
-                    <TextBlock x:Name="AddTileLabel" Text="" />
+                    <TextBlock x:Name="AddLocalTileLabel" Text="" />
                 </StackPanel>
             </Button>
 
             <ComboBox x:Name="LayoutComboBox"
-                      Grid.Column="4"
+                      Grid.Column="3"
                       MinWidth="{StaticResource ScenaDimSpeedComboMinWidth}"
                       VerticalAlignment="Center"
                       SelectionChanged="LayoutComboBox_SelectionChanged"
                       AutomationProperties.AutomationId="WallLayoutComboBox"
                       AutomationProperties.Name="Video wall grid layout">
-                <ComboBoxItem Content="Stage + Rail" Tag="stageRail" />
+                <ComboBoxItem x:Name="WallLayoutStageRailItem" Content="Stage + Rail" Tag="stageRail" />
                 <ComboBoxItem Content="1×2" Tag="1x2" />
                 <ComboBoxItem Content="2×2" Tag="2x2" />
                 <ComboBoxItem Content="2×3" Tag="2x3" />
             </ComboBox>
 
-            <ToggleButton x:Name="DirectorToggleButton" Grid.Column="5" VerticalAlignment="Center" IsChecked="{x:Bind ViewModel.DirectorRunning, Mode=TwoWay}" Click="DirectorToggleButton_Click" ToolTipService.ToolTip="Heat Director auto-switching" AutomationProperties.AutomationId="WallDirectorToggleButton" AutomationProperties.Name="Toggle Heat Director">
-                <FontIcon Glyph="&#xE945;" FontSize="{StaticResource ScenaDimGlyphMd}" />
-            </ToggleButton>
+            <StackPanel x:Name="WallSecondaryInlineActions"
+                        Grid.Column="4"
+                        Orientation="Horizontal"
+                        Spacing="{StaticResource ScenaSpaceSm}"
+                        VerticalAlignment="Center">
+                <Button x:Name="AddStreamButton"
+                        Click="AddStreamButton_Click"
+                        AutomationProperties.AutomationId="WallAddStreamButton"
+                        AutomationProperties.Name="Add stream tile">
+                    <TextBlock x:Name="AddUrlLabel" Text="" />
+                </Button>
 
-            <Button x:Name="BookmarkTileButton" Grid.Column="6" VerticalAlignment="Center" Click="BookmarkTileButton_Click" ToolTipService.ToolTip="Bookmark active tile" AutomationProperties.AutomationId="WallBookmarkButton" AutomationProperties.Name="Bookmark active tile">
-                <FontIcon Glyph="&#xE728;" FontSize="{StaticResource ScenaDimGlyphMd}" />
-            </Button>
+                <ToggleButton x:Name="DirectorToggleButton" IsChecked="{x:Bind ViewModel.DirectorRunning, Mode=TwoWay}" Click="DirectorToggleButton_Click" AutomationProperties.AutomationId="WallDirectorToggleButton" AutomationProperties.Name="Toggle Heat Director">
+                    <FontIcon Glyph="&#xE945;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                </ToggleButton>
 
-            <Button x:Name="HeroWindowButton" Grid.Column="7" VerticalAlignment="Center" Click="HeroWindowButton_Click" ToolTipService.ToolTip="Open Dual-Display Hero Window" AutomationProperties.AutomationId="WallHeroWindowButton" AutomationProperties.Name="Open Hero window on secondary display">
-                <FontIcon Glyph="&#xE7F4;" FontSize="{StaticResource ScenaDimGlyphMd}" />
-            </Button>
+                <Button x:Name="BookmarkTileButton" Click="BookmarkTileButton_Click" AutomationProperties.AutomationId="WallBookmarkButton" AutomationProperties.Name="Bookmark active tile">
+                    <FontIcon Glyph="&#xE728;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                </Button>
 
-            <Button x:Name="MuteAllButton"
-                    Grid.Column="8"
+                <Button x:Name="HeroWindowButton" Click="HeroWindowButton_Click" AutomationProperties.AutomationId="WallHeroWindowButton" AutomationProperties.Name="Open Hero window on secondary display">
+                    <FontIcon Glyph="&#xE7F4;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                </Button>
+
+                <Button x:Name="MuteAllButton"
+                        Click="MuteAllButton_Click"
+                        AutomationProperties.AutomationId="WallMuteAllButton"
+                        AutomationProperties.Name="Mute all tiles">
+                    <FontIcon Glyph="&#xE74F;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                </Button>
+            </StackPanel>
+
+            <Button x:Name="WallOverflowButton"
+                    Grid.Column="5"
+                    Visibility="Collapsed"
                     VerticalAlignment="Center"
-                    Click="MuteAllButton_Click"
-                    ToolTipService.ToolTip="Mute all tiles"
-                    AutomationProperties.AutomationId="WallMuteAllButton"
-                    AutomationProperties.Name="Mute all tiles">
-                <FontIcon Glyph="&#xE74F;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                    Padding="{StaticResource ScenaPadIconButton}"
+                    Flyout="{StaticResource WallOverflowMenuFlyout}"
+                    AutomationProperties.AutomationId="WallOverflowButton"
+                    AutomationProperties.Name="More video wall actions">
+                <FontIcon Glyph="&#xE712;" FontSize="{StaticResource ScenaDimGlyphMd}" />
             </Button>
         </Grid>
 
@@ -144,7 +172,8 @@
                 </GridView.ItemContainerStyle>
                 <GridView.ItemTemplate>
                     <DataTemplate x:DataType="vm:VideoWallTileViewModel">
-                        <Border CornerRadius="{StaticResource ScenaCornerTile}"
+                        <Border RequestedTheme="Dark"
+                                CornerRadius="{StaticResource ScenaCornerTile}"
                                 Background="{ThemeResource ScenaCinemaSurfaceBrush}"
                                 BorderBrush="{x:Bind local:VideoWallPage.AudioBorderBrush(IsAudioActive), Mode=OneWay}"
                                 BorderThickness="{x:Bind local:VideoWallPage.AudioBorderThickness(IsAudioActive), Mode=OneWay}"

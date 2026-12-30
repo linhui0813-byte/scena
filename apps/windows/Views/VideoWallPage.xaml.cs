@@ -29,17 +29,23 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         string pageTitle = LocalizedStrings.Get("nav_tubeWall", zh ? "视频墙" : "Video Wall");
         PageTitleText.Text = pageTitle;
         StatusInfoBar.Title = pageTitle;
-        PageSubtitleText.Text = zh
-            ? "多画面原生播放网格，严格保持单一路活动音频。"
-            : "Multi-tile native playback grid with single active-audio switching.";
-        StreamUrlBox.PlaceholderText = LocalizedStrings.Get("wall_a11y_streamInput", zh ? "流地址或本地路径" : "Stream URL or local path");
+        PageSubtitleText.Text = LocalizedStrings.Get("wall_tile_gridSubtitle", zh ? "多画面原生播放网格，严格保持单一路活动音频。" : "Multi-tile native playback grid with single active-audio switching.");
+        StreamUrlBox.PlaceholderText = LocalizedStrings.Get("wall_tile_addURLPlaceholder", zh ? "串流 URL 或本地路径" : "Stream URL or local path");
         AddUrlLabel.Text = zh ? "添加 URL" : "Add URL";
-        AddTileLabel.Text = zh ? "添加画面" : "Add Tile";
-        EmptyWallTitleText.Text = LocalizedStrings.Get("nav_tubeWall", zh ? "构建视频墙" : "Build Your Video Wall");
-        EmptyWallSubtitleText.Text = zh
-            ? "添加本地视频或直播流地址；同一时间仅一个画面输出音频。"
-            : "Add local video clips or live stream URLs. Strictly one tile carries active audio at a time while every other tile stays muted.";
-        EmptyWallAddLabel.Text = LocalizedStrings.Get("cinema_openVideoFile", zh ? "添加本地视频画面" : "Add Local Video Tile");
+        AddLocalTileLabel.Text = LocalizedStrings.Get("wall_tile_addTitle", zh ? "添加画面" : "Add Tile");
+        WallLayoutStageRailItem.Content = LocalizedStrings.Get("wall_layout_stageRail", zh ? "主舞台 + 边栏" : "Stage + Rail");
+        EmptyWallTitleText.Text = LocalizedStrings.Get("wall_tile_buildTitle", zh ? "构建视频墙" : "Build Your Video Wall");
+        EmptyWallSubtitleText.Text = LocalizedStrings.Get("wall_tile_gridSubtitle", zh ? "添加本地视频或直播流地址；同一时间仅一个画面输出音频。" : "Add local video clips or live stream URLs. Strictly one tile carries active audio at a time while every other tile stays muted.");
+        EmptyWallAddLabel.Text = LocalizedStrings.Get("wall_tile_addLocal", zh ? "添加本地视频分屏" : "Add Local Video Tile");
+        ToolTipService.SetToolTip(DirectorToggleButton, LocalizedStrings.Get("wall_heatDirectorAutoSwitch", "Heat Director auto-switching"));
+        ToolTipService.SetToolTip(BookmarkTileButton, LocalizedStrings.Get("wall_tile_bookmarkActive", "Bookmark active tile"));
+        ToolTipService.SetToolTip(HeroWindowButton, LocalizedStrings.Get("wall_heroWindow", "Hero Window"));
+        ToolTipService.SetToolTip(MuteAllButton, LocalizedStrings.Get("wall_tile_muteAll", "Mute all tiles"));
+        WallOverflowAddStreamItem.Text = LocalizedStrings.Get("wall_tile_addStream", zh ? "添加串流分屏" : "Add stream tile");
+        WallOverflowDirectorItem.Text = LocalizedStrings.Get("wall_heatDirector", zh ? "热度导演" : "Heat Director");
+        WallOverflowBookmarkItem.Text = LocalizedStrings.Get("wall_tile_bookmarkActive", zh ? "为当前磁贴添加书签" : "Bookmark active tile");
+        WallOverflowHeroItem.Text = LocalizedStrings.Get("wall_heroWindow", zh ? "主画面窗口" : "Hero Window");
+        WallOverflowMuteAllItem.Text = LocalizedStrings.Get("wall_tile_muteAll", zh ? "静音所有分屏" : "Mute all tiles");
 
         SyncLayoutSelector(ViewModel.Layout);
     }
@@ -106,6 +112,12 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
             _ => 2,
         };
         _suppressLayoutSelection = false;
+    }
+
+    private void WallOverflowDirector_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.DirectorRunning = !ViewModel.DirectorRunning;
+        DirectorToggleButton_Click(sender, e);
     }
 
     private void DirectorToggleButton_Click(object sender, RoutedEventArgs e)

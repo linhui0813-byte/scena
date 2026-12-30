@@ -10,7 +10,14 @@ internal static class WindowHelper
 
 public static class ImageSourceHelper
 {
-    public static ImageSource? FromUrlOrPath(string? value)
+    public static ImageSource? FromUrlOrPath(string? value) => CreateBitmap(value, decodePixelWidth: 0);
+
+    /// <summary>
+    /// Hardware-accelerated blurred atmospheric backdrop via low-res bilinear upscaling (zero Win2D dependency).
+    /// </summary>
+    public static ImageSource? FromUrlOrPathBlurred(string? value) => CreateBitmap(value, decodePixelWidth: 28);
+
+    private static ImageSource? CreateBitmap(string? value, int decodePixelWidth)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -18,14 +25,26 @@ public static class ImageSourceHelper
         }
         try
         {
-            if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" or "file" or "ms-appx")
+            Uri? uri = null;
+            if (Uri.TryCreate(value, UriKind.Absolute, out var parsed) && parsed.Scheme is "https" or "http" or "file" or "ms-appx")
             {
-                return new BitmapImage(uri);
+                uri = parsed;
             }
-            if (Path.IsPathRooted(value) && File.Exists(value))
+            else if (Path.IsPathRooted(value) && File.Exists(value))
             {
-                return new BitmapImage(new Uri(value));
+                uri = new Uri(value);
             }
+            if (uri is null)
+            {
+                return null;
+            }
+            var bmp = new BitmapImage(uri);
+            if (decodePixelWidth > 0)
+            {
+                bmp.DecodePixelType = DecodePixelType.Logical;
+                bmp.DecodePixelWidth = decodePixelWidth;
+            }
+            return bmp;
         }
         catch
         {

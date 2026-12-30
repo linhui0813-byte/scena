@@ -7,14 +7,49 @@
     xmlns:local="using:Scena.Windows.Views"
     Background="Transparent">
     <Grid RowDefinitions="Auto,Auto,Auto,*" Padding="{StaticResource ScenaPadPage}" RowSpacing="{StaticResource ScenaSpaceBase}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="HistoryNarrowState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SearchBox.Width" Value="168" />
+                        <Setter Target="PageSubtitleText.Visibility" Value="Collapsed" />
+                        <Setter Target="PauseHistoryLabel.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="HistoryMediumState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="960" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SearchBox.Width" Value="220" />
+                        <Setter Target="PageSubtitleText.Visibility" Value="Visible" />
+                        <Setter Target="PauseHistoryLabel.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="HistoryWideState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1400" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SearchBox.Width" Value="280" />
+                        <Setter Target="PageSubtitleText.Visibility" Value="Visible" />
+                        <Setter Target="PauseHistoryLabel.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
         <!-- Header & filter bar -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
             <StackPanel Spacing="{StaticResource ScenaDimTwo}">
                 <TextBlock x:Name="PageTitleText"
-                           Text="Recently Enjoyed"
+                           Text=""
                            Style="{StaticResource TitleTextBlockStyle}" />
                 <TextBlock x:Name="PageSubtitleText"
-                           Text="Continue watching, listening, and reading across shared channels, podcasts, and local media."
+                           Text=""
                            Style="{StaticResource BodyTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            MaxLines="2"
@@ -25,7 +60,7 @@
                             Grid.Column="1"
                             Width="{StaticResource ScenaDimSearchWidthLg}"
                             VerticalAlignment="Center"
-                            PlaceholderText="Search history"
+                            PlaceholderText=""
                             QueryIcon="Find"
                             Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.AutomationId="RecentlyEnjoyedSearchBox"
@@ -34,17 +69,18 @@
                     Grid.Column="2"
                     VerticalAlignment="Center"
                     Click="PauseHistoryButton_Click"
-                    ToolTipService.ToolTip="Pause or resume watch history recording"
                     AutomationProperties.AutomationId="HistoryPauseToggleButton"
                     AutomationProperties.Name="Pause or resume watch history">
-                <TextBlock x:Name="PauseHistoryLabel" Text="Pause History" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
+                    <FontIcon x:Name="PauseHistoryIcon" Glyph="&#xE769;" FontSize="{StaticResource ScenaDimGlyphSm}" />
+                    <TextBlock x:Name="PauseHistoryLabel" Text="" />
+                </StackPanel>
             </Button>
             <Button x:Name="ClearHistoryButton"
                     Grid.Column="3"
                     VerticalAlignment="Center"
                     Click="ClearHistoryButton_Click"
                     IsEnabled="{x:Bind ViewModel.HasEntries, Mode=OneWay}"
-                    ToolTipService.ToolTip="Clear all watch history entries"
                     AutomationProperties.AutomationId="HistoryClearButton"
                     AutomationProperties.Name="Clear watch history">
                 <FontIcon Glyph="&#xE74D;" FontSize="{StaticResource ScenaDimGlyphMd}" />
@@ -55,10 +91,10 @@
                      Grid.Row="1"
                      SelectionChanged="FilterBar_SelectionChanged"
                      AutomationProperties.AutomationId="RecentlyEnjoyedFilterBar">
-            <SelectorBarItem x:Name="FilterAll" Text="All" Tag="all" IsSelected="True" />
-            <SelectorBarItem x:Name="FilterWatching" Text="Watching" Tag="watching" />
-            <SelectorBarItem x:Name="FilterListening" Text="Listening" Tag="listening" />
-            <SelectorBarItem x:Name="FilterReading" Text="Reading" Tag="reading" />
+            <SelectorBarItem x:Name="FilterAll" Text="{x:Bind ViewModel.FilterAllLabel, Mode=OneWay}" Tag="all" IsSelected="True" />
+            <SelectorBarItem x:Name="FilterWatching" Text="{x:Bind ViewModel.FilterWatchingLabel, Mode=OneWay}" Tag="watching" />
+            <SelectorBarItem x:Name="FilterListening" Text="{x:Bind ViewModel.FilterListeningLabel, Mode=OneWay}" Tag="listening" />
+            <SelectorBarItem x:Name="FilterReading" Text="{x:Bind ViewModel.FilterReadingLabel, Mode=OneWay}" Tag="reading" />
         </SelectorBar>
 
         <InfoBar x:Name="HistoryStatusInfoBar"
@@ -77,21 +113,61 @@
                       IsItemClickEnabled="True"
                       SelectionMode="None"
                       ItemClick="HistoryGrid_ItemClick"
+                      SizeChanged="HistoryGrid_SizeChanged"
                       Visibility="{x:Bind InvertBoolToVisibility(ViewModel.IsEmpty), Mode=OneWay}"
                       AutomationProperties.AutomationId="RecentlyEnjoyedGridView"
                       AutomationProperties.Name="Recently enjoyed items">
+                <GridView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsWrapGrid Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
+                <GridView.ItemContainerStyle>
+                    <Style TargetType="GridViewItem">
+                        <Setter Property="Margin" Value="0,0,12,12" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                    </Style>
+                </GridView.ItemContainerStyle>
                 <GridView.ItemTemplate>
                     <DataTemplate x:DataType="vm:HistoryCardItem">
-                        <Border Width="{StaticResource ScenaDimHistoryUniformWidth}"
-                                Margin="{StaticResource ScenaMarginGridCard}"
-                                Padding="{StaticResource ScenaPadCard}"
-                                VerticalAlignment="Top"
+                        <Border HorizontalAlignment="Stretch"
+                                VerticalAlignment="Stretch"
                                 CornerRadius="{StaticResource OverlayCornerRadius}"
                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1">
+                                BorderThickness="1"
+                                PointerEntered="HistoryCard_PointerEntered"
+                                PointerExited="HistoryCard_PointerExited"
+                                GotFocus="HistoryCard_GotFocus"
+                                LostFocus="HistoryCard_LostFocus">
                             <Border.ContextFlyout>
-                                <MenuFlyout>
+                                <MenuFlyout Opening="HistoryContextFlyout_Opening">
+                                    <MenuFlyoutItem Text="{x:Bind local:RecentlyEnjoyedPage.ResumeMenuLabel}"
+                                                    Tag="{x:Bind}"
+                                                    Click="ResumeEntryMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE768;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="{x:Bind local:RecentlyEnjoyedPage.RevealMenuLabel}"
+                                                    Tag="{x:Bind}"
+                                                    Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(IsLocalFile)}"
+                                                    Click="RevealEntryMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE838;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="{x:Bind local:RecentlyEnjoyedPage.HideFolderMenuLabel}"
+                                                    Tag="{x:Bind}"
+                                                    Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(IsLocalFile)}"
+                                                    Click="HideFolderMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xED1A;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
                                     <MenuFlyoutItem Text="{x:Bind local:RecentlyEnjoyedPage.RemoveHistoryLabel}"
                                                     Tag="{x:Bind}"
                                                     Click="RemoveEntryMenuItem_Click">
@@ -101,67 +177,183 @@
                                     </MenuFlyoutItem>
                                 </MenuFlyout>
                             </Border.ContextFlyout>
-                            <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="{StaticResource ScenaSpaceSm}">
-                                <!-- Uniform artwork slot (228x140) holding centered 2:3 poster, 1:1 square, or full-bleed 16:9 landscape -->
-                                <Grid Height="{StaticResource ScenaDimHistoryUniformArtHeight}"
-                                      CornerRadius="{StaticResource ControlCornerRadius}"
-                                      Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                                    <FontIcon Glyph="{x:Bind ChannelGlyph}"
-                                              FontSize="{StaticResource ScenaDimGlyphLg}"
-                                              Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
-                                    <Image Width="{x:Bind ArtWidth}"
-                                           Height="{x:Bind ArtHeight}"
-                                           Stretch="UniformToFill"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"
+
+                            <Grid RowDefinitions="*,Auto">
+                                <!-- Editorial atmospheric artwork slot -->
+                                <Grid Grid.Row="0"
+                                      CornerRadius="{StaticResource ScenaCornerTileTop}"
+                                      Background="{ThemeResource LayerFillColorAltBrush}">
+                                    <!-- Blurred atmospheric backdrop (zero flat gray bars behind 2:3 posters or 1:1 album art) -->
+                                    <Image Stretch="UniformToFill"
+                                           Opacity="0.68"
+                                           Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasArtwork)}"
+                                           Source="{x:Bind local:ImageSourceHelper.FromUrlOrPathBlurred(ArtworkUrl)}" />
+                                    <Border Background="{ThemeResource ScenaCardAtmosphereScrimBrush}"
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasArtwork)}" />
+
+                                    <!-- Plated rounded squircle brand emblem fallback -->
+                                    <Border Width="{StaticResource ScenaDimEmblemSize}"
+                                            Height="{StaticResource ScenaDimEmblemSize}"
+                                            CornerRadius="{StaticResource ScenaCornerSquircle}"
+                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowEmblemFallback)}">
+                                        <local:ChannelIconView Slug="{x:Bind ChannelSlug}"
+                                                               FallbackGlyph="{x:Bind ChannelGlyph}"
+                                                               IconSize="24"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                    </Border>
+
+                                    <!-- Aspect-correct foreground artwork (strictly shown only when ArtworkUrl exists) -->
+                                    <Image Stretch="UniformToFill"
+                                           HorizontalAlignment="Stretch"
+                                           VerticalAlignment="Stretch"
+                                           Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowLandscapeArtwork)}"
                                            Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl)}" />
-                                    <Button Tag="{x:Bind}"
+
+                                    <Border HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Margin="0,6"
+                                            CornerRadius="{StaticResource ControlCornerRadius}"
+                                            BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                                            BorderThickness="1"
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowPosterArtwork)}">
+                                        <Image Width="82"
+                                               Height="122"
+                                               Stretch="UniformToFill"
+                                               Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl)}" />
+                                    </Border>
+
+                                    <Border HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Margin="0,6"
+                                            CornerRadius="8"
+                                            BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                                            BorderThickness="1"
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowSquareArtwork)}">
+                                        <Image Width="116"
+                                               Height="116"
+                                               Stretch="UniformToFill"
+                                               Source="{x:Bind local:ImageSourceHelper.FromUrlOrPath(ArtworkUrl)}" />
+                                    </Border>
+
+                                    <!-- Hover-only remove button (hidden at rest for clean editorial cards) -->
+                                    <Button x:Name="HoverRemoveButton"
+                                            Tag="{x:Bind}"
                                             Click="RemoveEntryButton_Click"
+                                            Opacity="0"
                                             HorizontalAlignment="Left"
                                             VerticalAlignment="Top"
                                             Margin="{StaticResource ScenaMarginBadgeSm}"
                                             Padding="{StaticResource ScenaPadTiny}"
-                                            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            Background="{ThemeResource ScenaCardOverlayPillBrush}"
+                                            BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
                                             BorderThickness="1"
                                             ToolTipService.ToolTip="{x:Bind local:RecentlyEnjoyedPage.RemoveHistoryLabel}"
                                             AutomationProperties.AutomationId="HistoryRemoveEntryButton"
                                             AutomationProperties.Name="{x:Bind local:RecentlyEnjoyedPage.RemoveHistoryLabel}">
-                                        <FontIcon Glyph="&#xE711;" FontSize="{StaticResource ScenaDimGlyphMicro}" />
+                                        <FontIcon Glyph="&#xE711;" FontSize="{StaticResource ScenaDimGlyphMicro}" Foreground="{ThemeResource ScenaCardOverlayTextBrush}" />
                                     </Button>
-                                    <Border HorizontalAlignment="Right"
-                                            VerticalAlignment="Top"
+
+                                    <!-- Top-right IMDb / Watched pill -->
+                                    <StackPanel Orientation="Horizontal"
+                                                Spacing="{StaticResource ScenaSpaceXs}"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Top"
+                                                Margin="{StaticResource ScenaMarginBadgeMd}">
+                                        <Border Padding="{StaticResource ScenaPadBadge}"
+                                                CornerRadius="{StaticResource ControlCornerRadius}"
+                                                Background="{ThemeResource ScenaCardOverlayPillBrush}"
+                                                BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                                                BorderThickness="1"
+                                                Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasImdbBadge)}">
+                                            <TextBlock Text="{x:Bind ImdbBadge}"
+                                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource ScenaBrushBookmarkGold}" />
+                                        </Border>
+                                        <Border Padding="{StaticResource ScenaPadBadge}"
+                                                CornerRadius="{StaticResource ControlCornerRadius}"
+                                                Background="{ThemeResource ScenaCardOverlayPillBrush}"
+                                                BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
+                                                BorderThickness="1"
+                                                Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(IsCompleted)}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource ScenaDimGlyphMicro}" Foreground="{ThemeResource ScenaCardOverlayTextBrush}" />
+                                                <TextBlock Text="{x:Bind WatchedBadgeText}"
+                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource ScenaCardOverlayTextBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- Bottom-left Resume on <Channel> pill when no progress bar -->
+                                    <Border HorizontalAlignment="Left"
+                                            VerticalAlignment="Bottom"
                                             Margin="{StaticResource ScenaMarginBadgeMd}"
-                                            Padding="{StaticResource ScenaPadBadge}"
+                                            Padding="7,3"
                                             CornerRadius="{StaticResource ControlCornerRadius}"
-                                            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            Background="{ThemeResource ScenaCardOverlayPillBrush}"
+                                            BorderBrush="{ThemeResource ScenaCinemaRimBrush}"
                                             BorderThickness="1"
-                                            Visibility="{x:Bind HasImdbBadge}">
-                                        <TextBlock Text="{x:Bind ImdbBadge}"
-                                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource ScenaBrushBookmarkGold}" />
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(ShowResumePill)}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <FontIcon Glyph="&#xE768;" FontSize="9" Foreground="{ThemeResource ScenaCardOverlayTextBrush}" />
+                                            <TextBlock Text="{x:Bind ResumePillText}"
+                                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource ScenaCardOverlayTextBrush}"
+                                                       MaxLines="1"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
                                     </Border>
+
+                                    <!-- Bottom-right duration badge -->
+                                    <Border HorizontalAlignment="Right"
+                                            VerticalAlignment="Bottom"
+                                            Margin="8,0,8,8"
+                                            Padding="5,2"
+                                            CornerRadius="{StaticResource ControlCornerRadius}"
+                                            Background="{ThemeResource ScenaCardOverlayPillBrush}"
+                                            Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasDurationLabel)}">
+                                        <TextBlock Text="{x:Bind DurationLabel}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource ScenaCardOverlayTextBrush}" />
+                                    </Border>
+
+                                    <!-- Edge-to-edge bottom accent progress bar -->
+                                    <ProgressBar VerticalAlignment="Bottom"
+                                                 HorizontalAlignment="Stretch"
+                                                 Minimum="0"
+                                                 Maximum="1"
+                                                 Value="{x:Bind ProgressFraction}"
+                                                 Height="{StaticResource ScenaDimProgressHeight}"
+                                                 MinHeight="3"
+                                                 CornerRadius="0"
+                                                 Background="{ThemeResource ScenaCardProgressTrackBrush}"
+                                                 Visibility="{x:Bind local:RecentlyEnjoyedPage.BoolToVis(HasProgressBar)}" />
                                 </Grid>
 
-                                <TextBlock Grid.Row="1"
-                                           Text="{x:Bind Title}"
-                                           Style="{StaticResource BodyStrongTextBlockStyle}"
-                                           TextTrimming="CharacterEllipsis"
-                                           MaxLines="1" />
-
-                                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
-                                    <TextBlock Text="{x:Bind Subtitle}"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="1"
-                                               Text="{x:Bind RelativeTime}"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                </Grid>
+                                <!-- Card footer metadata -->
+                                <StackPanel Grid.Row="1" Padding="10,8,10,9" Spacing="{StaticResource ScenaDimTwo}">
+                                    <TextBlock Text="{x:Bind Title}"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxLines="1" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+                                        <TextBlock Text="{x:Bind Subtitle}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   MaxLines="1"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{x:Bind RelativeTime}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    </Grid>
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </DataTemplate>
@@ -183,11 +375,11 @@
                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                               HorizontalAlignment="Center" />
                     <TextBlock x:Name="EmptyTitleText"
-                               Text="Nothing Watched Yet"
+                               Text=""
                                Style="{StaticResource SubtitleTextBlockStyle}"
                                HorizontalAlignment="Center" />
                     <TextBlock x:Name="EmptySubtitleText"
-                               Text="Play a local video, listen to a podcast, or open any enabled streaming channel to see items here."
+                               Text=""
                                Style="{StaticResource BodyTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                TextAlignment="Center"

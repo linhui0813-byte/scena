@@ -55,10 +55,45 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         ToolTipService.SetToolTip(LoadSubSecondaryButton, LocalizedStrings.Get("cinema_loadSecondarySubtitle", "Load Secondary Subtitle (.srt, .vtt, .ass, .ssa)"));
         ToolTipService.SetToolTip(ScreenshotButton, LocalizedStrings.Get("cinema_captureScreenshot", "Capture Frame Screenshot"));
         ToolTipService.SetToolTip(BackToLibraryButton, LocalizedStrings.Get("library_backToLocalMedia", "Back to Local Media"));
+        ToolTipService.SetToolTip(MiniPlayerButton, $"{LocalizedStrings.Get("nav_miniPlayer", "Mini-Player")} (P)");
+        ToolTipService.SetToolTip(SpeedComboBox, LocalizedStrings.Get("settings_playbackSpeed", "Playback Speed"));
+        ToolTipService.SetToolTip(AutoNextToggle, LocalizedStrings.Get("settings_autoNextEpisode", "Auto-Next"));
+        ToolTipService.SetToolTip(LoopToggle, LocalizedStrings.Get("settings_loopPlayback", "Loop Playback"));
+        ToolTipService.SetToolTip(FullscreenButton, LocalizedStrings.Get("cinema_fullscreenHint", "Fullscreen (Double-click video)"));
+        ToolTipService.SetToolTip(CompactTracksOverflowButton, LocalizedStrings.Get("subtitle_settingsSection", "Tracks & Subtitles"));
+        AudioTrackComboBox.PlaceholderText = LocalizedStrings.Get("audio_menuTitle", "Audio");
+        PrimarySubComboBox.PlaceholderText = LocalizedStrings.Get("cinema_subSlot1", "Sub 1");
+        SecondarySubComboBox.PlaceholderText = LocalizedStrings.Get("cinema_subSlot2", "Sub 2");
+
+        bool zh = LocalizedStrings.IsChinese;
+        AudioDeviceSubMenu.Text = LocalizedStrings.Get("audio_outputDevice", "Output Device");
+        AudioEqSubMenu.Text = LocalizedStrings.Get("audio_eqTitle", "Audio EQ");
+        EqOffMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_offFlat", "Off (Flat)");
+        EqDialogueMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_dialogue", "Dialogue / Voice");
+        EqBassMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_bassBoost", "Bass Boost");
+        EqCinemaMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_cinema", "Cinema");
+        EqMusicMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_music", "Music");
+        EqLateNightMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_lateNight", "Late Night");
+        EqTrebleMenuItem.Text = LocalizedStrings.Get("audio_eqPreset_trebleLift", "Treble Lift");
+        Sub1OffsetSubMenu.Text = zh ? "字幕 1 偏移" : "Sub 1 Offset";
+        Sub2OffsetSubMenu.Text = zh ? "字幕 2 偏移" : "Sub 2 Offset";
+        Sub1ResetItem.Text = zh ? "重置 (0.0s)" : "Reset (0.0s)";
+        Sub2ResetItem.Text = zh ? "重置 (0.0s)" : "Reset (0.0s)";
+        AbLoopSubMenu.Text = LocalizedStrings.Get("abLoop_sectionTitle", "A–B Loop");
+        AbSetAItem.Text = LocalizedStrings.Get("abLoop_setA", "Set A");
+        AbSetBItem.Text = LocalizedStrings.Get("abLoop_setB", "Set B");
+        AbClearItem.Text = LocalizedStrings.Get("abLoop_clear", "Clear Loop");
+        SleepTimerSubMenu.Text = LocalizedStrings.Get("sleepTimer_sectionTitle", "Sleep Timer");
+        SleepOffItem.Text = LocalizedStrings.Get("sleepTimer_off", "Off");
+        Sleep15Item.Text = LocalizedStrings.Get("sleepTimer_15m", "15 Minutes");
+        Sleep30Item.Text = LocalizedStrings.Get("sleepTimer_30m", "30 Minutes");
+        Sleep60Item.Text = LocalizedStrings.Get("sleepTimer_60m", "60 Minutes");
+        SleepEofItem.Text = LocalizedStrings.Get("sleepTimer_endOfItem", "End of Current Item");
 
         SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(SeekSlider_PointerPressed), handledEventsToo: true);
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), handledEventsToo: true);
         SyncSpeedSelector(ViewModel.PlaybackSpeed);
+        ApplySubtitleStyle();
     }
 
     public Visibility BoolToVisibility(bool value) =>
@@ -89,6 +124,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             player.FileLoaded += Player_FileLoaded;
             player.EndOfFileReached += Player_EndOfFileReached;
             player.PlaybackError += Player_PlaybackError;
+            App.Services.PreferencesChanged += OnAppPreferencesChanged;
             _eventsSubscribed = true;
         }
 
@@ -98,6 +134,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         App.Services.CinemaCanPrevious = () => ViewModel.CanPlayPrevious;
 
         ViewModel.SyncFromPreferences();
+        ApplySubtitleStyle();
         SyncSpeedSelector(ViewModel.PlaybackSpeed);
         SyncVideoSurfaceMode();
         UpdateRenderViewportSize();
@@ -158,6 +195,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
             player.FileLoaded -= Player_FileLoaded;
             player.EndOfFileReached -= Player_EndOfFileReached;
             player.PlaybackError -= Player_PlaybackError;
+            App.Services.PreferencesChanged -= OnAppPreferencesChanged;
             _eventsSubscribed = false;
         }
 
@@ -361,13 +399,210 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
 
     private void MiniPlayerButton_Click(object sender, RoutedEventArgs e) => SetMiniPlayer(!ViewModel.IsMiniPlayer);
 
+    private void OnAppPreferencesChanged(object? sender, EventArgs e)
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (!_isActive)
+            {
+                return;
+            }
+            ViewModel.NotifySubtitleStyleChanged();
+            ApplySubtitleStyle();
+        });
+    }
+
+    private void ApplySubtitleStyle()
+    {
+        var spec = ViewModel.SubtitleStyle;
+        var family = new Microsoft.UI.Xaml.Media.FontFamily(spec.FontFamily);
+        var weight = spec.FontWeight switch
+        {
+            "regular" => Microsoft.UI.Text.FontWeights.Normal,
+            "medium" => Microsoft.UI.Text.FontWeights.Medium,
+            "bold" => Microsoft.UI.Text.FontWeights.Bold,
+            _ => Microsoft.UI.Text.FontWeights.SemiBold,
+        };
+        var fgBrush = ParseColorBrush(spec.TextColorHex, "ScenaCinemaTextBrush");
+        var secBrush = ParseColorBrush(spec.TextColorHex, "ScenaCinemaSubTextBrush");
+
+        PrimarySubtitleTextBlock.FontFamily = family;
+        PrimarySubtitleShadow.FontFamily = family;
+        PrimarySubtitleTextBlock.FontWeight = weight;
+        PrimarySubtitleShadow.FontWeight = weight;
+        PrimarySubtitleTextBlock.Foreground = fgBrush;
+
+        SecondarySubtitleTextBlock.FontFamily = family;
+        SecondarySubtitleShadow.FontFamily = family;
+        SecondarySubtitleTextBlock.FontWeight = weight;
+        SecondarySubtitleShadow.FontWeight = weight;
+        SecondarySubtitleTextBlock.Foreground = secBrush;
+
+        TopSecondarySubtitleText.FontFamily = family;
+        TopSecondarySubtitleShadow.FontFamily = family;
+        TopSecondarySubtitleText.FontWeight = weight;
+        TopSecondarySubtitleShadow.FontWeight = weight;
+        TopSecondarySubtitleText.Foreground = secBrush;
+
+        bool isShadow = string.Equals(spec.BackdropStyle, "cinemaShadow", StringComparison.OrdinalIgnoreCase);
+        bool isHighContrast = string.Equals(spec.BackdropStyle, "highContrastBox", StringComparison.OrdinalIgnoreCase);
+        Microsoft.UI.Xaml.Media.Brush transparent = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        Microsoft.UI.Xaml.Media.Brush bg = isShadow
+            ? transparent
+            : LookupThemeBrush(isHighContrast ? "ScenaSubtitleHighContrastBrush" : "ScenaCinemaScrimBrush");
+        Microsoft.UI.Xaml.Media.Brush border = isShadow
+            ? transparent
+            : LookupThemeBrush(isHighContrast ? "ScenaSubtitleHighContrastRimBrush" : "ScenaCinemaRimBrush");
+        Thickness borderThickness = isShadow ? new Thickness(0) : new Thickness(1);
+        Thickness padding = isShadow ? new Thickness(4, 2, 4, 2) : new Thickness(14, 6, 14, 6);
+        CornerRadius radius = isHighContrast ? new CornerRadius(4) : new CornerRadius(10);
+
+        SubtitleOverlayBorder.Background = bg;
+        SubtitleOverlayBorder.BorderBrush = border;
+        SubtitleOverlayBorder.BorderThickness = borderThickness;
+        SubtitleOverlayBorder.Padding = padding;
+        SubtitleOverlayBorder.CornerRadius = radius;
+
+        TopSecondarySubtitleBorder.Background = bg;
+        TopSecondarySubtitleBorder.BorderBrush = border;
+        TopSecondarySubtitleBorder.BorderThickness = borderThickness;
+        TopSecondarySubtitleBorder.Padding = padding;
+        TopSecondarySubtitleBorder.CornerRadius = radius;
+
+        Visibility shadowVis = isShadow ? Visibility.Visible : Visibility.Collapsed;
+        PrimarySubtitleShadow.Visibility = shadowVis;
+        SecondarySubtitleShadow.Visibility = shadowVis;
+        TopSecondarySubtitleShadow.Visibility = shadowVis;
+
+        double surfaceH = CinemaVideoSurface.ActualHeight > 0 ? CinemaVideoSurface.ActualHeight : 560;
+        double marginPx = Math.Round(surfaceH * (spec.VerticalMarginPercent / 100.0));
+        if (string.Equals(spec.VerticalPosition, "top", StringComparison.OrdinalIgnoreCase))
+        {
+            SubtitleOverlayBorder.VerticalAlignment = VerticalAlignment.Top;
+            SubtitleOverlayBorder.Margin = new Thickness(24, Math.Max(78, marginPx + 64), 24, 0);
+        }
+        else if (string.Equals(spec.VerticalPosition, "lower", StringComparison.OrdinalIgnoreCase))
+        {
+            SubtitleOverlayBorder.VerticalAlignment = VerticalAlignment.Bottom;
+            SubtitleOverlayBorder.Margin = new Thickness(24, 0, 24, Math.Max(8, marginPx * 0.4));
+        }
+        else
+        {
+            SubtitleOverlayBorder.VerticalAlignment = VerticalAlignment.Bottom;
+            SubtitleOverlayBorder.Margin = new Thickness(24, 0, 24, Math.Max(16, marginPx));
+        }
+        TopSecondarySubtitleBorder.Margin = new Thickness(24, Math.Max(76, marginPx + 58), 24, 0);
+    }
+
+    private static Microsoft.UI.Xaml.Media.Brush LookupThemeBrush(string key) =>
+        Application.Current.Resources.TryGetValue(key, out object? res) && res is Microsoft.UI.Xaml.Media.Brush b
+            ? b
+            : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
+    private static Microsoft.UI.Xaml.Media.Brush ParseColorBrush(string hex, string fallbackKey)
+    {
+        try
+        {
+            string clean = hex.TrimStart('#');
+            if (clean.Length == 6)
+            {
+                byte r = Convert.ToByte(clean[..2], 16);
+                byte g = Convert.ToByte(clean[2..4], 16);
+                byte b = Convert.ToByte(clean[4..6], 16);
+                return new Microsoft.UI.Xaml.Media.SolidColorBrush(global::Windows.UI.Color.FromArgb(255, r, g, b));
+            }
+            if (clean.Length == 8)
+            {
+                byte a = Convert.ToByte(clean[..2], 16);
+                byte r = Convert.ToByte(clean[2..4], 16);
+                byte g = Convert.ToByte(clean[4..6], 16);
+                byte b = Convert.ToByte(clean[6..8], 16);
+                return new Microsoft.UI.Xaml.Media.SolidColorBrush(global::Windows.UI.Color.FromArgb(a, r, g, b));
+            }
+        }
+        catch
+        {
+            // Fall through to theme token.
+        }
+        return LookupThemeBrush(fallbackKey);
+    }
+
+    private void CompactTracksFlyout_Opening(object sender, object e)
+    {
+        CompactTracksFlyout.Items.Clear();
+        bool zh = LocalizedStrings.IsChinese;
+
+        var audioMenu = new MenuFlyoutSubItem { Text = LocalizedStrings.Get("audio_menuTitle", "Audio Track") };
+        if (ViewModel.AudioTracks.Count == 0)
+        {
+            audioMenu.Items.Add(new MenuFlyoutItem { Text = LocalizedStrings.Get("audio_none", "No Audio Tracks"), IsEnabled = false });
+        }
+        else
+        {
+            foreach (var tr in ViewModel.AudioTracks)
+            {
+                var item = new MenuFlyoutItem { Text = tr.DisplayLabel };
+                item.Click += (_, _) => App.Services.CinemaPlayer.SetAudioTrack(tr.Id);
+                audioMenu.Items.Add(item);
+            }
+        }
+        CompactTracksFlyout.Items.Add(audioMenu);
+
+        var sub1Menu = new MenuFlyoutSubItem { Text = LocalizedStrings.Get("cinema_subSlot1", "Sub 1") };
+        var loadSub1 = new MenuFlyoutItem { Text = LocalizedStrings.Get("cinema_loadPrimarySubtitle", "Load Primary Subtitle…") };
+        loadSub1.Click += LoadPrimarySubButton_Click;
+        sub1Menu.Items.Add(loadSub1);
+        sub1Menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var opt in ViewModel.SubtitleOptions)
+        {
+            var item = new MenuFlyoutItem { Text = opt.Label };
+            item.Click += (_, _) => ViewModel.SelectPrimarySubtitle(opt);
+            sub1Menu.Items.Add(item);
+        }
+        CompactTracksFlyout.Items.Add(sub1Menu);
+
+        var sub2Menu = new MenuFlyoutSubItem { Text = LocalizedStrings.Get("cinema_subSlot2", "Sub 2") };
+        var loadSub2 = new MenuFlyoutItem { Text = LocalizedStrings.Get("cinema_loadSecondarySubtitle", "Load Secondary Subtitle…") };
+        loadSub2.Click += LoadSecondarySubButton_Click;
+        sub2Menu.Items.Add(loadSub2);
+        sub2Menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var opt in ViewModel.SubtitleOptions)
+        {
+            var item = new MenuFlyoutItem { Text = opt.Label };
+            item.Click += (_, _) => ViewModel.SelectSecondarySubtitle(opt);
+            sub2Menu.Items.Add(item);
+        }
+        CompactTracksFlyout.Items.Add(sub2Menu);
+
+        CompactTracksFlyout.Items.Add(new MenuFlyoutSeparator());
+        var autoNextItem = new ToggleMenuFlyoutItem
+        {
+            Text = LocalizedStrings.Get("settings_autoNextEpisode", zh ? "自动连播" : "Auto-Next"),
+            IsChecked = ViewModel.AutoNext,
+        };
+        autoNextItem.Click += (_, _) => ViewModel.AutoNext = autoNextItem.IsChecked;
+        CompactTracksFlyout.Items.Add(autoNextItem);
+
+        var loopItem = new ToggleMenuFlyoutItem
+        {
+            Text = LocalizedStrings.Get("settings_loopPlayback", zh ? "循环播放" : "Loop Playback"),
+            IsChecked = ViewModel.LoopEnabled,
+        };
+        loopItem.Click += (_, _) => ViewModel.LoopEnabled = loopItem.IsChecked;
+        CompactTracksFlyout.Items.Add(loopItem);
+    }
+
     private void ProControlsFlyout_Opening(object sender, object e)
     {
         AudioDeviceSubMenu.Items.Clear();
         var devices = App.Services.CinemaPlayer.GetAudioDevices();
         if (devices.Count == 0)
         {
-            AudioDeviceSubMenu.Items.Add(new MenuFlyoutItem { Text = "System Default", IsEnabled = false });
+            AudioDeviceSubMenu.Items.Add(new MenuFlyoutItem { Text = LocalizedStrings.Get("audio_outputSystemDefault", "System Default"), IsEnabled = false });
             return;
         }
         foreach (var (name, desc) in devices)
@@ -432,7 +667,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         }
         if (!int.TryParse(tag, out int minutes) || minutes <= 0)
         {
-            ViewModel.SleepTimerLabel = "Off";
+            ViewModel.SleepTimerLabel = LocalizedStrings.Get("sleepTimer_off", "Off");
             ViewModel.ShowStatus(LocalizedStrings.Get("sleepTimer_cancelled", "Sleep timer off."), "Informational");
             return;
         }
@@ -442,12 +677,12 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         {
             _sleepTimer?.Stop();
             _sleepTimer = null;
-            ViewModel.SleepTimerLabel = "Off";
+            ViewModel.SleepTimerLabel = LocalizedStrings.Get("sleepTimer_off", "Off");
             App.Services.CinemaPlayer.Pause();
-            ViewModel.ShowStatus(LocalizedStrings.Get("sleepTimer_cancelled", "Sleep timer paused playback."), "Informational");
+            ViewModel.ShowStatus(LocalizedStrings.Get("sleepTimer_triggered", "Sleep timer paused playback."), "Informational");
         };
         _sleepTimer.Start();
-        ViewModel.ShowStatus($"Sleep timer: {minutes} min", "Informational");
+        ViewModel.ShowStatus(LocalizedStrings.IsChinese ? $"睡眠定时器：{minutes} 分钟" : $"Sleep timer: {minutes} min", "Informational");
     }
 
     private void CinemaPage_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -524,8 +759,11 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         UpdateRenderViewportSize();
     }
 
-    private void CinemaVideoSurface_SizeChanged(object sender, SizeChangedEventArgs e) =>
+    private void CinemaVideoSurface_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
         UpdateRenderViewportSize(e.NewSize.Width, e.NewSize.Height);
+        ApplySubtitleStyle();
+    }
 
     private void SyncVideoSurfaceMode()
     {

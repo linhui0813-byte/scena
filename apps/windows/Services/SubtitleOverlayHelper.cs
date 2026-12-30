@@ -137,4 +137,89 @@ public static class SubtitleOverlayHelper
         }
         return string.IsNullOrEmpty(ext) ? Path.GetFileName(filePath) : ext;
     }
+
+    public static SubtitleStyleSpec ResolveStyleSpec(AppPreferences prefs)
+    {
+        double fontSize = double.IsFinite(prefs.SubtitleFontSize)
+            ? Math.Clamp(prefs.SubtitleFontSize, 14, 72)
+            : 22;
+        double secondarySize = Math.Max(12, Math.Round(fontSize * 0.78));
+        string fontFamily = string.IsNullOrWhiteSpace(prefs.SubtitleFontFamily) || string.Equals(prefs.SubtitleFontFamily, "system", StringComparison.OrdinalIgnoreCase)
+            ? "Segoe UI Variable Text"
+            : prefs.SubtitleFontFamily.Trim();
+        string weight = (prefs.SubtitleFontWeight?.Trim().ToLowerInvariant()) switch
+        {
+            "regular" or "normal" => "regular",
+            "medium" => "medium",
+            "bold" => "bold",
+            _ => "semibold",
+        };
+        string colorHex = ResolveTextColorHex(prefs.SubtitleTextColor);
+        string backdrop = (prefs.SubtitleBackdropStyle?.Trim().ToLowerInvariant()) switch
+        {
+            "cinemashadow" or "shadow" => "cinemaShadow",
+            "highcontrastbox" or "highcontrast" or "box" => "highContrastBox",
+            _ => "translucentPill",
+        };
+        string verticalPos = (prefs.SubtitleVerticalPosition?.Trim().ToLowerInvariant()) switch
+        {
+            "top" => "top",
+            "lower" => "lower",
+            _ => "bottom",
+        };
+        double marginPercent = double.IsFinite(prefs.SubtitleVerticalMarginPercent)
+            ? Math.Clamp(prefs.SubtitleVerticalMarginPercent, 0, 30)
+            : 6.0;
+        return new SubtitleStyleSpec(
+            fontFamily,
+            fontSize,
+            secondarySize,
+            weight,
+            colorHex,
+            backdrop,
+            verticalPos,
+            marginPercent,
+            prefs.SecondarySubtitleTopAnchored);
+    }
+
+    public static string ResolveTextColorHex(string? raw)
+    {
+        string token = raw?.Trim().ToLowerInvariant() ?? string.Empty;
+        return token switch
+        {
+            "yellow" or "gold" => "#FFE066",
+            "cyan" => "#7DE2F5",
+            "green" => "#8BE28B",
+            "warmwhite" or "ivory" => "#FFF5E1",
+            _ when token.StartsWith('#') && (token.Length == 7 || token.Length == 9) => token.ToUpperInvariant(),
+            _ => "#F8FAFC",
+        };
+    }
+
+    public static bool ComputeHasSleepTimer(bool sleepAtEndOfItem, string? sleepTimerLabel) =>
+        sleepAtEndOfItem
+        || (!string.IsNullOrWhiteSpace(sleepTimerLabel)
+            && !string.Equals(sleepTimerLabel.Trim(), "Off", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(sleepTimerLabel.Trim(), "关闭", StringComparison.OrdinalIgnoreCase));
+
+    public static bool ComputeHasAbLoop(double? a, double? b) => a.HasValue || b.HasValue;
+
+    public static string FormatAbLoopBadge(double? a, double? b) => (a, b) switch
+    {
+        (null, null) => "A–B",
+        ({ } av, null) => $"A {FormatTimestamp(av)}",
+        ({ } av, { } bv) => $"{FormatTimestamp(av)}–{FormatTimestamp(bv)}",
+        (null, { } bv) => $"–{FormatTimestamp(bv)}",
+    };
 }
+
+public sealed record SubtitleStyleSpec(
+    string FontFamily,
+    double FontSize,
+    double SecondaryFontSize,
+    string FontWeight,
+    string TextColorHex,
+    string BackdropStyle,
+    string VerticalPosition,
+    double VerticalMarginPercent,
+    bool SecondaryTopAnchored);

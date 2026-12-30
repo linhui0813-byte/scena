@@ -13,8 +13,8 @@ public sealed class CinemaStageViewModel : ObservableObject
     private readonly List<string> _playlist = [];
     private int _playlistIndex = -1;
 
-    private string _title = "Cinema Stage";
-    private string _mediaBadge = "Ready";
+    private string _title = LocalizedStrings.Get("cinema_title", "Cinema Stage");
+    private string _mediaBadge = LocalizedStrings.IsChinese ? "就绪" : "Ready";
     private string _statusMessage = string.Empty;
     private bool _isStatusOpen;
     private string _statusSeverity = "Informational";
@@ -32,7 +32,7 @@ public sealed class CinemaStageViewModel : ObservableObject
     private double? _abLoopA;
     private double? _abLoopB;
     private bool _isMiniPlayer;
-    private string _sleepTimerLabel = "Off";
+    private string _sleepTimerLabel = LocalizedStrings.Get("sleepTimer_off", "Off");
     private bool _sleepAtEndOfItem;
     private string _primarySubtitleText = string.Empty;
     private string _secondarySubtitleText = string.Empty;
@@ -94,7 +94,9 @@ public sealed class CinemaStageViewModel : ObservableObject
     }
 
     public string PlayPauseGlyph => IsPlaying ? "\uE769" : "\uE768";
-    public string PlayPauseLabel => IsPlaying ? "Pause" : "Play";
+    public string PlayPauseLabel => IsPlaying
+        ? (LocalizedStrings.IsChinese ? "暂停" : "Pause")
+        : (LocalizedStrings.IsChinese ? "播放" : "Play");
 
     public bool IsMuted
     {
@@ -244,6 +246,7 @@ public sealed class CinemaStageViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(HasPrimarySubtitle));
                 OnPropertyChanged(nameof(HasAnySubtitle));
+                OnPropertyChanged(nameof(HasBottomSubtitleBlock));
             }
         }
     }
@@ -257,6 +260,9 @@ public sealed class CinemaStageViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(HasSecondarySubtitle));
                 OnPropertyChanged(nameof(HasAnySubtitle));
+                OnPropertyChanged(nameof(HasStackedSecondarySubtitle));
+                OnPropertyChanged(nameof(HasTopAnchoredSecondarySubtitle));
+                OnPropertyChanged(nameof(HasBottomSubtitleBlock));
             }
         }
     }
@@ -302,25 +308,34 @@ public sealed class CinemaStageViewModel : ObservableObject
     public string SleepTimerLabel
     {
         get => _sleepTimerLabel;
-        set => SetProperty(ref _sleepTimerLabel, value);
+        set
+        {
+            if (SetProperty(ref _sleepTimerLabel, value))
+            {
+                OnPropertyChanged(nameof(HasSleepTimer));
+            }
+        }
     }
 
     public bool SleepAtEndOfItem
     {
         get => _sleepAtEndOfItem;
-        set => SetProperty(ref _sleepAtEndOfItem, value);
+        set
+        {
+            if (SetProperty(ref _sleepAtEndOfItem, value))
+            {
+                OnPropertyChanged(nameof(HasSleepTimer));
+            }
+        }
     }
 
-    public double SubtitleFontSize => Math.Clamp(_services.Preferences.Current.SubtitleFontSize, 14, 72);
-    public double SecondarySubtitleFontSize => Math.Max(12, Math.Round(SubtitleFontSize * 0.78));
-    public bool HasAbLoop => _abLoopA.HasValue || _abLoopB.HasValue;
-    public string AbLoopBadge => (_abLoopA, _abLoopB) switch
-    {
-        (null, null) => "A–B",
-        ({ } a, null) => $"A {SubtitleOverlayHelper.FormatTimestamp(a)}",
-        ({ } a, { } b) => $"{SubtitleOverlayHelper.FormatTimestamp(a)}–{SubtitleOverlayHelper.FormatTimestamp(b)}",
-        (null, { } b) => $"–{SubtitleOverlayHelper.FormatTimestamp(b)}",
-    };
+    public bool HasSleepTimer => SubtitleOverlayHelper.ComputeHasSleepTimer(SleepAtEndOfItem, SleepTimerLabel);
+
+    public SubtitleStyleSpec SubtitleStyle => SubtitleOverlayHelper.ResolveStyleSpec(_services.Preferences.Current);
+    public double SubtitleFontSize => SubtitleStyle.FontSize;
+    public double SecondarySubtitleFontSize => SubtitleStyle.SecondaryFontSize;
+    public bool HasAbLoop => SubtitleOverlayHelper.ComputeHasAbLoop(_abLoopA, _abLoopB);
+    public string AbLoopBadge => SubtitleOverlayHelper.FormatAbLoopBadge(_abLoopA, _abLoopB);
 
     public void SetAbLoopA()
     {
@@ -328,22 +343,28 @@ public sealed class CinemaStageViewModel : ObservableObject
         _services.CinemaPlayer.SetAbLoop(_abLoopA, _abLoopB);
         OnPropertyChanged(nameof(AbLoopBadge));
         OnPropertyChanged(nameof(HasAbLoop));
-        ShowStatus($"A–B Loop A set at {SubtitleOverlayHelper.FormatTimestamp(_abLoopA.Value)}", "Informational");
+        ShowStatus(LocalizedStrings.IsChinese
+            ? $"A–B 循环起点 A 已设为 {SubtitleOverlayHelper.FormatTimestamp(_abLoopA.Value)}"
+            : $"A–B Loop A set at {SubtitleOverlayHelper.FormatTimestamp(_abLoopA.Value)}", "Informational");
     }
 
     public void SetAbLoopB()
     {
-        _abLoopB = PositionSeconds;
-        if (_abLoopA is null) _abLoopA = 0;
-        if (_abLoopB <= _abLoopA)
+        double candidateB = PositionSeconds;
+        double startA = _abLoopA ?? 0;
+        if (candidateB <= startA + 0.2)
         {
-            ShowStatus("Loop end B must be after loop start A.", "Warning");
+            ShowStatus(LocalizedStrings.Get("abLoop_tooShort", "B must be >0.2s after A"), "Warning");
             return;
         }
+        _abLoopA = startA;
+        _abLoopB = candidateB;
         _services.CinemaPlayer.SetAbLoop(_abLoopA, _abLoopB);
         OnPropertyChanged(nameof(AbLoopBadge));
         OnPropertyChanged(nameof(HasAbLoop));
-        ShowStatus($"A–B Loop active: {AbLoopBadge}", "Informational");
+        ShowStatus(LocalizedStrings.IsChinese
+            ? $"A–B 循环已启用：{AbLoopBadge}"
+            : $"A–B Loop active: {AbLoopBadge}", "Informational");
     }
 
     public void ClearAbLoop()
@@ -358,6 +379,9 @@ public sealed class CinemaStageViewModel : ObservableObject
     public bool HasPrimarySubtitle => !string.IsNullOrWhiteSpace(PrimarySubtitleText);
     public bool HasSecondarySubtitle => !string.IsNullOrWhiteSpace(SecondarySubtitleText);
     public bool HasAnySubtitle => HasPrimarySubtitle || HasSecondarySubtitle;
+    public bool HasStackedSecondarySubtitle => HasSecondarySubtitle && !SubtitleStyle.SecondaryTopAnchored;
+    public bool HasTopAnchoredSecondarySubtitle => HasSecondarySubtitle && SubtitleStyle.SecondaryTopAnchored;
+    public bool HasBottomSubtitleBlock => HasPrimarySubtitle || HasStackedSecondarySubtitle;
 
     public bool HasMediaLoaded
     {
@@ -383,7 +407,7 @@ public sealed class CinemaStageViewModel : ObservableObject
         _autoNext = services.Preferences.Current.AutoNextEpisode;
         _loopEnabled = services.Preferences.Current.LoopEnabled;
 
-        SubtitleOptions.Add(new SubtitleTrackOption("off", "Off", []));
+        SubtitleOptions.Add(new SubtitleTrackOption("off", LocalizedStrings.Get("subtitle_off", "Off"), []));
     }
 
     public void SyncFromPreferences()
@@ -406,8 +430,17 @@ public sealed class CinemaStageViewModel : ObservableObject
         _services.CinemaPlayer.SetAudioFilterChain(
             AudioDspPresets.BuildFilterString(_services.Preferences.Current.AudioEQPreset, _services.Preferences.Current.AudioEQEnabled));
         _services.CinemaPlayer.SetAudioDelay(_services.Preferences.Current.AudioDelayMs / 1000.0);
+        NotifySubtitleStyleChanged();
+    }
+
+    public void NotifySubtitleStyleChanged()
+    {
+        OnPropertyChanged(nameof(SubtitleStyle));
         OnPropertyChanged(nameof(SubtitleFontSize));
         OnPropertyChanged(nameof(SecondarySubtitleFontSize));
+        OnPropertyChanged(nameof(HasStackedSecondarySubtitle));
+        OnPropertyChanged(nameof(HasTopAnchoredSecondarySubtitle));
+        OnPropertyChanged(nameof(HasBottomSubtitleBlock));
     }
 
     public bool LoadMedia(
@@ -826,7 +859,7 @@ public sealed class CinemaStageViewModel : ObservableObject
     private void ResetSubtitleOptions()
     {
         SubtitleOptions.Clear();
-        SubtitleOptions.Add(new SubtitleTrackOption("off", "Off", []));
+        SubtitleOptions.Add(new SubtitleTrackOption("off", LocalizedStrings.Get("subtitle_off", "Off"), []));
     }
 
     private void UpdateActiveSubtitles(double timeSeconds)

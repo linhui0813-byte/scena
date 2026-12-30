@@ -6,6 +6,15 @@
     xmlns:models="using:Scena.Windows.Models"
     xmlns:local="using:Scena.Windows.Views"
     Background="Transparent">
+    <Page.Resources>
+        <MenuFlyout x:Key="PodcastsOverflowMenuFlyout">
+            <MenuFlyoutItem x:Name="PodcastOverflowImportItem" Text="" Click="ImportOpmlButton_Click" />
+            <MenuFlyoutItem x:Name="PodcastOverflowExportItem" Text="" Click="ExportOpmlButton_Click" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="PodcastOverflowSearchItem" Text="" Click="SearchPodcastsButton_Click" />
+            <MenuFlyoutItem x:Name="PodcastOverflowRefreshItem" Text="" Click="RefreshButton_Click" />
+        </MenuFlyout>
+    </Page.Resources>
     <Grid RowDefinitions="Auto,Auto,*,Auto" Padding="{StaticResource ScenaPadPage}" RowSpacing="{StaticResource ScenaSpaceMd}">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
@@ -23,7 +32,11 @@
                         <Setter Target="EpisodesPaneBorder.(Grid.Row)" Value="1" />
                         <Setter Target="EpisodesPaneBorder.(Grid.Column)" Value="0" />
                         <Setter Target="FeedUrlBox.MinWidth" Value="120" />
-                        <Setter Target="PodcastSeekSlider.Width" Value="100" />
+                        <Setter Target="FeedUrlBox.MaxWidth" Value="170" />
+                        <Setter Target="PageSubtitleText.Visibility" Value="Collapsed" />
+                        <Setter Target="PodcastsSecondaryInlineActions.Visibility" Value="Collapsed" />
+                        <Setter Target="PodcastsOverflowButton.Visibility" Value="Visible" />
+                        <Setter Target="PodcastSeekSlider.Width" Value="90" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="PodcastsWideState">
@@ -37,6 +50,10 @@
                         <Setter Target="EpisodesRow.Height" Value="0" />
                         <Setter Target="EpisodesPaneBorder.(Grid.Row)" Value="0" />
                         <Setter Target="EpisodesPaneBorder.(Grid.Column)" Value="1" />
+                        <Setter Target="PageSubtitleText.Visibility" Value="Visible" />
+                        <Setter Target="PodcastsSecondaryInlineActions.Visibility" Value="Visible" />
+                        <Setter Target="PodcastsOverflowButton.Visibility" Value="Collapsed" />
+                        <Setter Target="PodcastSeekSlider.Width" Value="180" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="PodcastsExpandedState">
@@ -50,13 +67,17 @@
                         <Setter Target="EpisodesRow.Height" Value="0" />
                         <Setter Target="EpisodesPaneBorder.(Grid.Row)" Value="0" />
                         <Setter Target="EpisodesPaneBorder.(Grid.Column)" Value="1" />
+                        <Setter Target="PageSubtitleText.Visibility" Value="Visible" />
+                        <Setter Target="PodcastsSecondaryInlineActions.Visibility" Value="Visible" />
+                        <Setter Target="PodcastsOverflowButton.Visibility" Value="Collapsed" />
+                        <Setter Target="PodcastSeekSlider.Width" Value="180" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
         <!-- Header & Subscribe / OPML Actions -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
             <StackPanel Spacing="{StaticResource ScenaDimTwo}">
                 <TextBlock x:Name="PageTitleText" Text="" Style="{StaticResource TitleTextBlockStyle}" />
                 <TextBlock x:Name="PageSubtitleText"
@@ -88,36 +109,46 @@
                 <TextBlock x:Name="SubscribeLabel" Text="" />
             </Button>
 
-            <Button x:Name="ImportOpmlButton"
-                    Grid.Column="3"
-                    VerticalAlignment="Center"
-                    Click="ImportOpmlButton_Click"
-                    AutomationProperties.AutomationId="PodcastImportOpmlButton"
-                    AutomationProperties.Name="Import OPML">
-                <TextBlock x:Name="ImportLabel" Text="" />
-            </Button>
+            <StackPanel x:Name="PodcastsSecondaryInlineActions"
+                        Grid.Column="3"
+                        Orientation="Horizontal"
+                        Spacing="{StaticResource ScenaSpaceSm}"
+                        VerticalAlignment="Center">
+                <Button x:Name="ImportOpmlButton"
+                        Click="ImportOpmlButton_Click"
+                        AutomationProperties.AutomationId="PodcastImportOpmlButton"
+                        AutomationProperties.Name="Import OPML">
+                    <TextBlock x:Name="ImportLabel" Text="" />
+                </Button>
 
-            <Button x:Name="ExportOpmlButton"
+                <Button x:Name="ExportOpmlButton"
+                        Click="ExportOpmlButton_Click"
+                        AutomationProperties.AutomationId="PodcastExportOpmlButton"
+                        AutomationProperties.Name="Export OPML">
+                    <TextBlock x:Name="ExportLabel" Text="" />
+                </Button>
+
+                <Button x:Name="SearchPodcastsButton" Click="SearchPodcastsButton_Click" AutomationProperties.AutomationId="PodcastSearchButton" AutomationProperties.Name="Search iTunes podcasts">
+                    <FontIcon Glyph="&#xE721;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                </Button>
+
+                <Button x:Name="RefreshButton"
+                        Click="RefreshButton_Click"
+                        AutomationProperties.AutomationId="PodcastRefreshButton"
+                        AutomationProperties.Name="Refresh all feeds">
+                    <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                </Button>
+            </StackPanel>
+
+            <Button x:Name="PodcastsOverflowButton"
                     Grid.Column="4"
+                    Visibility="Collapsed"
                     VerticalAlignment="Center"
-                    Click="ExportOpmlButton_Click"
-                    AutomationProperties.AutomationId="PodcastExportOpmlButton"
-                    AutomationProperties.Name="Export OPML">
-                <TextBlock x:Name="ExportLabel" Text="" />
-            </Button>
-
-            <Button x:Name="SearchPodcastsButton" Grid.Column="5" VerticalAlignment="Center" Click="SearchPodcastsButton_Click" ToolTipService.ToolTip="Search iTunes Podcasts" AutomationProperties.AutomationId="PodcastSearchButton" AutomationProperties.Name="Search iTunes podcasts">
-                <FontIcon Glyph="&#xE721;" FontSize="{StaticResource ScenaDimGlyphMd}" />
-            </Button>
-
-            <Button x:Name="RefreshButton"
-                    Grid.Column="6"
-                    VerticalAlignment="Center"
-                    Click="RefreshButton_Click"
-                    ToolTipService.ToolTip="Refresh feeds (F5)"
-                    AutomationProperties.AutomationId="PodcastRefreshButton"
-                    AutomationProperties.Name="Refresh all feeds">
-                <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                    Padding="{StaticResource ScenaPadIconButton}"
+                    Flyout="{StaticResource PodcastsOverflowMenuFlyout}"
+                    AutomationProperties.AutomationId="PodcastOverflowButton"
+                    AutomationProperties.Name="More podcast actions">
+                <FontIcon Glyph="&#xE712;" FontSize="{StaticResource ScenaDimGlyphMd}" />
             </Button>
         </Grid>
 
@@ -343,14 +374,14 @@
                                MaxLines="1" />
                 </StackPanel>
 
-                <Button Grid.Column="1" Click="SkipBackButton_Click" Padding="{StaticResource ScenaPadIconButton}" ToolTipService.ToolTip="Back 15s" AutomationProperties.AutomationId="PodcastBack15Button" AutomationProperties.Name="Skip back 15 seconds">
-                    <TextBlock Text="-15s" Style="{StaticResource CaptionTextBlockStyle}" />
+                <Button Grid.Column="1" Click="SkipBackButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="PodcastBack15Button" AutomationProperties.Name="Skip back 15 seconds">
+                    <TextBlock x:Name="PodcastBack15Text" Text="-15s" Style="{StaticResource CaptionTextBlockStyle}" />
                 </Button>
                 <Button Grid.Column="2" Click="TogglePlayPauseButton_Click" Style="{StaticResource AccentButtonStyle}" Padding="{StaticResource ScenaPadButton}" AutomationProperties.AutomationId="PodcastPlayPauseButton" AutomationProperties.Name="Play or pause podcast">
                     <FontIcon Glyph="{x:Bind ViewModel.PlayPauseGlyph, Mode=OneWay}" FontSize="{StaticResource ScenaDimGlyphMd}" />
                 </Button>
-                <Button Grid.Column="3" Click="SkipForwardButton_Click" Padding="{StaticResource ScenaPadIconButton}" ToolTipService.ToolTip="Forward 30s" AutomationProperties.AutomationId="PodcastFwd30Button" AutomationProperties.Name="Skip forward 30 seconds">
-                    <TextBlock Text="+30s" Style="{StaticResource CaptionTextBlockStyle}" />
+                <Button Grid.Column="3" Click="SkipForwardButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="PodcastFwd30Button" AutomationProperties.Name="Skip forward 30 seconds">
+                    <TextBlock x:Name="PodcastFwd30Text" Text="+30s" Style="{StaticResource CaptionTextBlockStyle}" />
                 </Button>
 
                 <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}" VerticalAlignment="Center">

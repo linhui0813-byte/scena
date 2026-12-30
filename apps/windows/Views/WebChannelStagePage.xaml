@@ -15,36 +15,62 @@
     </Page.Resources>
 
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
-        <!-- Channel command toolbar -->
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="WebChannelNarrowState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SignOutButton.Visibility" Value="Collapsed" />
+                        <Setter Target="OpenExternalButton.Visibility" Value="Collapsed" />
+                        <Setter Target="IsolationBadgeTextBlock.Visibility" Value="Collapsed" />
+                        <Setter Target="RegionComboBox.MinWidth" Value="116" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WebChannelWideState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="960" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SignOutButton.Visibility" Value="Visible" />
+                        <Setter Target="OpenExternalButton.Visibility" Value="Visible" />
+                        <Setter Target="IsolationBadgeTextBlock.Visibility" Value="Visible" />
+                        <Setter Target="RegionComboBox.MinWidth" Value="156" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <!-- Slim single-strip channel command bar (40px) -->
         <Grid Grid.Row="0"
-              ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,28"
-              ColumnSpacing="{StaticResource ScenaDimSix}"
+              Height="40"
+              ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,24"
+              ColumnSpacing="{StaticResource ScenaSpaceXs}"
               Padding="{StaticResource ScenaPadToolbar}"
-              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              Background="Transparent"
+              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
               BorderThickness="0,0,0,1">
-            <Button x:Name="BackButton" Click="BackButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelBackButton" AutomationProperties.Name="Go back" ToolTipService.ToolTip="Back (Alt+Left)">
-                <FontIcon Glyph="&#xE72B;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            <Button x:Name="BackButton" Click="BackButton_Click" Padding="6,4" Background="Transparent" BorderThickness="0" AutomationProperties.AutomationId="ChannelBackButton" AutomationProperties.Name="Go back">
+                <FontIcon Glyph="&#xE72B;" FontSize="{StaticResource ScenaDimGlyphSm}" />
             </Button>
-            <Button x:Name="ForwardButton" Grid.Column="1" Click="ForwardButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelForwardButton" AutomationProperties.Name="Go forward" ToolTipService.ToolTip="Forward (Alt+Right)">
-                <FontIcon Glyph="&#xE72A;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            <Button x:Name="ForwardButton" Grid.Column="1" Click="ForwardButton_Click" Padding="6,4" Background="Transparent" BorderThickness="0" AutomationProperties.AutomationId="ChannelForwardButton" AutomationProperties.Name="Go forward">
+                <FontIcon Glyph="&#xE72A;" FontSize="{StaticResource ScenaDimGlyphSm}" />
             </Button>
-            <Button x:Name="ReloadButton" Grid.Column="2" Click="ReloadButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelReloadButton" AutomationProperties.Name="Reload page" ToolTipService.ToolTip="Reload (F5)">
-                <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            <Button x:Name="ReloadButton" Grid.Column="2" Click="ReloadButton_Click" Padding="6,4" Background="Transparent" BorderThickness="0" AutomationProperties.AutomationId="ChannelReloadButton" AutomationProperties.Name="Reload page">
+                <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource ScenaDimGlyphSm}" />
             </Button>
-            <Button x:Name="HomeButton" Grid.Column="3" Click="HomeButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelHomeButton" AutomationProperties.Name="Channel home" ToolTipService.ToolTip="Home">
-                <FontIcon Glyph="&#xE80F;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            <Button x:Name="HomeButton" Grid.Column="3" Click="HomeButton_Click" Padding="6,4" Background="Transparent" BorderThickness="0" AutomationProperties.AutomationId="ChannelHomeButton" AutomationProperties.Name="Channel home">
+                <FontIcon Glyph="&#xE80F;" FontSize="{StaticResource ScenaDimGlyphSm}" />
             </Button>
 
             <Border Grid.Column="4"
                     Padding="{StaticResource ScenaPadAddress}"
                     CornerRadius="{StaticResource ControlCornerRadius}"
                     Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
                     VerticalAlignment="Center">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
-                    <FontIcon Glyph="&#xE72E;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <FontIcon Glyph="&#xE72E;" FontSize="{StaticResource ScenaDimGlyphMicro}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock x:Name="AddressTextBlock"
                                Grid.Column="1"
                                Text=""
@@ -53,7 +79,7 @@
                                VerticalAlignment="Center" />
                     <TextBlock x:Name="IsolationBadgeTextBlock"
                                Grid.Column="2"
-                               Text="Shared Profile"
+                               Text=""
                                Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                VerticalAlignment="Center" />
@@ -78,7 +104,7 @@
 
             <ComboBox x:Name="RegionComboBox"
                       Grid.Column="6"
-                      MinWidth="{StaticResource ScenaDimRegionMinWidth}"
+                      MinWidth="156"
                       Visibility="Collapsed"
                       SelectionChanged="RegionComboBox_SelectionChanged"
                       AutomationProperties.AutomationId="ChannelRegionComboBox"
@@ -87,25 +113,40 @@
             <Button x:Name="SignOutButton"
                     Grid.Column="7"
                     Click="SignOutButton_Click"
-                    Padding="{StaticResource ScenaPadIconButton}"
+                    Padding="6,4"
+                    Background="Transparent"
+                    BorderThickness="0"
                     AutomationProperties.AutomationId="ChannelSignOutButton"
-                    AutomationProperties.Name="Sign out or clear channel session"
-                    ToolTipService.ToolTip="Sign out / Clear session for this channel">
-                <FontIcon Glyph="&#xE8F8;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                    AutomationProperties.Name="Sign out or clear channel session">
+                <FontIcon Glyph="&#xE8F8;" FontSize="{StaticResource ScenaDimGlyphSm}" />
             </Button>
 
-            <Button x:Name="OpenExternalButton" Grid.Column="8" Click="OpenExternalButton_Click" Padding="{StaticResource ScenaPadButton}" AutomationProperties.AutomationId="ChannelOpenExternalButton" AutomationProperties.Name="Open in browser" ToolTipService.ToolTip="Open current page in default browser">
-                <FontIcon Glyph="&#xE8A7;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            <Button x:Name="OpenExternalButton"
+                    Grid.Column="8"
+                    Click="OpenExternalButton_Click"
+                    Padding="6,4"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    AutomationProperties.AutomationId="ChannelOpenExternalButton"
+                    AutomationProperties.Name="Open in browser">
+                <FontIcon Glyph="&#xE8A7;" FontSize="{StaticResource ScenaDimGlyphSm}" />
             </Button>
 
-            <Button x:Name="MoreOptionsButton" Grid.Column="9" Padding="{StaticResource ScenaPadIconButton}" Flyout="{StaticResource ChannelMoreMenuFlyout}" AutomationProperties.AutomationId="ChannelMoreOptionsButton" AutomationProperties.Name="Channel options">
-                <FontIcon Glyph="&#xE712;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            <Button x:Name="MoreOptionsButton"
+                    Grid.Column="9"
+                    Padding="6,4"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Flyout="{StaticResource ChannelMoreMenuFlyout}"
+                    AutomationProperties.AutomationId="ChannelMoreOptionsButton"
+                    AutomationProperties.Name="Channel options">
+                <FontIcon Glyph="&#xE712;" FontSize="{StaticResource ScenaDimGlyphSm}" />
             </Button>
 
             <ProgressRing x:Name="LoadingRing"
                           Grid.Column="10"
-                          Width="{StaticResource ScenaDimRing}"
-                          Height="{StaticResource ScenaDimRing}"
+                          Width="16"
+                          Height="16"
                           IsActive="False"
                           Margin="{StaticResource ScenaMarginLeadingXs}" />
         </Grid>

@@ -26,7 +26,9 @@
     <Compile Include="..\Services\D3D11GpuRenderer.cs" Link="Services\D3D11GpuRenderer.cs" />
     <Compile Include="..\Services\MpvNative.cs" Link="Services\MpvNative.cs" />
     <Compile Include="..\Services\ChannelCatalogService.cs" Link="Services\ChannelCatalogService.cs" />
+    <Compile Include="..\Services\ChannelIconService.cs" Link="Services\ChannelIconService.cs" />
     <Compile Include="..\Services\ChannelsStateService.cs" Link="Services\ChannelsStateService.cs" />
+    <Compile Include="..\Services\LibraryGroupingHelper.cs" Link="Services\LibraryGroupingHelper.cs" />
     <Compile Include="..\Services\AudioDspPresets.cs" Link="Services\AudioDspPresets.cs" />
     <Compile Include="..\Services\ExternalStdioPluginService.cs" Link="Services\ExternalStdioPluginService.cs" />
     <Compile Include="..\Services\CliRunner.cs" Link="Services\CliRunner.cs" />

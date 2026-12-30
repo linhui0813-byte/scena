@@ -191,11 +191,42 @@
                                         Value="{x:Bind ViewModel.SubtitleFontSize, Mode=TwoWay}"
                                         AutomationProperties.AutomationId="SubFontSizeSlider" AutomationProperties.Name="Subtitle font size" />
                             </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="SubFontFamilyCard" Header="">
+                                <ComboBox x:Name="SubFontFamilyCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="SubFontFamilyCombo_SelectionChanged" AutomationProperties.AutomationId="SubFontFamilyCombo" AutomationProperties.Name="Subtitle font family">
+                                    <ComboBoxItem x:Name="SubFontSystemItem" Content="System" Tag="system" />
+                                    <ComboBoxItem Content="Microsoft YaHei UI" Tag="Microsoft YaHei UI" />
+                                    <ComboBoxItem Content="Segoe UI" Tag="Segoe UI" />
+                                    <ComboBoxItem Content="Consolas" Tag="Consolas" />
+                                </ComboBox>
+                            </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="SubFontWeightCard" Header="">
+                                <ComboBox x:Name="SubFontWeightCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="SubFontWeightCombo_SelectionChanged" AutomationProperties.AutomationId="SubFontWeightCombo" AutomationProperties.Name="Subtitle font weight">
+                                    <ComboBoxItem x:Name="SubWeightRegularItem" Content="" Tag="regular" />
+                                    <ComboBoxItem x:Name="SubWeightMediumItem" Content="" Tag="medium" />
+                                    <ComboBoxItem x:Name="SubWeightSemiboldItem" Content="" Tag="semibold" />
+                                    <ComboBoxItem x:Name="SubWeightBoldItem" Content="" Tag="bold" />
+                                </ComboBox>
+                            </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="SubTextColorCard" Header="">
+                                <ComboBox x:Name="SubTextColorCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="SubTextColorCombo_SelectionChanged" AutomationProperties.AutomationId="SubTextColorCombo" AutomationProperties.Name="Subtitle text color">
+                                    <ComboBoxItem x:Name="SubColorWhiteItem" Content="" Tag="white" />
+                                    <ComboBoxItem x:Name="SubColorYellowItem" Content="" Tag="yellow" />
+                                    <ComboBoxItem x:Name="SubColorCyanItem" Content="" Tag="cyan" />
+                                    <ComboBoxItem x:Name="SubColorGreenItem" Content="" Tag="green" />
+                                </ComboBox>
+                            </ctk:SettingsCard>
                             <ctk:SettingsCard x:Name="SubBackdropCard" Header="">
                                 <ComboBox x:Name="SubBackdropCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="SubBackdropCombo_SelectionChanged" AutomationProperties.AutomationId="SubBackdropCombo" AutomationProperties.Name="Subtitle backdrop style">
                                     <ComboBoxItem x:Name="SubShadowItem" Content="" Tag="cinemaShadow" />
                                     <ComboBoxItem x:Name="SubPillItem" Content="" Tag="translucentPill" />
                                     <ComboBoxItem x:Name="SubHighContrastItem" Content="" Tag="highContrastBox" />
+                                </ComboBox>
+                            </ctk:SettingsCard>
+                            <ctk:SettingsCard x:Name="SubPositionCard" Header="">
+                                <ComboBox x:Name="SubPositionCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="SubPositionCombo_SelectionChanged" AutomationProperties.AutomationId="SubPositionCombo" AutomationProperties.Name="Subtitle vertical position">
+                                    <ComboBoxItem x:Name="SubPosBottomItem" Content="" Tag="bottom" />
+                                    <ComboBoxItem x:Name="SubPosLowerItem" Content="" Tag="lower" />
+                                    <ComboBoxItem x:Name="SubPosTopItem" Content="" Tag="top" />
                                 </ComboBox>
                             </ctk:SettingsCard>
                             <ctk:SettingsCard x:Name="SubMarginCard" Header="">
@@ -276,15 +307,28 @@
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     BorderThickness="1">
                                 <StackPanel Spacing="{StaticResource ScenaDimSix}">
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
-                                        <StackPanel Spacing="{StaticResource ScenaDimTwo}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+                                        <Border Width="{StaticResource ScenaDimBrandBadgeSize}"
+                                                Height="{StaticResource ScenaDimBrandBadgeSize}"
+                                                CornerRadius="{StaticResource ScenaCornerIconBadge}"
+                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                                BorderThickness="1"
+                                                VerticalAlignment="Center">
+                                            <local:ChannelIconView Slug="{x:Bind Slug}"
+                                                                   FallbackGlyph="{x:Bind FallbackGlyph}"
+                                                                   IconSize="16"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="{StaticResource ScenaDimTwo}" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
                                                 <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                                 <TextBlock Text="{x:Bind OriginLabel}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
                                             </StackPanel>
                                             <TextBlock Text="{x:Bind Info.PluginId}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource ScenaDimTwo}" VerticalAlignment="Center">
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource ScenaDimTwo}" VerticalAlignment="Center">
                                             <Button Tag="{x:Bind}" Click="MoveChannelUpButton_Click" Padding="{StaticResource ScenaPadTiny}" Background="Transparent" BorderThickness="0" AutomationProperties.AutomationId="ChannelMoveUpButton" AutomationProperties.Name="{x:Bind MoveUpAutomationName}">
                                                 <FontIcon Glyph="&#xE70E;" FontSize="{StaticResource ScenaDimGlyphMicro}" />
                                             </Button>
@@ -292,15 +336,15 @@
                                                 <FontIcon Glyph="&#xE70D;" FontSize="{StaticResource ScenaDimGlyphMicro}" />
                                             </Button>
                                         </StackPanel>
-                                        <ToggleButton Grid.Column="2" IsChecked="{x:Bind IsPinned, Mode=TwoWay}" Padding="{StaticResource ScenaPadIconButton}" ToolTipService.ToolTip="Pin to sidebar" AutomationProperties.AutomationId="ChannelPinToggle" AutomationProperties.Name="{x:Bind PinAutomationName}">
+                                        <ToggleButton Grid.Column="3" IsChecked="{x:Bind IsPinned, Mode=TwoWay}" Padding="{StaticResource ScenaPadIconButton}" ToolTipService.ToolTip="{x:Bind PinAutomationName}" AutomationProperties.AutomationId="ChannelPinToggle" AutomationProperties.Name="{x:Bind PinAutomationName}">
                                             <FontIcon Glyph="&#xE718;" FontSize="{StaticResource ScenaDimGlyphSm}" />
                                         </ToggleButton>
-                                        <ToggleButton Grid.Column="3" IsChecked="{x:Bind IsSecret, Mode=TwoWay}" Padding="{StaticResource ScenaPadIconButton}" ToolTipService.ToolTip="Secret (Ctrl+Alt+Shift+H)" AutomationProperties.AutomationId="ChannelSecretToggle" AutomationProperties.Name="{x:Bind SecretAutomationName}">
+                                        <ToggleButton Grid.Column="4" IsChecked="{x:Bind IsSecret, Mode=TwoWay}" Padding="{StaticResource ScenaPadIconButton}" ToolTipService.ToolTip="{x:Bind SecretAutomationName}" AutomationProperties.AutomationId="ChannelSecretToggle" AutomationProperties.Name="{x:Bind SecretAutomationName}">
                                             <FontIcon Glyph="&#xE72E;" FontSize="{StaticResource ScenaDimGlyphSm}" />
                                         </ToggleButton>
-                                        <ToggleSwitch Grid.Column="4" IsOn="{x:Bind UseIsolatedProfile, Mode=TwoWay}" OnContent="{x:Bind ToggleIsoLabel}" OffContent="{x:Bind ToggleSsoLabel}" MinWidth="{StaticResource ScenaDimZero}" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind ProfileBadgeLabel, Mode=OneWay}" AutomationProperties.AutomationId="ChannelIsolateToggleSwitch" AutomationProperties.Name="{x:Bind IsolateAutomationName}" />
-                                        <ToggleSwitch Grid.Column="5" IsOn="{x:Bind IsEnabled, Mode=TwoWay}" OnContent="{x:Bind ToggleOnLabel}" OffContent="{x:Bind ToggleOffLabel}" MinWidth="{StaticResource ScenaDimZero}" VerticalAlignment="Center" AutomationProperties.AutomationId="ChannelToggleSwitch" AutomationProperties.Name="{x:Bind EnableAutomationName}" />
-                                        <Button Grid.Column="6" Tag="{x:Bind}" Click="RemoveCustomChannelButton_Click" Visibility="{x:Bind local:SettingsPage.BoolToVis(IsCustom)}" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="RemoveCustomChannelButton" AutomationProperties.Name="{x:Bind RemoveCustomAutomationName}">
+                                        <ToggleSwitch Grid.Column="5" IsOn="{x:Bind UseIsolatedProfile, Mode=TwoWay}" OnContent="{x:Bind ToggleIsoLabel}" OffContent="{x:Bind ToggleSsoLabel}" MinWidth="{StaticResource ScenaDimZero}" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind ProfileBadgeLabel, Mode=OneWay}" AutomationProperties.AutomationId="ChannelIsolateToggleSwitch" AutomationProperties.Name="{x:Bind IsolateAutomationName}" />
+                                        <ToggleSwitch Grid.Column="6" IsOn="{x:Bind IsEnabled, Mode=TwoWay}" OnContent="{x:Bind ToggleOnLabel}" OffContent="{x:Bind ToggleOffLabel}" MinWidth="{StaticResource ScenaDimZero}" VerticalAlignment="Center" AutomationProperties.AutomationId="ChannelToggleSwitch" AutomationProperties.Name="{x:Bind EnableAutomationName}" />
+                                        <Button Grid.Column="7" Tag="{x:Bind}" Click="RemoveCustomChannelButton_Click" Visibility="{x:Bind local:SettingsPage.BoolToVis(IsCustom)}" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="RemoveCustomChannelButton" AutomationProperties.Name="{x:Bind RemoveCustomAutomationName}">
                                             <FontIcon Glyph="&#xE74D;" FontSize="{StaticResource ScenaDimGlyphSm}" />
                                         </Button>
                                     </Grid>

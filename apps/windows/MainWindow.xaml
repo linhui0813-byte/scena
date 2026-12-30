@@ -3,6 +3,7 @@
     x:Class="Scena.Windows.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Scena.Windows.Views"
     Title="Scena">
     <Window.SystemBackdrop>
         <MicaBackdrop />
@@ -45,8 +46,11 @@
                             <TextBlock Text="{x:Bind ViewModel.ImdbPillText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="DoubanPillButton" Click="DoubanPillButton_Click" Visibility="{x:Bind BoolToVisibility(ViewModel.IsDoubanEnabled), Mode=OneWay}" Padding="{StaticResource ScenaPadPill}" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.AutomationId="TopBarDoubanPill" AutomationProperties.Name="Douban Ratings Enabled" ToolTipService.ToolTip="Optional Douban ratings enabled in Settings">
-                        <TextBlock x:Name="DoubanPillText" Text="" Style="{StaticResource CaptionTextBlockStyle}" />
+                    <Button x:Name="DoubanPillButton" Click="DoubanPillButton_Click" Visibility="{x:Bind BoolToVisibility(ViewModel.IsDoubanEnabled), Mode=OneWay}" Padding="{StaticResource ScenaPadPill}" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.AutomationId="TopBarDoubanPill" AutomationProperties.Name="Douban Ratings Enabled" ToolTipService.ToolTip="">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}" VerticalAlignment="Center">
+                            <views:ChannelIconView Slug="douban" IconSize="13" VerticalAlignment="Center" />
+                            <TextBlock x:Name="DoubanPillText" Text="" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
                 </StackPanel>
             </TitleBar.Content>

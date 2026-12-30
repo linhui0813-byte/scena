@@ -214,6 +214,9 @@ public sealed class AppServices : IDisposable
     public PodcastService Podcasts { get; }
     public VideoWallService VideoWall { get; }
 
+    public event EventHandler? PreferencesChanged;
+    public void NotifyPreferencesChanged() => PreferencesChanged?.Invoke(this, EventArgs.Empty);
+
     // App-lifetime Cinema playlist delegates wired when CinemaStageViewModel is active,
     // keeping playback sync & SMTC/tray controls intact even after navigating away.
     public Action? CinemaNextHandler { get; set; }

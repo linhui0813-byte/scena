@@ -180,9 +180,12 @@ public sealed class TrayIconService : IDisposable
             {
                 return;
             }
+            string statusPrefix = snapshot.IsPlaying
+                ? (LocalizedStrings.IsChinese ? "正在播放" : "Playing")
+                : (LocalizedStrings.IsChinese ? "已暂停" : "Paused");
             string tip = snapshot.SourceKind == PlaybackSourceKind.None
-                ? "Scena"
-                : $"{(snapshot.IsPlaying ? "Playing" : "Paused")}: {snapshot.Title}";
+                ? LocalizedStrings.Get("app_name", "Scena")
+                : $"{statusPrefix}: {snapshot.Title}";
             if (tip.Length > 120)
             {
                 tip = tip[..120];
@@ -243,13 +246,16 @@ public sealed class TrayIconService : IDisposable
         {
             var snap = _coordinator.Snapshot;
             bool hasSource = snap.SourceKind != PlaybackSourceKind.None;
-            string toggleLabel = snap.IsPlaying ? "Pause" : "Play";
+            bool zh = LocalizedStrings.IsChinese;
+            string toggleLabel = snap.IsPlaying
+                ? (zh ? "暂停" : "Pause")
+                : (zh ? "播放" : "Play");
             uint playFlags = MfString | (hasSource ? 0u : (MfGrayed | MfDisabled));
 
             AppendMenuW(menu, playFlags, CmdPlayPause, toggleLabel);
-            AppendMenuW(menu, MfString, CmdShowWindow, "Show Scena");
+            AppendMenuW(menu, MfString, CmdShowWindow, LocalizedStrings.Get("tray_showWindow", zh ? "显示 Scena" : "Show Scena"));
             AppendMenuW(menu, MfSeparator, 0, null);
-            AppendMenuW(menu, MfString, CmdQuit, "Quit");
+            AppendMenuW(menu, MfString, CmdQuit, LocalizedStrings.Get("tray_quitShort", zh ? "退出" : "Quit"));
 
             GetCursorPos(out var pt);
             SetForegroundWindow(_ownerHwnd);

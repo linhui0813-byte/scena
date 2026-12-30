@@ -79,8 +79,15 @@ public sealed class ChannelToggleRow : ObservableObject
     public ObservableCollection<ChannelExtraHostItem> ExtraHosts { get; } = [];
 
     public ChannelInfo Info { get; }
+    public string Slug => Info.Slug;
+    public string FallbackGlyph => Info.Glyph;
     public string Name => Info.Name;
-    public string CategoryLabel => Info.Section.ToString();
+    public string CategoryLabel => Info.Section switch
+    {
+        ChannelSection.Listening => LocalizedStrings.Get("nav_sectionAudio", "Listening"),
+        ChannelSection.Reading => LocalizedStrings.Get("nav_sectionReading", "Reading"),
+        _ => LocalizedStrings.Get("nav_sectionVideo", "Watching"),
+    };
     public string StoreUuidShort => Info.DataStoreUuid.Length >= 8 ? Info.DataStoreUuid[..8] : Info.DataStoreUuid;
     public string DrmLabel => Info.DrmProtected
         ? "PlayReady / Widevine DRM"
@@ -247,6 +254,9 @@ public sealed class SettingsViewModel : ObservableObject
     private string _audioEQPreset = Spina.Generated.SpinaDefaults.AudioEQPreset;
     private double _audioDelayMs;
     private double _subtitleFontSize = Spina.Generated.SpinaDefaults.SubtitleFontSize;
+    private string _subtitleFontFamily = Spina.Generated.SpinaDefaults.SubtitleFontFamily;
+    private string _subtitleFontWeight = Spina.Generated.SpinaDefaults.SubtitleFontWeight;
+    private string _subtitleTextColor = Spina.Generated.SpinaDefaults.SubtitleTextColor;
     private string _subtitleBackdropStyle = Spina.Generated.SpinaDefaults.SubtitleBackdropStyle;
     private string _subtitleVerticalPosition = Spina.Generated.SpinaDefaults.SubtitleVerticalPosition;
     private double _subtitleVerticalMarginPercent = Spina.Generated.SpinaDefaults.SubtitleVerticalMarginPercent;
@@ -602,6 +612,49 @@ public sealed class SettingsViewModel : ObservableObject
             if (!_services.Preferences.Update(p => p.SubtitleFontSize = clamped)) return;
             _subtitleFontSize = clamped;
             OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
+        }
+    }
+
+    public string SubtitleFontFamily
+    {
+        get => _subtitleFontFamily;
+        set
+        {
+            string normalized = string.IsNullOrWhiteSpace(value) ? "system" : value.Trim();
+            if (string.Equals(_subtitleFontFamily, normalized, StringComparison.Ordinal)) return;
+            if (!_services.Preferences.Update(p => p.SubtitleFontFamily = normalized)) return;
+            _subtitleFontFamily = normalized;
+            OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
+        }
+    }
+
+    public string SubtitleFontWeight
+    {
+        get => _subtitleFontWeight;
+        set
+        {
+            string normalized = string.IsNullOrWhiteSpace(value) ? "semibold" : value.Trim().ToLowerInvariant();
+            if (string.Equals(_subtitleFontWeight, normalized, StringComparison.OrdinalIgnoreCase)) return;
+            if (!_services.Preferences.Update(p => p.SubtitleFontWeight = normalized)) return;
+            _subtitleFontWeight = normalized;
+            OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
+        }
+    }
+
+    public string SubtitleTextColor
+    {
+        get => _subtitleTextColor;
+        set
+        {
+            string normalized = string.IsNullOrWhiteSpace(value) ? "white" : value.Trim().ToLowerInvariant();
+            if (string.Equals(_subtitleTextColor, normalized, StringComparison.OrdinalIgnoreCase)) return;
+            if (!_services.Preferences.Update(p => p.SubtitleTextColor = normalized)) return;
+            _subtitleTextColor = normalized;
+            OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
         }
     }
 
@@ -614,6 +667,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (!_services.Preferences.Update(p => p.SubtitleBackdropStyle = value)) return;
             _subtitleBackdropStyle = value;
             OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
         }
     }
 
@@ -626,6 +680,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (!_services.Preferences.Update(p => p.SubtitleVerticalPosition = value)) return;
             _subtitleVerticalPosition = value;
             OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
         }
     }
 
@@ -639,6 +694,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (!_services.Preferences.Update(p => p.SubtitleVerticalMarginPercent = clamped)) return;
             _subtitleVerticalMarginPercent = clamped;
             OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
         }
     }
 
@@ -651,6 +707,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (!_services.Preferences.Update(p => p.SecondarySubtitleTopAnchored = value)) return;
             _secondarySubtitleTopAnchored = value;
             OnPropertyChanged();
+            _services.NotifyPreferencesChanged();
         }
     }
 
@@ -847,6 +904,9 @@ public sealed class SettingsViewModel : ObservableObject
         _audioEQPreset = services.Preferences.Current.AudioEQPreset;
         _audioDelayMs = services.Preferences.Current.AudioDelayMs;
         _subtitleFontSize = services.Preferences.Current.SubtitleFontSize;
+        _subtitleFontFamily = services.Preferences.Current.SubtitleFontFamily;
+        _subtitleFontWeight = services.Preferences.Current.SubtitleFontWeight;
+        _subtitleTextColor = services.Preferences.Current.SubtitleTextColor;
         _subtitleBackdropStyle = services.Preferences.Current.SubtitleBackdropStyle;
         _subtitleVerticalPosition = services.Preferences.Current.SubtitleVerticalPosition;
         _subtitleVerticalMarginPercent = services.Preferences.Current.SubtitleVerticalMarginPercent;

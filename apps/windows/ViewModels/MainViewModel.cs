@@ -8,10 +8,10 @@ public sealed class MainViewModel : ObservableObject
 {
     private readonly AppServices _services;
     private bool _canGoBack;
-    private string _activeTitle = "Recently Enjoyed";
-    private string _activeSubtitle = "Unified History";
+    private string _activeTitle = LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed");
+    private string _activeSubtitle = LocalizedStrings.IsChinese ? "统一观看记录" : "Unified History";
     private string _imdbPillText = "IMDb";
-    private string _imdbPillTooltip = "IMDb local ratings index status";
+    private string _imdbPillTooltip = LocalizedStrings.Get("inspector_ratingsDownloadHint", "IMDb local ratings index status");
     private bool _isDoubanEnabled;
     private bool _isSecretRevealed;
     private string _bannerMessage = string.Empty;
@@ -88,12 +88,12 @@ public sealed class MainViewModel : ObservableObject
         if (status.Exists && status.RowCount > 0)
         {
             ImdbPillText = $"IMDb · {FormatCompactCount(status.RowCount)}";
-            ImdbPillTooltip = $"Local IMDb SQLite index loaded ({status.RowCount:N0} titles).";
+            ImdbPillTooltip = LocalizedStrings.Format("settings_ratingsImdbStatusReadyFormat", "Local IMDb SQLite index loaded ({0} titles).", status.RowCount.ToString("N0"));
         }
         else
         {
             ImdbPillText = "IMDb";
-            ImdbPillTooltip = "Local IMDb SQLite ratings index is not installed yet.";
+            ImdbPillTooltip = LocalizedStrings.Get("settings_ratingsImdbStatusMissing", "Local IMDb SQLite ratings index is not installed yet.");
         }
         IsDoubanEnabled = _services.Preferences.Current.DoubanEnabled;
     }

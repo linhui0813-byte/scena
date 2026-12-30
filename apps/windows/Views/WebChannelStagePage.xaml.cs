@@ -41,13 +41,20 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     {
         InitializeComponent();
         _channelWebView = ChannelWebView;
-        LegacyProfileInfoBar.Title = LocalizedStrings.Get("settings_sharedProfileTitle", "Shared SSO Profile");
-        RuntimeInfoBar.Title = LocalizedStrings.Get("webChannel_cefUnavailable", "WebView2 Runtime Required");
-        RecoveryInfoBar.Title = LocalizedStrings.Get("webChannel_cefProcessStopped", "Page Failed to Load");
-        BlockedHostInfoBar.Title = LocalizedStrings.Get("webChannel_allowHost", "Navigation Held by Channel Allowlist");
+        LegacyProfileInfoBar.Title = LocalizedStrings.Get("webChannel_profileSharedDefault", "Shared SSO Profile");
+        RuntimeInfoBar.Title = LocalizedStrings.Get("webChannel_webview2Required", "WebView2 Runtime Required");
+        RecoveryInfoBar.Title = LocalizedStrings.Get("webChannel_pageFailedTitle", "Page Failed to Load");
+        BlockedHostInfoBar.Title = LocalizedStrings.Get("webChannel_navHeldTitle", "Navigation Held by Channel Allowlist");
         AllowHostButton.Content = LocalizedStrings.Get("webChannel_allowHost", "Allow Host");
         OpenBlockedExternalButton.Content = LocalizedStrings.Get("webChannel_openInBrowser", "Open in Browser");
         RetryButton.Content = LocalizedStrings.Get("wall_tile_retry", "Retry");
+        ToolTipService.SetToolTip(BackButton, LocalizedStrings.Get("tray_backShortcut", "Back (Alt+Left)"));
+        ToolTipService.SetToolTip(ForwardButton, LocalizedStrings.Get("tray_forwardShortcut", "Forward (Alt+Right)"));
+        ToolTipService.SetToolTip(ReloadButton, LocalizedStrings.Get("tray_reloadShortcut", "Reload (F5)"));
+        ToolTipService.SetToolTip(HomeButton, LocalizedStrings.Get("webChannel_home", "Home"));
+        ToolTipService.SetToolTip(SignOutButton, LocalizedStrings.Get("webChannel_signOut", "Sign Out / Clear Session"));
+        ToolTipService.SetToolTip(OpenExternalButton, LocalizedStrings.Get("webChannel_openInBrowser", "Open in System Browser"));
+        ToolTipService.SetToolTip(MoreOptionsButton, LocalizedStrings.Get("webChannel_more", "Channel Actions"));
     }
 
     private WebView2 RecreateChannelWebView()
@@ -759,8 +766,10 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         OpenBlockedExternalButton.IsEnabled = isHttpsExternal;
 
         BlockedHostInfoBar.Message = isHttpsExternal
-            ? $"Host '{_pendingBlockedHost ?? url}' is outside {_channel?.Name}'s allowlist."
-            : (decision.Reason ?? $"Blocked navigation to {url}");
+            ? (LocalizedStrings.IsChinese
+                ? $"域名“{_pendingBlockedHost ?? url}”不在 {_channel?.Name} 的允许列表中。"
+                : $"Host '{_pendingBlockedHost ?? url}' is outside {_channel?.Name}'s allowlist.")
+            : (decision.Reason ?? LocalizedStrings.Format("webChannel_blockedPopupFormat", "Blocked navigation to {0}", url));
         BlockedHostInfoBar.IsOpen = true;
     }
 
@@ -790,8 +799,10 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         }
 
         ShowRecoveryBanner(
-            "Page Failed to Load",
-            $"Could not load {_channel?.Name ?? "channel"} ({args.WebErrorStatus}).",
+            LocalizedStrings.Get("webChannel_pageFailedTitle", "Page Failed to Load"),
+            LocalizedStrings.IsChinese
+                ? $"无法加载 {_channel?.Name ?? "频道"}（{args.WebErrorStatus}）。"
+                : $"Could not load {_channel?.Name ?? "channel"} ({args.WebErrorStatus}).",
             requiresReinit: false);
     }
 
@@ -1494,7 +1505,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             _onCrossPluginRoute = onCrossPluginRoute;
             _onClosed = onClosed;
 
-            Title = $"Sign In — {channel.Name}";
+            Title = LocalizedStrings.Format("webChannel_signInTitleFormat", "Sign In — {0}", channel.Name);
             _webView = new WebView2
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
