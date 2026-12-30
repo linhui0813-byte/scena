@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window
     private string? _pendingSecondarySubPath;
     private string? _pendingPodcastXmlPath;
     private bool _suppressNavSelection;
+    private bool _forceQuit;
     private SmtcService? _smtc;
     private TrayIconService? _trayIcon;
 
@@ -82,7 +83,19 @@ public sealed partial class MainWindow : Window
             DispatcherQueue,
             isDarkTheme: ResolveEffectiveIsDark(_services.Preferences.Current.Theme),
             onShowWindow: () => DispatcherQueue.TryEnqueue(RestoreWindowFromTray),
-            onQuit: () => DispatcherQueue.TryEnqueue(Close));
+            onQuit: () => DispatcherQueue.TryEnqueue(() =>
+            {
+                _forceQuit = true;
+                Close();
+            }));
+        AppWindow.Closing += (_, args) =>
+        {
+            if (!_forceQuit && _services.Preferences.Current.CloseToTray && _trayIcon?.IsRegistered == true)
+            {
+                args.Cancel = true;
+                ShowWindow(hwnd, 0); // SW_HIDE
+            }
+        };
         Closed += (_, _) =>
         {
             _smtc?.Dispose();

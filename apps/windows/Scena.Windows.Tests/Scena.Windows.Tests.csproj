@@ -26,6 +26,9 @@
     <Compile Include="..\Services\MpvNative.cs" Link="Services\MpvNative.cs" />
     <Compile Include="..\Services\ChannelCatalogService.cs" Link="Services\ChannelCatalogService.cs" />
     <Compile Include="..\Services\ChannelsStateService.cs" Link="Services\ChannelsStateService.cs" />
+    <Compile Include="..\Services\AudioDspPresets.cs" Link="Services\AudioDspPresets.cs" />
+    <Compile Include="..\Services\ExternalStdioPluginService.cs" Link="Services\ExternalStdioPluginService.cs" />
+    <Compile Include="..\Services\CliRunner.cs" Link="Services\CliRunner.cs" />
     <Compile Include="..\Services\AppStateServices.cs" Link="Services\AppStateServices.cs" />
     <Compile Include="..\Services\LocalizedStrings.cs" Link="Services\LocalizedStrings.cs" />
     <Compile Include="..\Services\DeepLinkRouter.cs" Link="Services\DeepLinkRouter.cs" />

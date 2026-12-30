@@ -13,6 +13,7 @@ public sealed class SmtcService : IDisposable
     private readonly PlaybackCoordinator _coordinator;
     private readonly DispatcherQueue? _dispatcherQueue;
     private SystemMediaTransportControls? _controls;
+    private string? _lastThumbnailUri;
     private bool _disposed;
 
     public bool IsActive => _controls is not null;
@@ -34,6 +35,7 @@ public sealed class SmtcService : IDisposable
                 _controls.IsPreviousEnabled = false;
                 _controls.PlaybackStatus = MediaPlaybackStatus.Stopped;
                 _controls.ButtonPressed += OnButtonPressed;
+                _controls.PlaybackPositionChangeRequested += OnSeekRequested;
                 _coordinator.StateChanged += OnPlaybackStateChanged;
                 ApplySnapshot(_coordinator.Snapshot);
             }
@@ -43,6 +45,28 @@ public sealed class SmtcService : IDisposable
             System.Diagnostics.Debug.WriteLine($"SMTC init skipped: {ex.Message}");
             _controls = null;
         }
+    }
+
+    private void OnSeekRequested(SystemMediaTransportControls sender, PlaybackPositionChangeRequestedEventArgs args)
+    {
+        double targetSeconds = args.RequestedPlaybackPosition.TotalSeconds;
+        if (!double.IsFinite(targetSeconds) || targetSeconds < 0) return;
+        void Dispatch()
+        {
+            switch (_coordinator.Snapshot.SourceKind)
+            {
+                case PlaybackSourceKind.Cinema:
+                    App.Services.CinemaPlayer.Seek(targetSeconds);
+                    break;
+                case PlaybackSourceKind.Podcast:
+                    App.Services.PodcastPlayer.Seek(targetSeconds);
+                    break;
+            }
+        }
+        if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
+            _dispatcherQueue.TryEnqueue(Dispatch);
+        else
+            Dispatch();
     }
 
     private void OnButtonPressed(SystemMediaTransportControls sender, SystemMediaTransportControlsButtonPressedEventArgs args)
@@ -128,8 +152,38 @@ public sealed class SmtcService : IDisposable
             else
             {
                 updater.ClearAll();
+                _lastThumbnailUri = null;
+            }
+
+            if (snapshot.SourceKind != PlaybackSourceKind.None
+                && !string.Equals(snapshot.ArtworkUri, _lastThumbnailUri, StringComparison.OrdinalIgnoreCase))
+            {
+                _lastThumbnailUri = snapshot.ArtworkUri;
+                if (!string.IsNullOrWhiteSpace(snapshot.ArtworkUri)
+                    && Uri.TryCreate(snapshot.ArtworkUri, UriKind.Absolute, out var artUri)
+                    && string.Equals(artUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                {
+                    updater.Thumbnail = global::Windows.Storage.Streams.RandomAccessStreamReference.CreateFromUri(artUri);
+                }
+                else
+                {
+                    updater.Thumbnail = null;
+                }
             }
             updater.Update();
+
+            if (snapshot.DurationSeconds > 0 && double.IsFinite(snapshot.DurationSeconds))
+            {
+                var timeline = new SystemMediaTransportControlsTimelineProperties
+                {
+                    StartTime = TimeSpan.Zero,
+                    MinSeekTime = TimeSpan.Zero,
+                    Position = TimeSpan.FromSeconds(Math.Clamp(snapshot.PositionSeconds, 0, snapshot.DurationSeconds)),
+                    EndTime = TimeSpan.FromSeconds(snapshot.DurationSeconds),
+                    MaxSeekTime = TimeSpan.FromSeconds(snapshot.DurationSeconds),
+                };
+                _controls.UpdateTimelineProperties(timeline);
+            }
         }
         catch
         {
@@ -148,6 +202,7 @@ public sealed class SmtcService : IDisposable
         if (_controls is not null)
         {
             _controls.ButtonPressed -= OnButtonPressed;
+            _controls.PlaybackPositionChangeRequested -= OnSeekRequested;
             _controls.IsEnabled = false;
             _controls = null;
         }

@@ -25,6 +25,9 @@ public sealed partial class App : Application
             WriteStartupError($"AppDomain unhandled: {args.ExceptionObject}");
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool AttachConsole(uint dwProcessId);
+
     private static void WriteStartupError(string text)
     {
         try
@@ -134,6 +137,17 @@ public sealed partial class App : Application
         {
             string[] rawArgs = Environment.GetCommandLineArgs();
             var cliArgs = rawArgs.Length > 1 ? rawArgs[1..] : [];
+            if (CliRunner.IsHeadlessCliInvocation(cliArgs))
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    _ = AttachConsole(unchecked((uint)-1));
+                }
+                int code = CliRunner.Execute(cliArgs, Console.Out, Console.Error);
+                Environment.ExitCode = code;
+                Exit();
+                return;
+            }
             if (ProtocolRegistration.HandleCliFlagIfPresent(cliArgs))
             {
                 Exit();

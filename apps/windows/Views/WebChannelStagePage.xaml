@@ -4,6 +4,16 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Background="Transparent">
+    <Page.Resources>
+        <MenuFlyout x:Key="ChannelMoreMenuFlyout" Opening="ChannelMenuFlyout_Opening">
+            <MenuFlyoutItem x:Name="MenuPinItem" Text="" Click="MenuPinItem_Click" />
+            <MenuFlyoutItem x:Name="MenuSecretItem" Text="" Click="MenuSecretItem_Click" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="MenuClearSessionItem" Text="" Click="SignOutButton_Click" />
+            <MenuFlyoutItem x:Name="MenuOpenExternalItem" Text="" Click="OpenExternalButton_Click" />
+        </MenuFlyout>
+    </Page.Resources>
+
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
         <!-- Channel command toolbar -->
         <Grid Grid.Row="0"
@@ -88,17 +98,8 @@
                 <FontIcon Glyph="&#xE8A7;" FontSize="{StaticResource ScenaDimGlyphMd}" />
             </Button>
 
-            <Button x:Name="MoreOptionsButton" Grid.Column="9" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelMoreOptionsButton" AutomationProperties.Name="Channel options">
+            <Button x:Name="MoreOptionsButton" Grid.Column="9" Padding="{StaticResource ScenaPadIconButton}" Flyout="{StaticResource ChannelMoreMenuFlyout}" AutomationProperties.AutomationId="ChannelMoreOptionsButton" AutomationProperties.Name="Channel options">
                 <FontIcon Glyph="&#xE712;" FontSize="{StaticResource ScenaDimGlyphMd}" />
-                <Button.Flyout>
-                    <MenuFlyout Opening="ChannelMenuFlyout_Opening">
-                        <MenuFlyoutItem x:Name="MenuPinItem" Text="" Click="MenuPinItem_Click" />
-                        <MenuFlyoutItem x:Name="MenuSecretItem" Text="" Click="MenuSecretItem_Click" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem x:Name="MenuClearSessionItem" Text="" Click="SignOutButton_Click" />
-                        <MenuFlyoutItem x:Name="MenuOpenExternalItem" Text="" Click="OpenExternalButton_Click" />
-                    </MenuFlyout>
-                </Button.Flyout>
             </Button>
 
             <ProgressRing x:Name="LoadingRing"

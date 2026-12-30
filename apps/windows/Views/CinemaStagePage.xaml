@@ -7,6 +7,45 @@
     xmlns:vm="using:Scena.Windows.ViewModels"
     Background="{ThemeResource ScenaCinemaSurfaceBrush}"
     PreviewKeyDown="CinemaPage_PreviewKeyDown">
+    <Page.Resources>
+        <MenuFlyout x:Key="ProControlsMenuFlyout" x:Name="ProControlsFlyout" Opening="ProControlsFlyout_Opening">
+            <MenuFlyoutSubItem x:Name="AudioDeviceSubMenu" Text="Output Device" />
+            <MenuFlyoutSubItem Text="Audio EQ">
+                <MenuFlyoutItem Text="Off (Flat)" Tag="off" Click="EqPresetMenuItem_Click" />
+                <MenuFlyoutItem Text="Dialogue / Voice" Tag="dialogue" Click="EqPresetMenuItem_Click" />
+                <MenuFlyoutItem Text="Bass Boost" Tag="bassBoost" Click="EqPresetMenuItem_Click" />
+                <MenuFlyoutItem Text="Cinema" Tag="cinema" Click="EqPresetMenuItem_Click" />
+                <MenuFlyoutItem Text="Music" Tag="music" Click="EqPresetMenuItem_Click" />
+                <MenuFlyoutItem Text="Late Night" Tag="lateNight" Click="EqPresetMenuItem_Click" />
+                <MenuFlyoutItem Text="Treble Lift" Tag="trebleLift" Click="EqPresetMenuItem_Click" />
+            </MenuFlyoutSubItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutSubItem Text="Sub 1 Offset">
+                <MenuFlyoutItem Text="-0.5s" Tag="-0.5" Click="Sub1OffsetItem_Click" />
+                <MenuFlyoutItem Text="Reset (0.0s)" Tag="0" Click="Sub1OffsetItem_Click" />
+                <MenuFlyoutItem Text="+0.5s" Tag="0.5" Click="Sub1OffsetItem_Click" />
+            </MenuFlyoutSubItem>
+            <MenuFlyoutSubItem Text="Sub 2 Offset">
+                <MenuFlyoutItem Text="-0.5s" Tag="-0.5" Click="Sub2OffsetItem_Click" />
+                <MenuFlyoutItem Text="Reset (0.0s)" Tag="0" Click="Sub2OffsetItem_Click" />
+                <MenuFlyoutItem Text="+0.5s" Tag="0.5" Click="Sub2OffsetItem_Click" />
+            </MenuFlyoutSubItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutSubItem Text="A–B Loop">
+                <MenuFlyoutItem Text="Set A (Now)" Click="AbLoopA_Click" />
+                <MenuFlyoutItem Text="Set B (Now)" Click="AbLoopB_Click" />
+                <MenuFlyoutItem Text="Clear Loop" Click="AbLoopClear_Click" />
+            </MenuFlyoutSubItem>
+            <MenuFlyoutSubItem x:Name="SleepTimerSubMenu" Text="Sleep Timer">
+                <MenuFlyoutItem Text="Off" Tag="0" Click="SleepTimerItem_Click" />
+                <MenuFlyoutItem Text="15 min" Tag="15" Click="SleepTimerItem_Click" />
+                <MenuFlyoutItem Text="30 min" Tag="30" Click="SleepTimerItem_Click" />
+                <MenuFlyoutItem Text="60 min" Tag="60" Click="SleepTimerItem_Click" />
+                <MenuFlyoutItem Text="End of Item" Tag="eof" Click="SleepTimerItem_Click" />
+            </MenuFlyoutSubItem>
+        </MenuFlyout>
+    </Page.Resources>
+
     <Grid x:Name="StageRoot"
           RowDefinitions="Auto,*,Auto"
           Background="{ThemeResource ScenaCinemaSurfaceBrush}">
@@ -152,46 +191,8 @@
                         <FontIcon Glyph="&#xE722;" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
                     </Button>
 
-                    <Button x:Name="ProControlsButton" Grid.Column="6" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="CinemaProControlsButton" AutomationProperties.Name="Audio, subtitle offset, A-B loop, and sleep timer">
+                    <Button x:Name="ProControlsButton" Grid.Column="6" Padding="{StaticResource ScenaPadIconButton}" Flyout="{StaticResource ProControlsMenuFlyout}" AutomationProperties.AutomationId="CinemaProControlsButton" AutomationProperties.Name="Audio, subtitle offset, A-B loop, and sleep timer">
                         <FontIcon Glyph="&#xE9E9;" FontSize="{StaticResource ScenaDimGlyphMd}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
-                        <Button.Flyout>
-                            <MenuFlyout x:Name="ProControlsFlyout" Opening="ProControlsFlyout_Opening">
-                                <MenuFlyoutSubItem x:Name="AudioDeviceSubMenu" Text="Output Device" />
-                                <MenuFlyoutSubItem Text="Audio EQ">
-                                    <MenuFlyoutItem Text="Off (Flat)" Tag="off" Click="EqPresetMenuItem_Click" />
-                                    <MenuFlyoutItem Text="Dialogue / Voice" Tag="dialogue" Click="EqPresetMenuItem_Click" />
-                                    <MenuFlyoutItem Text="Bass Boost" Tag="bassBoost" Click="EqPresetMenuItem_Click" />
-                                    <MenuFlyoutItem Text="Cinema" Tag="cinema" Click="EqPresetMenuItem_Click" />
-                                    <MenuFlyoutItem Text="Music" Tag="music" Click="EqPresetMenuItem_Click" />
-                                    <MenuFlyoutItem Text="Late Night" Tag="lateNight" Click="EqPresetMenuItem_Click" />
-                                    <MenuFlyoutItem Text="Treble Lift" Tag="trebleLift" Click="EqPresetMenuItem_Click" />
-                                </MenuFlyoutSubItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutSubItem Text="Sub 1 Offset">
-                                    <MenuFlyoutItem Text="-0.5s" Tag="-0.5" Click="Sub1OffsetItem_Click" />
-                                    <MenuFlyoutItem Text="Reset (0.0s)" Tag="0" Click="Sub1OffsetItem_Click" />
-                                    <MenuFlyoutItem Text="+0.5s" Tag="0.5" Click="Sub1OffsetItem_Click" />
-                                </MenuFlyoutSubItem>
-                                <MenuFlyoutSubItem Text="Sub 2 Offset">
-                                    <MenuFlyoutItem Text="-0.5s" Tag="-0.5" Click="Sub2OffsetItem_Click" />
-                                    <MenuFlyoutItem Text="Reset (0.0s)" Tag="0" Click="Sub2OffsetItem_Click" />
-                                    <MenuFlyoutItem Text="+0.5s" Tag="0.5" Click="Sub2OffsetItem_Click" />
-                                </MenuFlyoutSubItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutSubItem Text="A–B Loop">
-                                    <MenuFlyoutItem Text="Set A (Now)" Click="AbLoopA_Click" />
-                                    <MenuFlyoutItem Text="Set B (Now)" Click="AbLoopB_Click" />
-                                    <MenuFlyoutItem Text="Clear Loop" Click="AbLoopClear_Click" />
-                                </MenuFlyoutSubItem>
-                                <MenuFlyoutSubItem x:Name="SleepTimerSubMenu" Text="Sleep Timer">
-                                    <MenuFlyoutItem Text="Off" Tag="0" Click="SleepTimerItem_Click" />
-                                    <MenuFlyoutItem Text="15 min" Tag="15" Click="SleepTimerItem_Click" />
-                                    <MenuFlyoutItem Text="30 min" Tag="30" Click="SleepTimerItem_Click" />
-                                    <MenuFlyoutItem Text="60 min" Tag="60" Click="SleepTimerItem_Click" />
-                                    <MenuFlyoutItem Text="End of Item" Tag="eof" Click="SleepTimerItem_Click" />
-                                </MenuFlyoutSubItem>
-                            </MenuFlyout>
-                        </Button.Flyout>
                     </Button>
 
                     <Button x:Name="MiniPlayerButton" Grid.Column="7" Click="MiniPlayerButton_Click" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="CinemaMiniPlayerButton" AutomationProperties.Name="Toggle mini-player picture-in-picture" ToolTipService.ToolTip="Mini-Player (P)">
