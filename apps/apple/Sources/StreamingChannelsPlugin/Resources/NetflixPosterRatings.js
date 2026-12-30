@@ -20,7 +20,9 @@
   const hero = '[data-uia="billboard"]', preview = '.previewModal--wrapper';
   const surfaces = [cards, links, hero, preview].join(',');
   const idAttributes = ['data-title-id', 'data-video-id', 'data-videoid'];
-  const idSelector = idAttributes.map(name => '[' + name + ']').join(',');
+  // Autoplay mounts a <video data-videoid> after the banner is visible. That
+  // ID belongs to the preview clip and must never replace the title or a saved match.
+  const idSelector = ':is(' + idAttributes.map(name => '[' + name + ']').join(',') + '):not(video,audio,source,track)';
   const validID = value => /^\d{1,20}$/.test(value);
   const nodeID = node => idAttributes.map(name => node?.getAttribute(name)).find(validID);
   const own = '.scena-netflix-poster-wrap';

@@ -74,6 +74,18 @@ struct NetflixPosterMatcherTests {
         }
     }
 
+    @Test("A localized series without an ID needs one top-ranked series result, independent of the season year")
+    func localizedSeriesBanner() {
+        let query = NetflixPosterQuery(id: "", title: "进击的巨人", year: 2025, type: "tv")
+        let show = row("Attack on Titan", year: 2013, tv: true, id: "tt2560140")
+        let film = row("Attack on Titan Part 1", year: 2015)
+        let result = NetflixPosterMatcher.match([show, film], for: query, metadata: nil)
+        #expect(result?.candidate.id == show.id && result?.verified == false)
+        #expect(NetflixPosterMatcher.match([film, show], for: query, metadata: nil) == nil)
+        #expect(NetflixPosterMatcher.match([show, row("Another show", tv: true)], for: query, metadata: nil) == nil)
+        #expect(NetflixPosterMatcher.match([row("Unknown", tv: true, rank: 90000)], for: query, metadata: nil) == nil)
+    }
+
     @Test("A page for another title cannot lend a name or credits")
     func conflictingID() {
         let query = NetflixPosterQuery(id: "765", title: "海")

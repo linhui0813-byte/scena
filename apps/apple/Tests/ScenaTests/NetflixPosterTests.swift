@@ -27,6 +27,8 @@ private actor FixturePosters: NetflixPosterRatingProviding {
     func result(for query: NetflixPosterQuery, priority: Int) async -> NetflixPosterOutcome {
         queries.append(query)
         switch (query.id, query.title) {
+        case ("", "搏击俱乐部") where query.type == "movie" && query.year == 1999:
+            return .ready(.init(score: 8.8, votes: 2_698_062, verified: false, imdbID: "tt0137523"))
         case ("60031232", "神秘河"):
             return .ready(.init(score: 7.9, votes: 539611, verified: true, imdbID: "tt0327056"))
         case ("123", "Arrival"):
@@ -246,6 +248,37 @@ struct NetflixPosterTests {
         let queries = await resolver.queries
         #expect(queries.contains(.init(id: "", title: "神秘河流", year: 2003, type: "movie")))
         #expect(queries.contains(.init(id: "60031232", title: "神秘河", year: 2003, type: "movie")))
+    }
+
+    @Test("Autoplay video IDs cannot replace a featured movie or a real title link")
+    func billboardAutoplay() async throws {
+        let (view, _, resolver) = try await page("""
+            <section data-uia="billboard" aria-label="精选内容：《搏击俱乐部》">
+              <div data-uia="attributes-elements">电影 • 惊悚 • 1999 • 2小时 19分钟 • 16+</div>
+              <div data-uia="billboard-actions"><button>播放</button><button>详情</button></div>
+            </section>
+            <section data-uia="billboard" aria-label="Featured content: Arrival">
+              <video data-videoid="91000"></video>
+              <div data-uia="billboard-actions"><a href="/title/123">Details</a></div>
+            </section>
+            """)
+        let scores = """
+            badges.length === 2 && badge.dataset.imdbId === 'tt0137523' && badge.textContent.includes('8.8') &&
+            badges[1].dataset.imdbId === 'tt2543164'
+            """
+        try await wait(view, scores)
+        for change in [
+            "root.insertAdjacentHTML('afterbegin', '<video data-videoid=\"91001\"></video>')",
+            "root.querySelector('video').dataset.videoid = '91002'",
+            "root.querySelector('video').remove()"
+        ] {
+            _ = try await view.callAsyncJavaScript("const root = document.querySelector('section'); " + change,
+                                                  contentWorld: .page)
+            // Allow the mutation observer to process the trailer before checking for a second lookup.
+            try await Task.sleep(for: .milliseconds(150))
+            try await wait(view, scores)
+            #expect(await resolver.ids.sorted() == ["", "123"])
+        }
     }
 
     @Test("A late detail match repairs an ID-less banner through the local cache without a reload")

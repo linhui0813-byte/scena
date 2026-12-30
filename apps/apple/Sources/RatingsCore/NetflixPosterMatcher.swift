@@ -156,20 +156,31 @@ enum NetflixPosterMatcher {
             }
         }
         if confirmed.count == 1 { return NetflixPosterMatch(candidate: confirmed[0], verified: true) }
-        // Netflix can omit the title ID on a localized billboard. IMDb may answer
-        // its exact query in English. Reuse the toolbar's cross-script selection,
-        // but require a unique movie in the exact year and keep it provisional.
+        // Netflix can omit the title ID on a localized billboard. IMDb may
+        // answer its exact query in English. Keep these matches provisional.
         if confirmed.isEmpty, tentative.isEmpty, query.id.isEmpty, metadata == nil,
-           query.type == "movie", let year = query.year, searches.count == 1,
-           MediaIdentityNormalizer.containsCJK(query.title),
-           case .matched(let hit) = IMDbSuggestionClient.selectMatch(
-               candidates: candidates, title: query.title, originalTitle: nil, year: year, mediaType: .movie
-           ), hit.year == year, byID[hit.id]?.count == 1,
+           searches.count == 1, MediaIdentityNormalizer.containsCJK(query.title),
+           let hit = localizedBillboard(query, candidates), byID[hit.id]?.count == 1,
            !key(hit.title).isEmpty, !MediaIdentityNormalizer.containsCJK(hit.title) {
             return NetflixPosterMatch(candidate: hit, verified: false)
         }
         guard confirmed.isEmpty, tentative.count == 1, let rank = tentative.first?.rank,
               (1...IMDbSuggestionClient.uniqueNoYearMaxRank).contains(rank) else { return nil }
         return NetflixPosterMatch(candidate: tentative[0], verified: false)
+    }
+
+    private static func localizedBillboard(_ query: NetflixPosterQuery,
+                                           _ candidates: [IMDbSuggestionCandidate]) -> IMDbSuggestionCandidate? {
+        if query.type == "movie", let year = query.year,
+           case .matched(let hit) = IMDbSuggestionClient.selectMatch(
+               candidates: candidates, title: query.title, originalTitle: nil, year: year, mediaType: .movie
+           ), hit.year == year { return hit }
+        // Series banners often show the latest season's year. Require the top
+        // suggestion to be the only series and meet the normal no-year rank limit.
+        guard query.type == "tv", !query.episode, let first = candidates.first,
+              MediaIdentityNormalizer.isValidIMDbID(first.id),
+              let rank = first.rank, (1...IMDbSuggestionClient.uniqueNoYearMaxRank).contains(rank) else { return nil }
+        let shows = candidates.filter { ["tvseries", "tvminiseries"].contains($0.qid?.lowercased() ?? "") }
+        return shows.count == 1 && shows[0].id == first.id ? first : nil
     }
 }
