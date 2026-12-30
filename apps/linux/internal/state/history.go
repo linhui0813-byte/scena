@@ -193,7 +193,15 @@ func (s *WatchHistoryStore) Record(entry coreabi.WatchHistoryEntry) error {
 	if idx >= 0 {
 		existing := s.doc.Entries[idx]
 		entry.PlayCount = existing.PlayCount + 1
-		if entry.ArtworkPathOrURL == nil {
+		if s.kernel != nil {
+			exArt, exProv, exAsp := derefStr(existing.ArtworkPathOrURL), derefStr(existing.CoverProvenance), derefStr(existing.CoverAspect)
+			inArt, inProv, inAsp := derefStr(entry.ArtworkPathOrURL), derefStr(entry.CoverProvenance), derefStr(entry.CoverAspect)
+			if merged, err := s.kernel.MergeCover(exArt, exProv, exAsp, inArt, inProv, inAsp); err == nil {
+				entry.ArtworkPathOrURL = merged.ArtworkPathOrURL
+				entry.CoverProvenance = merged.CoverProvenance
+				entry.CoverAspect = merged.CoverAspect
+			}
+		} else if entry.ArtworkPathOrURL == nil {
 			entry.ArtworkPathOrURL = existing.ArtworkPathOrURL
 		}
 		if entry.IMDbRating == nil {
@@ -321,6 +329,13 @@ func (s *WatchHistoryStore) saveLocked() error {
 		return writeJSONAtomic(s.path, s.doc)
 	}
 	return s.kernel.SaveWatchHistoryAtomic(s.path, s.doc)
+}
+
+func derefStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 // EntryCategory classifies a watch history item for Recently Enjoyed filter chips.

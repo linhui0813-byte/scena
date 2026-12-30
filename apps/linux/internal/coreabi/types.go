@@ -277,3 +277,131 @@ type IsPathHiddenResult struct {
 	Hidden        bool    `json:"hidden"`
 	MatchedFolder *string `json:"matchedFolder,omitempty"`
 }
+
+// ChannelsState mirrors Rust core channels_state::ChannelsState.
+type ChannelsState struct {
+	SchemaVersion            int                    `json:"schemaVersion"`
+	MasterEnabled            bool                   `json:"masterEnabled"`
+	EnabledIDs               []string               `json:"enabledIds"`
+	DisabledIDs              []string               `json:"disabledIds"`
+	SecretIDs                []string               `json:"secretIds"`
+	PinnedIDs                []string               `json:"pinnedIds"`
+	ChannelOrder             []string               `json:"channelOrder"`
+	ExtraAllowedHosts        map[string][]string    `json:"extraAllowedHosts"`
+	CustomChannels           []WebChannelDescriptor `json:"customChannels"`
+	MigratedFromPluginsState bool                   `json:"migratedFromPluginsState"`
+}
+
+// ChannelsStateDelta mirrors Rust core channels_state::ChannelsStateDelta.
+type ChannelsStateDelta struct {
+	MasterEnabled            *bool                  `json:"masterEnabled,omitempty"`
+	EnableIDs                []string               `json:"enableIds,omitempty"`
+	DisableIDs               []string               `json:"disableIds,omitempty"`
+	AddSecretIDs             []string               `json:"addSecretIds,omitempty"`
+	RemoveSecretIDs          []string               `json:"removeSecretIds,omitempty"`
+	PinIDs                   []string               `json:"pinIds,omitempty"`
+	UnpinIDs                 []string               `json:"unpinIds,omitempty"`
+	PinnedIDs                []string               `json:"pinnedIds,omitempty"`
+	ChannelOrder             []string               `json:"channelOrder,omitempty"`
+	RemoveChannelIDs         []string               `json:"removeChannelIds,omitempty"`
+	AddExtraAllowedHosts     map[string][]string    `json:"addExtraAllowedHosts,omitempty"`
+	RemoveExtraAllowedHosts  map[string][]string    `json:"removeExtraAllowedHosts,omitempty"`
+	UpsertCustomChannels     []WebChannelDescriptor `json:"upsertCustomChannels,omitempty"`
+	RemoveCustomChannelIDs   []string               `json:"removeCustomChannelIds,omitempty"`
+	MigratedFromPluginsState *bool                  `json:"migratedFromPluginsState,omitempty"`
+}
+
+// ChannelsStateLoadResult mirrors channels_state.load output.
+type ChannelsStateLoadResult struct {
+	Exists                  bool          `json:"exists"`
+	Corrupt                 bool          `json:"corrupt"`
+	UnsupportedFutureSchema bool          `json:"unsupportedFutureSchema"`
+	MigratedNow             bool          `json:"migratedNow"`
+	BackupSucceeded         *bool         `json:"backupSucceeded,omitempty"`
+	BackupPath              *string       `json:"backupPath,omitempty"`
+	Error                   *string       `json:"error,omitempty"`
+	State                   ChannelsState `json:"state"`
+}
+
+// EffectiveChannelResult mirrors channels_state.effective_enabled output.
+type EffectiveChannelResult struct {
+	ChannelID     string `json:"channelId"`
+	MasterEnabled bool   `json:"masterEnabled"`
+	IsDisabled    bool   `json:"isDisabled"`
+	IsSecret      bool   `json:"isSecret"`
+	IsPinned      bool   `json:"isPinned"`
+	Enabled       bool   `json:"enabled"`
+	Visible       bool   `json:"visible"`
+}
+
+// MergeCoverResult mirrors watch_history.merge_cover output.
+type MergeCoverResult struct {
+	Accepted         bool    `json:"accepted"`
+	ArtworkPathOrURL *string `json:"artworkPathOrUrl,omitempty"`
+	CoverProvenance  *string `json:"coverProvenance,omitempty"`
+	CoverAspect      *string `json:"coverAspect,omitempty"`
+	ExistingRank     int     `json:"existingRank"`
+	IncomingRank     int     `json:"incomingRank"`
+}
+
+// IMDbImportResult mirrors ratings_imdb.import_gzip output.
+type IMDbImportResult struct {
+	RowCount        int64  `json:"rowCount"`
+	OutputPath      string `json:"outputPath"`
+	BytesCompressed int64  `json:"bytesCompressed"`
+	BytesInflated   int64  `json:"bytesInflated"`
+}
+
+// RatingsCacheOpenResult mirrors ratings_cache.open output (outer envelope carries ok=true).
+type RatingsCacheOpenResult struct {
+	HandleID             *string `json:"handleId,omitempty"`
+	ReadOnlyNewerSchema  bool    `json:"readOnlyNewerSchema"`
+	LastError            *string `json:"lastError,omitempty"`
+	RecoveredFromCorrupt bool    `json:"recoveredFromCorrupt"`
+}
+
+// RatingsPin mirrors ratings_cache user pin rows.
+type RatingsPin struct {
+	SubjectKey    string   `json:"subjectKey"`
+	IMDbID        *string  `json:"imdbId,omitempty"`
+	TMDBID        *int64   `json:"tmdbId,omitempty"`
+	TMDBType      *string  `json:"tmdbType,omitempty"`
+	DoubanID      *string  `json:"doubanId,omitempty"`
+	DoubanScore   *float64 `json:"doubanScore,omitempty"`
+	DoubanVotes   *int64   `json:"doubanVotes,omitempty"`
+	LockedAtEpoch int64    `json:"lockedAtEpoch"`
+}
+
+// RatingsIDMapEntry mirrors ratings_cache id_map rows.
+type RatingsIDMapEntry struct {
+	NormKey        string  `json:"normKey"`
+	IMDbID         *string `json:"imdbId,omitempty"`
+	TMDBID         *int64  `json:"tmdbId,omitempty"`
+	Source         string  `json:"source"`
+	Confidence     float64 `json:"confidence"`
+	FetchedAtEpoch int64   `json:"fetchedAtEpoch"`
+	ExpiresAtEpoch int64   `json:"expiresAtEpoch"`
+	PosterURL      *string `json:"posterUrl,omitempty"`
+}
+
+// RatingsDoubanEntry mirrors ratings_cache douban_cache rows.
+type RatingsDoubanEntry struct {
+	NormKey        string   `json:"normKey"`
+	DoubanID       *string  `json:"doubanId,omitempty"`
+	Title          *string  `json:"title,omitempty"`
+	Rating         *float64 `json:"rating,omitempty"`
+	Votes          *int64   `json:"votes,omitempty"`
+	Source         string   `json:"source"`
+	Status         string   `json:"status"`
+	FetchedAtEpoch int64    `json:"fetchedAtEpoch"`
+	ExpiresAtEpoch int64    `json:"expiresAtEpoch"`
+}
+
+// RatingsClearExpiredResult mirrors ratings_cache.clear_expired output.
+type RatingsClearExpiredResult struct {
+	Deleted struct {
+		IDMap       int64 `json:"idMap"`
+		DoubanCache int64 `json:"doubanCache"`
+		TMDBCache   int64 `json:"tmdbCache"`
+	} `json:"deleted"`
+}

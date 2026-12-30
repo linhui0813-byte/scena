@@ -12,6 +12,7 @@ import (
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 	"github.com/xiaolai/scena/apps/linux/assets"
+	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
 // SNICallbacks connects StatusNotifierItem tray actions to the shell window.
@@ -92,10 +93,10 @@ func (m dbusMenu) GetLayout(parentID, _ int32, _ []string) (uint32, menuLayout, 
 			"children-display": dbus.MakeVariant("submenu"),
 		},
 		Children: []dbus.Variant{
-			dbus.MakeVariant(menuLayout{ID: 1, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Show Scena")}}),
-			dbus.MakeVariant(menuLayout{ID: 2, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Play / Pause")}}),
+			dbus.MakeVariant(menuLayout{ID: 1, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.openScena", "Show Scena"))}}),
+			dbus.MakeVariant(menuLayout{ID: 2, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("action.play", "Play") + " / " + state.Tr("action.pause", "Pause"))}}),
 			dbus.MakeVariant(menuLayout{ID: 3, Props: map[string]dbus.Variant{"type": dbus.MakeVariant("separator")}}),
-			dbus.MakeVariant(menuLayout{ID: 4, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Quit Scena")}}),
+			dbus.MakeVariant(menuLayout{ID: 4, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.quit", "Quit Scena"))}}),
 		},
 	}
 	return 1, root, nil
@@ -242,7 +243,7 @@ func StartSNI(cb SNICallbacks) (*SNIService, error) {
 			"IconPixmap": {Value: iconPixmap, Writable: false, Emit: prop.EmitTrue},
 			"Menu":       {Value: menuPath, Writable: false, Emit: prop.EmitTrue},
 			"ItemIsMenu": {Value: false, Writable: false, Emit: prop.EmitTrue},
-			"ToolTip":    {Value: sniTooltip{IconName: iconName, IconPixmap: iconPixmap, Title: "Scena", Description: "Media Theater"}, Writable: false, Emit: prop.EmitTrue},
+			"ToolTip":    {Value: sniTooltip{IconName: iconName, IconPixmap: iconPixmap, Title: state.Tr("app.name", "Scena"), Description: state.Tr("app.tagline", "Media Theater")}, Writable: false, Emit: prop.EmitTrue},
 		},
 	})
 	if err != nil {

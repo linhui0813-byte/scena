@@ -544,6 +544,241 @@ func (k *Kernel) LookupIMDbRating(dbPath, tconst string) (IMDbLookupResult, erro
 	return resp, err
 }
 
+func (k *Kernel) ImportIMDbGzip(gzPath, outputPath string, minRows int) (IMDbImportResult, error) {
+	payload := map[string]any{
+		"gzPath":     gzPath,
+		"outputPath": outputPath,
+	}
+	if minRows > 0 {
+		payload["minRows"] = minRows
+	}
+	var resp IMDbImportResult
+	err := k.Dispatch("ratings_imdb.import_gzip", payload, &resp)
+	return resp, err
+}
+
+// Watch history provenance & cover merge ops.
+
+func (k *Kernel) ProvenanceRank(provenance, artworkPathOrURL string, isIncoming bool) (int, error) {
+	var resp struct {
+		Rank int `json:"rank"`
+	}
+	err := k.Dispatch("watch_history.provenance_rank", map[string]any{
+		"provenance":       emptyToNil(provenance),
+		"artworkPathOrURL": emptyToNil(artworkPathOrURL),
+		"isIncoming":       isIncoming,
+	}, &resp)
+	return resp.Rank, err
+}
+
+func (k *Kernel) MergeCover(existingArt, existingProv, existingAsp, incomingArt, incomingProv, incomingAsp string) (MergeCoverResult, error) {
+	var resp MergeCoverResult
+	err := k.Dispatch("watch_history.merge_cover", map[string]any{
+		"existingArtwork":    emptyToNil(existingArt),
+		"existingProvenance": emptyToNil(existingProv),
+		"existingAspect":     emptyToNil(existingAsp),
+		"incomingArtwork":    emptyToNil(incomingArt),
+		"incomingProvenance": emptyToNil(incomingProv),
+		"incomingAspect":     emptyToNil(incomingAsp),
+	}, &resp)
+	return resp, err
+}
+
+// Shared channels-state.json ops (5 ops).
+
+func (k *Kernel) LoadChannelsState(filePath, legacyPath string, knownIDs []string, autoMigrate bool) (ChannelsStateLoadResult, error) {
+	var resp ChannelsStateLoadResult
+	err := k.Dispatch("channels_state.load", map[string]any{
+		"filePath":                filePath,
+		"legacyPluginsStatePath":  emptyToNil(legacyPath),
+		"knownChannelIds":         knownIDs,
+		"autoMigrate":             autoMigrate,
+	}, &resp)
+	return resp, err
+}
+
+func (k *Kernel) SaveChannelsStateAtomic(filePath string, state ChannelsState, allowReplaceCorrupt bool) error {
+	var resp struct {
+		Saved bool `json:"saved"`
+	}
+	return k.Dispatch("channels_state.save_atomic", map[string]any{
+		"filePath":            filePath,
+		"state":               state,
+		"allowReplaceCorrupt": allowReplaceCorrupt,
+	}, &resp)
+}
+
+func (k *Kernel) MergeChannelsStateDelta(state ChannelsState, delta ChannelsStateDelta) (ChannelsState, bool, error) {
+	var resp struct {
+		State   ChannelsState `json:"state"`
+		Changed bool          `json:"changed"`
+	}
+	err := k.Dispatch("channels_state.merge_delta", map[string]any{
+		"state": state,
+		"delta": delta,
+	}, &resp)
+	return resp.State, resp.Changed, err
+}
+
+func (k *Kernel) ValidateChannelDescriptorForState(desc WebChannelDescriptor, existingIDs, existingStoreIDs, reservedPluginIDs []string) (WebChannelDescriptor, error) {
+	var resp struct {
+		Valid      bool                 `json:"valid"`
+		Descriptor WebChannelDescriptor `json:"descriptor"`
+	}
+	err := k.Dispatch("channels_state.validate_descriptor", map[string]any{
+		"descriptor":        desc,
+		"existingIds":       existingIDs,
+		"existingStoreIds":  existingStoreIDs,
+		"reservedPluginIds": reservedPluginIDs,
+	}, &resp)
+	return resp.Descriptor, err
+}
+
+func (k *Kernel) EffectiveChannelEnabled(state ChannelsState, channelID string, isSecretRevealed bool, knownIDs []string) (EffectiveChannelResult, error) {
+	var resp EffectiveChannelResult
+	err := k.Dispatch("channels_state.effective_enabled", map[string]any{
+		"state":            state,
+		"channelId":        channelID,
+		"isSecretRevealed": isSecretRevealed,
+		"knownChannelIds":  knownIDs,
+	}, &resp)
+	return resp, err
+}
+
+// Ratings cache SQLite ops (ratings_cache.*).
+
+func (k *Kernel) OpenRatingsCache(dbPath string) (RatingsCacheOpenResult, error) {
+	var resp RatingsCacheOpenResult
+	err := k.Dispatch("ratings_cache.open", map[string]any{"dbPath": dbPath}, &resp)
+	return resp, err
+}
+
+func (k *Kernel) CloseRatingsCache(handleID string) error {
+	return k.Dispatch("ratings_cache.close", map[string]any{"handleId": handleID}, nil)
+}
+
+func (k *Kernel) GetRatingsIDMap(handleID, normKey string) (*RatingsIDMapEntry, error) {
+	var resp struct {
+		Entry *RatingsIDMapEntry `json:"entry"`
+	}
+	err := k.Dispatch("ratings_cache.get_id_map", map[string]any{
+		"handleId": handleID,
+		"normKey":  normKey,
+	}, &resp)
+	return resp.Entry, err
+}
+
+func (k *Kernel) PutRatingsIDMap(handleID string, entry RatingsIDMapEntry) error {
+	return k.Dispatch("ratings_cache.put_id_map", map[string]any{
+		"handleId":       handleID,
+		"normKey":        entry.NormKey,
+		"imdbId":         entry.IMDbID,
+		"tmdbId":         entry.TMDBID,
+		"source":         entry.Source,
+		"confidence":     entry.Confidence,
+		"fetchedAtEpoch": entry.FetchedAtEpoch,
+		"expiresAtEpoch": entry.ExpiresAtEpoch,
+		"posterUrl":      entry.PosterURL,
+	}, nil)
+}
+
+func (k *Kernel) GetRatingsTMDB(handleID, cacheKey string) (*string, error) {
+	var resp struct {
+		PayloadJSON *string `json:"payloadJson"`
+	}
+	err := k.Dispatch("ratings_cache.get_tmdb", map[string]any{
+		"handleId": handleID,
+		"cacheKey": cacheKey,
+	}, &resp)
+	return resp.PayloadJSON, err
+}
+
+func (k *Kernel) PutRatingsTMDB(handleID, cacheKey, payloadJSON string, fetchedAt, expiresAt int64) error {
+	return k.Dispatch("ratings_cache.put_tmdb", map[string]any{
+		"handleId":       handleID,
+		"cacheKey":       cacheKey,
+		"payloadJson":    payloadJSON,
+		"fetchedAtEpoch": fetchedAt,
+		"expiresAtEpoch": expiresAt,
+	}, nil)
+}
+
+func (k *Kernel) GetRatingsDouban(handleID, normKey string) (*RatingsDoubanEntry, error) {
+	var resp struct {
+		Entry *RatingsDoubanEntry `json:"entry"`
+	}
+	err := k.Dispatch("ratings_cache.get_douban", map[string]any{
+		"handleId": handleID,
+		"normKey":  normKey,
+	}, &resp)
+	return resp.Entry, err
+}
+
+func (k *Kernel) PutRatingsDouban(handleID string, entry RatingsDoubanEntry) error {
+	return k.Dispatch("ratings_cache.put_douban", map[string]any{
+		"handleId":       handleID,
+		"normKey":        entry.NormKey,
+		"doubanId":       entry.DoubanID,
+		"title":          entry.Title,
+		"rating":         entry.Rating,
+		"votes":          entry.Votes,
+		"source":         entry.Source,
+		"status":         entry.Status,
+		"fetchedAtEpoch": entry.FetchedAtEpoch,
+		"expiresAtEpoch": entry.ExpiresAtEpoch,
+	}, nil)
+}
+
+func (k *Kernel) GetRatingsPin(handleID, subjectKey string) (*RatingsPin, error) {
+	var resp struct {
+		Pin *RatingsPin `json:"pin"`
+	}
+	err := k.Dispatch("ratings_cache.get_pin", map[string]any{
+		"handleId":   handleID,
+		"subjectKey": subjectKey,
+	}, &resp)
+	return resp.Pin, err
+}
+
+func (k *Kernel) PutRatingsPin(handleID string, pin RatingsPin) error {
+	return k.Dispatch("ratings_cache.put_pin", map[string]any{
+		"handleId":      handleID,
+		"subjectKey":    pin.SubjectKey,
+		"imdbId":        pin.IMDbID,
+		"tmdbId":        pin.TMDBID,
+		"tmdbType":      pin.TMDBType,
+		"doubanId":      pin.DoubanID,
+		"doubanScore":   pin.DoubanScore,
+		"doubanVotes":   pin.DoubanVotes,
+		"lockedAtEpoch": pin.LockedAtEpoch,
+	}, nil)
+}
+
+func (k *Kernel) DeleteRatingsPin(handleID, subjectKey string) error {
+	return k.Dispatch("ratings_cache.delete_pin", map[string]any{
+		"handleId":   handleID,
+		"subjectKey": subjectKey,
+	}, nil)
+}
+
+func (k *Kernel) ListRatingsPins(handleID string) ([]RatingsPin, error) {
+	var resp struct {
+		Pins []RatingsPin `json:"pins"`
+	}
+	err := k.Dispatch("ratings_cache.list_pins", map[string]any{"handleId": handleID}, &resp)
+	return resp.Pins, err
+}
+
+func (k *Kernel) ClearExpiredRatingsCache(handleID string) (RatingsClearExpiredResult, error) {
+	var resp RatingsClearExpiredResult
+	err := k.Dispatch("ratings_cache.clear_expired", map[string]any{"handleId": handleID}, &resp)
+	return resp, err
+}
+
+func (k *Kernel) ClearRatingsCachePreservingPins(handleID string) error {
+	return k.Dispatch("ratings_cache.clear_caches_preserving_pins", map[string]any{"handleId": handleID}, nil)
+}
+
 func emptyToNil(s string) *string {
 	if s == "" {
 		return nil

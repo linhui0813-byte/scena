@@ -44,6 +44,18 @@ func canonicalEvalPath(p string) string {
 	return clean
 }
 
+func isHiddenPathWithKernel(kernel *coreabi.Kernel, path string, hiddenFolders []string) bool {
+	if len(hiddenFolders) == 0 {
+		return false
+	}
+	if kernel != nil {
+		if res, err := kernel.IsPathHidden(path, hiddenFolders); err == nil {
+			return res.Hidden
+		}
+	}
+	return isHiddenPath(path, hiddenFolders)
+}
+
 func isHiddenPath(path string, hiddenFolders []string) bool {
 	if len(hiddenFolders) == 0 {
 		return false
@@ -81,7 +93,7 @@ func ScanLibraryFolders(kernel *coreabi.Kernel, folders []string, hiddenFolders 
 			continue
 		}
 		cleanRoot := filepath.Clean(root)
-		if isHiddenPath(cleanRoot, hiddenFolders) {
+		if isHiddenPathWithKernel(kernel, cleanRoot, hiddenFolders) {
 			continue
 		}
 		_ = filepath.WalkDir(cleanRoot, func(p string, d os.DirEntry, err error) error {
@@ -94,12 +106,12 @@ func ScanLibraryFolders(kernel *coreabi.Kernel, folders []string, hiddenFolders 
 				if p != cleanRoot && strings.HasPrefix(name, ".") {
 					return filepath.SkipDir
 				}
-				if isHiddenPath(p, hiddenFolders) {
+				if isHiddenPathWithKernel(kernel, p, hiddenFolders) {
 					return filepath.SkipDir
 				}
 				return nil
 			}
-			if strings.HasPrefix(name, ".") || isHiddenPath(p, hiddenFolders) {
+			if strings.HasPrefix(name, ".") || isHiddenPathWithKernel(kernel, p, hiddenFolders) {
 				return nil
 			}
 			ext := strings.ToLower(filepath.Ext(p))

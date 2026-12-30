@@ -20,6 +20,7 @@ type ChannelInfo struct {
 	DataStoreUUID string
 	ManifestPath  string
 	IsBuiltIn     bool
+	IsCustom      bool
 	Section       ChannelSection
 	Category      string
 	MediaKind     string
@@ -52,7 +53,35 @@ type Preferences struct {
 	ImdbDatabasePath                string              `json:"imdbDatabasePath"`
 	LastRoute                       string              `json:"lastRoute"`
 	SubtitlePath                    string              `json:"subtitlePath,omitempty"`
+	SecondarySubtitlePath           string              `json:"secondarySubtitlePath,omitempty"`
+	SubtitleOffsetSec               float64             `json:"subtitleOffsetSec,omitempty"`
+	SecondarySubtitleOffsetSec      float64             `json:"secondarySubtitleOffsetSec,omitempty"`
+	SubtitleFontScale               float64             `json:"subtitleFontScale,omitempty"`
+	AudioEQEnabled                  bool                `json:"audioEQEnabled,omitempty"`
+	AudioEQPreset                   string              `json:"audioEQPreset,omitempty"`
+	WallLayout                      string              `json:"wallLayout,omitempty"`
+	HeatDirectorEnabled             bool                `json:"heatDirectorEnabled,omitempty"`
 	VideoWallTiles                  []TubeWallTile      `json:"videoWallTiles,omitempty"`
+	PodcastSpeedByShow              map[string]float64  `json:"podcastSpeedByShow,omitempty"`
+	PodcastVoiceClarity             bool                `json:"podcastVoiceClarity,omitempty"`
+	WallBookmarks                   []WallBookmark      `json:"wallBookmarks,omitempty"`
+	WallCollections                 []WallCollection    `json:"wallCollections,omitempty"`
+}
+
+// WallBookmark stores a saved Video Wall position marker.
+type WallBookmark struct {
+	ID       string  `json:"id"`
+	TileID   string  `json:"tileID"`
+	Source   string  `json:"source"`
+	Title    string  `json:"title"`
+	Position float64 `json:"position"`
+}
+
+// WallCollection stores a named set of Video Wall tile sources.
+type WallCollection struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Sources []string `json:"sources"`
 }
 
 // LocalMediaItem represents a scanned local video/audio file enriched with Rust core metadata.

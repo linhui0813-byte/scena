@@ -200,6 +200,71 @@ func TestKernelAllSevenSymbolsAndParsers(t *testing.T) {
 	if validated != 29 {
 		t.Fatalf("expected 29 validated streaming channels, got %d", validated)
 	}
+
+	// Verify channels_state.* ops round-trip.
+	csPath := filepath.Join(t.TempDir(), "channels-state.json")
+	csLoaded, err := k.LoadChannelsState(csPath, "", nil, true)
+	if err != nil || csLoaded.Exists || csLoaded.Corrupt {
+		t.Fatalf("LoadChannelsState initial: res=%+v err=%v", csLoaded, err)
+	}
+	masterOff := false
+	merged, changed, err := k.MergeChannelsStateDelta(csLoaded.State, ChannelsStateDelta{
+		MasterEnabled: &masterOff,
+		DisableIDs:    []string{"com.scenaplayer.plugin.youtube"},
+		PinIDs:        []string{"com.scenaplayer.plugin.netflix"},
+	})
+	if err != nil || !changed || merged.MasterEnabled {
+		t.Fatalf("MergeChannelsStateDelta: changed=%v st=%+v err=%v", changed, merged, err)
+	}
+	if err := k.SaveChannelsStateAtomic(csPath, merged, false); err != nil {
+		t.Fatalf("SaveChannelsStateAtomic: %v", err)
+	}
+	eff, err := k.EffectiveChannelEnabled(merged, "com.scenaplayer.plugin.netflix", false, nil)
+	if err != nil || eff.Enabled || !eff.IsPinned {
+		t.Fatalf("EffectiveChannelEnabled: eff=%+v err=%v", eff, err)
+	}
+
+	// Verify provenance_rank & merge_cover ops.
+	rank, err := k.ProvenanceRank("official_poster", "https://example.com/a.jpg", true)
+	if err != nil || rank != 60 {
+		t.Fatalf("ProvenanceRank: rank=%d err=%v", rank, err)
+	}
+	mc, err := k.MergeCover("https://example.com/low.jpg", "og_image", "poster", "https://example.com/high.jpg", "official_poster", "poster")
+	if err != nil || !mc.Accepted || mc.ArtworkPathOrURL == nil || *mc.ArtworkPathOrURL != "https://example.com/high.jpg" {
+		t.Fatalf("MergeCover: mc=%+v err=%v", mc, err)
+	}
+
+	// Verify ratings_cache.* lifecycle and malformed IMDb lookup quirk.
+	badIMDb, err := k.LookupIMDbRating(filepath.Join(t.TempDir(), "missing.sqlite"), "not-a-tconst")
+	if err != nil || badIMDb.Found || badIMDb.Record != nil {
+		t.Fatalf("expected found=false/nil on malformed tconst: res=%+v err=%v", badIMDb, err)
+	}
+	cacheRes, err := k.OpenRatingsCache(filepath.Join(t.TempDir(), "ratings_cache.sqlite"))
+	if err != nil || cacheRes.HandleID == nil || *cacheRes.HandleID == "" {
+		t.Fatalf("OpenRatingsCache: res=%+v err=%v", cacheRes, err)
+	}
+	hid := *cacheRes.HandleID
+	defer k.CloseRatingsCache(hid)
+	if err := k.PutRatingsPin(hid, RatingsPin{SubjectKey: "movie:inception", LockedAtEpoch: 1700000000}); err != nil {
+		t.Fatalf("PutRatingsPin: %v", err)
+	}
+	if pins, err := k.ListRatingsPins(hid); err != nil || len(pins) != 1 {
+		t.Fatalf("ListRatingsPins: pins=%+v err=%v", pins, err)
+	}
+	if _, err := k.ClearExpiredRatingsCache(hid); err != nil {
+		t.Fatalf("ClearExpiredRatingsCache: %v", err)
+	}
+	if err := k.ClearRatingsCachePreservingPins(hid); err != nil {
+		t.Fatalf("ClearRatingsCachePreservingPins: %v", err)
+	}
+	if pin, err := k.GetRatingsPin(hid, "movie:inception"); err != nil || pin == nil {
+		t.Fatalf("expected pin preserved after clear_caches_preserving_pins: pin=%+v err=%v", pin, err)
+	}
+	// Verify decide_navigation op.
+	nav, err := k.DecideNavigation("https://www.youtube.com/watch?v=123", ytDesc, "", nil)
+	if err != nil || !nav.IsAllowed() {
+		t.Fatalf("DecideNavigation: nav=%+v err=%v", nav, err)
+	}
 }
 
 func TestContractShapesAndBoolPreservation(t *testing.T) {

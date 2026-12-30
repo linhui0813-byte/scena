@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/xiaolai/scena/apps/linux/generated"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
 )
 
@@ -23,14 +24,14 @@ type PreferencesStore struct {
 	paused       bool
 }
 
-// DefaultPreferences returns safe cross-platform defaults (Douban OFF by default).
+// DefaultPreferences returns safe cross-platform defaults sourced from Spina generated constants (Douban OFF by default).
 func DefaultPreferences(dataDir string) models.Preferences {
 	return models.Preferences{
-		Theme:              "dark",
-		Volume:             0.85,
-		PlaybackSpeed:      1.0,
-		AutoNextEpisode:    true,
-		LoopEnabled:        false,
+		Theme:              generated.DefaultAppearanceMode,
+		Volume:             generated.DefaultVolume,
+		PlaybackSpeed:      generated.DefaultPlaybackSpeed,
+		AutoNextEpisode:    generated.DefaultAutoNextEpisode,
+		LoopEnabled:        generated.DefaultLoopEnabled,
 		DoubanEnabled:      false,
 		LibraryFolders:     []string{},
 		DisabledChannelIDs: []string{},
@@ -41,6 +42,9 @@ func DefaultPreferences(dataDir string) models.Preferences {
 		WidevineCDMPath:    "",
 		ImdbDatabasePath:   filepath.Join(dataDir, "imdb-ratings.sqlite"),
 		LastRoute:          "recently-enjoyed",
+		WallLayout:         generated.DefaultTubeWallLayoutStyle,
+		AudioEQPreset:      generated.DefaultAudioEQPreset,
+		AudioEQEnabled:     generated.DefaultAudioEQEnabled,
 	}
 }
 

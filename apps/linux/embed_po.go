@@ -9,3 +9,6 @@ var ZhHansPO []byte
 
 //go:embed generated/po/en.po
 var EnPO []byte
+
+//go:embed generated/spina-tokens.generated.css
+var SpinaTokensCSS string

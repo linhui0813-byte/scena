@@ -229,6 +229,74 @@ func (c *ChannelCatalog) FindByPluginID(id string) *models.ChannelInfo {
 	return nil
 }
 
+// AllIDs returns every loaded channel plugin ID in catalog order.
+func (c *ChannelCatalog) AllIDs() []string {
+	out := make([]string, len(c.Channels))
+	for i, ch := range c.Channels {
+		out[i] = ch.PluginID()
+	}
+	return out
+}
+
+// SyncCustomChannels appends user-added custom channels from channels-state.json into the catalog.
+func (c *ChannelCatalog) SyncCustomChannels(custom []coreabi.WebChannelDescriptor) {
+	kept := make([]models.ChannelInfo, 0, len(c.Channels)+len(custom))
+	existingIDs := map[string]bool{}
+	for _, ch := range c.Channels {
+		if !ch.IsCustom {
+			kept = append(kept, ch)
+			existingIDs[strings.ToLower(ch.PluginID())] = true
+		}
+	}
+	for _, desc := range custom {
+		if existingIDs[strings.ToLower(desc.ID)] {
+			continue
+		}
+		cat := resolveCategory(desc)
+		sec := resolveSection(cat)
+		slug := strings.TrimPrefix(strings.ToLower(desc.ID), "com.scenaplayer.plugin.")
+		slug = strings.ReplaceAll(slug, ".", "-")
+		uuid := desc.IsolatedDataStoreID
+		if uuid == "" {
+			uuid = DeterministicProfileUUID(desc.ID)
+		}
+		kept = append(kept, models.ChannelInfo{
+			Slug:          slug,
+			Summary:       "Custom web channel",
+			DataStoreUUID: uuid,
+			IsCustom:      true,
+			Section:       sec,
+			Category:      "custom",
+			MediaKind:     "video",
+			CoverAspect:   "landscape",
+			IconName:      resolveIconName(sec, slug),
+			Descriptor:    desc,
+		})
+	}
+	c.Channels = kept
+}
+
+// OrderedChannels sorts channels respecting persisted channelOrder with unmentioned items preserving catalog order.
+func (c *ChannelCatalog) OrderedChannels(order []string) []models.ChannelInfo {
+	if len(order) == 0 {
+		return append([]models.ChannelInfo(nil), c.Channels...)
+	}
+	rank := make(map[string]int, len(order))
+	for i, id := range order {
+		rank[strings.ToLower(id)] = i
+	}
+	out := append([]models.ChannelInfo(nil), c.Channels...)
+	sort.SliceStable(out, func(i, j int) bool {
+		ri, oki := rank[strings.ToLower(out[i].PluginID())]
+		rj, okj := rank[strings.ToLower(out[j].PluginID())]
+		if oki && okj {
+			return ri < rj
+		}
+		return oki && !okj
+	})
+	return out
+}
+
 // OwnedNonSharedHosts returns strictly channel-owned non-shared hosts suitable for host-scoped
 // Clear Session and cross-plugin routing (mirrors Rust core primary_link_hosts / EXCLUDED_PRIMARY_LINK_HOSTS).
 // Also excludes shared commerce parents (e.g. amazon.* / www.amazon.*) and broader sibling parents
