@@ -1,0 +1,53 @@
+using System.Globalization;
+
+namespace Scena.Windows.Services;
+
+/// <summary>
+/// Builds libmpv <c>af</c> filter chains for 10-band EQ presets and Podcast Voice Clarity.
+/// Pure WinUI-free helper shared by Cinema, Podcasts, and unit tests.
+/// </summary>
+public static class AudioDspPresets
+{
+    private static readonly int[] Frequencies = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
+    public static readonly IReadOnlyDictionary<string, double[]> Presets =
+        new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["flat"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            ["dialogue"] = [-2, -2, -1, 1, 3, 4, 3, 2, 0, -1],
+            ["bassBoost"] = [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],
+            ["cinema"] = [4, 3, 1, 0, 1, 2, 1, 2, 3, 2],
+            ["music"] = [3, 2, 0, -1, 0, 1, 2, 2, 3, 2],
+            ["lateNight"] = [-3, -2, 0, 1, 2, 2, 1, 0, -2, -3],
+            ["trebleLift"] = [-1, -1, 0, 0, 0, 1, 2, 3, 4, 5],
+            ["voiceClarity"] = [-4, -3, -1, 1, 3, 5, 4, 2, 0, -1],
+        };
+
+    public static string BuildFilterString(string? preset, bool enabled)
+    {
+        if (!enabled)
+        {
+            return string.Empty;
+        }
+        string key = string.IsNullOrWhiteSpace(preset) ? "flat" : preset.Trim();
+        if (!Presets.TryGetValue(key, out double[]? gains))
+        {
+            gains = Presets["flat"];
+        }
+        var filters = new List<string>(Frequencies.Length);
+        for (int i = 0; i < Frequencies.Length; i++)
+        {
+            double g = Math.Clamp(gains[i], -12.0, 12.0);
+            if (Math.Abs(g) < 0.05)
+            {
+                continue;
+            }
+            filters.Add(
+                $"lavfi=[equalizer=f={Frequencies[i]}:t=q:w=1.4:g={g.ToString("0.0", CultureInfo.InvariantCulture)}]");
+        }
+        return string.Join(",", filters);
+    }
+
+    public static string BuildVoiceClarityFilter(bool enabled) =>
+        enabled ? "lavfi=[highpass=f=90],lavfi=[equalizer=f=1800:t=q:w=1.2:g=4.0],lavfi=[acompressor=threshold=-20dB:ratio=3:attack=10:release=120]" : string.Empty;
+}

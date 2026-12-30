@@ -70,6 +70,8 @@ public sealed class PodcastService
         ActiveLastKnownDuration = 0;
     }
 
+    public string DownloadsDirectory { get; }
+
     public PodcastService(
         CoreKernelService kernel,
         AppPreferencesStore prefs,
@@ -77,8 +79,95 @@ public sealed class PodcastService
     {
         _kernel = kernel;
         _prefs = prefs;
+        DownloadsDirectory = Path.Combine(prefs.SupportDirectory, "PodcastDownloads");
         _mutexTimeout = mutexTimeout ?? TimeSpan.FromSeconds(5);
         _mutexName = AppPreferencesStore.BuildScopedMutexName("Scena.Podcasts", StorePath);
+    }
+
+    public string GetEpisodeDownloadPath(PodcastEpisode episode)
+    {
+        string key = string.IsNullOrWhiteSpace(episode.Id) ? episode.AudioUrl : episode.Id;
+        ulong hash = 14695981039346656037UL;
+        foreach (byte b in Encoding.UTF8.GetBytes(key.Trim().ToLowerInvariant()))
+        {
+            hash ^= b;
+            hash *= 1099511628211UL;
+        }
+        string ext = ".mp3";
+        if (Uri.TryCreate(episode.AudioUrl, UriKind.Absolute, out var uri))
+        {
+            string candidateExt = Path.GetExtension(uri.AbsolutePath);
+            if (!string.IsNullOrWhiteSpace(candidateExt) && candidateExt.Length <= 5)
+            {
+                ext = candidateExt;
+            }
+        }
+        return Path.Combine(DownloadsDirectory, $"{hash:x16}{ext}");
+    }
+
+    public bool IsEpisodeDownloaded(PodcastEpisode episode) =>
+        File.Exists(GetEpisodeDownloadPath(episode));
+
+    public async Task<(bool Ok, string? LocalPath, string? Error)> DownloadEpisodeAsync(PodcastEpisode episode, CancellationToken ct = default)
+    {
+        if (!Uri.TryCreate(episode.AudioUrl, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, null, "Offline downloads require an https:// audio URL.");
+        }
+        string target = GetEpisodeDownloadPath(episode);
+        Directory.CreateDirectory(DownloadsDirectory);
+        string temp = $"{target}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            byte[] data = await SharedHttp.GetByteArrayAsync(uri, ct);
+            await File.WriteAllBytesAsync(temp, data, ct);
+            File.Move(temp, target, overwrite: true);
+            return (true, target, null);
+        }
+        catch (Exception ex)
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            return (false, null, $"Download failed: {ex.Message}");
+        }
+    }
+
+    public bool SetShowSpeed(string showId, double speed)
+    {
+        double clamped = double.IsFinite(speed) ? Math.Clamp(speed, 0.5, 3.0) : 1.0;
+        return Update(doc =>
+        {
+            var show = doc.Shows.FirstOrDefault(s => string.Equals(s.Id, showId, StringComparison.OrdinalIgnoreCase));
+            if (show is not null)
+            {
+                show.PlaybackSpeedOverride = clamped;
+            }
+        });
+    }
+
+    public async Task<IReadOnlyList<(string Title, string Author, string FeedUrl)>> SearchItunesAsync(string query, CancellationToken ct = default)
+    {
+        string trimmed = query?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed)) return [];
+        string url = $"https://itunes.apple.com/search?media=podcast&limit=15&term={Uri.EscapeDataString(trimmed)}";
+        using var resp = await SharedHttp.GetAsync(url, ct);
+        resp.EnsureSuccessStatusCode();
+        string json = await resp.Content.ReadAsStringAsync(ct);
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        var items = new List<(string, string, string)>();
+        foreach (var el in results.EnumerateArray())
+        {
+            string feed = el.TryGetProperty("feedUrl", out var f) ? f.GetString() ?? string.Empty : string.Empty;
+            if (!feed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) continue;
+            string title = el.TryGetProperty("collectionName", out var t) ? t.GetString() ?? feed : feed;
+            string author = el.TryGetProperty("artistName", out var a) ? a.GetString() ?? string.Empty : string.Empty;
+            items.Add((title, author, feed));
+        }
+        return items;
     }
 
     private bool WithStoreMutex(Func<bool> action)

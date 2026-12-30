@@ -27,6 +27,7 @@ public sealed partial class LibraryPage : Page, IStagePageActions
         LibraryStatusInfoBar.Title = LocalizedStrings.Get("nav_localMedia", "Library Notice");
         DetailsHeaderText.Text = LocalizedStrings.Get("library_details", "Details");
         PlayInCinemaLabel.Text = LocalizedStrings.Get("cinema_playInCinema", "Play in Cinema");
+        FixMatchButton.Content = LocalizedStrings.Get("library_fixMatch", "Fix Match…");
         GenresHeaderText.Text = LocalizedStrings.Get("library_genres", "Genres");
         TagsHeaderText.Text = LocalizedStrings.Get("library_sourceTags", "Source Tags");
         CastHeaderText.Text = LocalizedStrings.Get("library_cast", "Cast");
@@ -98,6 +99,56 @@ public sealed partial class LibraryPage : Page, IStagePageActions
     }
 
     private void PlayInCinemaButton_Click(object sender, RoutedEventArgs e) => LaunchSelectedInCinema();
+
+    private async void FixMatchButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedItem is not { } item) return;
+        var existing = ViewModel.GetCurrentPin();
+        var imdbBox = new TextBox
+        {
+            Header = LocalizedStrings.Get("library_fixMatchIMDbID", "IMDb ID (e.g. tt1375666)"),
+            Text = existing?.ImdbId ?? item.ImdbId ?? string.Empty,
+        };
+        var tmdbBox = new TextBox
+        {
+            Header = "TMDb ID",
+            Text = (existing?.TmdbId ?? item.TmdbId)?.ToString() ?? string.Empty,
+        };
+        var doubanBox = new TextBox
+        {
+            Header = LocalizedStrings.Get("library_fixMatchDoubanScore", "Douban Score (0–10)"),
+            Text = existing?.DoubanScore?.ToString("0.0") ?? string.Empty,
+        };
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(imdbBox);
+        panel.Children.Add(tmdbBox);
+        panel.Children.Add(doubanBox);
+
+        var dialog = new ContentDialog
+        {
+            Title = LocalizedStrings.Get("library_fixMatch", "Fix Match…"),
+            Content = panel,
+            PrimaryButtonText = LocalizedStrings.Get("panel_ok", "Save"),
+            SecondaryButtonText = LocalizedStrings.Get("library_fixMatchClear", "Clear Match"),
+            CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot,
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result == ContentDialogResult.Secondary)
+        {
+            if (!ViewModel.ClearFixMatchPin(out string? err) && err is not null) ViewModel.ShowError(err);
+            return;
+        }
+        if (result == ContentDialogResult.Primary)
+        {
+            long? tmdb = long.TryParse(tmdbBox.Text.Trim(), out long tv) ? tv : null;
+            double? douban = double.TryParse(doubanBox.Text.Trim(), out double dv) ? dv : null;
+            if (!ViewModel.SaveFixMatchPin(imdbBox.Text, tmdb, douban, out string? err) && err is not null)
+                ViewModel.ShowError(err);
+        }
+    }
 
     private void MediaGrid_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e) => LaunchSelectedInCinema();
 

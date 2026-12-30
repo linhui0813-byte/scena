@@ -186,6 +186,8 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         _player.TogglePause();
     }
 
+    public double CurrentPositionSeconds => _player?.State.PositionSeconds ?? 0;
+
     public void Pause()
     {
         _player?.Pause();
@@ -281,19 +283,24 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         get => _layout;
         set
         {
-            string normalized = value is "1x2" or "2x2" or "2x3" ? value : "2x2";
+            string normalized = value is "stageRail" or "1x2" or "2x2" or "2x3" ? value : "2x2";
             if (SetProperty(ref _layout, normalized))
             {
                 _services.VideoWall.SetLayout(normalized);
                 OnPropertyChanged(nameof(DesiredColumns));
+                OnPropertyChanged(nameof(DesiredRows));
+                OnPropertyChanged(nameof(IsStageRail));
             }
         }
     }
+
+    public bool IsStageRail => string.Equals(Layout, "stageRail", StringComparison.OrdinalIgnoreCase);
 
     public int DesiredColumns => Layout switch
     {
         "1x2" => 2,
         "2x3" => 3,
+        "stageRail" => 3,
         _ => 2,
     };
 
@@ -302,6 +309,84 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         "1x2" => 1,
         _ => 2,
     };
+
+    private DateTimeOffset _lastDirectorSwitch = DateTimeOffset.MinValue;
+    private readonly Dictionary<string, DateTimeOffset> _tileCooldownUntil = new(StringComparer.OrdinalIgnoreCase);
+    private bool _directorRunning;
+
+    public bool DirectorRunning
+    {
+        get => _directorRunning;
+        set => SetProperty(ref _directorRunning, value);
+    }
+
+    public void TickDirector()
+    {
+        if (!DirectorRunning || Tiles.Count < 2)
+        {
+            return;
+        }
+        string mode = _services.Preferences.Current.TubeWallDirectorMode;
+        if (string.Equals(mode, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        var now = DateTimeOffset.UtcNow;
+        double minHold = Math.Max(4.0, _services.Preferences.Current.TubeWallMinHoldSec);
+        double maxHold = Math.Max(minHold, _services.Preferences.Current.TubeWallMaxHoldSec);
+        double cooldown = Math.Max(0.0, _services.Preferences.Current.TubeWallCooldownSec);
+        double elapsed = (now - _lastDirectorSwitch).TotalSeconds;
+        if (elapsed < minHold)
+        {
+            return;
+        }
+        var current = Tiles.FirstOrDefault(t => t.IsAudioActive);
+        var candidates = Tiles
+            .Where(t => !t.IsWebTile && (current is null || !string.Equals(t.Id, current.Id, StringComparison.OrdinalIgnoreCase)))
+            .Where(t => !_tileCooldownUntil.TryGetValue(t.Id, out var until) || now >= until)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            candidates = Tiles.Where(t => !t.IsWebTile && (current is null || t.Id != current.Id)).ToList();
+        }
+        if (candidates.Count == 0) return;
+
+        VideoWallTileViewModel? pick;
+        if (string.Equals(mode, "randomCruise", StringComparison.OrdinalIgnoreCase))
+        {
+            pick = elapsed >= maxHold ? candidates[Random.Shared.Next(candidates.Count)] : candidates[0];
+        }
+        else
+        {
+            pick = candidates
+                .OrderByDescending(t => VideoWallService.SampleHeatAtPosition(t.SourceUri, t.CurrentPositionSeconds))
+                .FirstOrDefault();
+            double currentHeat = current is not null ? VideoWallService.SampleHeatAtPosition(current.SourceUri, current.CurrentPositionSeconds) : 0;
+            double pickHeat = pick is not null ? VideoWallService.SampleHeatAtPosition(pick.SourceUri, pick.CurrentPositionSeconds) : 0;
+            if (elapsed < maxHold && pickHeat <= currentHeat + 0.05)
+            {
+                return;
+            }
+        }
+        if (pick is null) return;
+        if (current is not null)
+        {
+            _tileCooldownUntil[current.Id] = now.AddSeconds(cooldown);
+        }
+        _lastDirectorSwitch = now;
+        SelectAudioTile(pick);
+    }
+
+    public void BookmarkActiveTile()
+    {
+        var active = Tiles.FirstOrDefault(t => t.IsAudioActive) ?? Tiles.FirstOrDefault();
+        if (active is null) return;
+        if (_services.VideoWall.AddBookmark(active.Title, active.SourceUri, active.CurrentPositionSeconds) is not null)
+        {
+            StatusMessage = $"Bookmarked '{active.Title}' at {SubtitleOverlayHelper.FormatTimestamp(active.CurrentPositionSeconds)}.";
+            IsStatusOpen = true;
+        }
+    }
 
     public string StreamInput
     {

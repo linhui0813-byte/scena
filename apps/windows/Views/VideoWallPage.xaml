@@ -33,7 +33,7 @@
         </VisualStateManager.VisualStateGroups>
 
         <!-- Header & Wall Controls -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
             <StackPanel Spacing="{StaticResource ScenaDimTwo}">
                 <TextBlock x:Name="PageTitleText" Text="" Style="{StaticResource TitleTextBlockStyle}" />
                 <TextBlock x:Name="PageSubtitleText"
@@ -82,13 +82,26 @@
                       SelectionChanged="LayoutComboBox_SelectionChanged"
                       AutomationProperties.AutomationId="WallLayoutComboBox"
                       AutomationProperties.Name="Video wall grid layout">
+                <ComboBoxItem Content="Stage + Rail" Tag="stageRail" />
                 <ComboBoxItem Content="1×2" Tag="1x2" />
                 <ComboBoxItem Content="2×2" Tag="2x2" />
                 <ComboBoxItem Content="2×3" Tag="2x3" />
             </ComboBox>
 
+            <ToggleButton x:Name="DirectorToggleButton" Grid.Column="5" VerticalAlignment="Center" IsChecked="{x:Bind ViewModel.DirectorRunning, Mode=TwoWay}" Click="DirectorToggleButton_Click" ToolTipService.ToolTip="Heat Director auto-switching" AutomationProperties.AutomationId="WallDirectorToggleButton" AutomationProperties.Name="Toggle Heat Director">
+                <FontIcon Glyph="&#xE945;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </ToggleButton>
+
+            <Button x:Name="BookmarkTileButton" Grid.Column="6" VerticalAlignment="Center" Click="BookmarkTileButton_Click" ToolTipService.ToolTip="Bookmark active tile" AutomationProperties.AutomationId="WallBookmarkButton" AutomationProperties.Name="Bookmark active tile">
+                <FontIcon Glyph="&#xE728;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+
+            <Button x:Name="HeroWindowButton" Grid.Column="7" VerticalAlignment="Center" Click="HeroWindowButton_Click" ToolTipService.ToolTip="Open Dual-Display Hero Window" AutomationProperties.AutomationId="WallHeroWindowButton" AutomationProperties.Name="Open Hero window on secondary display">
+                <FontIcon Glyph="&#xE7F4;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+
             <Button x:Name="MuteAllButton"
-                    Grid.Column="5"
+                    Grid.Column="8"
                     VerticalAlignment="Center"
                     Click="MuteAllButton_Click"
                     ToolTipService.ToolTip="Mute all tiles"

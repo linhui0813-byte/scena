@@ -587,6 +587,85 @@ public sealed unsafe class MpvPlayerService : IDisposable
         }
     }
 
+    public void SetAudioFilterChain(string? af)
+    {
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed) return;
+            MpvNative.SetPropertyString(_mpv, "af", string.IsNullOrWhiteSpace(af) ? string.Empty : af);
+        }
+    }
+
+    public void SetAudioDelay(double seconds)
+    {
+        if (!double.IsFinite(seconds)) return;
+        double clamped = Math.Clamp(seconds, -2.0, 2.0);
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed) return;
+            MpvNative.SetPropertyDouble(_mpv, "audio-delay", clamped);
+        }
+    }
+
+    public void SetAbLoop(double? aSeconds, double? bSeconds)
+    {
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed) return;
+            MpvNative.SetPropertyString(
+                _mpv,
+                "ab-loop-a",
+                aSeconds is >= 0 && double.IsFinite(aSeconds.Value)
+                    ? aSeconds.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                    : "no");
+            MpvNative.SetPropertyString(
+                _mpv,
+                "ab-loop-b",
+                bSeconds is >= 0 && double.IsFinite(bSeconds.Value)
+                    ? bSeconds.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                    : "no");
+        }
+    }
+
+    public IReadOnlyList<(string Name, string Description)> GetAudioDevices()
+    {
+        string? json;
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed) return [];
+            json = MpvNative.GetPropertyString(_mpv, "audio-device-list");
+        }
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var list = new List<(string, string)>();
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                string name = el.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
+                string desc = el.TryGetProperty("description", out var d) ? d.GetString() ?? name : name;
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    list.Add((name, desc));
+                }
+            }
+            return list;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public void SetAudioDevice(string deviceName)
+    {
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed) return;
+            MpvNative.SetPropertyString(_mpv, "audio-device", string.IsNullOrWhiteSpace(deviceName) ? "auto" : deviceName);
+        }
+    }
+
     public bool CaptureScreenshot(string outputPath, out string? error)
     {
         error = null;

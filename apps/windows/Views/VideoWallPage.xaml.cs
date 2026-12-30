@@ -12,6 +12,9 @@ namespace Scena.Windows.Views;
 public sealed partial class VideoWallPage : Page, IStagePageActions
 {
     private bool _suppressLayoutSelection;
+    private DispatcherTimer? _directorTimer;
+    private Window? _heroWindow;
+    private Image? _heroImage;
 
     public VideoWallViewModel ViewModel { get; }
 
@@ -63,6 +66,11 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        _directorTimer?.Stop();
+        _directorTimer = null;
+        try { _heroWindow?.Close(); } catch { }
+        _heroWindow = null;
+        _heroImage = null;
         ViewModel.Dispose();
     }
 
@@ -71,11 +79,68 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         _suppressLayoutSelection = true;
         LayoutComboBox.SelectedIndex = layout switch
         {
-            "1x2" => 0,
-            "2x3" => 2,
-            _ => 1,
+            "stageRail" => 0,
+            "1x2" => 1,
+            "2x3" => 3,
+            _ => 2,
         };
         _suppressLayoutSelection = false;
+    }
+
+    private void DirectorToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.DirectorRunning)
+        {
+            _directorTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _directorTimer.Tick -= OnDirectorTick;
+            _directorTimer.Tick += OnDirectorTick;
+            _directorTimer.Start();
+        }
+        else
+        {
+            _directorTimer?.Stop();
+        }
+    }
+
+    private void OnDirectorTick(object? sender, object e)
+    {
+        ViewModel.TickDirector();
+        SyncHeroImage();
+    }
+
+    private void BookmarkTileButton_Click(object sender, RoutedEventArgs e) => ViewModel.BookmarkActiveTile();
+
+    private void HeroWindowButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_heroWindow is not null)
+        {
+            try { _heroWindow.Activate(); } catch { }
+            SyncHeroImage();
+            return;
+        }
+        var img = new Image { Stretch = Stretch.Uniform };
+        var host = new Grid { Background = new SolidColorBrush(global::Windows.UI.Color.FromArgb(255, 5, 6, 8)) };
+        host.Children.Add(img);
+        var win = new Window { Title = "Scena — Video Wall Hero", Content = host };
+        win.Closed += (_, _) =>
+        {
+            _heroWindow = null;
+            _heroImage = null;
+        };
+        _heroWindow = win;
+        _heroImage = img;
+        SyncHeroImage();
+        win.Activate();
+    }
+
+    private void SyncHeroImage()
+    {
+        if (_heroImage is null) return;
+        var active = ViewModel.Tiles.FirstOrDefault(t => t.IsAudioActive) ?? ViewModel.Tiles.FirstOrDefault();
+        if (active?.FrameBitmap is not null)
+        {
+            _heroImage.Source = active.FrameBitmap;
+        }
     }
 
     private void WallGridView_SizeChanged(object sender, SizeChangedEventArgs e) =>

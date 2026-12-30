@@ -151,9 +151,54 @@ public sealed class PodcastsViewModel : ObservableObject
             {
                 _services.PodcastPlayer.SetSpeed(clamped);
                 _services.Playback.UpdateState(PlaybackSourceKind.Podcast, speed: clamped);
+                if (SelectedShow is not null)
+                {
+                    _services.Podcasts.SetShowSpeed(SelectedShow.Id, clamped);
+                }
             }
         }
     }
+
+    public bool VoiceClarityEnabled
+    {
+        get => _services.Preferences.Current.PodcastVoiceClarityEnabled;
+        set
+        {
+            if (_services.Preferences.Current.PodcastVoiceClarityEnabled == value) return;
+            _services.Preferences.Update(p => p.PodcastVoiceClarityEnabled = value);
+            _services.PodcastPlayer.SetAudioFilterChain(AudioDspPresets.BuildVoiceClarityFilter(value));
+            OnPropertyChanged();
+        }
+    }
+
+    public string ActiveShowNotes =>
+        string.IsNullOrWhiteSpace(ActiveEpisode?.ShowNotes)
+            ? (ActiveEpisode?.Summary ?? string.Empty)
+            : ActiveEpisode!.ShowNotes!;
+
+    public async Task DownloadEpisodeAsync(PodcastEpisode episode)
+    {
+        IsBusy = true;
+        try
+        {
+            var (ok, path, err) = await _services.Podcasts.DownloadEpisodeAsync(episode);
+            StatusMessage = ok
+                ? LocalizedStrings.Format("podcasts_downloadedWithSizeFormat", "Downloaded for offline playback: {0}", episode.Title)
+                : (err ?? LocalizedStrings.Get("podcasts_downloadFailedRetry", "Download failed."));
+            IsStatusOpen = true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public Task<IReadOnlyList<(string Title, string Author, string FeedUrl)>> SearchItunesAsync(string query) =>
+        _services.Podcasts.SearchItunesAsync(query);
+
+    public bool IsEpisodePlayed(PodcastEpisode episode) =>
+        _services.WatchHistory.Document.Entries.Any(e =>
+            e.IsCompleted && string.Equals(e.ResumeTarget, episode.AudioUrl, StringComparison.OrdinalIgnoreCase));
 
     public PodcastsViewModel(AppServices services)
     {
@@ -379,9 +424,18 @@ public sealed class PodcastsViewModel : ObservableObject
         DurationSeconds = episode.Duration ?? 0;
         _services.Podcasts.SetActivePlayback(episode, showTitle);
 
+        if (SelectedShow?.PlaybackSpeedOverride is > 0)
+        {
+            _speed = Math.Clamp(SelectedShow.PlaybackSpeedOverride.Value, 0.5, 3.0);
+            OnPropertyChanged(nameof(Speed));
+        }
         _services.PodcastPlayer.SetVolume(Math.Round(_services.Preferences.Current.Volume * 100.0));
         _services.PodcastPlayer.SetSpeed(Speed);
-        bool loaded = _services.PodcastPlayer.Load(episode.AudioUrl, autoPlay: true);
+        _services.PodcastPlayer.SetAudioFilterChain(AudioDspPresets.BuildVoiceClarityFilter(VoiceClarityEnabled));
+        string playbackTarget = _services.Podcasts.IsEpisodeDownloaded(episode)
+            ? _services.Podcasts.GetEpisodeDownloadPath(episode)
+            : episode.AudioUrl;
+        bool loaded = _services.PodcastPlayer.Load(playbackTarget, autoPlay: true);
         if (!loaded)
         {
             _services.Playback.ClearActiveSource(PlaybackSourceKind.Podcast);
@@ -534,6 +588,11 @@ public sealed class PodcastsViewModel : ObservableObject
         if (SelectedShow is null)
         {
             return;
+        }
+        if (SelectedShow.PlaybackSpeedOverride is > 0)
+        {
+            _speed = Math.Clamp(SelectedShow.PlaybackSpeedOverride.Value, 0.5, 3.0);
+            OnPropertyChanged(nameof(Speed));
         }
         foreach (var ep in SelectedShow.Episodes)
         {

@@ -75,6 +75,59 @@ public sealed class LibraryViewModel : ObservableObject
             _ => SelectedItem.FileName,
         };
 
+    public string FixMatchSubjectKey => SelectedItem is null
+        ? string.Empty
+        : $"file:{SelectedItem.FilePath.ToLowerInvariant()}";
+
+    public UserPinRecord? GetCurrentPin()
+    {
+        if (SelectedItem is null) return null;
+        return _services.Ratings.GetPin(FixMatchSubjectKey);
+    }
+
+    public bool SaveFixMatchPin(string? imdbId, long? tmdbId, double? doubanScore, out string? error)
+    {
+        error = null;
+        if (SelectedItem is null)
+        {
+            error = "No media item selected.";
+            return false;
+        }
+        string? normalizedImdb = string.IsNullOrWhiteSpace(imdbId) ? null : imdbId.Trim().ToLowerInvariant();
+        if (normalizedImdb is not null && !System.Text.RegularExpressions.Regex.IsMatch(normalizedImdb, @"^tt\d{5,12}$"))
+        {
+            error = LocalizedStrings.Get("library_fixMatchInvalidIMDbID", "IMDb ID must start with tt followed by digits (e.g., tt1375666).");
+            return false;
+        }
+        if (doubanScore is < 0 or > 10)
+        {
+            error = LocalizedStrings.Get("library_fixMatchInvalidScore", "Enter a valid score between 0 and 10.");
+            return false;
+        }
+        var pin = new UserPinRecord
+        {
+            SubjectKey = FixMatchSubjectKey,
+            ImdbId = normalizedImdb,
+            TmdbId = tmdbId,
+            TmdbType = SelectedItem.Kind == "episode" ? "tv" : "movie",
+            DoubanScore = doubanScore,
+            LockedAtEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        };
+        bool ok = _services.Ratings.PutPin(pin, out error);
+        if (ok)
+        {
+            ShowError(LocalizedStrings.Get("library_fixMatchAppliedMatch", "Match saved."));
+        }
+        return ok;
+    }
+
+    public bool ClearFixMatchPin(out string? error)
+    {
+        error = null;
+        if (SelectedItem is null) return false;
+        return _services.Ratings.DeletePin(FixMatchSubjectKey, out error);
+    }
+
     public string SelectedGenres => SelectedItem is { Genres.Count: > 0 }
         ? string.Join(" · ", SelectedItem.Genres)
         : "—";
@@ -222,18 +275,31 @@ public sealed class LibraryViewModel : ObservableObject
     {
         Items.Clear();
         string query = SearchQuery.Trim();
-        foreach (var item in _allItems)
+        IEnumerable<LocalMediaItem> filtered = _allItems.Where(item =>
         {
-            if (SelectedFilter == "movies" && item.Kind != "movie") continue;
-            if (SelectedFilter == "tv" && item.Kind != "episode") continue;
-            if (SelectedFilter == "audio" && item.Kind != "audio") continue;
-
+            if (SelectedFilter == "movies" && item.Kind != "movie") return false;
+            if (SelectedFilter == "tv" && item.Kind != "episode") return false;
+            if (SelectedFilter == "audio" && item.Kind != "audio") return false;
             if (!string.IsNullOrEmpty(query)
                 && !item.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase)
                 && !item.FileName.Contains(query, StringComparison.OrdinalIgnoreCase))
             {
-                continue;
+                return false;
             }
+            return true;
+        });
+
+        // Group TV episodes cleanly by show title → season → episode number.
+        if (SelectedFilter == "tv")
+        {
+            filtered = filtered
+                .OrderBy(i => i.DisplayTitle, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(i => i.Season ?? int.MaxValue)
+                .ThenBy(i => i.Episode ?? int.MaxValue);
+        }
+
+        foreach (var item in filtered)
+        {
             Items.Add(item);
         }
 

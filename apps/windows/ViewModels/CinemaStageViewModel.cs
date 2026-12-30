@@ -27,6 +27,13 @@ public sealed class CinemaStageViewModel : ObservableObject
     private double _durationSeconds;
     private double _volumePercent;
     private double _playbackSpeed;
+    private double _primarySubOffsetSeconds;
+    private double _secondarySubOffsetSeconds;
+    private double? _abLoopA;
+    private double? _abLoopB;
+    private bool _isMiniPlayer;
+    private string _sleepTimerLabel = "Off";
+    private bool _sleepAtEndOfItem;
     private string _primarySubtitleText = string.Empty;
     private string _secondarySubtitleText = string.Empty;
     private IReadOnlyList<SubtitleCue> _primaryCues = [];
@@ -254,6 +261,100 @@ public sealed class CinemaStageViewModel : ObservableObject
         }
     }
 
+    public double PrimarySubOffsetSeconds
+    {
+        get => _primarySubOffsetSeconds;
+        set
+        {
+            double clamped = Math.Clamp(value, -30.0, 30.0);
+            if (SetProperty(ref _primarySubOffsetSeconds, clamped))
+            {
+                OnPropertyChanged(nameof(PrimarySubOffsetLabel));
+                UpdateActiveSubtitles(PositionSeconds);
+            }
+        }
+    }
+
+    public string PrimarySubOffsetLabel => $"{PrimarySubOffsetSeconds:+0.0;-0.0;0.0}s";
+
+    public double SecondarySubOffsetSeconds
+    {
+        get => _secondarySubOffsetSeconds;
+        set
+        {
+            double clamped = Math.Clamp(value, -30.0, 30.0);
+            if (SetProperty(ref _secondarySubOffsetSeconds, clamped))
+            {
+                OnPropertyChanged(nameof(SecondarySubOffsetLabel));
+                UpdateActiveSubtitles(PositionSeconds);
+            }
+        }
+    }
+
+    public string SecondarySubOffsetLabel => $"{SecondarySubOffsetSeconds:+0.0;-0.0;0.0}s";
+
+    public bool IsMiniPlayer
+    {
+        get => _isMiniPlayer;
+        set => SetProperty(ref _isMiniPlayer, value);
+    }
+
+    public string SleepTimerLabel
+    {
+        get => _sleepTimerLabel;
+        set => SetProperty(ref _sleepTimerLabel, value);
+    }
+
+    public bool SleepAtEndOfItem
+    {
+        get => _sleepAtEndOfItem;
+        set => SetProperty(ref _sleepAtEndOfItem, value);
+    }
+
+    public double SubtitleFontSize => Math.Clamp(_services.Preferences.Current.SubtitleFontSize, 14, 72);
+    public double SecondarySubtitleFontSize => Math.Max(12, Math.Round(SubtitleFontSize * 0.78));
+    public bool HasAbLoop => _abLoopA.HasValue || _abLoopB.HasValue;
+    public string AbLoopBadge => (_abLoopA, _abLoopB) switch
+    {
+        (null, null) => "A–B",
+        ({ } a, null) => $"A {SubtitleOverlayHelper.FormatTimestamp(a)}",
+        ({ } a, { } b) => $"{SubtitleOverlayHelper.FormatTimestamp(a)}–{SubtitleOverlayHelper.FormatTimestamp(b)}",
+        (null, { } b) => $"–{SubtitleOverlayHelper.FormatTimestamp(b)}",
+    };
+
+    public void SetAbLoopA()
+    {
+        _abLoopA = PositionSeconds;
+        _services.CinemaPlayer.SetAbLoop(_abLoopA, _abLoopB);
+        OnPropertyChanged(nameof(AbLoopBadge));
+        OnPropertyChanged(nameof(HasAbLoop));
+        ShowStatus($"A–B Loop A set at {SubtitleOverlayHelper.FormatTimestamp(_abLoopA.Value)}", "Informational");
+    }
+
+    public void SetAbLoopB()
+    {
+        _abLoopB = PositionSeconds;
+        if (_abLoopA is null) _abLoopA = 0;
+        if (_abLoopB <= _abLoopA)
+        {
+            ShowStatus("Loop end B must be after loop start A.", "Warning");
+            return;
+        }
+        _services.CinemaPlayer.SetAbLoop(_abLoopA, _abLoopB);
+        OnPropertyChanged(nameof(AbLoopBadge));
+        OnPropertyChanged(nameof(HasAbLoop));
+        ShowStatus($"A–B Loop active: {AbLoopBadge}", "Informational");
+    }
+
+    public void ClearAbLoop()
+    {
+        _abLoopA = null;
+        _abLoopB = null;
+        _services.CinemaPlayer.SetAbLoop(null, null);
+        OnPropertyChanged(nameof(AbLoopBadge));
+        OnPropertyChanged(nameof(HasAbLoop));
+    }
+
     public bool HasPrimarySubtitle => !string.IsNullOrWhiteSpace(PrimarySubtitleText);
     public bool HasSecondarySubtitle => !string.IsNullOrWhiteSpace(SecondarySubtitleText);
     public bool HasAnySubtitle => HasPrimarySubtitle || HasSecondarySubtitle;
@@ -302,6 +403,11 @@ public sealed class CinemaStageViewModel : ObservableObject
         _services.CinemaPlayer.SetVolume(vol);
         _services.CinemaPlayer.SetSpeed(spd);
         _services.CinemaPlayer.SetLoop(_loopEnabled);
+        _services.CinemaPlayer.SetAudioFilterChain(
+            AudioDspPresets.BuildFilterString(_services.Preferences.Current.AudioEQPreset, _services.Preferences.Current.AudioEQEnabled));
+        _services.CinemaPlayer.SetAudioDelay(_services.Preferences.Current.AudioDelayMs / 1000.0);
+        OnPropertyChanged(nameof(SubtitleFontSize));
+        OnPropertyChanged(nameof(SecondarySubtitleFontSize));
     }
 
     public bool LoadMedia(
@@ -525,6 +631,14 @@ public sealed class CinemaStageViewModel : ObservableObject
 
     public void OnEndOfFile(string finishedSource)
     {
+        if (SleepAtEndOfItem)
+        {
+            SleepAtEndOfItem = false;
+            SleepTimerLabel = "Off";
+            _services.CinemaPlayer.Pause();
+            ShowStatus(LocalizedStrings.Get("sleepTimer_cancelled", "Sleep timer stopped playback at end of item."), "Informational");
+            return;
+        }
         // Authoritative EOF completion recording now executes in AppServices.OnCinemaEof BEFORE PlayNext runs.
         if (string.IsNullOrWhiteSpace(_currentMediaPath) || (!string.IsNullOrWhiteSpace(finishedSource) && !SourcesMatch(finishedSource, _currentMediaPath)))
         {
@@ -717,7 +831,7 @@ public sealed class CinemaStageViewModel : ObservableObject
 
     private void UpdateActiveSubtitles(double timeSeconds)
     {
-        PrimarySubtitleText = SubtitleOverlayHelper.ActiveCueText(_primaryCues, timeSeconds) ?? string.Empty;
-        SecondarySubtitleText = SubtitleOverlayHelper.ActiveCueText(_secondaryCues, timeSeconds) ?? string.Empty;
+        PrimarySubtitleText = SubtitleOverlayHelper.ActiveCueText(_primaryCues, timeSeconds - _primarySubOffsetSeconds) ?? string.Empty;
+        SecondarySubtitleText = SubtitleOverlayHelper.ActiveCueText(_secondaryCues, timeSeconds - _secondarySubOffsetSeconds) ?? string.Empty;
     }
 }

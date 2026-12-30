@@ -88,11 +88,7 @@
                 <FontIcon Glyph="&#xE8A7;" FontSize="{StaticResource ScenaDimGlyphMd}" />
             </Button>
 
-            <Button x:Name="MoreOptionsButton"
-                    Grid.Column="9"
-                    Padding="{StaticResource ScenaPadIconButton}"
-                    AutomationProperties.AutomationId="ChannelMoreOptionsButton"
-                    AutomationProperties.Name="Channel options">
+            <Button x:Name="MoreOptionsButton" Grid.Column="9" Padding="{StaticResource ScenaPadIconButton}" AutomationProperties.AutomationId="ChannelMoreOptionsButton" AutomationProperties.Name="Channel options">
                 <FontIcon Glyph="&#xE712;" FontSize="{StaticResource ScenaDimGlyphMd}" />
                 <Button.Flyout>
                     <MenuFlyout Opening="ChannelMenuFlyout_Opening">

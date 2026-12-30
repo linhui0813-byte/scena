@@ -269,6 +269,67 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
     private async void RefreshButton_Click(object sender, RoutedEventArgs e) =>
         await ViewModel.RefreshAllAsync();
 
+    private async void DownloadEpisodeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is PodcastEpisode ep)
+        {
+            await ViewModel.DownloadEpisodeAsync(ep);
+        }
+    }
+
+    private async void SearchPodcastsButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var queryBox = new TextBox { PlaceholderText = "Search Apple/iTunes podcasts…" };
+            var queryDialog = new ContentDialog
+            {
+                Title = LocalizedStrings.Get("podcasts_searchTitle", "Search Podcasts"),
+                Content = queryBox,
+                PrimaryButtonText = LocalizedStrings.Get("panel_ok", "Search"),
+                CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"),
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = XamlRoot,
+            };
+            if (await queryDialog.ShowAsync() != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(queryBox.Text))
+                return;
+
+            var results = await ViewModel.SearchItunesAsync(queryBox.Text);
+            if (results.Count == 0)
+            {
+                ViewModel.StatusMessage = "No matching podcasts found.";
+                ViewModel.IsStatusOpen = true;
+                return;
+            }
+            var list = new ListView { SelectionMode = ListViewSelectionMode.Single, Height = 280 };
+            foreach (var r in results)
+            {
+                list.Items.Add(new ListViewItem { Content = $"{r.Title} — {r.Author}", Tag = r.FeedUrl });
+            }
+            list.SelectedIndex = 0;
+            var pickDialog = new ContentDialog
+            {
+                Title = LocalizedStrings.Get("podcasts_searchResults", "Select Podcast to Subscribe"),
+                Content = list,
+                PrimaryButtonText = LocalizedStrings.Get("podcasts_addFeed", "Subscribe"),
+                CloseButtonText = LocalizedStrings.Get("panel_cancel", "Cancel"),
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = XamlRoot,
+            };
+            if (await pickDialog.ShowAsync() == ContentDialogResult.Primary
+                && list.SelectedItem is ListViewItem sel
+                && sel.Tag is string feedUrl)
+            {
+                await ViewModel.SubscribeAsync(feedUrl);
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.StatusMessage = $"Podcast search failed: {ex.Message}";
+            ViewModel.IsStatusOpen = true;
+        }
+    }
+
     private void UnsubscribeButton_Click(object sender, RoutedEventArgs e) =>
         ViewModel.UnsubscribeSelected();
 

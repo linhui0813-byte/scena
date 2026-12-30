@@ -56,7 +56,7 @@
         </VisualStateManager.VisualStateGroups>
 
         <!-- Header & Subscribe / OPML Actions -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
             <StackPanel Spacing="{StaticResource ScenaDimTwo}">
                 <TextBlock x:Name="PageTitleText" Text="" Style="{StaticResource TitleTextBlockStyle}" />
                 <TextBlock x:Name="PageSubtitleText"
@@ -106,8 +106,12 @@
                 <TextBlock x:Name="ExportLabel" Text="" />
             </Button>
 
+            <Button x:Name="SearchPodcastsButton" Grid.Column="5" VerticalAlignment="Center" Click="SearchPodcastsButton_Click" ToolTipService.ToolTip="Search iTunes Podcasts" AutomationProperties.AutomationId="PodcastSearchButton" AutomationProperties.Name="Search iTunes podcasts">
+                <FontIcon Glyph="&#xE721;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+            </Button>
+
             <Button x:Name="RefreshButton"
-                    Grid.Column="5"
+                    Grid.Column="6"
                     VerticalAlignment="Center"
                     Click="RefreshButton_Click"
                     ToolTipService.ToolTip="Refresh feeds (F5)"
@@ -259,7 +263,7 @@
                               AutomationProperties.Name="Podcast episodes">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="models:PodcastEpisode">
-                                <Grid ColumnDefinitions="*,Auto,Auto"
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto"
                                       ColumnSpacing="{StaticResource ScenaSpaceMd}"
                                       Padding="{StaticResource ScenaPadRow}"
                                       Margin="{StaticResource ScenaMarginListRow}"
@@ -284,7 +288,10 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                                VerticalAlignment="Center" />
-                                    <Button Grid.Column="2"
+                                    <Button Grid.Column="2" Tag="{x:Bind}" Click="DownloadEpisodeButton_Click" Padding="{StaticResource ScenaPadIconButton}" VerticalAlignment="Center" ToolTipService.ToolTip="Download for offline playback" AutomationProperties.AutomationId="PodcastDownloadEpisodeButton" AutomationProperties.Name="Download episode">
+                                        <FontIcon Glyph="&#xE896;" FontSize="{StaticResource ScenaDimGlyphSm}" />
+                                    </Button>
+                                    <Button Grid.Column="3"
                                             Tag="{x:Bind}"
                                             Click="PlayEpisodeButton_Click"
                                             Style="{StaticResource AccentButtonStyle}"
@@ -373,6 +380,10 @@
                     <ComboBoxItem Content="1.5×" Tag="1.5" />
                     <ComboBoxItem Content="2.0×" Tag="2.0" />
                 </ComboBox>
+
+                <ToggleButton Grid.Column="6" IsChecked="{x:Bind ViewModel.VoiceClarityEnabled, Mode=TwoWay}" Padding="{StaticResource ScenaPadIconButton}" ToolTipService.ToolTip="Voice Clarity EQ" AutomationProperties.AutomationId="PodcastVoiceClarityToggle" AutomationProperties.Name="Toggle Voice Clarity EQ">
+                    <FontIcon Glyph="&#xE9E9;" FontSize="{StaticResource ScenaDimGlyphSm}" />
+                </ToggleButton>
             </Grid>
         </Border>
     </Grid>

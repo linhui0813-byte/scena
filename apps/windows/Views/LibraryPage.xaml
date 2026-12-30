@@ -260,6 +260,12 @@
                                     <TextBlock x:Name="PlayInCinemaLabel" Text="" />
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="FixMatchButton"
+                                    Click="FixMatchButton_Click"
+                                    HorizontalAlignment="Stretch"
+                                    Content=""
+                                    AutomationProperties.AutomationId="LibraryFixMatchButton"
+                                    AutomationProperties.Name="Fix Match ratings identifier" />
                             <TextBlock Text="{x:Bind ViewModel.SelectedSubtitle, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

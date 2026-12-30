@@ -306,8 +306,82 @@ public sealed class VideoWallService
 
     public bool SetLayout(string layout)
     {
-        string normalized = layout is "1x2" or "2x2" or "2x3" ? layout : "2x2";
+        string normalized = layout is "stageRail" or "1x2" or "2x2" or "2x3" ? layout : "2x2";
         return Update(doc => doc.Layout = normalized);
+    }
+
+    public VideoWallBookmarkEntry? AddBookmark(string title, string sourceUri, double positionSeconds, string? collectionName = null)
+    {
+        if (string.IsNullOrWhiteSpace(sourceUri)) return null;
+        var entry = new VideoWallBookmarkEntry
+        {
+            Id = Guid.NewGuid().ToString("N")[..12],
+            Title = string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(sourceUri) : title.Trim(),
+            SourceUri = sourceUri.Trim(),
+            PositionSeconds = double.IsFinite(positionSeconds) ? Math.Max(0, positionSeconds) : 0,
+            CollectionName = string.IsNullOrWhiteSpace(collectionName) ? null : collectionName.Trim(),
+            CreatedAtIso = DateTimeOffset.UtcNow.ToString("O"),
+        };
+        return Update(doc => doc.Bookmarks.Insert(0, entry)) ? entry : null;
+    }
+
+    public bool RemoveBookmark(string bookmarkId) =>
+        Update(doc => doc.Bookmarks.RemoveAll(b => string.Equals(b.Id, bookmarkId, StringComparison.OrdinalIgnoreCase)));
+
+    public VideoWallCollectionEntry? SaveCollection(string name, IReadOnlyList<string> tileIds)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var col = new VideoWallCollectionEntry
+        {
+            Id = Guid.NewGuid().ToString("N")[..12],
+            Name = name.Trim(),
+            TileIds = tileIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+        };
+        return Update(doc =>
+        {
+            doc.Collections.RemoveAll(c => string.Equals(c.Name, col.Name, StringComparison.OrdinalIgnoreCase));
+            doc.Collections.Add(col);
+        }) ? col : null;
+    }
+
+    /// <summary>
+    /// Reads yt-dlp style <c>&lt;video&gt;.info.json</c> heatmap points next to a local file, returning
+    /// the peak heat value in <c>[0,1]</c> at <paramref name="positionSeconds"/> (or 0.5 when absent).
+    /// </summary>
+    public static double SampleHeatAtPosition(string? sourceUri, double positionSeconds)
+    {
+        if (string.IsNullOrWhiteSpace(sourceUri) || !File.Exists(sourceUri))
+        {
+            return 0.5;
+        }
+        try
+        {
+            string stem = Path.Combine(Path.GetDirectoryName(sourceUri) ?? string.Empty, Path.GetFileNameWithoutExtension(sourceUri));
+            string infoJson = stem + ".info.json";
+            if (!File.Exists(infoJson)) return 0.5;
+            using var doc = JsonDocument.Parse(File.ReadAllText(infoJson));
+            if (!doc.RootElement.TryGetProperty("heatmap", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            {
+                return 0.5;
+            }
+            double best = 0.0;
+            foreach (var pt in arr.EnumerateArray())
+            {
+                double start = pt.TryGetProperty("start_time", out var s) ? s.GetDouble() : 0;
+                double end = pt.TryGetProperty("end_time", out var e) ? e.GetDouble() : 0;
+                double val = pt.TryGetProperty("value", out var v) ? v.GetDouble() : 0;
+                if (positionSeconds >= start && positionSeconds <= end)
+                {
+                    return Math.Clamp(val, 0.0, 1.0);
+                }
+                if (val > best) best = val;
+            }
+            return best > 0 ? Math.Clamp(best * 0.5, 0.0, 1.0) : 0.5;
+        }
+        catch
+        {
+            return 0.5;
+        }
     }
 
     public bool IsTileAudioActive(string tileId) =>

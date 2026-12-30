@@ -31,6 +31,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     private bool _isActive;
     private bool _suppressSeekChange;
     private bool _suppressSpeedChange;
+    private DispatcherTimer? _sleepTimer;
 
     public CinemaStageViewModel ViewModel { get; }
 
@@ -146,6 +147,10 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         if (ViewModel.IsFullscreen)
         {
             SetFullscreen(false);
+        }
+        if (ViewModel.IsMiniPlayer)
+        {
+            SetMiniPlayer(false);
         }
     }
 
@@ -317,19 +322,174 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
         return true;
     }
 
+    private void SetMiniPlayer(bool enabled)
+    {
+        if (WindowHelper.MainWindow is { } win)
+        {
+            win.AppWindow.SetPresenter(enabled
+                ? AppWindowPresenterKind.CompactOverlay
+                : AppWindowPresenterKind.Overlapped);
+            ViewModel.IsMiniPlayer = enabled;
+            if (enabled) ViewModel.IsFullscreen = false;
+        }
+    }
+
+    private void MiniPlayerButton_Click(object sender, RoutedEventArgs e) => SetMiniPlayer(!ViewModel.IsMiniPlayer);
+
+    private void ProControlsFlyout_Opening(object sender, object e)
+    {
+        AudioDeviceSubMenu.Items.Clear();
+        var devices = App.Services.CinemaPlayer.GetAudioDevices();
+        if (devices.Count == 0)
+        {
+            AudioDeviceSubMenu.Items.Add(new MenuFlyoutItem { Text = "System Default", IsEnabled = false });
+            return;
+        }
+        foreach (var (name, desc) in devices)
+        {
+            var item = new MenuFlyoutItem { Text = desc, Tag = name };
+            item.Click += (_, _) => App.Services.CinemaPlayer.SetAudioDevice(name);
+            AudioDeviceSubMenu.Items.Add(item);
+        }
+    }
+
+    private void EqPresetMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem item && item.Tag is string tag)
+        {
+            bool enabled = !string.Equals(tag, "off", StringComparison.OrdinalIgnoreCase);
+            string preset = enabled ? tag : "flat";
+            App.Services.Preferences.Update(p =>
+            {
+                p.AudioEQEnabled = enabled;
+                p.AudioEQPreset = preset;
+            });
+            App.Services.CinemaPlayer.SetAudioFilterChain(AudioDspPresets.BuildFilterString(preset, enabled));
+            ViewModel.ShowStatus(enabled ? $"Audio EQ: {item.Text}" : "Audio EQ disabled.", "Informational");
+        }
+    }
+
+    private void Sub1OffsetItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem item && double.TryParse(item.Tag as string, NumberStyles.Float, CultureInfo.InvariantCulture, out double delta))
+        {
+            ViewModel.PrimarySubOffsetSeconds = delta == 0 ? 0 : ViewModel.PrimarySubOffsetSeconds + delta;
+            ViewModel.ShowStatus($"Sub 1 offset: {ViewModel.PrimarySubOffsetLabel}", "Informational");
+        }
+    }
+
+    private void Sub2OffsetItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem item && double.TryParse(item.Tag as string, NumberStyles.Float, CultureInfo.InvariantCulture, out double delta))
+        {
+            ViewModel.SecondarySubOffsetSeconds = delta == 0 ? 0 : ViewModel.SecondarySubOffsetSeconds + delta;
+            ViewModel.ShowStatus($"Sub 2 offset: {ViewModel.SecondarySubOffsetLabel}", "Informational");
+        }
+    }
+
+    private void AbLoopA_Click(object sender, RoutedEventArgs e) => ViewModel.SetAbLoopA();
+    private void AbLoopB_Click(object sender, RoutedEventArgs e) => ViewModel.SetAbLoopB();
+    private void AbLoopClear_Click(object sender, RoutedEventArgs e) => ViewModel.ClearAbLoop();
+
+    private void SleepTimerItem_Click(object sender, RoutedEventArgs e)
+    {
+        _sleepTimer?.Stop();
+        _sleepTimer = null;
+        ViewModel.SleepAtEndOfItem = false;
+
+        if (sender is not MenuFlyoutItem item || item.Tag is not string tag) return;
+        if (tag == "eof")
+        {
+            ViewModel.SleepAtEndOfItem = true;
+            ViewModel.SleepTimerLabel = "EOF";
+            ViewModel.ShowStatus(LocalizedStrings.Get("sleepTimer_endOfItem", "Sleep timer set for end of item."), "Informational");
+            return;
+        }
+        if (!int.TryParse(tag, out int minutes) || minutes <= 0)
+        {
+            ViewModel.SleepTimerLabel = "Off";
+            ViewModel.ShowStatus(LocalizedStrings.Get("sleepTimer_cancelled", "Sleep timer off."), "Informational");
+            return;
+        }
+        ViewModel.SleepTimerLabel = $"{minutes}m";
+        _sleepTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(minutes) };
+        _sleepTimer.Tick += (_, _) =>
+        {
+            _sleepTimer?.Stop();
+            _sleepTimer = null;
+            ViewModel.SleepTimerLabel = "Off";
+            App.Services.CinemaPlayer.Pause();
+            ViewModel.ShowStatus(LocalizedStrings.Get("sleepTimer_cancelled", "Sleep timer paused playback."), "Informational");
+        };
+        _sleepTimer.Start();
+        ViewModel.ShowStatus($"Sleep timer: {minutes} min", "Informational");
+    }
+
     private void CinemaPage_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Space)
+        var focused = FocusManager.GetFocusedElement(XamlRoot);
+        if (focused is TextBox or AutoSuggestBox or ComboBox)
         {
-            var focused = FocusManager.GetFocusedElement(XamlRoot);
-            if (focused is TextBox or AutoSuggestBox or ComboBox)
-            {
-                return;
-            }
-            if (TryToggleSpacePlayPause())
-            {
+            return;
+        }
+        bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
+            .HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
+        switch (e.Key)
+        {
+            case VirtualKey.Space:
+                if (TryToggleSpacePlayPause()) e.Handled = true;
+                break;
+            case VirtualKey.Left:
+                App.Services.CinemaPlayer.SeekRelative(shift ? -30 : -10);
                 e.Handled = true;
-            }
+                break;
+            case VirtualKey.Right:
+                App.Services.CinemaPlayer.SeekRelative(shift ? 30 : 10);
+                e.Handled = true;
+                break;
+            case VirtualKey.Up:
+                ViewModel.VolumePercent = Math.Min(150, ViewModel.VolumePercent + 5);
+                e.Handled = true;
+                break;
+            case VirtualKey.Down:
+                ViewModel.VolumePercent = Math.Max(0, ViewModel.VolumePercent - 5);
+                e.Handled = true;
+                break;
+            case VirtualKey.M:
+                ViewModel.ToggleMute();
+                e.Handled = true;
+                break;
+            case (VirtualKey)219: // [
+                ViewModel.PlaybackSpeed = Math.Max(0.5, ViewModel.PlaybackSpeed - 0.25);
+                SyncSpeedSelector(ViewModel.PlaybackSpeed);
+                e.Handled = true;
+                break;
+            case (VirtualKey)221: // ]
+                ViewModel.PlaybackSpeed = Math.Min(3.0, ViewModel.PlaybackSpeed + 0.25);
+                SyncSpeedSelector(ViewModel.PlaybackSpeed);
+                e.Handled = true;
+                break;
+            case VirtualKey.A:
+                ViewModel.SetAbLoopA();
+                e.Handled = true;
+                break;
+            case VirtualKey.B:
+                ViewModel.SetAbLoopB();
+                e.Handled = true;
+                break;
+            case VirtualKey.X:
+                ViewModel.ClearAbLoop();
+                e.Handled = true;
+                break;
+            case VirtualKey.F:
+            case VirtualKey.F11:
+                SetFullscreen(!ViewModel.IsFullscreen);
+                e.Handled = true;
+                break;
+            case VirtualKey.P:
+                SetMiniPlayer(!ViewModel.IsMiniPlayer);
+                e.Handled = true;
+                break;
         }
     }
 
