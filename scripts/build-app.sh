@@ -9,31 +9,174 @@ ICON_BUNDLE="$APPLE_DIR/Resources/Scena.icon"
 ENTITLEMENTS="$APPLE_DIR/Resources/Scena.entitlements"
 SIGN_IDENTITY="${SCENA_SIGN_IDENTITY:-Developer ID Application: XIAOLAI LI (G5AR6VCNMA)}"
 NO_SIGN="${SCENA_NO_SIGN:-0}"
-NOTARIZE_PROFILE="${SCENA_NOTARIZE_PROFILE:-}"
+NOTARIZE_PROFILE="${SCENA_NOTARY_PROFILE:-${SCENA_NOTARIZE_PROFILE:-}}"
+NOTARIZE_KEY_FILE="${SCENA_NOTARY_KEY_FILE:-}"
+NOTARIZE_KEY_ID="${SCENA_NOTARY_KEY_ID:-}"
+NOTARIZE_ISSUER="${SCENA_NOTARY_ISSUER:-}"
+WANT_NOTARIZE=0
+NO_NOTARIZE=0
+BUNDLE_LIBMPV="${SCENA_BUNDLE_LIBMPV:-auto}"
+LIBMPV_SOURCE="${SCENA_LIBMPV_SOURCE:-/opt/homebrew/lib/libmpv.2.dylib}"
+
+if [[ -n "$NOTARIZE_PROFILE" || -n "$NOTARIZE_KEY_FILE" ]]; then
+    WANT_NOTARIZE=1
+fi
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --no-sign)
             NO_SIGN="1"
             shift
             ;;
+        --no-notarize)
+            NO_NOTARIZE=1
+            WANT_NOTARIZE=0
+            NOTARIZE_PROFILE=""
+            NOTARIZE_KEY_FILE=""
+            NOTARIZE_KEY_ID=""
+            NOTARIZE_ISSUER=""
+            shift
+            ;;
         --notarize)
+            NO_NOTARIZE=0
+            WANT_NOTARIZE=1
+            if [[ $# -ge 2 && -n "$2" && "$2" != -* ]]; then
+                NOTARIZE_PROFILE="$2"
+                NOTARIZE_KEY_FILE=""
+                NOTARIZE_KEY_ID=""
+                NOTARIZE_ISSUER=""
+                shift 2
+            else
+                shift
+            fi
+            ;;
+        --notarize-key)
             if [[ $# -lt 2 || -z "$2" ]]; then
-                echo "ERROR: --notarize requires a notarytool keychain profile name." >&2
+                echo "ERROR: --notarize-key requires a path to an App Store Connect .p8 key file." >&2
                 exit 2
             fi
-            NOTARIZE_PROFILE="$2"
+            NO_NOTARIZE=0
+            WANT_NOTARIZE=1
+            NOTARIZE_PROFILE=""
+            NOTARIZE_KEY_FILE="$2"
             shift 2
             ;;
+        --notarize-key-id)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "ERROR: --notarize-key-id requires an App Store Connect Key ID." >&2
+                exit 2
+            fi
+            NO_NOTARIZE=0
+            WANT_NOTARIZE=1
+            NOTARIZE_PROFILE=""
+            NOTARIZE_KEY_ID="$2"
+            shift 2
+            ;;
+        --notarize-issuer)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "ERROR: --notarize-issuer requires an App Store Connect Issuer UUID." >&2
+                exit 2
+            fi
+            NO_NOTARIZE=0
+            WANT_NOTARIZE=1
+            NOTARIZE_PROFILE=""
+            NOTARIZE_ISSUER="$2"
+            shift 2
+            ;;
+        --bundle-libmpv)
+            BUNDLE_LIBMPV="1"
+            shift
+            ;;
+        --no-bundle-libmpv)
+            BUNDLE_LIBMPV="0"
+            shift
+            ;;
         *)
-            echo "ERROR: Unknown argument: $1 (supported: --no-sign, --notarize <profile>)" >&2
+            echo "ERROR: Unknown argument: $1 (supported: --no-sign, --notarize [profile], --no-notarize, --notarize-key <path>, --notarize-key-id <id>, --notarize-issuer <uuid>, --bundle-libmpv, --no-bundle-libmpv)" >&2
             exit 2
             ;;
     esac
 done
-if [[ "$NO_SIGN" == "1" && -n "$NOTARIZE_PROFILE" ]]; then
-    echo "ERROR: --notarize cannot be combined with --no-sign." >&2
+
+detect_notary_profile() {
+    local prof
+    while IFS= read -r prof; do
+        [[ -n "$prof" ]] || continue
+        if xcrun notarytool history --keychain-profile "$prof" >/dev/null 2>&1; then
+            printf '%s\n' "$prof"
+            return 0
+        fi
+    done < <(
+        security dump-keychain 2>/dev/null \
+            | sed -n 's/.*com\.apple\.gke\.notary\.tool\.saved-creds\.\([A-Za-z0-9._-]*\).*/\1/p' \
+            | sort -u
+    )
+    return 1
+}
+
+NOTARY_ARGS=()
+NOTARY_DESC=""
+if [[ "$NO_SIGN" == "1" && "$WANT_NOTARIZE" -eq 1 && "$NO_NOTARIZE" -eq 0 ]]; then
+    echo "ERROR: --notarize cannot be combined with --no-sign (pass --no-notarize to skip notarization)." >&2
     exit 2
 fi
+if [[ "$NO_SIGN" != "1" && "$WANT_NOTARIZE" -eq 1 && "$NO_NOTARIZE" -eq 0 ]]; then
+    if [[ -n "$NOTARIZE_PROFILE" ]]; then
+        NOTARY_ARGS=(--keychain-profile "$NOTARIZE_PROFILE")
+        NOTARY_DESC="profile: $NOTARIZE_PROFILE"
+    elif [[ -n "$NOTARIZE_KEY_FILE" ]]; then
+        if [[ ! -f "$NOTARIZE_KEY_FILE" ]]; then
+            echo "ERROR: Notarization API key file not found: $NOTARIZE_KEY_FILE" >&2
+            exit 2
+        fi
+        if [[ -z "$NOTARIZE_KEY_ID" || -z "$NOTARIZE_ISSUER" ]]; then
+            echo "ERROR: API key notarization requires --notarize-key, --notarize-key-id, and --notarize-issuer (or SCENA_NOTARY_KEY_FILE/SCENA_NOTARY_KEY_ID/SCENA_NOTARY_ISSUER)." >&2
+            exit 2
+        fi
+        NOTARY_ARGS=(
+            --key "$NOTARIZE_KEY_FILE"
+            --key-id "$NOTARIZE_KEY_ID"
+            --issuer "$NOTARIZE_ISSUER"
+        )
+        NOTARY_DESC="API key id: $NOTARIZE_KEY_ID"
+    elif [[ -n "$NOTARIZE_KEY_ID" || -n "$NOTARIZE_ISSUER" ]]; then
+        echo "ERROR: Incomplete API key notarization flags; supply --notarize-key, --notarize-key-id, and --notarize-issuer." >&2
+        exit 2
+    else
+        DETECTED_PROFILE="$(detect_notary_profile || true)"
+        if [[ -n "$DETECTED_PROFILE" ]]; then
+            NOTARY_ARGS=(--keychain-profile "$DETECTED_PROFILE")
+            NOTARY_DESC="auto-detected profile: $DETECTED_PROFILE"
+        else
+            echo "ERROR: --notarize was requested, but no valid notarytool Keychain profile (com.apple.gke.notary.tool.saved-creds.*) or API key was found." >&2
+            echo "Set SCENA_NOTARY_PROFILE or SCENA_NOTARY_KEY_FILE/SCENA_NOTARY_KEY_ID/SCENA_NOTARY_ISSUER, or pass --no-notarize." >&2
+            exit 2
+        fi
+    fi
+fi
+
+SHOULD_BUNDLE_LIBMPV=0
+case "$BUNDLE_LIBMPV" in
+    1|true|yes)
+        if [[ ! -e "$LIBMPV_SOURCE" ]]; then
+            echo "ERROR: --bundle-libmpv requested, but source dylib not found: $LIBMPV_SOURCE" >&2
+            exit 1
+        fi
+        SHOULD_BUNDLE_LIBMPV=1
+        ;;
+    0|false|no)
+        SHOULD_BUNDLE_LIBMPV=0
+        ;;
+    auto)
+        if [[ -e "$LIBMPV_SOURCE" ]]; then
+            SHOULD_BUNDLE_LIBMPV=1
+        fi
+        ;;
+    *)
+        echo "ERROR: Invalid SCENA_BUNDLE_LIBMPV='$BUNDLE_LIBMPV' (expected auto, 1, or 0)." >&2
+        exit 2
+        ;;
+esac
 OUT_APP="${SCENA_INSTALL_APP:-/Applications/Scena.app}"
 OUT_BIN="${SCENA_INSTALL_BIN:-$HOME/.local/bin/scena}"
 STAGE_DIR="$MAIN_DIR/build"
@@ -74,6 +217,15 @@ echo "Embedding Sparkle.framework from $SPARKLE_DIST..."
 ditto "$SPARKLE_DIST/Sparkle.framework" "$STAGE_APP/Contents/Frameworks/Sparkle.framework"
 mkdir -p "$STAGE_APP/Contents/Resources/ThirdPartyNotices"
 cp "$SPARKLE_DIST/LICENSE" "$STAGE_APP/Contents/Resources/ThirdPartyNotices/Sparkle-LICENSE.txt"
+
+if [[ "$SHOULD_BUNDLE_LIBMPV" -eq 1 ]]; then
+    echo "Bundling libmpv and transitive Homebrew dylibs from $LIBMPV_SOURCE..."
+    python3 "$SCRIPT_DIR/bundle-libmpv.py" \
+        --source "$LIBMPV_SOURCE" \
+        --frameworks-dir "$STAGE_APP/Contents/Frameworks"
+else
+    echo "Skipping libmpv bundling (pass --bundle-libmpv when $LIBMPV_SOURCE is available)."
+fi
 
 # Hard post-build assertion: verify macOS 26+ SDK linkage (LC_BUILD_VERSION sdk >= 26.0)
 echo "Checking LC_BUILD_VERSION SDK linkage..."
@@ -402,8 +554,16 @@ PLIST
 plutil -lint "$STAGE_APP/Contents/Info.plist"
 
 if [[ "$NO_SIGN" == "1" ]]; then
-    echo "Skipping code signing (--no-sign); applying ad-hoc signature to edited dylib..."
+    echo "Skipping code signing (--no-sign); applying ad-hoc signature to edited dylibs..."
     codesign --force --sign - "$STAGE_APP/Contents/Frameworks/libscena_core.dylib"
+    if [[ "$SHOULD_BUNDLE_LIBMPV" -eq 1 && -f "$STAGE_APP/Contents/Frameworks/libmpv.2.dylib" ]]; then
+        shopt -s nullglob
+        for dep in "$STAGE_APP/Contents/Frameworks/libmpv"/*.dylib; do
+            codesign --force --sign - "$dep"
+        done
+        shopt -u nullglob
+        codesign --force --sign - "$STAGE_APP/Contents/Frameworks/libmpv.2.dylib"
+    fi
     echo "NOTE: Notarization skipped (--no-sign)."
 else
     if [[ "$(basename "$STAGE_APP")" != "Scena.app" ]]; then
@@ -418,6 +578,21 @@ else
     codesign --force --options runtime --timestamp \
         --sign "$SIGN_IDENTITY" \
         "$STAGE_APP/Contents/Frameworks/libscena_core.dylib"
+    if [[ "$SHOULD_BUNDLE_LIBMPV" -eq 1 && -f "$STAGE_APP/Contents/Frameworks/libmpv.2.dylib" ]]; then
+        echo "Signing bundled libmpv dylibs inside-out with $SIGN_IDENTITY (Hardened Runtime)..."
+        shopt -s nullglob
+        for dep in "$STAGE_APP/Contents/Frameworks/libmpv"/*.dylib; do
+            codesign --force --options runtime --timestamp \
+                --sign "$SIGN_IDENTITY" \
+                "$dep"
+            codesign --verify --strict "$dep"
+        done
+        shopt -u nullglob
+        codesign --force --options runtime --timestamp \
+            --sign "$SIGN_IDENTITY" \
+            "$STAGE_APP/Contents/Frameworks/libmpv.2.dylib"
+        codesign --verify --strict "$STAGE_APP/Contents/Frameworks/libmpv.2.dylib"
+    fi
     SPARKLE_FW="$STAGE_APP/Contents/Frameworks/Sparkle.framework"
     echo "Signing Sparkle.framework inside-out with $SIGN_IDENTITY (Hardened Runtime)..."
     codesign --force --options runtime --timestamp --preserve-metadata=entitlements \
@@ -443,20 +618,20 @@ else
         "$STAGE_APP"
     codesign --verify --deep --strict --verbose=2 "$STAGE_APP"
     codesign -dv --verbose=4 "$STAGE_APP"
-    if [[ -n "$NOTARIZE_PROFILE" ]]; then
+    if [[ ${#NOTARY_ARGS[@]} -gt 0 ]]; then
         NOTARY_ZIP="$STAGE_DIR/Scena-notarize.zip"
         rm -f "$NOTARY_ZIP"
         trap 'rm -f "$NOTARY_ZIP"' EXIT
-        echo "Zipping and submitting $STAGE_APP for notarization (profile: $NOTARIZE_PROFILE)..."
+        echo "Zipping and submitting $STAGE_APP for notarization (${NOTARY_DESC})..."
         ditto -c -k --keepParent "$STAGE_APP" "$NOTARY_ZIP"
-        xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$NOTARIZE_PROFILE" --no-s3-acceleration --wait
+        xcrun notarytool submit "$NOTARY_ZIP" "${NOTARY_ARGS[@]}" --no-s3-acceleration --wait
         rm -f "$NOTARY_ZIP"
         trap - EXIT
         xcrun stapler staple "$STAGE_APP"
         codesign --verify --deep --strict --verbose=2 "$STAGE_APP"
         spctl -a -vv --type execute "$STAGE_APP"
     else
-        echo "NOTE: Notarization skipped (pass --notarize <profile> or set SCENA_NOTARIZE_PROFILE for release builds)."
+        echo "NOTE: Notarization skipped (pass --notarize [profile], --notarize-key/--notarize-key-id/--notarize-issuer, or set SCENA_NOTARY_* for release builds)."
     fi
 fi
 

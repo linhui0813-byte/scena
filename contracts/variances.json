@@ -32,6 +32,56 @@
       "contract_key": "playback.video.renderBackend",
       "reason": "Zero-cgo GtkGLArea with MPV_RENDER_API_TYPE_OPENGL falls back to MPV_RENDER_API_TYPE_SW (GtkPicture + GdkMemoryTexture) only on headless/no-GL sessions or when SCENA_FORCE_SW_RENDER=1.",
       "permanent": true
+    },
+    {
+      "id": "macos-only-airplay",
+      "platform": "macos",
+      "files": [
+        "apps/apple/Sources/ScenaApp/AirPlayRoutePickerButton.swift"
+      ],
+      "contract_key": "playback.airplay",
+      "reason": "AirPlay wireless output routing relies on Apple AVKit/AVFoundation APIs available only on macOS; Windows integrates with SMTC media transport and Linux integrates with MPRIS2 media transport.",
+      "permanent": true
+    },
+    {
+      "id": "public-clean-no-mosaic-filter-macos",
+      "platform": "macos",
+      "files": [
+        "apps/apple/Sources/StreamingChannelsPlugin/WebChannelsPlugin.swift"
+      ],
+      "contract_key": "distribution.publicCleanPolicy",
+      "reason": "The public open-source Scena distribution (macOS) omits restricted/non-general-audience channels and mosaic filter features to preserve a clean product boundary.",
+      "permanent": true
+    },
+    {
+      "id": "public-clean-no-mosaic-filter-windows",
+      "platform": "windows",
+      "files": [
+        "apps/windows/Services/ChannelCatalogService.cs"
+      ],
+      "contract_key": "distribution.publicCleanPolicy",
+      "reason": "The public open-source Scena distribution (Windows) omits restricted/non-general-audience channels and mosaic filter features to preserve a clean product boundary.",
+      "permanent": true
+    },
+    {
+      "id": "public-clean-no-mosaic-filter-linux",
+      "platform": "linux",
+      "files": [
+        "apps/linux/internal/ui/policy.go"
+      ],
+      "contract_key": "distribution.publicCleanPolicy",
+      "reason": "The public open-source Scena distribution (Linux) omits restricted/non-general-audience channels and mosaic filter features to preserve a clean product boundary.",
+      "permanent": true
+    },
+    {
+      "id": "windows-no-ev-dev-account-self-contained",
+      "platform": "windows",
+      "files": [
+        "apps/windows/scripts/build-windows.ps1"
+      ],
+      "contract_key": "distribution.windowsPackaging",
+      "reason": "Windows releases do not require an EV code-signing certificate or developer store account; builds support self-contained packaging (-SelfContained) distributed outside Microsoft Store.",
+      "permanent": true
     }
   ]
 }

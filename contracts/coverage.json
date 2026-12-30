@@ -53,7 +53,8 @@
           "variant": "appkit-swiftui",
           "supported": true,
           "targets": [
-            "macos_swift_tests"
+            "macos_swift_tests",
+            "macos_core_tests"
           ]
         },
         {
@@ -70,7 +71,8 @@
           "variant": "gtk4-go",
           "supported": true,
           "targets": [
-            "linux_go_tests"
+            "linux_go_tests",
+            "linux_core_tests"
           ]
         }
       ]
@@ -125,7 +127,8 @@
           "variant": "appkit-swiftui",
           "supported": true,
           "targets": [
-            "macos_swift_tests"
+            "macos_swift_tests",
+            "macos_core_tests"
           ]
         },
         {
@@ -142,7 +145,8 @@
           "variant": "gtk4-go",
           "supported": true,
           "targets": [
-            "linux_go_tests"
+            "linux_go_tests",
+            "linux_core_tests"
           ]
         }
       ]
@@ -161,7 +165,8 @@
           "variant": "appkit-swiftui",
           "supported": true,
           "targets": [
-            "macos_swift_tests"
+            "macos_swift_tests",
+            "macos_core_tests"
           ]
         },
         {
@@ -178,7 +183,8 @@
           "variant": "gtk4-go",
           "supported": true,
           "targets": [
-            "linux_go_tests"
+            "linux_go_tests",
+            "linux_core_tests"
           ]
         }
       ]
@@ -197,7 +203,8 @@
           "variant": "appkit-swiftui",
           "supported": true,
           "targets": [
-            "macos_swift_tests"
+            "macos_swift_tests",
+            "macos_core_tests"
           ]
         },
         {
@@ -214,7 +221,8 @@
           "variant": "gtk4-go",
           "supported": true,
           "targets": [
-            "linux_go_tests"
+            "linux_go_tests",
+            "linux_core_tests"
           ]
         }
       ]
@@ -233,7 +241,8 @@
           "variant": "appkit-swiftui",
           "supported": true,
           "targets": [
-            "macos_swift_tests"
+            "macos_swift_tests",
+            "macos_core_tests"
           ]
         },
         {
@@ -251,6 +260,7 @@
           "supported": true,
           "targets": [
             "linux_go_tests",
+            "linux_core_tests",
             "linux_cef_tests"
           ]
         }
