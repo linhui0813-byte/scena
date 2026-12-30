@@ -36,6 +36,10 @@
       "apps/apple/Sources/ScenaApp/AppModel+Ratings.swift",
       "apps/apple/Sources/ScenaApp/AvailableOnSectionView.swift",
       "apps/apple/Sources/ScenaApp/CLIRatingsRunner.swift"
+    ],
+    "windows": [
+      "apps/windows/Services/LocalSecretStore.cs",
+      "apps/windows/Services/RatingsMetadataService.cs"
     ]
   }
 }

@@ -43,6 +43,7 @@
       "apps/windows/Services/ChannelCatalogService.cs",
       "apps/windows/Services/ChannelsStateService.cs",
       "apps/windows/Services/WebChannelPolicyService.cs",
+      "apps/windows/Services/WebChannelSessionPool.cs",
       "apps/windows/Views/WebChannelStagePage.xaml",
       "apps/windows/Views/WebChannelStagePage.xaml.cs"
     ],

@@ -73,6 +73,8 @@
       "apps/windows/Services/PlaylistHelper.cs",
       "apps/windows/Services/SubtitleOverlayHelper.cs",
       "apps/windows/ViewModels/CinemaStageViewModel.cs",
+      "apps/windows/Views/CinemaInspectorView.xaml",
+      "apps/windows/Views/CinemaInspectorView.xaml.cs",
       "apps/windows/Views/CinemaStagePage.xaml",
       "apps/windows/Views/CinemaStagePage.xaml.cs"
     ],

@@ -62,6 +62,7 @@
       "apps/windows/Services/SmtcService.cs",
       "apps/windows/Services/TrayIconService.cs",
       "apps/windows/ViewModels/MainViewModel.cs",
+      "apps/windows/Views/KeyboardShortcutsDialog.cs",
       "apps/windows/Views/WindowHelper.cs"
     ],
     "linux": [
