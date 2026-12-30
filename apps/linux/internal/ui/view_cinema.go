@@ -73,6 +73,7 @@ type CinemaView struct {
 	activeTitle       string
 	activeURI         string
 	activeEntryID     string
+	activePodcastEpID string
 	activeArtwork     string
 	activeSpeed       float64
 	loopStatus        string
@@ -104,6 +105,9 @@ type CinemaView struct {
 	onMiniExpand    func(gtk.Button)
 	onMiniSeek      func(gtk.Range)
 	onMiniVol       func(gtk.Range)
+	onMiniQuitKey   func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType) bool
+	onMiniQuitRel   func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType)
+	onMiniQuitFocus func(gtk.EventControllerFocus)
 
 	speedNotify   notifySlot
 	audioNotify   notifySlot
@@ -154,7 +158,9 @@ func NewCinemaView(app *AppController, mw *MainWindow) *CinemaView {
 		v.playerErr = err.Error()
 	} else {
 		v.player = p
-		p.SetBandwidthStore(mpv.NewBandwidthMemoryStore(mpv.DefaultBandwidthMemoryPath()))
+		if app.BandwidthStore != nil {
+			p.SetBandwidthStore(app.BandwidthStore)
+		}
 		snap := app.Prefs.Snapshot()
 		p.SetVolume(snap.Volume * 100.0)
 		p.SetSpeed(snap.PlaybackSpeed)

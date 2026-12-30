@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -403,18 +406,26 @@ func (h *PreferencesDialogHolder) promptAddCustomChannel() {
 				h.mw.ShowToast(state.Tr("plugins.addChannelURLError", "Enter a valid name and https:// URL."))
 				return
 			}
-			slug := strings.Map(func(r rune) rune {
+			slug := strings.Trim(strings.Map(func(r rune) rune {
 				if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
 					return r
 				}
 				return '-'
-			}, strings.ToLower(name))
-			host := strings.TrimPrefix(strings.ToLower(home), "https://")
-			if idx := strings.IndexAny(host, "/?#"); idx >= 0 {
-				host = host[:idx]
+			}, strings.ToLower(name)), "-")
+			if slug == "" {
+				sum := sha256.Sum256([]byte(name + "|" + home))
+				slug = "ch-" + hex.EncodeToString(sum[:4])
+			}
+			host := ""
+			if parsed, err := url.Parse(home); err == nil {
+				host = strings.ToLower(parsed.Hostname())
+			}
+			if host == "" {
+				h.mw.ShowToast(state.Tr("plugins.addChannelURLError", "Enter a valid name and https:// URL."))
+				return
 			}
 			desc := coreabi.WebChannelDescriptor{
-				ID:           "com.scenaplayer.custom." + strings.Trim(slug, "-"),
+				ID:           "com.scenaplayer.custom." + slug,
 				Name:         name,
 				HomeURL:      home,
 				AllowedHosts: []string{host},
@@ -527,6 +538,9 @@ func (h *PreferencesDialogHolder) Refresh() {
 	if h.dockAnimRow != nil {
 		h.dockAnimRow.SetActive(h.app.Prefs.DockAnimationEnabled())
 	}
+	if h.closeToTrayRow != nil {
+		h.closeToTrayRow.SetActive(snap.CloseToTray)
+	}
 	h.clearSecExitRow.SetActive(snap.ClearSecretOnExit)
 	h.preferDarkWebRow.SetActive(h.app.Prefs.PreferDarkThemeOnWebsites())
 	h.eqEnableRow.SetActive(snap.AudioEQEnabled)
@@ -556,6 +570,27 @@ func (h *PreferencesDialogHolder) Refresh() {
 		}
 	}
 	h.speedRow.SetSelected(selSpeed)
+
+	if h.subScaleRow != nil {
+		subScales := []float64{0.85, 1.0, 1.2, 1.4}
+		cur := snap.SubtitleFontScale
+		if cur <= 0 {
+			cur = 1.0
+		}
+		best := uint32(1)
+		bestDiff := 1e9
+		for i, sc := range subScales {
+			diff := cur - sc
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff < bestDiff {
+				bestDiff = diff
+				best = uint32(i)
+			}
+		}
+		h.subScaleRow.SetSelected(best)
+	}
 
 	if h.app.ChannelsState != nil {
 		masterOn := h.app.ChannelsState.MasterEnabled()

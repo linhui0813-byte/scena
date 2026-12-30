@@ -33,6 +33,7 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 	v.activeTitle = title
 	v.activeURI = uriOrPath
 	v.activeArtwork = artworkPath
+	v.activePodcastEpID = ""
 	v.lastHistorySec = -1
 	v.trackCountSeen = -1
 	v.titleLabel.SetText(title)
@@ -82,7 +83,20 @@ func (v *CinemaView) OpenMediaWithArtwork(uriOrPath, title, subtitlePath, artwor
 		loadErr = v.player.LoadAt(uriOrPath, seekSec)
 	}
 	if loadErr != nil {
-		v.mw.ShowToast("Failed to load media: " + loadErr.Error())
+		v.activeURI = ""
+		v.activeTitle = ""
+		v.activeArtwork = ""
+		v.activePodcastEpID = ""
+		v.activeEntryID = ""
+		v.isPlaying = false
+		v.playBtn.SetIconName("media-playback-start-symbolic")
+		v.stageStack.SetVisibleChildName("empty")
+		v.mw.ShowToast(state.Tr("cinema.loadFailed", "Failed to load media: ") + loadErr.Error())
+		v.app.SyncSNIPlayback()
+		v.syncMiniPlayer()
+		if v.mw != nil {
+			v.mw.RebuildSidebar()
+		}
 		return
 	}
 	v.player.SetPaused(false)
@@ -303,6 +317,7 @@ func (v *CinemaView) SetPaused(paused bool) {
 	v.isPlaying = !paused
 	snap := v.player.Snapshot()
 	if paused {
+		v.persistPodcastResume(snap.Position, snap.Duration, false)
 		v.playBtn.SetIconName("media-playback-start-symbolic")
 		v.publishMPRIS("Paused", snap.Position, snap.Duration)
 		v.app.SNI.SetStatusText(state.Tr("status.paused", "Paused") + " · " + v.activeTitle)
@@ -316,6 +331,31 @@ func (v *CinemaView) SetPaused(paused bool) {
 	v.syncMiniPlayer()
 }
 
+// SetActivePodcastEpisode binds the currently loaded Cinema track to a podcast episode ID for resume persistence.
+func (v *CinemaView) SetActivePodcastEpisode(epID string) {
+	v.activePodcastEpID = epID
+}
+
+func (v *CinemaView) persistPodcastResume(posSec, durSec float64, completed bool) {
+	epID := v.activePodcastEpID
+	if epID == "" || v.app == nil || v.app.Prefs == nil {
+		return
+	}
+	if !completed && durSec > 0 && posSec >= durSec*0.95 {
+		completed = true
+	}
+	_ = v.app.Prefs.Update(func(p *models.Preferences) {
+		if p.PodcastResumeByEpisode == nil {
+			p.PodcastResumeByEpisode = map[string]float64{}
+		}
+		if completed || posSec <= 5 {
+			delete(p.PodcastResumeByEpisode, epID)
+		} else {
+			p.PodcastResumeByEpisode[epID] = posSec
+		}
+	})
+}
+
 func (v *CinemaView) PauseForOtherStage() {
 	if v.player != nil && v.isPlaying {
 		v.SetPaused(true)
@@ -324,9 +364,15 @@ func (v *CinemaView) PauseForOtherStage() {
 
 func (v *CinemaView) Stop() {
 	if v.player != nil {
+		snap := v.player.Snapshot()
+		v.persistPodcastResume(snap.Position, snap.Duration, false)
 		v.player.Stop()
 	}
 	v.isPlaying = false
+	v.activeURI = ""
+	v.activeTitle = ""
+	v.activeArtwork = ""
+	v.activePodcastEpID = ""
 	v.activeEntryID = ""
 	v.lastPreconnectKey = ""
 	v.hasShownFirstFrame = false
@@ -438,18 +484,28 @@ func (v *CinemaView) tick() {
 	}
 	if ev := v.player.PollEvents(); ev.ErrorMsg != "" {
 		v.isPlaying = false
+		v.activeURI = ""
+		v.activeTitle = ""
+		v.activeArtwork = ""
+		v.activePodcastEpID = ""
+		v.activeEntryID = ""
 		v.resetBufferingIndicator()
 		v.playBtn.SetIconName("media-playback-start-symbolic")
 		v.stageStack.SetVisibleChildName("empty")
-		v.mw.ShowToast("Playback failed: " + ev.ErrorMsg)
+		v.mw.ShowToast(state.Tr("cinema.playbackFailed", "Playback failed: ") + ev.ErrorMsg)
 		v.publishMPRIS("Stopped", 0, 0)
 		v.app.SyncSNIPlayback()
+		v.syncMiniPlayer()
+		if v.mw != nil {
+			v.mw.RebuildSidebar()
+		}
 		return
 	} else if ev.EOF {
 		v.resetBufferingIndicator()
+		snapEOF := v.player.Snapshot()
+		v.persistPodcastResume(snapEOF.Duration, snapEOF.Duration, true)
 		if v.activeEntryID != "" {
-			snap := v.player.Snapshot()
-			_ = v.app.History.UpdateProgress(v.activeEntryID, snap.Duration, snap.Duration, true)
+			_ = v.app.History.UpdateProgress(v.activeEntryID, snapEOF.Duration, snapEOF.Duration, true)
 		}
 		if v.sleepEndOfTrack {
 			v.sleepEndOfTrack = false
@@ -488,7 +544,7 @@ func (v *CinemaView) tick() {
 	v.updateBufferingIndicator(snap.Buffering, snap.BufferPercent)
 	if !v.hasShownFirstFrame && (snap.HasRenderedFrame || (!snap.Paused && snap.Position > 0.15)) {
 		v.hasShownFirstFrame = true
-		if v.posterRev != nil {
+		if v.posterRev != nil && !isAudioOnlyURI(v.activeURI) {
 			v.posterRev.SetRevealChild(false)
 		}
 	}
@@ -558,6 +614,7 @@ func (v *CinemaView) tick() {
 		v.lastHistorySec = snap.Position
 		completed := snap.Duration > 0 && snap.Position >= snap.Duration*0.95
 		_ = v.app.History.UpdateProgress(v.activeEntryID, snap.Position, snap.Duration, completed)
+		v.persistPodcastResume(snap.Position, snap.Duration, completed)
 		v.isPlaying = !snap.Paused
 		v.publishMPRIS(status, snap.Position, snap.Duration)
 		v.app.SyncSNIPlayback()

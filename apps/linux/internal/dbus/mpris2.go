@@ -414,3 +414,106 @@ func (s *MPRISService) Close() {
 		_ = conn.Close()
 	}
 }
+
+// SleepInhibitor inhibits desktop idle/screensaver during active video playback via
+// org.freedesktop.ScreenSaver, falling back to org.freedesktop.portal.Inhibit.
+type SleepInhibitor struct {
+	mu           sync.Mutex
+	conn         *dbus.Conn
+	active       bool
+	ssCookie     uint32
+	portalHandle dbus.ObjectPath
+	closed       bool
+}
+
+// NewSleepInhibitor connects to the session D-Bus (returning a harmless no-op inhibitor if unavailable).
+func NewSleepInhibitor() *SleepInhibitor {
+	conn, err := dbus.SessionBusPrivate()
+	if err != nil {
+		return &SleepInhibitor{}
+	}
+	if err := conn.Auth(nil); err != nil {
+		_ = conn.Close()
+		return &SleepInhibitor{}
+	}
+	if err := conn.Hello(); err != nil {
+		_ = conn.Close()
+		return &SleepInhibitor{}
+	}
+	return &SleepInhibitor{conn: conn}
+}
+
+// SetActive acquires or releases the idle/sleep inhibition lock idempotently.
+func (si *SleepInhibitor) SetActive(active bool, appName, reason string) {
+	if si == nil {
+		return
+	}
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.closed || si.conn == nil || si.active == active {
+		return
+	}
+	if active {
+		if appName == "" {
+			appName = "Scena"
+		}
+		if reason == "" {
+			reason = "Video playback"
+		}
+		obj := si.conn.Object("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver")
+		var cookie uint32
+		if err := obj.Call("org.freedesktop.ScreenSaver.Inhibit", 0, appName, reason).Store(&cookie); err == nil && cookie != 0 {
+			si.ssCookie = cookie
+			si.active = true
+			return
+		}
+		// Fallback to XDG Desktop Portal Inhibit (flag 8 = idle, 4 = suspend).
+		portal := si.conn.Object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
+		opts := map[string]dbus.Variant{"reason": dbus.MakeVariant(reason)}
+		var reqPath dbus.ObjectPath
+		if err := portal.Call("org.freedesktop.portal.Inhibit.Inhibit", 0, "", uint32(8|4), opts).Store(&reqPath); err == nil && reqPath != "" {
+			si.portalHandle = reqPath
+			si.active = true
+		}
+		return
+	}
+	si.releaseLocked()
+}
+
+func (si *SleepInhibitor) releaseLocked() {
+	if si.conn == nil {
+		si.active = false
+		si.ssCookie = 0
+		si.portalHandle = ""
+		return
+	}
+	if si.ssCookie != 0 {
+		obj := si.conn.Object("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver")
+		_ = obj.Call("org.freedesktop.ScreenSaver.UnInhibit", 0, si.ssCookie).Err
+		si.ssCookie = 0
+	}
+	if si.portalHandle != "" {
+		req := si.conn.Object("org.freedesktop.portal.Desktop", si.portalHandle)
+		_ = req.Call("org.freedesktop.portal.Request.Close", 0).Err
+		si.portalHandle = ""
+	}
+	si.active = false
+}
+
+// Close releases any active inhibition lock and closes the private D-Bus connection.
+func (si *SleepInhibitor) Close() {
+	if si == nil {
+		return
+	}
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.closed {
+		return
+	}
+	si.closed = true
+	si.releaseLocked()
+	if si.conn != nil {
+		_ = si.conn.Close()
+		si.conn = nil
+	}
+}

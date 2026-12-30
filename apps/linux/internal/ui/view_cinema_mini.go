@@ -2,6 +2,7 @@ package ui
 
 import (
 	"codeberg.org/puregotk/puregotk/v4/adw"
+	"codeberg.org/puregotk/puregotk/v4/gdk"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
@@ -17,8 +18,19 @@ func applySubtitleClasses(lbl *gtk.Label, snap models.Preferences) {
 		"scena-sub-color-white", "scena-sub-color-yellow", "scena-sub-color-cyan", "scena-sub-color-amber",
 		"scena-sub-weight-normal", "scena-sub-weight-medium", "scena-sub-weight-bold",
 		"scena-sub-box-none", "scena-sub-box-soft", "scena-sub-box-outline",
+		"scena-sub-font-sans", "scena-sub-font-serif", "scena-sub-font-mono", "scena-sub-font-cjk",
 	} {
 		lbl.RemoveCssClass(cls)
+	}
+	switch snap.SubtitleFontFamily {
+	case "Serif":
+		lbl.AddCssClass("scena-sub-font-serif")
+	case "Monospace":
+		lbl.AddCssClass("scena-sub-font-mono")
+	case "Noto Sans CJK SC":
+		lbl.AddCssClass("scena-sub-font-cjk")
+	default:
+		lbl.AddCssClass("scena-sub-font-sans")
 	}
 	scale := snap.SubtitleFontScale
 	switch {
@@ -174,6 +186,44 @@ func (v *CinemaView) ShowMiniPlayer() {
 		box.Append(&hint.Widget)
 		tv.SetContent(&box.Widget)
 		win.SetContent(&tv.Widget)
+		quitKeyCtrl := gtk.NewEventControllerKey()
+		quitKeyCtrl.SetPropagationPhase(gtk.PhaseCaptureValue)
+		v.onMiniQuitKey = func(_ gtk.EventControllerKey, keyval uint32, _ uint32, mods gdk.ModifierType) bool {
+			if (mods&gdk.ControlMaskValue) == 0 || (keyval != 'q' && keyval != 'Q') {
+				return false
+			}
+			if v.app == nil {
+				return false
+			}
+			if v.app.QuitProtection == nil {
+				v.app.QuitProtection = NewQuitProtectionPolicy(QuitProtectionWindow, nil)
+			}
+			if !v.app.QuitProtection.BeginQuitKeyPress() {
+				return true
+			}
+			v.app.handleQuitShortcut()
+			return true
+		}
+		v.onMiniQuitRel = func(_ gtk.EventControllerKey, keyval uint32, _ uint32, _ gdk.ModifierType) {
+			if v.app == nil || v.app.QuitProtection == nil {
+				return
+			}
+			if keyval == 'q' || keyval == 'Q' || keyval == uint32(gdk.KEY_Control_L) || keyval == uint32(gdk.KEY_Control_R) {
+				v.app.QuitProtection.ReleaseQuitKey()
+			}
+		}
+		quitKeyCtrl.ConnectKeyPressed(&v.onMiniQuitKey)
+		quitKeyCtrl.ConnectKeyReleased(&v.onMiniQuitRel)
+		win.AddController(&quitKeyCtrl.EventController)
+
+		quitFocusCtrl := gtk.NewEventControllerFocus()
+		v.onMiniQuitFocus = func(_ gtk.EventControllerFocus) {
+			if v.app != nil && v.app.QuitProtection != nil {
+				v.app.QuitProtection.ReleaseQuitKey()
+			}
+		}
+		quitFocusCtrl.ConnectLeave(&v.onMiniQuitFocus)
+		win.AddController(&quitFocusCtrl.EventController)
 		v.miniWin = win
 	}
 	v.syncMiniPlayer()

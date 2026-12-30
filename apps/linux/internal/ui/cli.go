@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -18,7 +19,14 @@ const (
 	YtDlpPluginID  = "com.scenaplayer.plugin.ytdlp"
 )
 
-// HandleHeadlessCLI handles --version, --doctor, plugin list|enable|disable, and channel list|enable|disable|import|remove
+func cliBinaryName() string {
+	if len(os.Args) > 0 && strings.TrimSpace(os.Args[0]) != "" {
+		return filepath.Base(os.Args[0])
+	}
+	return "scena-linux"
+}
+
+// HandleHeadlessCLI handles --version, -v, --doctor, plugin list|enable|disable, and channel list|enable|disable|import|remove
 // cleanly without opening a GTK window or display server. Returns (handled, exitCode).
 func HandleHeadlessCLI(args []string) (bool, int) {
 	if len(args) == 0 {
@@ -35,11 +43,12 @@ func HandleHeadlessCLI(args []string) (bool, int) {
 		return false, 0
 	}
 	switch filtered[0] {
-	case "--version", "version":
+	case "--version", "-v", "version":
+		bin := cliBinaryName()
 		if asJSON {
-			printJSON(map[string]any{"name": "scena-gtk", "version": AppVersion, "platform": "linux"})
+			printJSON(map[string]any{"name": bin, "version": AppVersion, "platform": "linux"})
 		} else {
-			fmt.Printf("scena-gtk %s (linux)\n", AppVersion)
+			fmt.Printf("%s %s (linux)\n", bin, AppVersion)
 		}
 		return true, 0
 	case "--doctor", "doctor":
@@ -147,7 +156,7 @@ func runPluginCLIWithLib(args []string, libPath string, asJSON bool) int {
 		}
 		return toggleChannelCLI(targetID, enabled, asJSON)
 	}
-	printCLIError("usage: scena-gtk plugin list|enable <id>|disable <id> [--json]", asJSON)
+	printCLIError(fmt.Sprintf("usage: %s plugin list|enable <id>|disable <id> [--json]", cliBinaryName()), asJSON)
 	return 2
 }
 
@@ -217,7 +226,7 @@ func runChannelCLIWithLib(args []string, libPath string, asJSON bool) int {
 		}
 		return removeChannelCLI(args[1], asJSON)
 	default:
-		printCLIError("usage: scena-gtk channel list|enable|disable|import|remove [--json]", asJSON)
+		printCLIError(fmt.Sprintf("usage: %s channel list|enable|disable|import|remove [--json]", cliBinaryName()), asJSON)
 		return 2
 	}
 }

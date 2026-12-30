@@ -61,6 +61,8 @@ type WebChannelDescriptor struct {
 	Category            string                           `json:"category,omitempty"`
 	UserAgent           string                           `json:"userAgent,omitempty"`
 	IsolatedDataStoreID string                           `json:"isolatedDataStoreID,omitempty"`
+	UserScriptPath      *string                          `json:"userScriptPath,omitempty"`
+	CustomCSSPath       *string                          `json:"customCSSPath,omitempty"`
 	DefaultRegionID     string                           `json:"defaultRegionID,omitempty"`
 	RegionPresets       []WebChannelRegionPreset         `json:"regionPresets,omitempty"`
 	RecentlyEnjoyed     *WebChannelRecentlyEnjoyedConfig `json:"recentlyEnjoyed,omitempty"`
@@ -356,6 +358,7 @@ type IMDbImportResult struct {
 type RatingsCacheOpenResult struct {
 	HandleID             *string `json:"handleId,omitempty"`
 	ReadOnlyNewerSchema  bool    `json:"readOnlyNewerSchema"`
+	UserVersion          int     `json:"userVersion"`
 	LastError            *string `json:"lastError,omitempty"`
 	RecoveredFromCorrupt bool    `json:"recoveredFromCorrupt"`
 }

@@ -155,6 +155,10 @@ func TestStreamStartupPolicyAndBandwidthMemory(t *testing.T) {
 		!shortCold.MPVCacheEnabled || shortCold.MPVHLSBitrate != "max" {
 		t.Fatalf("unexpected short cold plan: %+v", shortCold)
 	}
+	shortProps := StartupMPVProperties(shortCold)
+	if !slices.Contains(shortProps, [2]string{"cache-pause-initial", "no"}) || !slices.Contains(shortProps, [2]string{"cache-pause", "no"}) {
+		t.Fatalf("expected short-form plan (!WaitToMinimizeStalling) not to force cache-pause-initial=yes: %v", shortProps)
+	}
 	if p := ResolveStreamStartupPlan("https://cdn.example.com/a.m3u8", true, 500_000, true); p.MPVHLSBitrate != "2500000" {
 		t.Fatalf("expected warm-start floor 2500000, got %s", p.MPVHLSBitrate)
 	}

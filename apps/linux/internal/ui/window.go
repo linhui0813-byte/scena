@@ -1,14 +1,18 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
 	"codeberg.org/puregotk/puregotk/v4/gdk"
 	"codeberg.org/puregotk/puregotk/v4/gio"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
+	"github.com/xiaolai/scena/apps/linux/internal/extplugin"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
@@ -41,6 +45,9 @@ type MainWindow struct {
 
 	prefsDlg          *PreferencesDialogHolder
 	shortcutsDlg      *adw.Dialog
+	streamURLDlg      *adw.AlertDialog
+	streamURLEnt      *gtk.Entry
+	onStreamURLResp   func(adw.AlertDialog, string)
 	confirmDlg        *adw.AlertDialog
 	confirmAction     func()
 	onConfirmResponse func(adw.AlertDialog, string)
@@ -50,8 +57,11 @@ type MainWindow struct {
 	narrowMode        bool
 	sidebarHiddenWide bool
 	hiddenMutedWeb    bool
+	forceQuitting     bool
 
 	// Keep signal callbacks alive for the window lifetime (purego maxCB safety).
+	fullscreenNotify    notifySlot
+	onCloseRequest      func(gtk.Window) bool
 	onBreakpointApply   func(adw.Breakpoint)
 	onBreakpointUnapply func(adw.Breakpoint)
 	onSidebarToggle     func(gtk.Button)
@@ -73,9 +83,27 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 
 	win := adw.NewApplicationWindow(&appCtrl.AdwApp.Application)
 	win.SetTitle(state.Tr("app.name", "Scena"))
-	win.SetDefaultSize(WindowDefaultWidth, WindowDefaultHeight)
+	defW, defH := int32(WindowDefaultWidth), int32(WindowDefaultHeight)
+	if snap := appCtrl.Prefs.Snapshot(); snap.WindowWidth >= WindowMinWidth && snap.WindowHeight >= WindowMinHeight {
+		defW, defH = int32(snap.WindowWidth), int32(snap.WindowHeight)
+	}
+	win.SetDefaultSize(defW, defH)
 	win.SetSizeRequest(WindowMinWidth, WindowMinHeight)
 	mw.Win = win
+	mw.fullscreenNotify.watchBool(&win.Object, win.IsFullscreen, func(fs bool) {
+		if mw.App != nil && mw.App.SNI != nil {
+			mw.App.SNI.SetSuspended(fs)
+		}
+	})
+	mw.onCloseRequest = func(_ gtk.Window) bool {
+		if !mw.forceQuitting && mw.App != nil && mw.App.Prefs.Snapshot().CloseToTray &&
+			mw.App.SNI != nil && mw.App.SNI.IsRegistered() {
+			mw.HideToTray()
+			return true
+		}
+		return false
+	}
+	win.ConnectCloseRequest(&mw.onCloseRequest)
 
 	toastOverlay := adw.NewToastOverlay()
 	mw.ToastOverlay = toastOverlay
@@ -111,6 +139,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 
 	menu := gio.NewMenu()
 	menu.Append(state.Tr("action.openFile", "Open Media File…"), "win.open-file")
+	menu.Append(state.Tr("action.openURL", "Open Stream URL…"), "win.open-url")
 	menu.Append(state.Tr("action.closeMedia", "Close Media"), "win.close-media")
 	menu.Append(state.Tr("nav.revealSecretPlugins", "Toggle Secret Channels"), "app.toggle-secret")
 	menu.Append(state.Tr("updates.checkForUpdates", "Check for Updates…"), "app.check-updates")
@@ -649,6 +678,54 @@ func (mw *MainWindow) PromptOpenMediaFile() {
 		}
 	})
 	dlg.Open(&mw.Win.Window, nil, cb, token)
+}
+
+// PromptOpenStreamURL opens an HTTPS stream URL dialog resolved via extplugin.ResolveURL (yt-dlp) when available.
+func (mw *MainWindow) PromptOpenStreamURL() {
+	if mw.streamURLDlg == nil {
+		dlg := adw.NewAlertDialog(state.Tr("action.openURL", "Open Stream URL…"), state.Tr("cinema.openURLHint", "Enter an https:// stream or video page URL:"))
+		ent := gtk.NewEntry()
+		ent.SetPlaceholderText("https://")
+		dlg.SetExtraChild(&ent.Widget)
+		dlg.AddResponse("cancel", state.Tr("panel.cancel", "Cancel"))
+		dlg.AddResponse("open", state.Tr("action.open", "Open"))
+		dlg.SetResponseAppearance("open", adw.ResponseSuggestedValue)
+		dlg.SetDefaultResponse("open")
+		dlg.SetCloseResponse("cancel")
+		mw.streamURLEnt = ent
+		mw.onStreamURLResp = func(_ adw.AlertDialog, resp string) {
+			if resp != "open" {
+				return
+			}
+			raw := strings.TrimSpace(mw.streamURLEnt.GetText())
+			if !strings.HasPrefix(strings.ToLower(raw), "https://") {
+				mw.ShowToast(state.Tr("cinema.openURLHTTPSOnly", "Only https:// stream URLs are allowed."))
+				return
+			}
+			exe := extplugin.LocateYtDlpExecutable()
+			if exe == "" || !mw.App.Prefs.IsPluginEnabled(YtDlpPluginID) {
+				mw.PlayInCinema(raw, "", "", 0)
+				return
+			}
+			mw.ShowToast(state.Tr("inspector.channelLoading", "Resolving stream…"))
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				res, err := extplugin.ResolveURL(ctx, exe, raw, 1080)
+				mw.App.dispatchUI(func() {
+					if err != nil || res == nil || res.StreamURL == "" {
+						mw.PlayInCinema(raw, "", "", 0)
+						return
+					}
+					mw.PlayInCinema(res.StreamURL, res.Title, "", 0)
+				})
+			}()
+		}
+		dlg.ConnectResponse(&mw.onStreamURLResp)
+		mw.streamURLDlg = dlg
+	}
+	mw.streamURLEnt.SetText("")
+	mw.streamURLDlg.Present(&mw.Win.Widget)
 }
 
 func (mw *MainWindow) handleSidebarContextAction(action string, it sidebarItem) {

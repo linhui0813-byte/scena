@@ -813,16 +813,20 @@ func (v *VideoWallView) RemoveTile(idx int) {
 }
 
 func (v *VideoWallView) MuteAll() {
-	v.fadeActive = false
+	v.abortAbandonedFade(-1, -1)
 	v.activeTileID = ""
 	v.lastActiveTileID = ""
 	for i := range v.tiles {
 		v.tiles[i].IsAudioOn = false
 		if i < maxWallSlots && v.slots[i].player != nil {
 			v.slots[i].player.SetMute(true)
+			v.slots[i].player.SetVolume(100)
 		}
 	}
 	v.updateSlotChrome()
+	if v.mw != nil {
+		v.mw.RebuildSidebar()
+	}
 }
 
 // fadeParticipantActions returns which slot indices must be muted & reset when starting a new transition.
@@ -928,6 +932,9 @@ func (v *VideoWallView) Refresh() {
 			}
 			if s.player == nil {
 				if p, err := mpv.NewCore(480, 270); err == nil {
+					if v.app != nil && v.app.BandwidthStore != nil {
+						p.SetBandwidthStore(v.app.BandwidthStore)
+					}
 					p.SetLoop(true)
 					paused := !v.stageActive || v.wallPaused
 					p.SetMute(!t.IsAudioOn || paused)

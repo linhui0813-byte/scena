@@ -9,8 +9,10 @@
 #include <cctype>
 #include <cstring>
 #include <fcntl.h>
+#include <limits>
 #include <sstream>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace scena::cef {
@@ -328,11 +330,16 @@ bool ScenaClient::IsHostAllowed(const std::string& url, bool is_main_frame) cons
         is_main_frame,
         policy_.allowed_hosts,
         policy_.auth_hosts,
-        policy_.extra_allowed_hosts);
+        policy_.extra_allowed_hosts,
+        policy_.channel_id);
 }
 
 bool ScenaClient::EnsureShmMapped(size_t bytes) {
-    if (shm_ptr_ && shm_size_ >= bytes) {
+    if (bytes == 0 || bytes > std::numeric_limits<size_t>::max() / 2) {
+        return false;
+    }
+    const size_t total_bytes = bytes * 2;  // Double-buffered slots 0 and 1 prevent reader tearing.
+    if (shm_ptr_ && shm_size_ >= total_bytes) {
         return true;
     }
     if (shm_ptr_ && shm_ptr_ != MAP_FAILED) {
@@ -341,18 +348,24 @@ bool ScenaClient::EnsureShmMapped(size_t bytes) {
         shm_size_ = 0;
     }
     if (shm_fd_ < 0) {
-        shm_fd_ = ::open(shm_path_.c_str(), O_RDWR | O_CREAT, 0600);
+        shm_fd_ = ::open(shm_path_.c_str(), O_RDWR | O_CREAT | O_NOFOLLOW, 0600);
         if (shm_fd_ < 0) return false;
+        struct stat st {};
+        if (::fstat(shm_fd_, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != ::geteuid()) {
+            ::close(shm_fd_);
+            shm_fd_ = -1;
+            return false;
+        }
     }
-    if (::ftruncate(shm_fd_, static_cast<off_t>(bytes)) != 0) {
+    if (::ftruncate(shm_fd_, static_cast<off_t>(total_bytes)) != 0) {
         return false;
     }
-    void* ptr = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd_, 0);
+    void* ptr = ::mmap(nullptr, total_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd_, 0);
     if (ptr == MAP_FAILED) {
         return false;
     }
     shm_ptr_ = ptr;
-    shm_size_ = bytes;
+    shm_size_ = total_bytes;
     return true;
 }
 
@@ -378,6 +391,8 @@ void ScenaClient::OnPaint(CefRefPtr<CefBrowser> browser,
     if (type != PET_VIEW || !buffer || width <= 0 || height <= 0) return;
     size_t stride = static_cast<size_t>(width) * 4;
     size_t total = stride * static_cast<size_t>(height);
+    uint64_t seq = 0;
+    int buf_idx = 0;
     {
         std::lock_guard<std::mutex> lock(mu_);
         CefRefPtr<CefBrowser> active = popup_stack_.top(browser_);
@@ -385,14 +400,17 @@ void ScenaClient::OnPaint(CefRefPtr<CefBrowser> browser,
             return;
         }
         if (!EnsureShmMapped(total)) return;
-        std::memcpy(shm_ptr_, buffer, total);
+        seq = ++frame_seq_;
+        buf_idx = static_cast<int>(seq & 1u);
+        auto* dst = static_cast<uint8_t*>(shm_ptr_) + (static_cast<size_t>(buf_idx) * total);
+        std::memcpy(dst, buffer, total);
     }
-    uint64_t seq = ++frame_seq_;
     std::ostringstream oss;
     oss << "{\"type\":\"frame\""
         << ",\"width\":" << width
         << ",\"height\":" << height
         << ",\"stride\":" << stride
+        << ",\"bufferIndex\":" << buf_idx
         << ",\"shmPath\":\"" << scena::ipc::json_escape(shm_path_) << "\""
         << ",\"frameSeq\":" << seq << "}";
     if (emit_) emit_(oss.str());
@@ -682,6 +700,9 @@ void ScenaClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
         std::lock_guard<std::mutex> lock(mu_);
         if (shutting_down_) {
             closing = true;
+            if (browser) {
+                closing_popups_.push_back(browser);
+            }
         } else if (!browser_) {
             browser_ = browser;
         } else {
@@ -722,21 +743,32 @@ void ScenaClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     CefRefPtr<CefBrowser> main_ref;
     {
         std::lock_guard<std::mutex> lock(mu_);
-        if (popup_stack_.remove_matching(browser, CefBrowserEq{})) {
+        bool removed_closing = false;
+        for (auto it = closing_popups_.begin(); it != closing_popups_.end(); ++it) {
+            if (*it && browser && (*it)->IsSame(browser)) {
+                closing_popups_.erase(it);
+                removed_closing = true;
+                break;
+            }
+        }
+        if (removed_closing) {
+            should_quit = shutting_down_ && !browser_ && popup_stack_.empty() && closing_popups_.empty();
+        } else if (popup_stack_.remove_matching(browser, CefBrowserEq{})) {
             was_popup = true;
             popups_empty = popup_stack_.empty();
             next_active = popup_stack_.top(browser_);
             main_ref = browser_;
+            should_quit = shutting_down_ && !browser_ && popup_stack_.empty() && closing_popups_.empty();
         } else if (browser_ && browser && browser->IsSame(browser_)) {
             devtools_reg_ = nullptr;
             docstart_tracker_.reset();
             browser_ = nullptr;
-            should_quit = shutting_down_ && popup_stack_.empty();
+            should_quit = shutting_down_ && popup_stack_.empty() && closing_popups_.empty();
         } else if (!browser_) {
-            should_quit = shutting_down_ && popup_stack_.empty();
+            should_quit = shutting_down_ && popup_stack_.empty() && closing_popups_.empty();
         }
     }
-    if (was_popup) {
+    if (was_popup && !should_quit) {
         if (popups_empty) {
             if (emit_) emit_("{\"type\":\"popup_closed\"}");
             if (main_ref) EmitNavState(main_ref);
@@ -757,6 +789,11 @@ void ScenaClient::BeginShutdown() {
         std::lock_guard<std::mutex> lock(mu_);
         shutting_down_ = true;
         popups = popup_stack_.drain();
+        for (auto& p : popups) {
+            if (p) {
+                closing_popups_.push_back(p);
+            }
+        }
     }
     for (auto& p : popups) {
         if (p) p->GetHost()->CloseBrowser(true);

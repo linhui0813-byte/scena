@@ -7,6 +7,8 @@
 
 namespace scena::cef {
 
+bool has_suid_sandbox();
+
 class ScenaV8Handler : public CefV8Handler {
 public:
     explicit ScenaV8Handler(CefRefPtr<CefBrowser> browser);

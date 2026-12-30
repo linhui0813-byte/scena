@@ -110,3 +110,37 @@ func TestExplicitFalseSerializedOnWire(t *testing.T) {
 		t.Fatalf("expected Forward=false pointer decoded, got %+v", findOut.Forward)
 	}
 }
+
+func TestReadFrameBGRADoubleBufferAndInvalidSlot(t *testing.T) {
+	tmp := filepath.Join(t.TempDir(), "osr.bgra")
+	const w, h = 2, 2
+	stride := w * 4
+	frameSize := stride * h
+	buf := make([]byte, frameSize*2)
+	for i := 0; i < frameSize; i++ {
+		buf[i] = 0x11
+		buf[frameSize+i] = 0x22
+	}
+	if err := os.WriteFile(tmp, buf, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &Client{shmPath: tmp}
+	f0, err := c.ReadFrameBGRA("", w, h, stride, 0)
+	if err != nil || len(f0) != frameSize || f0[0] != 0x11 {
+		t.Fatalf("slot 0 mismatch: err=%v len=%d b0=%x", err, len(f0), f0[0])
+	}
+	f1, err := c.ReadFrameBGRA("", w, h, stride, 1)
+	if err != nil || len(f1) != frameSize || f1[0] != 0x22 {
+		t.Fatalf("slot 1 mismatch: err=%v len=%d b0=%x", err, len(f1), f1[0])
+	}
+	if _, err := c.ReadFrameBGRA("", w, h, stride, 2); err == nil {
+		t.Fatal("expected invalid bufferIndex=2 rejected")
+	}
+	// Symlink must be refused by O_NOFOLLOW.
+	link := filepath.Join(t.TempDir(), "link.bgra")
+	if err := os.Symlink(tmp, link); err == nil {
+		if _, err := c.ReadFrameBGRA(link, w, h, stride, 0); err == nil {
+			t.Fatal("expected symlink SHM file rejected by O_NOFOLLOW")
+		}
+	}
+}

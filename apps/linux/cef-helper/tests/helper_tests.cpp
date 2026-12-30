@@ -221,6 +221,57 @@ int main() {
         CHECK(tracker.installed_id() == "script-fresh");
     }
 
-    std::cout << "OK: scena_cef_helper_tests passed (16/16 CHECK groups, NDEBUG-safe)." << std::endl;
+    // 17. Top-level JSON tokenizer ignores keys embedded in string literals and nested objects/arrays.
+    {
+        std::string nested = R"({"jsonLDBlocks":["{\"href\":\"https://evil.example/\",\"matchCase\":true}"],"nested":{"href":"https://nested.example/","matchCase":true,"width":999},"href":"https://www.imdb.com/title/tt2543164/","query":"\"matchCase\":true","width":640,"bufferIndex":1})";
+        CHECK(scena::ipc::extract_json_string(nested, "href") == "https://www.imdb.com/title/tt2543164/");
+        CHECK(scena::ipc::extract_json_int(nested, "width", -1) == 640);
+        CHECK(scena::ipc::extract_json_int(nested, "bufferIndex", -1) == 1);
+        bool mc = true;
+        CHECK(!scena::ipc::has_json_bool(nested, "matchCase", mc));
+        std::string bool_boundary = R"({"flag":trueish,"ok":false})";
+        CHECK(!scena::ipc::has_json_bool(bool_boundary, "flag", mc));
+        CHECK(scena::ipc::has_json_bool(bool_boundary, "ok", mc) && mc == false);
+        std::string nested_arr = R"({"meta":{"allowedHosts":["evil.example"]},"allowedHosts":["real.example"]})";
+        auto real_hosts = scena::ipc::extract_json_string_array(nested_arr, "allowedHosts");
+        CHECK(real_hosts.size() == 1 && real_hosts[0] == "real.example");
+        // Ensure escaped quotes inside string values do not confuse depth tracking.
+        std::string esc_str = R"({"text":"hello \" } ] {\"href\":\"https://bad/\"}","href":"https://good.example/"})";
+        CHECK(scena::ipc::extract_json_string(esc_str, "href") == "https://good.example/");
+    }
+
+    // 18. Scoped Amazon auth/Prime Video allowlist & trailing-dot/wildcard host_matches.
+    {
+        CHECK(scena::ipc::host_matches("www.example.com.", "*.example.com."));
+        CHECK(scena::ipc::host_matches("example.com.", ".example.com"));
+        CHECK(!scena::ipc::host_matches("notexample.com", "*.example.com"));
+
+        std::vector<std::string> prime_allowed = {"primevideo.com", "amazonvideo.com"};
+        std::vector<std::string> prime_auth = {"signin.aws.amazon.com", "ap.amazon.com"};
+        const std::string prime_id = "com.scenaplayer.plugin.primevideo";
+        // Scoped auth gateways allowed for Amazon SSO channels.
+        CHECK(scena::policy::is_scoped_amazon_auth_parsed("https://www.amazon.com/ap/signin?openid=1", prime_auth));
+        CHECK(scena::policy::is_scoped_amazon_auth_parsed("https://www.amazon.co.jp./ax/claim", prime_auth));
+        CHECK(!scena::policy::is_scoped_amazon_auth_parsed("https://www.amazon.com/dp/B0123456", prime_auth));
+        CHECK(!scena::policy::is_scoped_amazon_auth_parsed("http://www.amazon.com/ap/signin", prime_auth));
+        CHECK(!scena::policy::is_scoped_amazon_auth_parsed("https://www.amazon.com/ap/../dp/B0123", prime_auth));
+        CHECK(!scena::policy::is_scoped_amazon_auth_parsed("https://www.amazon.com/ap/%2e%2e/dp/B0123", prime_auth));
+        CHECK(!scena::policy::is_scoped_amazon_auth_parsed("https://www.amazon.com/ap/signin", {"netflix.com"}));
+
+        // Scoped Prime Video routes allowed strictly for Prime Video channel ID.
+        CHECK(scena::policy::is_scoped_prime_video_amazon_parsed("https://www.amazon.com/gp/video", prime_id));
+        CHECK(scena::policy::is_scoped_prime_video_amazon_parsed("https://www.amazon.co.jp/gp/video/detail/B01", prime_id));
+        CHECK(scena::policy::is_scoped_prime_video_amazon_parsed("https://www.amazon.de/detail/0ABC", prime_id));
+        CHECK(!scena::policy::is_scoped_prime_video_amazon_parsed("https://www.amazon.com/dp/B0123456", prime_id));
+        CHECK(!scena::policy::is_scoped_prime_video_amazon_parsed("https://www.amazon.com/gp/video/../dp/B01", prime_id));
+        CHECK(!scena::policy::is_scoped_prime_video_amazon_parsed("https://www.amazon.com/gp/video", "com.scenaplayer.plugin.imdb"));
+
+        // Integrated is_host_allowed check.
+        CHECK(scena::policy::is_host_allowed("https://www.amazon.com/gp/video/storefront", true, prime_allowed, prime_auth, {}, prime_id));
+        CHECK(scena::policy::is_host_allowed("https://www.amazon.co.uk/ap/signin", true, prime_allowed, prime_auth, {}, prime_id));
+        CHECK(!scena::policy::is_host_allowed("https://www.amazon.com/dp/B0123456", true, prime_allowed, prime_auth, {}, prime_id));
+    }
+
+    std::cout << "OK: scena_cef_helper_tests passed (18/18 CHECK groups, NDEBUG-safe)." << std::endl;
     return 0;
 }

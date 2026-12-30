@@ -159,6 +159,7 @@ func (v *PodcastsView) playEpisode(ep coreabi.PodcastEpisode) {
 		v.mw.Cinema.SetQueue(queueTargets, qIdx)
 	}
 	v.mw.Cinema.OpenMediaWithArtwork(playTarget, ep.Title, "", art, resumeSec)
+	v.mw.Cinema.SetActivePodcastEpisode(ep.ID)
 	v.mw.RebuildSidebar()
 }
 
@@ -216,7 +217,7 @@ func (v *PodcastsView) buildMiniPlayerBar() *gtk.Box {
 	v.onMiniFwd = func(_ gtk.Button) { v.mw.Cinema.SeekRelative(30) }
 	fwd30.ConnectClicked(&v.onMiniFwd)
 
-	openBtn := gtk.NewButtonWithLabel("Open Cinema")
+	openBtn := gtk.NewButtonWithLabel(state.Tr("cinema.openInCinema", "Open Cinema"))
 	openBtn.AddCssClass("flat")
 	v.onMiniCinema = func(_ gtk.Button) { v.mw.Navigate(models.Route{Kind: "cinema"}) }
 	openBtn.ConnectClicked(&v.onMiniCinema)
@@ -246,8 +247,14 @@ func applyImageAsync(cache *coverCache, app *AppController, artURL string, img *
 	if cache == nil || img == nil || artURL == "" {
 		return
 	}
+	// Retain GTK widget across async fetch so row rebuilds cannot trigger UAF before dispatchUI runs.
+	img.Ref()
 	local := cache.resolveLocal(artURL, func(fetched string) {
 		app.dispatchUI(func() {
+			defer img.Unref()
+			if img.GetParent() == nil {
+				return
+			}
 			if tex, err := gdk.NewTextureFromFilename(fetched); err == nil && tex != nil {
 				img.SetFromPaintable(tex)
 				tex.Unref()
@@ -256,6 +263,7 @@ func applyImageAsync(cache *coverCache, app *AppController, artURL string, img *
 		})
 	})
 	if local != "" {
+		defer img.Unref()
 		if tex, err := gdk.NewTextureFromFilename(local); err == nil && tex != nil {
 			img.SetFromPaintable(tex)
 			tex.Unref()
@@ -271,17 +279,17 @@ func (v *PodcastsView) showEpisodeContextMenu(idx int, x, y int32) {
 	ep := v.filteredEpisodes[idx]
 	menu := gio.NewMenu()
 	if v.isEpisodePlayed(ep.ID) {
-		menu.Append("Mark as Unplayed", fmt.Sprintf("ep.toggle-played(%d)", idx))
+		menu.Append(state.Tr("podcasts.markUnplayed", "Mark as Unplayed"), fmt.Sprintf("ep.toggle-played(%d)", idx))
 	} else {
-		menu.Append("Mark as Played", fmt.Sprintf("ep.toggle-played(%d)", idx))
+		menu.Append(state.Tr("podcasts.markPlayed", "Mark as Played"), fmt.Sprintf("ep.toggle-played(%d)", idx))
 	}
 	if v.localEpisodePath(ep.ID) != "" {
-		menu.Append("Delete Download", fmt.Sprintf("ep.delete(%d)", idx))
+		menu.Append(state.Tr("podcasts.deleteDownload", "Delete Download"), fmt.Sprintf("ep.delete(%d)", idx))
 	} else {
-		menu.Append("Download Offline", fmt.Sprintf("ep.download(%d)", idx))
+		menu.Append(state.Tr("podcasts.downloadOffline", "Download Offline"), fmt.Sprintf("ep.download(%d)", idx))
 	}
-	menu.Append("Toggle Show Notes", fmt.Sprintf("ep.notes(%d)", idx))
-	menu.Append("Copy Episode Link", fmt.Sprintf("ep.copy-link(%d)", idx))
+	menu.Append(state.Tr("podcasts.toggleShowNotes", "Toggle Show Notes"), fmt.Sprintf("ep.notes(%d)", idx))
+	menu.Append(state.Tr("podcasts.copyEpisodeLink", "Copy Episode Link"), fmt.Sprintf("ep.copy-link(%d)", idx))
 
 	if v.epCtxPop == nil {
 		pop := gtk.NewPopoverMenuFromModel(&menu.MenuModel)
@@ -329,7 +337,7 @@ func (v *PodcastsView) rebuildEpisodeRows() {
 	if len(v.filteredEpisodes) == 0 {
 		row := gtk.NewListBoxRow()
 		row.SetSelectable(false)
-		lbl := gtk.NewLabel("No episodes match this filter.")
+		lbl := gtk.NewLabel(state.Tr("podcasts.emptyFilterEpisodes", "No episodes match this filter."))
 		lbl.AddCssClass("dim-label")
 		lbl.SetMarginTop(SpaceLG)
 		lbl.SetMarginBottom(SpaceLG)
@@ -406,10 +414,10 @@ func (v *PodcastsView) appendEpisodeRow(idx int, ep coreabi.PodcastEpisode, snap
 		meta = append(meta, formatClock(*ep.Duration))
 	}
 	if resume > 5 {
-		meta = append(meta, "Resume "+formatClock(resume))
+		meta = append(meta, state.Tr("podcasts.resumePrefix", "Resume ")+formatClock(resume))
 	}
 	if local != "" {
-		meta = append(meta, "Downloaded")
+		meta = append(meta, state.Tr("podcasts.downloaded", "Downloaded"))
 	}
 	sub := gtk.NewLabel(strings.Join(meta, " · "))
 	sub.SetXalign(0)
@@ -475,42 +483,51 @@ func (v *PodcastsView) appendEpisodeRow(idx int, ep coreabi.PodcastEpisode, snap
 
 func (v *PodcastsView) downloadEpisodeOffline(ep coreabi.PodcastEpisode) {
 	if !strings.HasPrefix(strings.ToLower(ep.AudioURL), "https://") {
-		v.mw.ShowToast("Offline download requires an https:// audio URL")
+		v.mw.ShowToast(state.Tr("podcasts.downloadHTTPSOnly", "Offline download requires an https:// audio URL"))
 		return
 	}
-	safe := strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
-			return r
-		}
-		return '_'
-	}, ep.ID)
-	dest := filepath.Join(v.downloadsDir(), safe+".mp3")
+	dest := filepath.Join(v.downloadsDir(), episodeDownloadStem(ep.ID)+episodeAudioExt(ep.AudioURL))
 	v.dlMu.Lock()
 	v.dlProgress[ep.ID] = 0.01
 	v.dlMu.Unlock()
 	v.rebuildEpisodeRows()
-	v.mw.ShowToast("Downloading " + ep.Title + "…")
+	v.mw.ShowToast(state.Tr("podcasts.downloadingPrefix", "Downloading ") + ep.Title + "…")
 
 	go func() {
-		client := &http.Client{Timeout: 120 * time.Second}
+		clearProgress := func(toast string) {
+			v.dlMu.Lock()
+			delete(v.dlProgress, ep.ID)
+			v.dlMu.Unlock()
+			v.app.dispatchUI(func() {
+				v.mw.ShowToast(toast)
+				v.rebuildEpisodeRows()
+			})
+		}
+		client := &http.Client{
+			Timeout: 120 * time.Second,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 10 {
+					return fmt.Errorf("too many redirects")
+				}
+				if !strings.EqualFold(req.URL.Scheme, "https") {
+					return fmt.Errorf("blocked non-HTTPS redirect")
+				}
+				return nil
+			},
+		}
 		resp, err := client.Get(ep.AudioURL)
 		if err != nil || resp.StatusCode >= 300 {
 			if resp != nil {
 				_ = resp.Body.Close()
 			}
-			v.dlMu.Lock()
-			delete(v.dlProgress, ep.ID)
-			v.dlMu.Unlock()
-			v.app.dispatchUI(func() {
-				v.mw.ShowToast("Download failed: " + ep.Title)
-				v.rebuildEpisodeRows()
-			})
+			clearProgress(state.Tr("podcasts.downloadFailedPrefix", "Download failed: ") + ep.Title)
 			return
 		}
 		defer resp.Body.Close()
 		tmp := dest + ".tmp"
 		f, err := os.Create(tmp)
 		if err != nil {
+			clearProgress(state.Tr("podcasts.downloadFailedPrefix", "Download failed: ") + err.Error())
 			return
 		}
 		total := resp.ContentLength
@@ -551,21 +568,16 @@ func (v *PodcastsView) downloadEpisodeOffline(ep coreabi.PodcastEpisode) {
 			}
 		}
 		_ = f.Close()
-		v.dlMu.Lock()
-		delete(v.dlProgress, ep.ID)
-		v.dlMu.Unlock()
 		if copyErr != nil {
 			_ = os.Remove(tmp)
-			v.app.dispatchUI(func() {
-				v.mw.ShowToast("Download failed: " + copyErr.Error())
-				v.rebuildEpisodeRows()
-			})
+			clearProgress(state.Tr("podcasts.downloadFailedPrefix", "Download failed: ") + copyErr.Error())
 			return
 		}
-		_ = os.Rename(tmp, dest)
-		v.app.dispatchUI(func() {
-			v.mw.ShowToast("Downloaded: " + ep.Title)
-			v.rebuildEpisodeRows()
-		})
+		if err := os.Rename(tmp, dest); err != nil {
+			_ = os.Remove(tmp)
+			clearProgress(state.Tr("podcasts.downloadFailedPrefix", "Download failed: ") + err.Error())
+			return
+		}
+		clearProgress(state.Tr("podcasts.downloadedPrefix", "Downloaded: ") + ep.Title)
 	}()
 }

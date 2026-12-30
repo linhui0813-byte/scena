@@ -231,6 +231,65 @@ func TestPluginCLIDisableEnableYtDlp(t *testing.T) {
 	}
 }
 
+func TestQuitArmExpiryRepeatedPresses(t *testing.T) {
+	a := &AppController{
+		QuitProtection: NewQuitProtectionPolicy(QuitProtectionWindow, nil),
+	}
+	// Simulate 3 separate Ctrl+Q presses that each arm and expire cleanly via onQuitArmExpiryFired.
+	for i := 1; i <= 3; i++ {
+		if act := a.QuitProtection.HandleKeyboardQuit(); act != QuitActionHideAndArm {
+			t.Fatalf("press %d: expected QuitActionHideAndArm, got %v", i, act)
+		}
+		if !a.QuitProtection.IsArmed() {
+			t.Fatalf("press %d: expected policy armed", i)
+		}
+		a.quitArmDeadline = a.QuitProtection.armedUntil
+		// Early spurious timer tick must NOT disarm before deadline.
+		if fired := a.onQuitArmExpiryFired(); fired {
+			t.Fatalf("press %d: timer must return false", i)
+		}
+		if !a.QuitProtection.IsArmed() {
+			t.Fatalf("press %d: early tick must not reset active arm", i)
+		}
+		// Force deadline elapsed -> timer resets cleanly for the next cycle.
+		a.quitArmDeadline = a.QuitProtection.armedUntil.Add(-2 * QuitProtectionWindow)
+		if fired := a.onQuitArmExpiryFired(); fired {
+			t.Fatalf("press %d: timer must return false after expiry", i)
+		}
+		if a.QuitProtection.IsArmed() {
+			t.Fatalf("press %d: expected policy disarmed after expiry", i)
+		}
+	}
+}
+
+func TestPodcastDownloadStemAndExtAndDarkThemeHints(t *testing.T) {
+	longGUID := "https://podcasts.example.com/episodes/" + string(make([]byte, 300))
+	s1 := episodeDownloadStem(longGUID + "a")
+	s2 := episodeDownloadStem(longGUID + "b")
+	if len(s1) > 64 || s1 == s2 {
+		t.Fatalf("expected capped unique stems, got len=%d s1=%q s2=%q", len(s1), s1, s2)
+	}
+	if episodeAudioExt("https://cdn.example.com/ep.m4a?token=1") != ".m4a" {
+		t.Fatal("expected .m4a preserved")
+	}
+	if episodeAudioExt("https://cdn.example.com/ep.opus") != ".opus" {
+		t.Fatal("expected .opus preserved")
+	}
+	if episodeAudioExt("https://cdn.example.com/stream") != ".mp3" {
+		t.Fatal("expected fallback .mp3")
+	}
+	sep := "&"
+	scheme, js := buildDarkThemeHints(&coreabi.WebChannelDarkThemeConfig{
+		Cookies: []coreabi.WebChannelDarkThemeCookieHint{
+			{Name: "PREF", Value: "f6=400", MergeSeparator: &sep, SkipIfContains: []string{"f6=400", "f6=40000"}},
+		},
+	})
+	_ = scheme
+	if !containsSub(js, "f6=400") || !containsSub(js, "f6=40000") || !containsSub(js, `"&"`) {
+		t.Fatalf("expected MergeSeparator and SkipIfContains in dark theme JS, got %s", js)
+	}
+}
+
 func containsSub(s, sub string) bool {
 	return len(sub) > 0 && len(s) >= len(sub) && func() bool {
 		for i := 0; i+len(sub) <= len(s); i++ {

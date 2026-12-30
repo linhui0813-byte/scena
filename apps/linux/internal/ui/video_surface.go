@@ -425,6 +425,11 @@ func (vs *VideoSurface) SetPlayer(p *mpv.Player) {
 		vs.notifyStateChanged()
 		return
 	}
+	// Transferring a player with active loaded media destroyed its prior render context;
+	// mark video restore so the destination surface re-enables the video track on init.
+	if !vs.sm.hasPendingLoad && p.Snapshot().Loaded {
+		vs.sm.needsVideoRestore = true
+	}
 	if vs.sm.state == videoStateSWFallback {
 		_ = p.EnsureSW()
 		vs.Stack.SetVisibleChildName("sw")

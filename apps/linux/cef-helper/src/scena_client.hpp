@@ -160,6 +160,7 @@ private:
     CefRefPtr<CefBrowser> browser_;
     CefRefPtr<CefRegistration> devtools_reg_;
     scena::policy::PopupStack<CefRefPtr<CefBrowser>, CefBrowserEq> popup_stack_;
+    std::vector<CefRefPtr<CefBrowser>> closing_popups_;
     EventCallback emit_;
 
     IMPLEMENT_REFCOUNTING(ScenaClient);

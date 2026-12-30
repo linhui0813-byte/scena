@@ -25,6 +25,8 @@ bool has_dri_render_node() {
     return false;
 }
 
+}  // namespace
+
 bool has_suid_sandbox() {
     const char* exe = "/proc/self/exe";
     std::error_code ec;
@@ -35,8 +37,6 @@ bool has_suid_sandbox() {
     if (::stat(helper.c_str(), &st) != 0) return false;
     return (st.st_uid == 0) && ((st.st_mode & S_ISUID) != 0);
 }
-
-}  // namespace
 
 ScenaV8Handler::ScenaV8Handler(CefRefPtr<CefBrowser> browser)
     : browser_(std::move(browser)) {}
@@ -81,8 +81,8 @@ void ScenaApp::OnBeforeCommandLineProcessing(const CefString& /*process_type*/,
         // Headless/software fallback when no GPU/EGL display is available.
         command_line->AppendSwitchWithValue("ozone-platform", "headless");
         command_line->AppendSwitch("disable-gpu-compositing");
-        command_line->AppendSwitch("use-gl=angle");
-        command_line->AppendSwitch("use-angle=swiftshader-webgl");
+        command_line->AppendSwitchWithValue("use-gl", "angle");
+        command_line->AppendSwitchWithValue("use-angle", "swiftshader-webgl");
         command_line->AppendSwitch("enable-unsafe-swiftshader");
     } else {
         // Native GPU/EGL display path (Wayland preferred when active).

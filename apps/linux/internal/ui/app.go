@@ -22,6 +22,7 @@ import (
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
 	"github.com/xiaolai/scena/apps/linux/internal/dbus"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
+	"github.com/xiaolai/scena/apps/linux/internal/mpv"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
@@ -106,8 +107,10 @@ type AppController struct {
 	Ratings            *state.RatingsService
 	RatingsCacheHandle string
 	SecretRevealed     bool
+	BandwidthStore     *mpv.BandwidthMemoryStore
 	MPRIS              *dbus.MPRISService
 	SNI                *dbus.SNIService
+	Inhibitor          *dbus.SleepInhibitor
 	Window             *MainWindow
 	QuitProtection     *QuitProtectionPolicy
 	exitCode           int
@@ -131,6 +134,7 @@ type AppController struct {
 	onActQuitShortcut func(gio.SimpleAction, uintptr)
 	onActOpen         func(gio.SimpleAction, uintptr)
 	onActCloseMed     func(gio.SimpleAction, uintptr)
+	onActOpenURL      func(gio.SimpleAction, uintptr)
 	onActHideToTray   func(gio.SimpleAction, uintptr)
 	onActSecret       func(gio.SimpleAction, uintptr)
 	onActCheckUpdates func(gio.SimpleAction, uintptr)
@@ -139,7 +143,7 @@ type AppController struct {
 	latestReleaseURL  string
 	onQuitArmTimer    glib.SourceFunc
 	quitArmTimerID    uint32
-	quitArmGen        uint64
+	quitArmDeadline   time.Time
 	onSnapTimer       glib.SourceFunc
 	snapAttempts   int
 	snapTarget     string
@@ -196,6 +200,7 @@ func NewAppController(opts LaunchOptions) *AppController {
 		Podcasts:           podcasts,
 		Ratings:            ratingsSvc,
 		RatingsCacheHandle: ratingsHandle,
+		BandwidthStore:     mpv.NewBandwidthMemoryStore(mpv.DefaultBandwidthMemoryPath()),
 		QuitProtection:     NewQuitProtectionPolicy(QuitProtectionWindow, nil),
 		isSnapshotMode:     opts.SnapshotPath != "",
 	}
@@ -402,28 +407,7 @@ func (a *AppController) ensureWindow() {
 	if a.Opts.Width > 0 && a.Opts.Height > 0 {
 		a.Window.Win.SetDefaultSize(int32(a.Opts.Width), int32(a.Opts.Height))
 	}
-	openFileAct := gio.NewSimpleAction("open-file", nil)
-	a.onActOpen = func(_ gio.SimpleAction, _ uintptr) {
-		a.Window.PromptOpenMediaFile()
-	}
-	openFileAct.ConnectActivate(&a.onActOpen)
-	a.Window.Win.AddAction(openFileAct)
-	a.AdwApp.SetAccelsForAction("win.open-file", []string{"<Primary>o"})
-
-	closeMedAct := gio.NewSimpleAction("close-media", nil)
-	a.onActCloseMed = func(_ gio.SimpleAction, _ uintptr) {
-		a.Window.ActiveStageStop()
-	}
-	closeMedAct.ConnectActivate(&a.onActCloseMed)
-	a.Window.Win.AddAction(closeMedAct)
-
-	hideTrayAct := gio.NewSimpleAction("hide-to-tray", nil)
-	a.onActHideToTray = func(_ gio.SimpleAction, _ uintptr) {
-		a.Window.HideToTray()
-	}
-	hideTrayAct.ConnectActivate(&a.onActHideToTray)
-	a.Window.Win.AddAction(hideTrayAct)
-	a.AdwApp.SetAccelsForAction("win.hide-to-tray", []string{"<Primary>w"})
+	a.registerWindowActions()
 }
 
 func (a *AppController) applyLaunchOptions(opts LaunchOptions) {
@@ -656,6 +640,9 @@ func (a *AppController) registerActions() {
 		if a.QuitProtection != nil {
 			_ = a.QuitProtection.HandleMenuQuit()
 		}
+		if a.Window != nil {
+			a.Window.forceQuitting = true
+		}
 		a.AdwApp.Quit()
 	}
 	quitAct.ConnectActivate(&a.onActQuit)
@@ -760,7 +747,12 @@ func (a *AppController) startDBusServices() {
 			})
 		},
 		OnQuit: func() {
-			a.dispatchUI(func() { a.AdwApp.Quit() })
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.forceQuitting = true
+				}
+				a.AdwApp.Quit()
+			})
 		},
 		OnSeek: func(offsetUsec int64) {
 			a.dispatchUI(func() {
@@ -875,7 +867,12 @@ func (a *AppController) startDBusServices() {
 			})
 		},
 		OnQuit: func() {
-			a.dispatchUI(func() { a.AdwApp.Quit() })
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.forceQuitting = true
+				}
+				a.AdwApp.Quit()
+			})
 		},
 	}); err == nil {
 		a.SNI = sni
@@ -892,6 +889,9 @@ func (a *AppController) startDBusServices() {
 			}
 			sni.SetQuickChannels(quick)
 		}
+	}
+	if !a.isSnapshotMode {
+		a.Inhibitor = dbus.NewSleepInhibitor()
 	}
 }
 
@@ -936,9 +936,17 @@ func (a *AppController) Shutdown() {
 		return
 	}
 	if a.Window != nil {
+		a.saveWindowGeometry()
 		a.Window.Cinema.Close()
 		a.Window.VideoWall.Close()
 		a.Window.WebChannel.Close()
+	}
+	if a.BandwidthStore != nil {
+		a.BandwidthStore.Flush()
+	}
+	if a.Inhibitor != nil {
+		a.Inhibitor.Close()
+		a.Inhibitor = nil
 	}
 	if a.isPrimaryInstance && !a.isSnapshotMode && a.Prefs.Snapshot().ClearSecretOnExit && a.Catalog != nil && a.Catalog.SecretProfileUUID != "" {
 		secretDir := a.Prefs.WebChannelsRoot() + string(os.PathSeparator) + a.Catalog.SecretProfileUUID

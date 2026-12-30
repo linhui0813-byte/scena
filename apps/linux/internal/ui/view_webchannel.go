@@ -54,10 +54,11 @@ type WebChannelView struct {
 	contentStack    *gtk.Stack
 	fallbackStatus  *adw.StatusPage
 	restartBtn      *gtk.Button
-	backBtn         *gtk.Button
-	fwdBtn          *gtk.Button
-	backgroundMuted bool
-	imCtx           *gtk.IMMulticontext
+	backBtn          *gtk.Button
+	fwdBtn           *gtk.Button
+	backgroundMuted  bool
+	backgroundPaused bool
+	imCtx            *gtk.IMMulticontext
 
 	// Single reusable GLib pump drains latest frame/events (ZERO per-frame IdleAdd allocations!).
 	evMu            sync.Mutex
@@ -647,17 +648,25 @@ func (v *WebChannelView) SetBackgroundMuted(muted bool) {
 	_ = v.client.Send(cefclient.Command{Type: "mute", Muted: cefclient.BoolPtr(muted)})
 }
 
+// IsMediaActive reports whether this WebChannel is currently active and unpaused for SNI/inhibit tracking.
+func (v *WebChannelView) IsMediaActive() bool {
+	return v != nil && v.client != nil && v.activeChannel != nil && !v.backgroundPaused && v.mw != nil && v.mw.activeRoute.Kind == "channel"
+}
+
 // SetBackgroundPaused mutes/pauses on stage switch AND unmutes/resumes cleanly on return (P0-2, P1-7).
 func (v *WebChannelView) SetBackgroundPaused(paused, muted bool) {
+	v.backgroundPaused = paused
 	v.backgroundMuted = muted
-	if v.client == nil {
-		return
+	if v.client != nil {
+		_ = v.client.Send(cefclient.Command{Type: "mute", Muted: cefclient.BoolPtr(muted)})
+		if paused {
+			_ = v.client.Send(cefclient.Command{Type: "pause_media"})
+		} else {
+			_ = v.client.Send(cefclient.Command{Type: "resume_media"})
+		}
 	}
-	_ = v.client.Send(cefclient.Command{Type: "mute", Muted: cefclient.BoolPtr(muted)})
-	if paused {
-		_ = v.client.Send(cefclient.Command{Type: "pause_media"})
-	} else {
-		_ = v.client.Send(cefclient.Command{Type: "resume_media"})
+	if v.app != nil {
+		v.app.SyncSNIPlayback()
 	}
 }
 

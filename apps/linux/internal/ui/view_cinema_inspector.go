@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -121,7 +122,13 @@ func NewCinemaInspector(c *CinemaView) *CinemaInspector {
 	// Segmented tabs.
 	tabRow := gtk.NewBox(gtk.OrientationHorizontalValue, 2)
 	tabNames := []string{"audio", "video", "subs", "queue", "info"}
-	tabLabels := []string{"Audio", "Video", "Subs", "Queue", "Info"}
+	tabLabels := []string{
+		state.Tr("inspector.tabAudio", "Audio"),
+		state.Tr("inspector.tabVideo", "Video"),
+		state.Tr("inspector.tabSubs", "Subs"),
+		state.Tr("inspector.tabQueue", "Queue"),
+		state.Tr("inspector.tabInfo", "Info"),
+	}
 	for i := 0; i < 5; i++ {
 		tb := gtk.NewToggleButton()
 		tb.SetLabel(tabLabels[i])
@@ -230,11 +237,11 @@ func (ins *CinemaInspector) buildAudioTab() *gtk.Box {
 	eqCard := gtk.NewBox(gtk.OrientationVerticalValue, SpaceXS)
 	eqCard.AddCssClass("scena-inspector-card")
 	eqHdr := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	eqTitle := gtk.NewLabel("10-Band Equalizer")
+	eqTitle := gtk.NewLabel(state.Tr("audio.eqTenBand", "10-Band Equalizer"))
 	eqTitle.AddCssClass("heading")
 	eqTitle.SetHexpand(true)
 	eqTitle.SetXalign(0)
-	resetBtn := gtk.NewButtonWithLabel("Flat")
+	resetBtn := gtk.NewButtonWithLabel(state.Tr("audio.eqPreset.flat", "Flat"))
 	resetBtn.AddCssClass("flat")
 	ins.onEQReset = func(_ gtk.Button) {
 		_ = ins.cinema.app.Prefs.Update(func(p *models.Preferences) {
@@ -292,7 +299,7 @@ func (ins *CinemaInspector) buildAudioTab() *gtk.Box {
 	boostCard := gtk.NewBox(gtk.OrientationVerticalValue, SpaceXS)
 	boostCard.AddCssClass("scena-inspector-card")
 	bRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	bTitle := gtk.NewLabel("Audio Boost")
+	bTitle := gtk.NewLabel(state.Tr("audio.boostLabel", "Audio Boost"))
 	bTitle.SetHexpand(true)
 	bTitle.SetXalign(0)
 	bLbl := gtk.NewLabel("100%")
@@ -319,7 +326,7 @@ func (ins *CinemaInspector) buildAudioTab() *gtk.Box {
 	boostCard.Append(&bScl.Widget)
 
 	dRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	dTitle := gtk.NewLabel("Audio Delay")
+	dTitle := gtk.NewLabel(state.Tr("audio.delay", "Audio Delay"))
 	dTitle.SetHexpand(true)
 	dTitle.SetXalign(0)
 	dMinus := gtk.NewButtonWithLabel("−50ms")
@@ -340,10 +347,10 @@ func (ins *CinemaInspector) buildAudioTab() *gtk.Box {
 	dRow.Append(&dPlus.Widget)
 	boostCard.Append(&dRow.Widget)
 
-	devLbl := gtk.NewLabel("Output Device")
+	devLbl := gtk.NewLabel(state.Tr("audio.outputDevice", "Output Device"))
 	devLbl.SetXalign(0)
 	devLbl.AddCssClass("caption")
-	devDrop := gtk.NewDropDown(gtk.NewStringList([]string{"Auto (System Default)"}), nil)
+	devDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("audio.outputSystemDefault", "Auto (System Default)")}), nil)
 	ins.devDrop = devDrop
 	ins.devNames = []string{"auto"}
 	ins.devNotify.watchUint(&devDrop.Object, devDrop.GetSelected, func(sel uint32) {
@@ -395,7 +402,7 @@ func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
 	card.AddCssClass("scena-inspector-card")
 
 	aspects := []string{"auto", "16:9", "4:3", "2.39:1", "1:1"}
-	aLbl := gtk.NewLabel("Aspect Ratio")
+	aLbl := gtk.NewLabel(state.Tr("inspector.aspectRatio", "Aspect Ratio"))
 	aLbl.SetXalign(0)
 	aLbl.AddCssClass("caption")
 	aDrop := gtk.NewDropDown(gtk.NewStringList([]string{"Auto", "16:9", "4:3", "2.39:1 Cinema", "1:1"}), nil)
@@ -411,7 +418,7 @@ func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
 	card.Append(&aDrop.Widget)
 
 	zRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	zTitle := gtk.NewLabel("Zoom")
+	zTitle := gtk.NewLabel(state.Tr("inspector.channelZoom", "Zoom"))
 	zTitle.SetHexpand(true)
 	zTitle.SetXalign(0)
 	zLbl := gtk.NewLabel("100%")
@@ -427,9 +434,9 @@ func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
 	ins.onZoom = func(r gtk.Range) {
 		pct := r.GetValue()
 		ins.zoomLbl.SetText(fmt.Sprintf("%.0f%%", pct))
-		if !ins.suppress && ins.cinema.player != nil {
+		if !ins.suppress && ins.cinema.player != nil && pct > 0 {
 			// mpv video-zoom is log2 scale (0 = 100%, 1 = 200%, -1 = 50%).
-			ins.cinema.player.SetVideoZoom((pct - 100.0) / 100.0)
+			ins.cinema.player.SetVideoZoom(math.Log2(pct / 100.0))
 		}
 	}
 	zScl.ConnectValueChanged(&ins.onZoom)
@@ -486,7 +493,7 @@ func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
 	}
 	resetBtn.ConnectClicked(&ins.onResetVid)
 
-	shotBtn := gtk.NewButtonWithLabel("Screenshot")
+	shotBtn := gtk.NewButtonWithLabel(state.Tr("cinema.captureScreenshot", "Screenshot"))
 	shotBtn.AddCssClass("suggested-action")
 	ins.onScreenshot = func(_ gtk.Button) { ins.captureScreenshot() }
 	shotBtn.ConnectClicked(&ins.onScreenshot)
@@ -541,9 +548,9 @@ func (ins *CinemaInspector) buildSubsTab() *gtk.Box {
 	card.AddCssClass("scena-inspector-card")
 
 	fileRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	l1 := gtk.NewButtonWithLabel("Load Sub 1…")
+	l1 := gtk.NewButtonWithLabel(state.Tr("cinema.loadPrimarySubtitle", "Load Sub 1…"))
 	l1.SetHexpand(true)
-	l2 := gtk.NewButtonWithLabel("Load Sub 2…")
+	l2 := gtk.NewButtonWithLabel(state.Tr("cinema.loadSecondarySubtitle", "Load Sub 2…"))
 	l2.SetHexpand(true)
 	ins.onLoadSub1 = func(_ gtk.Button) { ins.cinema.PromptSubtitleFile(false) }
 	ins.onLoadSub2 = func(_ gtk.Button) { ins.cinema.PromptSubtitleFile(true) }
@@ -770,7 +777,7 @@ func (ins *CinemaInspector) buildInfoTab() *gtk.Box {
 	box := gtk.NewBox(gtk.OrientationVerticalValue, SpaceSM)
 	card := gtk.NewBox(gtk.OrientationVerticalValue, SpaceXS)
 	card.AddCssClass("scena-inspector-card")
-	t := gtk.NewLabel("No active media")
+	t := gtk.NewLabel(state.Tr("inspector.noMediaOpen", "No active media"))
 	t.AddCssClass("heading")
 	t.SetXalign(0)
 	t.SetWrap(true)
@@ -971,9 +978,9 @@ func (ins *CinemaInspector) Refresh() {
 		case ins.cinema.abLoopA >= 0 && ins.cinema.abLoopB >= 0:
 			ins.abLbl.SetText(fmt.Sprintf("%s → %s", formatClock(ins.cinema.abLoopA), formatClock(ins.cinema.abLoopB)))
 		case ins.cinema.abLoopA >= 0:
-			ins.abLbl.SetText(fmt.Sprintf("A: %s (press B)", formatClock(ins.cinema.abLoopA)))
+			ins.abLbl.SetText(fmt.Sprintf(state.Tr("inspector.abLoopWaitBFormat", "A: %s (press B)"), formatClock(ins.cinema.abLoopA)))
 		default:
-			ins.abLbl.SetText("Inactive")
+			ins.abLbl.SetText(state.Tr("inspector.abLoopInactive", "Inactive"))
 		}
 	}
 }
