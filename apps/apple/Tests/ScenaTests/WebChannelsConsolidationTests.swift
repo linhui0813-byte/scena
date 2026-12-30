@@ -7,7 +7,7 @@ import ScenaPluginSDK
 import StreamingChannelsPlugin
 import Testing
 import TubeWallPlugin
-import WebChannelCore
+@testable import WebChannelCore
 
 private final class ConsolidationBundleLocator {}
 
@@ -710,5 +710,68 @@ struct WebChannelsConsolidationTests {
         #expect(raw?["pinnedChannelIds"] as? [String] == ["com.scenaplayer.plugin.netflix"])
         #expect(raw?["channelOrder"] as? [String] == ["com.scenaplayer.plugin.youtube", "com.scenaplayer.plugin.netflix"])
         #expect((raw?["disabledIds"] as? [String])?.contains(PodcastsPlugin.pluginID) == true)
+    }
+
+    @Test("Stage 0B P0: Failed installManifest on existing directory never deletes peer's installation")
+    func installManifestDoesNotDeleteExistingPeerDirectory() throws {
+        let tmp = try makeTempSupportDir("scena-wc-p0-race")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let peerDir = tmp.appendingPathComponent("Channels/peer-site", isDirectory: true)
+        try FileManager.default.createDirectory(at: peerDir, withIntermediateDirectories: true)
+        let sentinel = peerDir.appendingPathComponent("sentinel.txt")
+        try Data("peer-owned".utf8).write(to: sentinel)
+
+        let manifest = Data("""
+        {
+          "id": "com.example.plugin.peer",
+          "name": "Peer",
+          "webChannel": {
+            "homeURL": "https://peer.example.org/",
+            "allowedHosts": ["peer.example.org"]
+          }
+        }
+        """.utf8)
+        var createdDirectory = false
+        #expect(throws: Error.self) {
+            _ = try WebChannelCatalogValidation.installManifest(
+                data: manifest,
+                targetDir: peerDir,
+                copyFromDirectory: nil,
+                canonicalSourceName: nil,
+                createdDirectory: &createdDirectory
+            )
+        }
+        #expect(createdDirectory == false)
+        #expect(try Data(contentsOf: sentinel) == Data("peer-owned".utf8))
+    }
+
+    @Test("Stage 0B P1: Cross-process pins survive stale moveChannel and togglePinChannel reads fresh disk state")
+    @MainActor
+    func stalePinUpdatesUseFreshDiskState() throws {
+        let tmp = try makeTempSupportDir("scena-wc-p1-pin")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let storeA = WebChannelCatalogStore(appSupportDir: tmp)
+        let storeB = WebChannelCatalogStore(appSupportDir: tmp)
+
+        // Peer pins Prime Video on disk while storeA still has stale empty pinnedChannelIDs.
+        storeB.togglePinChannel(WebChannelCatalog.primeVideoID)
+        #expect(storeA.pinnedChannelIDs.isEmpty)
+
+        // Stale storeA moves Netflix; Prime Video's concurrent pin MUST survive.
+        storeA.moveChannel(id: WebChannelCatalog.netflixID, offset: 1)
+        let afterMove = WebChannelCatalogStore(appSupportDir: tmp)
+        #expect(afterMove.isChannelPinned(WebChannelCatalog.primeVideoID))
+
+        // Reset stale cache in a fresh storeC opened before storeB pins Netflix.
+        let storeC = WebChannelCatalogStore(appSupportDir: tmp)
+        storeB.togglePinChannel(WebChannelCatalog.netflixID)
+        #expect(!storeC.isChannelPinned(WebChannelCatalog.netflixID))
+
+        // Stale storeC toggles Netflix; reading fresh disk state MUST unpin it instead of keeping it pinned.
+        storeC.togglePinChannel(WebChannelCatalog.netflixID)
+        let afterToggle = WebChannelCatalogStore(appSupportDir: tmp)
+        #expect(!afterToggle.isChannelPinned(WebChannelCatalog.netflixID))
+        #expect(afterToggle.isChannelPinned(WebChannelCatalog.primeVideoID))
     }
 }

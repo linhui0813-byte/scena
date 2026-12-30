@@ -789,23 +789,28 @@ pub fn apply_delta(
             .retain(|c| !rm_lower.contains(&c.id.to_ascii_lowercase()));
     }
     for raw_desc in delta.upsert_custom_channels {
-        let raw_id = raw_desc
+        let wc_id = raw_desc
+            .get("webChannel")
+            .and_then(|w| w.get("id"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let outer_id = raw_desc
             .get("id")
             .and_then(Value::as_str)
-            .or_else(|| raw_desc.get("webChannel").and_then(|w| w.get("id")).and_then(Value::as_str))
-            .unwrap_or("")
-            .trim()
-            .to_ascii_lowercase();
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let self_id = wc_id.or(outer_id).unwrap_or("");
         let existing_ids: Vec<String> = next
             .custom_channels
             .iter()
-            .filter(|c| raw_id.is_empty() || !c.id.eq_ignore_ascii_case(&raw_id))
+            .filter(|c| self_id.is_empty() || !c.id.eq_ignore_ascii_case(self_id))
             .map(|c| c.id.clone())
             .collect();
         let existing_stores: Vec<String> = next
             .custom_channels
             .iter()
-            .filter(|c| raw_id.is_empty() || !c.id.eq_ignore_ascii_case(&raw_id))
+            .filter(|c| self_id.is_empty() || !c.id.eq_ignore_ascii_case(self_id))
             .filter_map(|c| c.isolated_data_store_id.clone())
             .collect();
         let validated = validate_descriptor_value(&raw_desc, &existing_ids, &existing_stores, &[])?;
@@ -959,6 +964,16 @@ mod tests {
             json!(["com.scenaplayer.plugin.primevideo", "com.scenaplayer.plugin.netflix"])
         );
         assert_eq!(loaded["state"]["migratedFromPluginsState"], true);
+
+        let rt_file = dir.join("roundtrip-channels-state.json");
+        let saved = handle_save_atomic(json!({
+            "filePath": rt_file.to_string_lossy(),
+            "state": loaded["state"]
+        }))
+        .unwrap();
+        assert_eq!(saved["saved"], true);
+        let reloaded = handle_load(json!({ "filePath": rt_file.to_string_lossy() })).unwrap();
+        assert_eq!(reloaded["state"], loaded["state"]);
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1225,19 +1240,109 @@ mod tests {
     }
 
     #[test]
+    fn repeated_upsert_of_alias_manifest_updates_in_place() {
+        let base = ChannelsState::default();
+        let v1 = json!({
+            "id": "com.example.plugin.aliasmanifest",
+            "name": "Alias V1",
+            "webChannel": {
+                "id": "com.example.descriptor.alias",
+                "homeURL": "https://alias.example.org/v1",
+                "allowedHosts": ["alias.example.org"]
+            }
+        });
+        let v2 = json!({
+            "id": "com.example.plugin.aliasmanifest",
+            "name": "Alias V2",
+            "webChannel": {
+                "id": "com.example.descriptor.alias",
+                "homeURL": "https://alias.example.org/v2",
+                "allowedHosts": ["alias.example.org"]
+            }
+        });
+        let r1 = handle_merge_delta(json!({
+            "state": base,
+            "delta": { "upsertCustomChannels": [v1] }
+        }))
+        .unwrap();
+        let r2 = handle_merge_delta(json!({
+            "state": r1["state"],
+            "delta": { "upsertCustomChannels": [v2] }
+        }))
+        .unwrap();
+        let st: ChannelsState = serde_json::from_value(r2["state"].clone()).unwrap();
+        assert_eq!(st.custom_channels.len(), 1);
+        assert_eq!(st.custom_channels[0].id, "com.example.descriptor.alias");
+        assert_eq!(st.custom_channels[0].name, "Alias V2");
+        assert_eq!(st.custom_channels[0].home_url, "https://alias.example.org/v2");
+
+        // Distinct channel colliding on another entry's store ID must still fail.
+        let alias_store = st.custom_channels[0].isolated_data_store_id.clone().unwrap();
+        let collision = handle_merge_delta(json!({
+            "state": r2["state"],
+            "delta": {
+                "upsertCustomChannels": [{
+                    "id": "com.example.other",
+                    "name": "Other",
+                    "homeURL": "https://other.example.org/",
+                    "allowedHosts": ["other.example.org"],
+                    "isolatedDataStoreID": alias_store
+                }]
+            }
+        }))
+        .unwrap_err();
+        assert_eq!(collision.code, "duplicateDataStoreID");
+    }
+
+    #[test]
     fn dispatch_routes_all_five_channels_state_ops() {
         let dir = temp_dir("dispatch");
         let file = dir.join("channels-state.json");
-        let cmd = json!({
-            "op": "channels_state.load",
-            "payload": { "filePath": file.to_string_lossy() }
-        });
-        let (code, op, out) = crate::dispatch::dispatch_bytes(&serde_json::to_vec(&cmd).unwrap());
-        assert_eq!(code, 0);
-        assert_eq!(op.as_deref(), Some("channels_state.load"));
-        let v: Value = serde_json::from_slice(&out).unwrap();
-        assert_eq!(v["ok"], true);
-        assert_eq!(v["data"]["exists"], false);
+        let call = |op_name: &str, payload: Value| -> Value {
+            let cmd = json!({ "op": op_name, "payload": payload });
+            let (code, op, out) = crate::dispatch::dispatch_bytes(&serde_json::to_vec(&cmd).unwrap());
+            assert_eq!(code, 0, "op {op_name} failed: {}", String::from_utf8_lossy(&out));
+            assert_eq!(op.as_deref(), Some(op_name));
+            let v: Value = serde_json::from_slice(&out).unwrap();
+            assert_eq!(v["ok"], true);
+            v["data"].clone()
+        };
+
+        let loaded = call("channels_state.load", json!({ "filePath": file.to_string_lossy() }));
+        assert_eq!(loaded["exists"], false);
+
+        let valid = call("channels_state.validate_descriptor", json!({
+            "descriptor": {
+                "id": "com.example.dispatch",
+                "name": "Dispatch Test",
+                "homeURL": "https://dispatch.example.org/",
+                "allowedHosts": ["dispatch.example.org"]
+            }
+        }));
+        assert_eq!(valid["valid"], true);
+
+        let merged = call("channels_state.merge_delta", json!({
+            "state": loaded["state"],
+            "delta": { "pinIds": ["com.example.dispatch"], "addSecretIds": ["com.example.dispatch"] }
+        }));
+        assert_eq!(merged["changed"], true);
+
+        let saved = call("channels_state.save_atomic", json!({
+            "filePath": file.to_string_lossy(),
+            "state": merged["state"]
+        }));
+        assert_eq!(saved["saved"], true);
+
+        let eff = call("channels_state.effective_enabled", json!({
+            "state": merged["state"],
+            "channelId": "com.example.dispatch",
+            "isSecretRevealed": false
+        }));
+        assert_eq!(eff["enabled"], true);
+        assert_eq!(eff["isPinned"], true);
+        assert_eq!(eff["isSecret"], true);
+        assert_eq!(eff["visible"], false);
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -65,7 +65,7 @@ public struct TubeWallSettingsView: View {
                 )
             ) {
                 ForEach(WallLayoutStyle.allCases) { style in
-                    Text(style.displayName).tag(style)
+                    Text(style.localizedDisplayName).tag(style)
                 }
             }
 
@@ -91,7 +91,7 @@ public struct TubeWallSettingsView: View {
                 )
             ) {
                 ForEach(DirectorMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
+                    Text(mode.localizedDisplayName).tag(mode)
                 }
             }
 

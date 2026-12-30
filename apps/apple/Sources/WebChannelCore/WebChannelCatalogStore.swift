@@ -83,9 +83,15 @@ public final class WebChannelCatalogStore {
     }
 
     public func ordered(_ items: [DiscoveredWebChannel]) -> [DiscoveredWebChannel] {
+        Self.orderedItems(items, channelOrder: channelOrder, pinnedIDs: pinnedChannelIDs)
+    }
+
+    private static func orderedItems(
+        _ items: [DiscoveredWebChannel], channelOrder: [String], pinnedIDs: [String]
+    ) -> [DiscoveredWebChannel] {
         let orderLookup = Dictionary(uniqueKeysWithValues: channelOrder.enumerated().map { ($0.element, $0.offset) })
-        let pinnedSet = Set(pinnedChannelIDs)
-        let pinLookup = Dictionary(uniqueKeysWithValues: pinnedChannelIDs.enumerated().map { ($0.element, $0.offset) })
+        let pinnedSet = Set(pinnedIDs)
+        let pinLookup = Dictionary(uniqueKeysWithValues: pinnedIDs.enumerated().map { ($0.element, $0.offset) })
         return items.enumerated().sorted { lhs, rhs in
             let lPinned = pinnedSet.contains(lhs.element.id), rPinned = pinnedSet.contains(rhs.element.id)
             if lPinned != rPinned { return lPinned }
@@ -110,27 +116,38 @@ public final class WebChannelCatalogStore {
 
     public func togglePinChannel(_ id: String) {
         guard let resolved = channel(id: id) else { return }
-        let delta: [String: Any] = pinnedChannelIDs.contains(resolved.id) ? ["unpinIds": [resolved.id]] : ["pinIds": [resolved.id]]
-        do { try mutateStateAndSave(delta) } catch { recordStateError(error) }
+        do {
+            try mutateStateAndSave { state in
+                let pins = state["pinnedIds"] as? [String] ?? []
+                return pins.contains(resolved.id) ? ["unpinIds": [resolved.id]] : ["pinIds": [resolved.id]]
+            }
+        } catch { recordStateError(error) }
     }
 
     public func moveChannel(id: String, offset: Int) {
-        let allIDs = orderedChannels.map(\.id)
-        guard let currentIndex = allIDs.firstIndex(of: id) else { return }
-        let targetIndex = max(0, min(allIDs.count - 1, currentIndex + offset))
-        guard targetIndex != currentIndex else { return }
-        var updated = allIDs
-        updated.insert(updated.remove(at: currentIndex), at: targetIndex)
-        var delta: [String: Any] = ["channelOrder": updated]
-        if let pIdx = pinnedChannelIDs.firstIndex(of: id), pinnedChannelIDs.count > 1 {
-            let newPinIndex = max(0, min(pinnedChannelIDs.count - 1, pIdx + offset))
-            if newPinIndex != pIdx {
-                var nextPins = pinnedChannelIDs
-                nextPins.insert(nextPins.remove(at: pIdx), at: newPinIndex)
-                delta["pinnedIds"] = nextPins
+        guard channel(id: id) != nil else { return }
+        do {
+            try mutateStateAndSave { state in
+                let freshOrder = state["channelOrder"] as? [String] ?? []
+                let freshPins = state["pinnedIds"] as? [String] ?? []
+                let allIDs = Self.orderedItems(channels, channelOrder: freshOrder, pinnedIDs: freshPins).map(\.id)
+                guard let currentIndex = allIDs.firstIndex(of: id) else { return [:] }
+                let targetIndex = max(0, min(allIDs.count - 1, currentIndex + offset))
+                guard targetIndex != currentIndex else { return [:] }
+                var updated = allIDs
+                updated.insert(updated.remove(at: currentIndex), at: targetIndex)
+                var delta: [String: Any] = ["channelOrder": updated]
+                if let pIdx = freshPins.firstIndex(of: id), freshPins.count > 1 {
+                    let newPinIndex = max(0, min(freshPins.count - 1, pIdx + offset))
+                    if newPinIndex != pIdx {
+                        var nextPins = freshPins
+                        nextPins.insert(nextPins.remove(at: pIdx), at: newPinIndex)
+                        delta["pinnedIds"] = nextPins
+                    }
+                }
+                return delta
             }
-        }
-        do { try mutateStateAndSave(delta) } catch { recordStateError(error) }
+        } catch { recordStateError(error) }
     }
 
     public func reorderChannels(from source: IndexSet, to destination: Int, within ids: [String]) {
@@ -138,13 +155,20 @@ public final class WebChannelCatalogStore {
         var reordered = ids
         let moving = source.sorted().reversed().compactMap { reordered.indices.contains($0) ? reordered.remove(at: $0) : nil }.reversed()
         reordered.insert(contentsOf: moving, at: min(reordered.count, max(0, destination - source.filter { $0 < destination }.count)))
-        let subset = Set(ids); var cursor = 0
-        let nextOrder = orderedChannels.map(\.id).map { item -> String in
-            guard subset.contains(item) else { return item }
-            defer { cursor += 1 }
-            return reordered[cursor]
-        }
-        do { try mutateStateAndSave(["channelOrder": nextOrder]) } catch { recordStateError(error) }
+        let subset = Set(ids)
+        do {
+            try mutateStateAndSave { state in
+                let freshOrder = state["channelOrder"] as? [String] ?? []
+                let freshPins = state["pinnedIds"] as? [String] ?? []
+                var cursor = 0
+                let nextOrder = Self.orderedItems(channels, channelOrder: freshOrder, pinnedIDs: freshPins).map(\.id).map { item -> String in
+                    guard subset.contains(item) else { return item }
+                    defer { cursor += 1 }
+                    return reordered[cursor]
+                }
+                return ["channelOrder": nextOrder]
+            }
+        } catch { recordStateError(error) }
     }
 
     // MARK: - Reload & CRUD
@@ -265,15 +289,19 @@ public final class WebChannelCatalogStore {
         )
         ensureDirectories()
         let targetDir = WebChannelCatalogValidation.availableChannelDirectory(baseSlug: baseSlug, in: channelsDir)
+        var createdDirectory = false
         do {
             let installed = try WebChannelCatalogValidation.installManifest(
-                data: manifestData, targetDir: targetDir, copyFromDirectory: copyFrom, canonicalSourceName: canonicalSourceName
+                data: manifestData, targetDir: targetDir, copyFromDirectory: copyFrom,
+                canonicalSourceName: canonicalSourceName, createdDirectory: &createdDirectory
             )
             try mutateStateAndSave(["enableIds": [installed.id]])
             _ = discoverAllChannels()
             return channelsByID[installed.id] ?? installed
         } catch {
-            if WebChannelCatalogValidation.itemOrSymlinkExists(at: targetDir) { try? FileManager.default.removeItem(at: targetDir) }
+            if createdDirectory, WebChannelCatalogValidation.itemOrSymlinkExists(at: targetDir) {
+                try? FileManager.default.removeItem(at: targetDir)
+            }
             throw (error as? WebChannelCatalogError) ?? WebChannelCatalogError.invalidManifestImport(error.localizedDescription)
         }
     }
@@ -379,6 +407,10 @@ public final class WebChannelCatalogStore {
     }
 
     private func mutateStateAndSave(_ delta: [String: Any]) throws {
+        try mutateStateAndSave { _ in delta }
+    }
+
+    private func mutateStateAndSave(_ buildDelta: ([String: Any]) -> [String: Any]) throws {
         guard !didFailCorruptStateWithoutBackup else {
             throw NSError(domain: "com.scenaplayer.channels", code: 2, userInfo: [NSLocalizedDescriptionKey: "Corrupt channels-state.json backup failed; refusing to overwrite."])
         }
@@ -397,7 +429,11 @@ public final class WebChannelCatalogStore {
                 }
             }
             let baseState = loaded["state"] as? [String: Any] ?? [:]
-            var effectiveDelta = delta
+            var effectiveDelta = buildDelta(baseState)
+            if effectiveDelta.isEmpty && !corrupt {
+                applyStateDict(baseState); didLoadStateFromDisk = true; stateFileCorruptRecovered = false
+                channelErrors.removeValue(forKey: Self.stateErrorKey); return
+            }
             if corrupt { effectiveDelta["migratedFromPluginsState"] = true }
             let merged = try bridge.dispatch(op: "channels_state.merge_delta", payload: ["state": baseState, "delta": effectiveDelta])
             let nextState = merged["state"] as? [String: Any] ?? baseState

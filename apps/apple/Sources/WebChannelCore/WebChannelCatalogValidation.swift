@@ -126,18 +126,20 @@ enum WebChannelCatalogValidation {
     }
 
     static func installManifest(
-        data: Data, targetDir: URL, copyFromDirectory: URL?, canonicalSourceName: String?
+        data: Data, targetDir: URL, copyFromDirectory: URL?, canonicalSourceName: String?, createdDirectory: inout Bool
     ) throws -> DiscoveredWebChannel {
         let fm = FileManager.default
         let targetManifestURL = targetDir.appendingPathComponent("plugin.json")
         if let srcDir = copyFromDirectory {
             try fm.copyItem(at: srcDir, to: targetDir)
+            createdDirectory = true
             let copiedChannelJSON = targetDir.appendingPathComponent("channel.json")
             if canonicalSourceName == "channel.json", fm.fileExists(atPath: copiedChannelJSON.path) {
                 try fm.removeItem(at: copiedChannelJSON)
             }
         } else {
             try fm.createDirectory(at: targetDir, withIntermediateDirectories: false)
+            createdDirectory = true
         }
         try writeAtomicPrivateFile(data: data, to: targetManifestURL)
         return try decodeChannel(
