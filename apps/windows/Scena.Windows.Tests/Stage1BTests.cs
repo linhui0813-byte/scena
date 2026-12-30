@@ -171,6 +171,23 @@ public sealed class Stage1BTests : IDisposable
     }
 
     [Fact]
+    public void LocalLibraryService_ResolveSelectionByFilePath_PreservesNonFirstSelectionAcrossReload()
+    {
+        var first = new LocalMediaItem { FilePath = @"C:\Media\Alpha.mkv", DisplayTitle = "Alpha" };
+        var secondOld = new LocalMediaItem { FilePath = @"C:\Media\Beta.mkv", DisplayTitle = "Beta" };
+        var secondReloaded = new LocalMediaItem { FilePath = @"c:\media\beta.mkv", DisplayTitle = "Beta (Pinned)" };
+        IReadOnlyList<LocalMediaItem> reloaded = [first, secondReloaded];
+
+        var restored = LocalLibraryService.ResolveSelectionByFilePath(reloaded, secondOld.FilePath);
+        Assert.Same(secondReloaded, restored);
+
+        var fallback = LocalLibraryService.ResolveSelectionByFilePath(reloaded, @"C:\Media\Deleted.mkv");
+        Assert.Same(first, fallback);
+
+        Assert.Null(LocalLibraryService.ResolveSelectionByFilePath([], secondOld.FilePath));
+    }
+
+    [Fact]
     public void RatingsCache_OpsRoundTrip_ClearExpired_AndPreservePins()
     {
         RequireKernel();

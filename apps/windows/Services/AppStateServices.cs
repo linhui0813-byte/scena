@@ -1236,6 +1236,25 @@ public sealed class LocalLibraryService
         }
     }
 
+    public static LocalMediaItem? ResolveSelectionByFilePath(IReadOnlyList<LocalMediaItem> items, string? previousFilePath)
+    {
+        if (items.Count == 0)
+        {
+            return null;
+        }
+        if (!string.IsNullOrWhiteSpace(previousFilePath))
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (string.Equals(items[i].FilePath, previousFilePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return items[i];
+                }
+            }
+        }
+        return items[0];
+    }
+
     public List<LocalMediaItem> ScanFolders(IReadOnlyList<string>? extraHiddenFolders = null)
     {
         var items = new List<LocalMediaItem>();

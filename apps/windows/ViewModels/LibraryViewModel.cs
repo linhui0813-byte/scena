@@ -281,6 +281,7 @@ public sealed class LibraryViewModel : ObservableObject
 
     private void ApplyFilter()
     {
+        string? previousPath = SelectedItem?.FilePath;
         Items.Clear();
         string query = SearchQuery.Trim();
         IEnumerable<LocalMediaItem> filtered = _allItems.Where(item =>
@@ -315,9 +316,6 @@ public sealed class LibraryViewModel : ObservableObject
         OnPropertyChanged(nameof(EmptyTitleText));
         OnPropertyChanged(nameof(EmptySubtitleText));
         IsEmpty = Items.Count == 0;
-        if (SelectedItem is null || !Items.Contains(SelectedItem))
-        {
-            SelectedItem = Items.FirstOrDefault();
-        }
+        SelectedItem = LocalLibraryService.ResolveSelectionByFilePath(Items, previousPath);
     }
 }
