@@ -2,15 +2,15 @@
   "schema_version": 1,
   "variances": [
     {
-      "id": "macos-libmpv-probe-only",
+      "id": "macos-libmpv-opengl-sw-fallback",
       "platform": "macos",
       "files": [
-        "apps/apple/Sources/ScenaEngine/LibMPVBackend.swift"
+        "apps/apple/Sources/ScenaEngine/LibMPVBackend.swift",
+        "apps/apple/Sources/ScenaEngine/LibMPVRenderBridge.swift"
       ],
       "contract_key": "playback.video.renderBackend",
-      "reason": "LibMPVBackend is probe-only on macOS (supportsVideoRendering = false); native AVFoundationBackend is primary until the Metal render-context bridge is implemented.",
-      "permanent": false,
-      "review_by": "2027-03-30"
+      "reason": "Native AVFoundationBackend handles Apple-native formats (plus zero-copy hev1->hvc1 and dvhe->dvh1 compat). LibMPVBackend uses CAOpenGLLayer (MPV_RENDER_API_TYPE_OPENGL, OpenGL 3.2 Core) as primary GPU render backend for non-native containers/codecs and automatic AVFoundation fallback, falling back to MPV_RENDER_API_TYPE_SW (CALayer CGImage) only when SCENA_FORCE_SW_RENDER=1, CGL init fails, or rendering headless off-screen.",
+      "permanent": true
     },
     {
       "id": "windows-d3d11-sw-fallback",

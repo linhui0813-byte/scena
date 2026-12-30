@@ -18,10 +18,17 @@ struct HEVCCompatAssetLoaderTests {
         return out
     }
 
-    private static func makeSyntheticMP4(sampleEntryType: String, includeHVCC: Bool) -> (data: Data, tagOffset: UInt64) {
+    private static func makeSyntheticMP4(
+        sampleEntryType: String,
+        includeHVCC: Bool,
+        includeDVCC: Bool = false
+    ) -> (data: Data, tagOffset: UInt64) {
         var entryPayload = [UInt8](repeating: 0, count: 78) // VisualSampleEntry fixed fields
         if includeHVCC {
             entryPayload.append(contentsOf: makeBox("hvcC", payload: [1, 2, 3, 4]))
+        }
+        if includeDVCC {
+            entryPayload.append(contentsOf: makeBox("dvcC", payload: [1, 0, 0, 0]))
         }
         let sampleEntry = makeBox(sampleEntryType, payload: entryPayload)
 
@@ -85,6 +92,37 @@ struct HEVCCompatAssetLoaderTests {
         let truncURL = try writeTempFile(Data(trunc))
         defer { try? FileManager.default.removeItem(at: truncURL.deletingLastPathComponent()) }
         #expect(HEVCCompatBoxScanner.findHEV1PatchOffsets(in: truncURL) == nil)
+    }
+
+    @Test("Detects dvhe + hvcC + dvcC -> dvh1 and rejects dvhe missing dvcC or hvcC")
+    func detectsAndRejectsDolbyVisionBoxes() throws {
+        let pos = Self.makeSyntheticMP4(sampleEntryType: "dvhe", includeHVCC: true, includeDVCC: true)
+        let posURL = try writeTempFile(pos.data)
+        defer { try? FileManager.default.removeItem(at: posURL.deletingLastPathComponent()) }
+        let scan = HEVCCompatBoxScanner.findHEV1PatchOffsets(in: posURL)
+        #expect(scan != nil)
+        #expect(scan?.patches == [HEVCCompatTagPatch(offset: pos.tagOffset, replacement: .dvh1)])
+        #expect(scan?.patchOffsets == [pos.tagOffset])
+
+        // Rewrites dvhe -> dvh1 across split boundaries
+        var part1 = Array("XXdv".utf8)
+        var part2 = Array("heYY".utf8)
+        let patches = [HEVCCompatTagPatch(offset: 2, replacement: .dvh1)]
+        HEVCCompatBoxScanner.patchBytesInPlace(&part1, rangeStart: 0, patches: patches)
+        HEVCCompatBoxScanner.patchBytesInPlace(&part2, rangeStart: 4, patches: patches)
+        #expect(String(bytes: part1 + part2, encoding: .utf8) == "XXdvh1YY")
+
+        // Negative control: dvhe without dvcC -> returns nil
+        let noDVCC = Self.makeSyntheticMP4(sampleEntryType: "dvhe", includeHVCC: true, includeDVCC: false)
+        let noDVCCURL = try writeTempFile(noDVCC.data)
+        defer { try? FileManager.default.removeItem(at: noDVCCURL.deletingLastPathComponent()) }
+        #expect(HEVCCompatBoxScanner.findHEV1PatchOffsets(in: noDVCCURL) == nil)
+
+        // Negative control: dvhe without hvcC -> returns nil
+        let noHVCC = Self.makeSyntheticMP4(sampleEntryType: "dvhe", includeHVCC: false, includeDVCC: true)
+        let noHVCCURL = try writeTempFile(noHVCC.data)
+        defer { try? FileManager.default.removeItem(at: noHVCCURL.deletingLastPathComponent()) }
+        #expect(HEVCCompatBoxScanner.findHEV1PatchOffsets(in: noHVCCURL) == nil)
     }
 
     @Test("Rewrites hev1 -> hvc1 cleanly across split chunk boundaries")

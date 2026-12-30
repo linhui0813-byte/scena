@@ -54,6 +54,7 @@
       "apps/apple/Sources/ScenaEngine/HEVCCompatAssetLoader.swift",
       "apps/apple/Sources/ScenaEngine/LibMPVBackend.swift",
       "apps/apple/Sources/ScenaEngine/LibMPVLoader.swift",
+      "apps/apple/Sources/ScenaEngine/LibMPVRenderBridge.swift",
       "apps/apple/Sources/ScenaEngine/MediaEngine.swift",
       "apps/apple/Sources/ScenaEngine/MediaModels.swift",
       "apps/apple/Sources/ScenaEngine/PlaybackQueue.swift",

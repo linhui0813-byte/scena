@@ -131,17 +131,19 @@ struct Wave2HardeningTests {
         #expect(model.session.currentURL == existing)
     }
 
-    @Test("LibMPVBackend fails closed honestly and AVFoundationBackend status helpers report failures")
+    @Test("LibMPVBackend supports rendering, fails cleanly when dylib missing, and AVFoundationBackend reports failures")
     @MainActor
     func backendHonestyAndFailureHelpers() {
-        #expect(!LibMPVBackend.supportsVideoRendering)
+        #expect(LibMPVBackend.supportsVideoRendering)
+        #expect(PlaybackFormatSupport.playableExtensions.contains("mkv"))
+        #expect(PlaybackFormatSupport.playableExtensions.contains("webm"))
         #expect(!LibraryStore.supportedExtensions.contains("mkv"))
         #expect(!LibraryStore.supportedExtensions.contains("webm"))
         #expect(PlaybackFormatSupport.avFoundationExtensions.contains("flac"))
         #expect(PlaybackFormatSupport.avFoundationExtensions.contains("m4b"))
         #expect(PlaybackFormatSupport.avFoundationExtensions.contains("alac"))
 
-        let stub = LibMPVBackend()
+        let missingMPV = LibMPVBackend(searchPaths: ["/nonexistent/libmpv.2.dylib"])
         final class CaptureDelegate: MediaEngineDelegate {
             var errorText: String?
             var playing: Bool?
@@ -156,9 +158,10 @@ struct Wave2HardeningTests {
             func engineDidEncounterError(_ message: String) { errorText = message }
         }
         let delegate = CaptureDelegate()
-        stub.delegate = delegate
-        stub.load(url: URL(fileURLWithPath: "/tmp/sample.mkv"), autoPlay: true, rate: 1, volume: 1, isMuted: false)
+        missingMPV.delegate = delegate
+        missingMPV.load(url: URL(fileURLWithPath: "/tmp/sample.mkv"), autoPlay: true, rate: 1, volume: 1, isMuted: false)
         #expect(delegate.playing == false)
+        #expect(delegate.errorText?.contains("brew install mpv") == true)
         #expect(delegate.errorText?.contains("Open in Default App") == true)
 
         #expect(AVFoundationBackend.evaluateItemStatus(.unknown, error: nil) == .pending)
