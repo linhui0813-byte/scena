@@ -25,6 +25,7 @@
     <Compile Include="..\Services\CoreKernelService.cs" Link="Services\CoreKernelService.cs" />
     <Compile Include="..\Services\MpvNative.cs" Link="Services\MpvNative.cs" />
     <Compile Include="..\Services\ChannelCatalogService.cs" Link="Services\ChannelCatalogService.cs" />
+    <Compile Include="..\Services\ChannelsStateService.cs" Link="Services\ChannelsStateService.cs" />
     <Compile Include="..\Services\AppStateServices.cs" Link="Services\AppStateServices.cs" />
     <Compile Include="..\Services\LocalizedStrings.cs" Link="Services\LocalizedStrings.cs" />
     <Compile Include="..\Services\DeepLinkRouter.cs" Link="Services\DeepLinkRouter.cs" />

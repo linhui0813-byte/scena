@@ -557,6 +557,188 @@ public sealed class CoreKernelService : IDisposable
         return pins.Deserialize<List<UserPinRecord>>(JsonOptions) ?? [];
     }
 
+    public RatingsCacheIdMapRecord? GetIdMap(string handleId, string normKey, long? nowEpoch = null)
+    {
+        var data = DispatchData("ratings_cache.get_id_map", new { handleId, normKey, nowEpoch });
+        if (!data.TryGetProperty("entry", out var entry) || entry.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+        return entry.Deserialize<RatingsCacheIdMapRecord>(JsonOptions);
+    }
+
+    public bool PutIdMap(string handleId, RatingsCacheIdMapRecord record)
+    {
+        var data = DispatchData("ratings_cache.put_id_map", new
+        {
+            handleId,
+            normKey = record.NormKey,
+            imdbId = record.ImdbId,
+            tmdbId = record.TmdbId,
+            source = record.Source,
+            confidence = record.Confidence,
+            fetchedAtEpoch = record.FetchedAtEpoch,
+            expiresAtEpoch = record.ExpiresAtEpoch,
+            posterUrl = record.PosterUrl,
+        });
+        return data.TryGetProperty("saved", out var saved) && saved.GetBoolean();
+    }
+
+    public string? GetTmdbCache(string handleId, string cacheKey, long? nowEpoch = null)
+    {
+        var data = DispatchData("ratings_cache.get_tmdb", new { handleId, cacheKey, nowEpoch });
+        if (!data.TryGetProperty("payloadJson", out var payload) || payload.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+        return payload.GetString();
+    }
+
+    public bool PutTmdbCache(string handleId, string cacheKey, string payloadJson, long fetchedAtEpoch, long expiresAtEpoch)
+    {
+        var data = DispatchData("ratings_cache.put_tmdb", new
+        {
+            handleId,
+            cacheKey,
+            payloadJson,
+            fetchedAtEpoch,
+            expiresAtEpoch,
+        });
+        return data.TryGetProperty("saved", out var saved) && saved.GetBoolean();
+    }
+
+    public RatingsCacheDoubanRecord? GetDoubanCache(string handleId, string normKey, long? nowEpoch = null)
+    {
+        var data = DispatchData("ratings_cache.get_douban", new { handleId, normKey, nowEpoch });
+        if (!data.TryGetProperty("entry", out var entry) || entry.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+        return entry.Deserialize<RatingsCacheDoubanRecord>(JsonOptions);
+    }
+
+    public bool PutDoubanCache(string handleId, RatingsCacheDoubanRecord record)
+    {
+        var data = DispatchData("ratings_cache.put_douban", new
+        {
+            handleId,
+            normKey = record.NormKey,
+            doubanId = record.DoubanId,
+            title = record.Title,
+            rating = record.Rating,
+            votes = record.Votes,
+            source = record.Source,
+            status = record.Status,
+            fetchedAtEpoch = record.FetchedAtEpoch,
+            expiresAtEpoch = record.ExpiresAtEpoch,
+        });
+        return data.TryGetProperty("saved", out var saved) && saved.GetBoolean();
+    }
+
+    public RatingsCacheClearExpiredResult ClearExpiredRatingsCache(string handleId, long? nowEpoch = null) =>
+        Dispatch<RatingsCacheClearExpiredResult>("ratings_cache.clear_expired", new { handleId, nowEpoch });
+
+    public bool ClearRatingsCachesPreservingPins(string handleId)
+    {
+        var data = DispatchData("ratings_cache.clear_caches_preserving_pins", new { handleId });
+        return data.TryGetProperty("cleared", out var cleared) && cleared.GetBoolean();
+    }
+
+    public IReadOnlyList<string> BackupCorruptRatingsCache(string dbPath, string backupBase)
+    {
+        var data = DispatchData("ratings_cache.backup_corrupt_files", new { dbPath, backupBase });
+        if (!data.TryGetProperty("copiedPaths", out var arr) || arr.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        return arr.Deserialize<List<string>>(JsonOptions) ?? [];
+    }
+
+    public int GetRatingsCacheUserVersion(string dbPath)
+    {
+        var data = DispatchData("ratings_cache.user_version", new { dbPath });
+        return data.GetProperty("userVersion").GetInt32();
+    }
+
+    public bool HoldRatingsCacheExclusiveLock(string dbPath)
+    {
+        var data = DispatchData("ratings_cache.hold_exclusive_lock", new { dbPath });
+        return data.TryGetProperty("locked", out var locked) && locked.GetBoolean();
+    }
+
+    public bool ReleaseRatingsCacheLock(string dbPath)
+    {
+        var data = DispatchData("ratings_cache.release_lock", new { dbPath });
+        return data.TryGetProperty("released", out var rel) && rel.GetBoolean();
+    }
+
+    public ChannelsStateLoadResult LoadChannelsState(
+        string filePath,
+        string? legacyPluginsStatePath = null,
+        IReadOnlyList<string>? knownChannelIds = null,
+        bool autoMigrate = true)
+    {
+        return Dispatch<ChannelsStateLoadResult>("channels_state.load", new
+        {
+            filePath,
+            legacyPluginsStatePath,
+            knownChannelIds,
+            autoMigrate,
+        });
+    }
+
+    public bool SaveChannelsStateAtomic(string filePath, ChannelsStateDocument state, bool allowReplaceCorrupt = false)
+    {
+        var data = DispatchData("channels_state.save_atomic", new
+        {
+            filePath,
+            state,
+            allowReplaceCorrupt,
+        });
+        return data.TryGetProperty("saved", out var saved) && saved.GetBoolean();
+    }
+
+    public ChannelsStateMergeResult MergeChannelsStateDelta(ChannelsStateDocument state, ChannelsStateDelta delta)
+    {
+        return Dispatch<ChannelsStateMergeResult>("channels_state.merge_delta", new
+        {
+            state,
+            delta,
+        });
+    }
+
+    public WebChannelDescriptor ValidateCustomChannelDescriptor(
+        JsonNode descriptorJson,
+        IReadOnlyList<string>? existingIds = null,
+        IReadOnlyList<string>? existingStoreIds = null,
+        IReadOnlyList<string>? reservedPluginIds = null)
+    {
+        var data = DispatchData("channels_state.validate_descriptor", new
+        {
+            descriptor = descriptorJson,
+            existingIds = existingIds ?? [],
+            existingStoreIds = existingStoreIds ?? [],
+            reservedPluginIds = reservedPluginIds ?? [],
+        });
+        return data.GetProperty("descriptor").Deserialize<WebChannelDescriptor>(JsonOptions)
+            ?? throw new CoreKernelException("deserializeError", "Validated descriptor was null.");
+    }
+
+    public ChannelEffectiveEnabledResult GetChannelEffectiveEnabled(
+        ChannelsStateDocument state,
+        string channelId,
+        bool isSecretRevealed = false,
+        IReadOnlyList<string>? knownChannelIds = null)
+    {
+        return Dispatch<ChannelEffectiveEnabledResult>("channels_state.effective_enabled", new
+        {
+            state,
+            channelId,
+            isSecretRevealed,
+            knownChannelIds,
+        });
+    }
+
     private static string CopyUtf8AndValidate(SpinaKernelBridge.SpinaBuf buf, int rc)
     {
         if (buf.Ptr == IntPtr.Zero || buf.Len == 0)

@@ -10,13 +10,14 @@ namespace Scena.Windows.Views;
 
 public sealed partial class SettingsPage : Page, IStagePageActions
 {
-    public static string UseIsolatedProfileLabel =>
-        LocalizedStrings.Get("webChannel_useIsolatedProfile", LocalizedStrings.IsChinese ? "使用独立配置文件" : "Use isolated profile");
-
     public static string RemoveHiddenFolderLabel =>
         LocalizedStrings.Get("settings_removeHiddenFolder", LocalizedStrings.IsChinese ? "移除" : "Remove");
 
+    public static Visibility BoolToVis(bool value) =>
+        value ? Visibility.Visible : Visibility.Collapsed;
+
     private bool _suppressTabSelection;
+    private bool _suppressComboEvents;
 
     public SettingsViewModel ViewModel { get; }
 
@@ -28,15 +29,26 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             onCatalogChanged: () => WindowHelper.MainWindow?.OnCatalogChanged(),
             onRatingsChanged: () => WindowHelper.MainWindow?.OnRatingsChanged());
         InitializeComponent();
+        ApplyLocalization();
+        SyncCombosFromViewModel();
+    }
+
+    private void ApplyLocalization()
+    {
         bool zh = LocalizedStrings.IsChinese;
         PageTitleText.Text = LocalizedStrings.SettingsTitle;
-        PageSubtitleText.Text = zh
-            ? "管理外观、共享 SSO 配置文件、观看历史隐私、播放默认设置、频道与本地评分。"
-            : "Manage appearance, shared SSO profile, watch history privacy, playback defaults, channels, and local ratings.";
-        TabGeneral.Text = LocalizedStrings.Get("settings_general", zh ? "通用" : "General");
-        TabPlayback.Text = LocalizedStrings.Get("settings_playback", zh ? "播放" : "Playback");
-        TabChannels.Text = LocalizedStrings.Get("settings_channelsAndPlugins", zh ? "频道与插件" : "Channels & Plugins");
-        TabRatings.Text = LocalizedStrings.Get("inspector_ratingsSection", zh ? "评分" : "Ratings");
+        PageSubtitleText.Text = LocalizedStrings.Get("settings_ratingsPolicyNote", zh
+            ? "管理外观、播放、共享频道、插件、电视墙与本地评分。"
+            : "Manage appearance, playback, channels, plugins, video wall, and local ratings.");
+        SettingsStatusInfoBar.Title = LocalizedStrings.SettingsTitle;
+
+        TabGeneral.Text = LocalizedStrings.Get("settings_tab_general", zh ? "通用" : "General");
+        TabPlayback.Text = LocalizedStrings.Get("settings_tab_playback", zh ? "播放" : "Playback");
+        TabChannels.Text = LocalizedStrings.Get("settings_tab_channels", zh ? "频道" : "Channels");
+        TabPlugins.Text = LocalizedStrings.Get("settings_tab_plugins", zh ? "插件" : "Plugins");
+        TabVideoWall.Text = LocalizedStrings.Get("settings_tab_videoWall", zh ? "电视墙" : "Video Wall");
+        TabRatings.Text = LocalizedStrings.Get("settings_tab_ratings", zh ? "评分" : "Ratings");
+
         ThemeSystemRadio.Content = LocalizedStrings.Get("settings_appearanceSystem", zh ? "跟随系统" : "System");
         ThemeDarkRadio.Content = LocalizedStrings.Get("settings_appearanceDark", zh ? "深色" : "Dark");
         ThemeLightRadio.Content = LocalizedStrings.Get("settings_appearanceLight", zh ? "浅色" : "Light");
@@ -44,35 +56,104 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         AppearanceCard.Description = zh
             ? "选择 Windows 11 Mica 界面主题，并同步 WebView2 网页配色。"
             : "Choose the active Windows 11 Mica surface theme and sync WebView2 color scheme.";
+        CloseToTrayCard.Header = zh ? "关闭窗口时最小化到托盘" : "Close to System Tray";
+        CloseToTrayCard.Description = zh ? "点击关闭按钮时保持后台播放；从托盘菜单选择退出可完全关闭。" : "Keep playing in background when closing the window; quit from the tray menu to exit.";
         HistoryPrivacyExpander.Header = zh ? "观看历史与隐私" : "Watch History & Privacy";
-        HistoryPrivacyExpander.Description = zh
-            ? "暂停记录、清空历史，或将私密文件夹从最近畅享与媒体库扫描中隐藏。"
-            : "Pause recording, clear history, or hide private local folders from Recently Enjoyed and Library scans.";
+        HistoryPrivacyExpander.Description = zh ? "暂停记录、清空历史或隐藏私密文件夹。" : "Pause recording, clear history, or hide private folders from Library and Recently Enjoyed.";
         PauseHistoryCard.Header = LocalizedStrings.Get("settings_pauseHistory", zh ? "暂停记录观看历史" : "Pause Watch History");
-        PauseHistoryCard.Description = zh
-            ? "停止记录新访问；仍可手动删除已有条目。"
-            : "Stops recording new visits. You can still delete existing entries.";
-        ClearHistoryCard.Header = zh ? "清空最近观看" : "Clear Recently Watched";
-        ClearHistoryCard.Description = zh
-            ? "删除所有历史记录，保留隐藏文件夹列表。"
-            : "Deletes all history entries while keeping your hidden folders list.";
+        ClearHistoryCard.Header = LocalizedStrings.Get("settings_clearHistory", zh ? "清空最近观看" : "Clear Recently Watched");
         HiddenFoldersCard.Header = LocalizedStrings.Get("settings_hiddenFolders", zh ? "隐藏文件夹" : "Hidden Folders");
-        HiddenFoldersCard.Description = zh
-            ? "隐藏文件夹内的文件将跳过扫描且不会记入观看历史。"
-            : "Files inside hidden folders are skipped during scanning and never logged in watch history.";
         KernelStatusCard.Header = zh ? "共享 Rust 核心内核" : "Shared Rust Core Kernel";
-        SupportDirCard.Header = zh ? "应用数据目录" : "App Support Directory";
-        ChannelsHintText.Text = zh
-            ? "默认频道共享同一个 SSO 配置文件。可按频道开启“隔离”以分离多账号 Cookie 与登录态。"
-            : "Default channels share one SSO profile. Toggle Isolate per channel for multi-account or strict separation.";
-        ResetSharedProfileButton.Content = LocalizedStrings.Get("settings_resetSharedProfile", zh ? "重置共享配置文件…" : "Reset Shared Profile…");
-        LegacyProfileInfoBar.Title = zh ? "共享 SSO 配置文件迁移" : "Shared SSO Profile Migration";
-        SettingsClearHistoryButton.Content = LocalizedStrings.Get("settings_clearHistory", zh ? "清除最近观看…" : "Clear Recently Watched…");
+        SupportDirCard.Header = LocalizedStrings.Get("settings_appSupportDir", zh ? "应用数据目录" : "App Support Directory");
+        SettingsClearHistoryButton.Content = LocalizedStrings.Get("settings_clearHistory", zh ? "清除最近观看…" : "Clear History…");
         AddHiddenFolderButton.Content = LocalizedStrings.Get("settings_addHiddenFolder", zh ? "添加文件夹…" : "Add Folder…");
+
+        DefaultVolumeCard.Header = zh ? "默认音量" : "Default Volume";
+        DefaultVolumeCard.Description = zh ? "来源于 SpinaDefaults（支持最高 150% 软限幅增益）。" : "Seeded from SpinaDefaults (soft-limiter aware above 100%).";
+        PlaybackSpeedCard.Header = LocalizedStrings.Get("settings_playbackSpeed", zh ? "播放速度" : "Playback Speed");
+        PlaybackSpeedCard.Description = LocalizedStrings.Get("settings_playbackDefaultRate", zh ? "新会话默认倍速。" : "Default speed multiplier for new sessions.");
+        QueueLoopExpander.Header = zh ? "队列与循环" : "Queue & Loop Behavior";
+        AutoNextCard.Header = LocalizedStrings.Get("settings_autoNextEpisode", zh ? "自动播放下一集" : "Auto-Next Episode");
+        LoopCard.Header = zh ? "循环播放" : "Loop Playback";
+        AudioDspExpander.Header = LocalizedStrings.Get("audio_dspSection", "Audio DSP");
+        AudioDspExpander.Description = zh ? "Cinema 与播客实时 10 段均衡与音频延迟。" : "Real-time mpv 10-band EQ preset and audio delay.";
+        AudioEqEnableCard.Header = LocalizedStrings.Get("audio_eqEnable", "10-Band EQ");
+        AudioEqPresetCard.Header = LocalizedStrings.Get("audio_eqPreset", "Preset");
+        AudioDelayCard.Header = LocalizedStrings.Get("audio_delay", "Audio Delay (ms)");
+        SubtitleStudioExpander.Header = LocalizedStrings.Get("subtitle_externalSection", "Subtitle Studio");
+        SubtitleStudioExpander.Description = zh ? "自定义字幕字号、背景样式与位置。" : "Customize font size, backdrop style, vertical margin, and secondary position.";
+        SubFontSizeCard.Header = zh ? "字幕字号" : "Subtitle Font Size";
+        SubBackdropCard.Header = LocalizedStrings.Get("subtitle_backdrop", "Backdrop");
+        SubMarginCard.Header = zh ? "垂直边距 (%)" : "Vertical Margin (%)";
+        SubSecondaryTopCard.Header = zh ? "副字幕置于顶部" : "Anchor Secondary Subtitle at Top";
+        ScreenshotSubsCard.Header = zh ? "截图包含字幕" : "Include Subtitles in Screenshots";
+
+        LegacyProfileInfoBar.Title = zh ? "共享 SSO 配置文件迁移" : "Shared SSO Profile Migration";
+        MasterChannelsCard.Header = LocalizedStrings.Get("settings_masterWebChannels", zh ? "启用网页频道" : "Enable Web Channels");
+        MasterChannelsCard.Description = zh ? "统一控制侧栏所有网页频道，持久化于 channels-state.json。" : "Master toggle persisted via Rust core in channels-state.json.";
+        ChannelsHintText.Text = zh
+            ? "默认频道共享 SSO；可置顶、排序、设为私密（Ctrl+Alt+Shift+H）或按频道开启隔离。"
+            : "Default channels share SSO. Pin, reorder, mark Secret (Ctrl+Alt+Shift+H), or isolate per channel.";
+        ImportChannelButton.Content = zh ? "导入频道 JSON…" : "Import Channel JSON…";
+        ResetSharedProfileButton.Content = LocalizedStrings.Get("settings_resetSharedProfile", zh ? "重置共享配置文件…" : "Reset Shared Profile…");
+
+        PluginsHintText.Text = LocalizedStrings.Get("settings_pluginsHint", zh
+            ? "在线切换内置模块；外部 JSON-RPC 插件（如 yt-dlp）可在下方检测。"
+            : "Toggle built-in capabilities live. External stdio JSON-RPC tools (such as yt-dlp) are probed below.");
+
+        WallLayoutCard.Header = LocalizedStrings.Get("wall_directorAndLayoutSection", "Default Layout");
+        WallDirectorCard.Header = LocalizedStrings.Get("wall_directorMode", "Director Mode");
+        WallMinHoldCard.Header = LocalizedStrings.Get("wall_minHold", "Min Hold (s)");
+        WallMaxHoldCard.Header = LocalizedStrings.Get("wall_maxHold", "Max Hold (s)");
+        WallCooldownCard.Header = LocalizedStrings.Get("wall_cooldown", "Cooldown (s)");
+        WallPreCueCard.Header = LocalizedStrings.Get("wall_preCueHighlights", "Pre-Cue Highlights");
+        WallCrossfadeCard.Header = LocalizedStrings.Get("wall_audioCrossfade", "Audio Crossfade");
+        WallFavoritesCard.Header = LocalizedStrings.Get("wall_favoritesFolder", "Favorites Folder");
+
+        ImdbIndexCard.Header = LocalizedStrings.Get("settings_ratingsImdbSection", "IMDb Ratings Index");
+        ImdbPathCard.Header = zh ? "IMDb 数据库路径" : "IMDb Database Path";
+        ImportImdbButton.Content = zh ? "导入 IMDb .gz…" : "Import IMDb .gz…";
+        DoubanPillCard.Header = LocalizedStrings.Get("settings_ratings_douban_showInToolbar", zh ? "在标题栏显示豆瓣快捷按钮" : "Show Douban Shortcut Pill");
+        DoubanPillCard.Description = LocalizedStrings.Get("settings_ratingsDoubanFooter", "Hidden by default. No anti-bot bypass or cookie forging.");
+        DoubanLookupCard.Header = LocalizedStrings.Get("settings_ratingsDoubanEnable", "Enable Polite Lookup (Opt-in)");
+        DoubanLookupCard.Description = LocalizedStrings.Get("settings_ratingsPolicyNote", "Disabled by default. Offline IMDb stays strictly local.");
+        RatingsCacheMaintCard.Header = zh ? "评分缓存维护" : "Ratings Cache Maintenance";
+        RatingsCacheMaintCard.Description = zh ? "清理过期记录或清空缓存同时保留手动锁定（Pins）。" : "Clear expired entries or wipe caches while preserving manual Fix Match pins.";
+        ClearExpiredCacheButton.Content = zh ? "清理过期缓存" : "Clear Expired";
+        ClearCacheKeepPinsButton.Content = zh ? "清空缓存（保留锁定）" : "Clear Cache (Keep Pins)";
     }
 
-    public Visibility BoolToVisibility(bool value) =>
-        value ? Visibility.Visible : Visibility.Collapsed;
+    private void SyncCombosFromViewModel()
+    {
+        _suppressComboEvents = true;
+        try
+        {
+            SelectComboTag(AudioEqPresetCombo, ViewModel.AudioEQPreset);
+            SelectComboTag(SubBackdropCombo, ViewModel.SubtitleBackdropStyle);
+            SelectComboTag(WallLayoutPrefCombo, ViewModel.WallLayoutStyle);
+            SelectComboTag(WallDirectorCombo, ViewModel.WallDirectorMode);
+        }
+        finally
+        {
+            _suppressComboEvents = false;
+        }
+    }
+
+    private static void SelectComboTag(ComboBox combo, string tag)
+    {
+        for (int i = 0; i < combo.Items.Count; i++)
+        {
+            if (combo.Items[i] is ComboBoxItem item && string.Equals(item.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
+            {
+                combo.SelectedIndex = i;
+                return;
+            }
+        }
+        if (combo.Items.Count > 0) combo.SelectedIndex = 0;
+    }
+
+    public Visibility BoolToVisibility(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+    public bool InvertBool(bool value) => !value;
 
     public InfoBarSeverity ToInfoBarSeverity(string severity) => severity switch
     {
@@ -86,7 +167,9 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     {
         base.OnNavigatedTo(e);
         ViewModel.RefreshStatus();
-        int tabIdx = e.Parameter is int idx ? Math.Clamp(idx, 0, 3) : 0;
+        ViewModel.PopulateChannels();
+        SyncCombosFromViewModel();
+        int tabIdx = e.Parameter is int idx ? Math.Clamp(idx, 0, 5) : 0;
         SelectTab(tabIdx);
     }
 
@@ -100,7 +183,9 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             {
                 1 => TabPlayback,
                 2 => TabChannels,
-                3 => TabRatings,
+                3 => TabPlugins,
+                4 => TabVideoWall,
+                5 => TabRatings,
                 _ => TabGeneral,
             };
             UpdateTabVisibility(index);
@@ -114,10 +199,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
 
     private void SettingsTabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (_suppressTabSelection)
-        {
-            return;
-        }
+        if (_suppressTabSelection) return;
         if (sender.SelectedItem?.Tag is string tag && int.TryParse(tag, out int idx))
         {
             ViewModel.SelectedTabIndex = idx;
@@ -131,7 +213,33 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         GeneralPanel.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         PlaybackPanel.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         ChannelsPanel.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
-        RatingsPanel.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+        PluginsPanel.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+        VideoWallSettingsPanel.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
+        RatingsPanel.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void AudioEqPresetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && AudioEqPresetCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.AudioEQPreset = tag;
+    }
+
+    private void SubBackdropCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && SubBackdropCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.SubtitleBackdropStyle = tag;
+    }
+
+    private void WallLayoutPrefCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && WallLayoutPrefCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.WallLayoutStyle = tag;
+    }
+
+    private void WallDirectorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && WallDirectorCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.WallDirectorMode = tag;
     }
 
     private void LegacyNotice_Closed(InfoBar sender, InfoBarClosedEventArgs args)
@@ -139,12 +247,73 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         if (args.Reason == InfoBarCloseReason.CloseButton)
         {
             ViewModel.DismissLegacyProfileNotice();
-            if (ViewModel.ShowLegacyProfileNotice)
-            {
-                LegacyProfileInfoBar.IsOpen = true;
-            }
+            if (ViewModel.ShowLegacyProfileNotice) LegacyProfileInfoBar.IsOpen = true;
         }
     }
+
+    private void MoveChannelUpButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is ChannelToggleRow row) row.MoveUp();
+    }
+
+    private void MoveChannelDownButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is ChannelToggleRow row) row.MoveDown();
+    }
+
+    private void RemoveCustomChannelButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is ChannelToggleRow row) row.RequestRemoveCustom();
+    }
+
+    private void RemoveExtraHostButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is ChannelExtraHostItem item)
+        {
+            var row = ViewModel.ChannelRows.FirstOrDefault(r => string.Equals(r.Info.PluginId, item.PluginId, StringComparison.OrdinalIgnoreCase));
+            row?.RemoveExtraHost(item.Host);
+        }
+    }
+
+    private async void ImportChannelButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker();
+            picker.FileTypeFilter.Add(".json");
+            if (WindowHelper.MainWindow is { } win)
+                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+            string json = await File.ReadAllTextAsync(file.Path);
+            ViewModel.ImportCustomChannelJson(json);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportError($"Failed to import channel manifest: {ex.Message}");
+        }
+    }
+
+    private async void ImportImdbButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker();
+            picker.FileTypeFilter.Add(".gz");
+            if (WindowHelper.MainWindow is { } win)
+                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null)
+                await ViewModel.ImportIMDbGzipAsync(file.Path);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportError($"Failed to import IMDb archive: {ex.Message}");
+        }
+    }
+
+    private void ClearExpiredCacheButton_Click(object sender, RoutedEventArgs e) => ViewModel.ClearExpiredRatingsCache();
+    private void ClearCacheKeepPinsButton_Click(object sender, RoutedEventArgs e) => ViewModel.ClearRatingsCachesPreservingPins();
 
     private async void ResetSharedProfileButton_Click(object sender, RoutedEventArgs e)
     {
@@ -161,20 +330,10 @@ public sealed partial class SettingsPage : Page, IStagePageActions
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = XamlRoot,
             };
-            var result = await dialog.ShowAsync();
-            if (result != ContentDialogResult.Primary)
-            {
-                return;
-            }
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             var (ok, message) = await WebChannelStagePage.ResetSharedProfileAsync(App.Services.Preferences);
-            if (ok)
-            {
-                ViewModel.ReportSuccess(message);
-            }
-            else
-            {
-                ViewModel.ReportError(message);
-            }
+            if (ok) ViewModel.ReportSuccess(message);
+            else ViewModel.ReportError(message);
         }
         catch (Exception ex)
         {
@@ -197,11 +356,8 @@ public sealed partial class SettingsPage : Page, IStagePageActions
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = XamlRoot,
             };
-            var result = await dialog.ShowAsync();
-            if (result == ContentDialogResult.Primary)
-            {
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
                 ViewModel.ClearWatchHistory();
-            }
         }
         catch (Exception ex)
         {
@@ -213,20 +369,13 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     {
         try
         {
-            var picker = new FolderPicker
-            {
-                SuggestedStartLocation = PickerLocationId.VideosLibrary,
-            };
+            var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.VideosLibrary };
             picker.FileTypeFilter.Add("*");
             if (WindowHelper.MainWindow is { } win)
-            {
                 InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
-            }
             var folder = await picker.PickSingleFolderAsync();
             if (folder is not null && !string.IsNullOrWhiteSpace(folder.Path))
-            {
                 ViewModel.AddHiddenFolder(folder.Path);
-            }
         }
         catch (Exception ex)
         {
@@ -237,9 +386,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     private void RemoveHiddenFolderButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && btn.Tag is string folder)
-        {
             ViewModel.RemoveHiddenFolder(folder);
-        }
     }
 
     public void FocusSearch() { }
@@ -248,9 +395,6 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     public bool TryNavigateForward() => false;
     public void HandleEscape()
     {
-        if (ViewModel.IsStatusOpen)
-        {
-            ViewModel.IsStatusOpen = false;
-        }
+        if (ViewModel.IsStatusOpen) ViewModel.IsStatusOpen = false;
     }
 }

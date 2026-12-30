@@ -99,6 +99,35 @@ public sealed partial class MainWindow : Window
         settingsAccel.Invoked += SettingsAccelerator_Invoked;
         RootGrid.KeyboardAccelerators.Add(settingsAccel);
 
+        // Secret Mode reveal/hide (Ctrl+Alt+Shift+H)
+        var secretAccel = new KeyboardAccelerator
+        {
+            Key = VirtualKey.H,
+            Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift,
+        };
+        secretAccel.Invoked += (_, args) =>
+        {
+            ToggleSecretMode();
+            args.Handled = true;
+        };
+        RootGrid.KeyboardAccelerators.Add(secretAccel);
+
+        // Ctrl+1..9 quick sidebar navigation
+        for (int i = 1; i <= 9; i++)
+        {
+            int idx = i - 1;
+            var numAccel = new KeyboardAccelerator
+            {
+                Key = (VirtualKey)((int)VirtualKey.Number1 + idx),
+                Modifiers = VirtualKeyModifiers.Control,
+            };
+            numAccel.Invoked += (_, args) =>
+            {
+                if (TryActivateNavIndex(idx)) args.Handled = true;
+            };
+            RootGrid.KeyboardAccelerators.Add(numAccel);
+        }
+
         PopulateNavigationItems();
         NavigateToRoute(_initialOptions.Route, _initialOptions.ChannelSlug, _initialOptions.SettingsTabIndex);
     }
@@ -253,14 +282,40 @@ public sealed partial class MainWindow : Window
         UpdateBackButtonState();
     }
 
+    public void ToggleSecretMode()
+    {
+        ViewModel.IsSecretRevealed = !ViewModel.IsSecretRevealed;
+        OnCatalogChanged();
+        ShowNotice(ViewModel.IsSecretRevealed
+            ? LocalizedStrings.Get("settings_secretReveal", "Secret channels revealed.")
+            : LocalizedStrings.Get("settings_secretHide", "Secret channels hidden."));
+    }
+
+    private bool TryActivateNavIndex(int index)
+    {
+        var navItems = NavView.MenuItems.OfType<NavigationViewItem>().ToList();
+        if (index < 0 || index >= navItems.Count) return false;
+        var item = navItems[index];
+        NavView.SelectedItem = item;
+        if (item.Tag is string tag)
+        {
+            if (tag.StartsWith("channel/", StringComparison.OrdinalIgnoreCase))
+                NavigateToRoute(tag, channelSlug: tag["channel/".Length..]);
+            else
+                NavigateToRoute(tag);
+            return true;
+        }
+        return false;
+    }
+
     public void OpenChannelByPluginIdOrUrl(string pluginId, string? targetUrl = null)
     {
         var channel = _services.Channels.FindByPluginId(pluginId);
         if (channel is not null)
         {
-            if (!_services.Preferences.IsChannelEnabled(channel.PluginId))
+            if (!_services.ChannelsState.IsChannelEnabled(channel.PluginId))
             {
-                ShowNotice($"Channel '{channel.Name}' is disabled. Enable it in Settings → Channels & Plugins to open it.");
+                ShowNotice($"Channel '{channel.Name}' is disabled. Enable it in Settings → Channels to open it.");
                 return;
             }
             SelectNavTag($"channel/{channel.Slug}");
@@ -284,10 +339,12 @@ public sealed partial class MainWindow : Window
         ViewModel.ActiveTitle = LocalizedStrings.SettingsTitle;
         ViewModel.ActiveSubtitle = tabIndex switch
         {
-            1 => LocalizedStrings.Get("settings_playback", LocalizedStrings.IsChinese ? "播放" : "Playback"),
-            2 => LocalizedStrings.Get("settings_channelsAndPlugins", LocalizedStrings.IsChinese ? "频道与插件" : "Channels & Plugins"),
-            3 => LocalizedStrings.Get("inspector_ratingsSection", LocalizedStrings.IsChinese ? "评分" : "Ratings"),
-            _ => LocalizedStrings.Get("settings_general", LocalizedStrings.IsChinese ? "通用" : "General"),
+            1 => LocalizedStrings.Get("settings_tab_playback", "Playback"),
+            2 => LocalizedStrings.Get("settings_tab_channels", "Channels"),
+            3 => LocalizedStrings.Get("settings_tab_plugins", "Plugins"),
+            4 => LocalizedStrings.Get("settings_tab_videoWall", "Video Wall"),
+            5 => LocalizedStrings.Get("settings_tab_ratings", "Ratings"),
+            _ => LocalizedStrings.Get("settings_tab_general", "General"),
         };
     }
 
@@ -339,11 +396,28 @@ public sealed partial class MainWindow : Window
         // Library
         NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_librarySection", "Library") });
         NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_recentlyWatched", "Recently Enjoyed"), "recently-enjoyed", "\uE81C"));
-        NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_localMedia", "Local Media"), "library", "\uE8B7"));
+        if (ViewModel.IsBuiltInPluginEnabled("com.scenaplayer.plugin.library"))
+        {
+            NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_localMedia", "Local Media"), "library", "\uE8B7"));
+        }
+
+        // Pinned channels
+        var pinned = ViewModel.GetPinnedChannels();
+        if (pinned.Count > 0)
+        {
+            NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_pinned", "Pinned") });
+            foreach (var ch in pinned)
+            {
+                NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+            }
+        }
 
         // Watching
         NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_sectionVideo", "Watching") });
-        NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_tubeWall", "Video Wall"), "video-wall", "\uE714"));
+        if (ViewModel.IsBuiltInPluginEnabled("com.scenaplayer.plugin.tubewall"))
+        {
+            NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_tubeWall", "Video Wall"), "video-wall", "\uE714"));
+        }
         foreach (var ch in ViewModel.GetEnabledChannels(ChannelSection.Watching))
         {
             NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
@@ -351,17 +425,35 @@ public sealed partial class MainWindow : Window
 
         // Listening
         NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_sectionAudio", "Listening") });
-        NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_podcasts", "Podcasts"), "podcasts", "\uE720"));
+        if (ViewModel.IsBuiltInPluginEnabled("com.scenaplayer.plugin.podcasts"))
+        {
+            NavView.MenuItems.Add(MakeNavItem(LocalizedStrings.Get("nav_podcasts", "Podcasts"), "podcasts", "\uE720"));
+        }
         foreach (var ch in ViewModel.GetEnabledChannels(ChannelSection.Listening))
         {
             NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
         }
 
         // Reading
-        NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_sectionReading", "Reading") });
-        foreach (var ch in ViewModel.GetEnabledChannels(ChannelSection.Reading))
+        var readingChannels = ViewModel.GetEnabledChannels(ChannelSection.Reading);
+        if (readingChannels.Count > 0)
         {
-            NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+            NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("nav_sectionReading", "Reading") });
+            foreach (var ch in readingChannels)
+            {
+                NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", ch.Glyph));
+            }
+        }
+
+        // Secret (only when revealed via Ctrl+Alt+Shift+H)
+        var secretChannels = ViewModel.GetSecretChannels();
+        if (secretChannels.Count > 0)
+        {
+            NavView.MenuItems.Add(new NavigationViewItemHeader { Content = LocalizedStrings.Get("settings_secretPlugin", "Secret") });
+            foreach (var ch in secretChannels)
+            {
+                NavView.MenuItems.Add(MakeNavItem(ch.Name, $"channel/{ch.Slug}", "\uE72E"));
+            }
         }
 
         _suppressNavSelection = false;
@@ -405,9 +497,9 @@ public sealed partial class MainWindow : Window
                 NavigateToRoute("recently-enjoyed");
                 return;
             }
-            if (!_services.Preferences.IsChannelEnabled(ch.PluginId))
+            if (!_services.ChannelsState.IsChannelEnabled(ch.PluginId))
             {
-                ShowNotice($"Channel '{ch.Name}' is disabled. Enable it in Settings → Channels & Plugins to open it.");
+                ShowNotice($"Channel '{ch.Name}' is disabled. Enable it in Settings → Channels to open it.");
                 NavigateToRoute("recently-enjoyed");
                 return;
             }
@@ -619,8 +711,8 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ImdbPillButton_Click(object sender, RoutedEventArgs e) => NavigateToSettings(3);
-    private void DoubanPillButton_Click(object sender, RoutedEventArgs e) => NavigateToSettings(3);
+    private void ImdbPillButton_Click(object sender, RoutedEventArgs e) => NavigateToSettings(5);
+    private void DoubanPillButton_Click(object sender, RoutedEventArgs e) => NavigateToSettings(5);
 
     private void SearchAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {

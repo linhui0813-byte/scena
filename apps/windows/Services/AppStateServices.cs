@@ -1437,4 +1437,77 @@ public sealed class RatingsService
             return new IMDbLookupResult { Found = false };
         }
     }
+
+    public (bool Ok, long RowCount, string? Error) ImportIMDbGzip(string gzPath)
+    {
+        if (!_kernel.IsAvailable)
+        {
+            return (false, 0, _kernel.UnavailableReason ?? "Native Rust core unavailable.");
+        }
+        try
+        {
+            string runDate = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd");
+            long rows = _kernel.ImportIMDbGzip(gzPath, _prefs.ImdbDatabasePath, runDate: runDate, minRows: 1);
+            return (true, rows, null);
+        }
+        catch (Exception ex)
+        {
+            return (false, 0, ex.Message);
+        }
+    }
+
+    public T? WithCache<T>(Func<string, T> action, out string? error)
+    {
+        error = null;
+        if (!_kernel.IsAvailable)
+        {
+            error = _kernel.UnavailableReason ?? "Native Rust core unavailable.";
+            return default;
+        }
+        var open = _kernel.OpenRatingsCache(_prefs.RatingsCachePath);
+        if (string.IsNullOrWhiteSpace(open.HandleId))
+        {
+            error = open.LastError ?? "Could not open ratings cache.";
+            return default;
+        }
+        try
+        {
+            return action(open.HandleId!);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return default;
+        }
+        finally
+        {
+            try { _kernel.CloseRatingsCache(open.HandleId!); } catch { }
+        }
+    }
+
+    public (bool Ok, int DeletedTotal, string? Error) ClearExpiredCache()
+    {
+        var res = WithCache(h => _kernel.ClearExpiredRatingsCache(h), out string? err);
+        if (err is not null || res is null)
+        {
+            return (false, 0, err ?? "Failed to clear expired ratings cache.");
+        }
+        int total = res.Deleted.IdMap + res.Deleted.DoubanCache + res.Deleted.TmdbCache;
+        return (true, total, null);
+    }
+
+    public (bool Ok, string? Error) ClearCachesPreservingPins()
+    {
+        bool ok = WithCache(h => _kernel.ClearRatingsCachesPreservingPins(h), out string? err);
+        return (ok && err is null, err);
+    }
+
+    public UserPinRecord? GetPin(string subjectKey) =>
+        WithCache(h => _kernel.GetPin(h, subjectKey), out _);
+
+    public bool PutPin(UserPinRecord pin, out string? error) =>
+        WithCache(h => _kernel.PutPin(h, pin), out error) && error is null;
+
+    public bool DeletePin(string subjectKey, out string? error) =>
+        WithCache(h => _kernel.DeletePin(h, subjectKey) >= 0, out error) && error is null;
 }

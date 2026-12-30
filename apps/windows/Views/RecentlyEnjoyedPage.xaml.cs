@@ -158,7 +158,7 @@ public sealed partial class RecentlyEnjoyedPage : Page, IStagePageActions
             }
 
             var channel = App.Services.Channels.FindByPluginId(card.SourcePluginId);
-            if (channel is not null && !App.Services.Preferences.IsChannelEnabled(channel.PluginId))
+            if (channel is not null && !App.Services.ChannelsState.IsChannelEnabled(channel.PluginId))
             {
                 win.ShowNotice($"Channel '{channel.Name}' is disabled. Enable it in Settings → Channels & Plugins to open it.");
                 return;

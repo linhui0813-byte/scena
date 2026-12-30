@@ -209,6 +209,7 @@ public sealed class AppServices : IDisposable
 {
     public CoreKernelService Kernel { get; }
     public AppPreferencesStore Preferences { get; }
+    public ChannelsStateService ChannelsState { get; }
     public ChannelCatalogService Channels { get; }
     public WatchHistoryService WatchHistory { get; }
     public LocalLibraryService Library { get; }
@@ -243,8 +244,11 @@ public sealed class AppServices : IDisposable
         Preferences.Load(launchOptions.Theme);
 
         Kernel = new CoreKernelService();
+        ChannelsState = new ChannelsStateService(Kernel, Preferences);
+        ChannelsState.Load();
+
         Channels = new ChannelCatalogService(Kernel);
-        Channels.LoadCatalog();
+        Channels.LoadCatalog(customChannels: ChannelsState.State.CustomChannels);
 
         WatchHistory = new WatchHistoryService(Kernel, Preferences);
         WatchHistory.Load();

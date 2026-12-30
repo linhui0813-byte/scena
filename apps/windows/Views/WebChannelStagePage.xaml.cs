@@ -196,9 +196,9 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         }
 
         _channel = navArgs.Channel;
-        if (!App.Services.Preferences.IsChannelEnabled(_channel.PluginId))
+        if (!App.Services.ChannelsState.IsChannelEnabled(_channel.PluginId))
         {
-            ShowRuntimeMissing($"Channel '{_channel.Name}' is disabled. Enable it in Settings → Channels & Plugins to open it.");
+            ShowRuntimeMissing($"Channel '{_channel.Name}' is disabled. Enable it in Settings → Channels to open it.");
             RegionComboBox.Visibility = Visibility.Collapsed;
             SignOutButton.IsEnabled = false;
             return;
@@ -208,7 +208,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             _channel.PluginId,
             _channel.Descriptor.DefaultRegionID);
 
-        bool isSecret = App.Services.Preferences.IsChannelSecret(_channel.PluginId);
+        bool isSecret = App.Services.ChannelsState.IsChannelSecret(_channel.PluginId);
         bool isIsolated = App.Services.Preferences.IsChannelIsolated(_channel.PluginId);
         _activeProfileMode = WebChannelPolicyService.ResolveProfileMode(isSecret, isIsolated);
         IsolationBadgeTextBlock.Text = WebChannelPolicyService.FormatProfileBadge(_channel, isSecret, isIsolated);
@@ -426,7 +426,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             RegionComboBox.IsEnabled = false;
             SignOutButton.IsEnabled = false;
 
-            bool isSecret = App.Services.Preferences.IsChannelSecret(channel.PluginId);
+            bool isSecret = App.Services.ChannelsState.IsChannelSecret(channel.PluginId);
             bool isIsolated = App.Services.Preferences.IsChannelIsolated(channel.PluginId);
             _activeProfileMode = WebChannelPolicyService.ResolveProfileMode(isSecret, isIsolated);
             string storeFolder = WebChannelPolicyService.ResolveProfileFolder(channel, isSecret, isIsolated);
@@ -480,6 +480,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             }
 
             await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildMediaBridgeScript(channel));
+            await InjectChannelCustomAssetsAsync(core, channel);
             if (!_isActive || _tornDown)
             {
                 DetachHandlers(core);
@@ -577,8 +578,8 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             url,
             _channel.PluginId,
             App.Services.Channels.Channels,
-            App.Services.Preferences.IsChannelEnabled,
-            App.Services.Preferences.IsChannelSecret);
+            App.Services.ChannelsState.IsChannelEnabled,
+            App.Services.ChannelsState.IsChannelSecret);
         if (target is null)
         {
             return false;
@@ -613,7 +614,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             return;
         }
 
-        var extraHosts = App.Services.Preferences.GetExtraAllowedHosts(_channel.PluginId);
+        var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(_channel.PluginId);
         var decision = App.Services.Kernel.DecideNavigation(
             args.Uri,
             _channel.Descriptor,
@@ -664,7 +665,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             return;
         }
 
-        var extraHosts = App.Services.Preferences.GetExtraAllowedHosts(_channel.PluginId);
+        var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(_channel.PluginId);
         var decision = string.Equals(args.Uri, "about:blank", StringComparison.OrdinalIgnoreCase)
             ? new NavigationDecisionResult { Decision = "allow" }
             : App.Services.Kernel.DecideNavigation(
@@ -777,6 +778,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         if (args.IsSuccess)
         {
             RecoveryInfoBar.IsOpen = false;
+            UpdateImdbOverlayBadge(_lastObservedSource);
             _ = sender.ExecuteScriptAsync("window.__scenaMedia && window.__scenaMedia.report();");
             return;
         }
@@ -847,7 +849,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                 return;
             }
 
-            var extraHosts = App.Services.Preferences.GetExtraAllowedHosts(_channel.PluginId);
+            var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(_channel.PluginId);
             var sourceDecision = App.Services.Kernel.DecideNavigation(
                 sourceUri.ToString(),
                 _channel.Descriptor,
@@ -938,6 +940,123 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         catch
         {
             // Ignore malformed page bridge messages.
+        }
+    }
+
+    private void ChannelMenuFlyout_Opening(object sender, object e)
+    {
+        if (_channel is null) return;
+        bool pinned = App.Services.ChannelsState.IsChannelPinned(_channel.PluginId);
+        bool secret = App.Services.ChannelsState.IsChannelSecret(_channel.PluginId);
+        MenuPinItem.Text = pinned
+            ? LocalizedStrings.Get("webChannel_unpin", "Unpin from Sidebar")
+            : LocalizedStrings.Get("webChannel_pin", "Pin to Sidebar");
+        MenuSecretItem.Text = secret
+            ? LocalizedStrings.Get("settings_secretHide", "Remove Secret Mark")
+            : LocalizedStrings.Get("settings_secretChannel", "Mark as Secret");
+        MenuClearSessionItem.Text = LocalizedStrings.Get("webChannel_signOutConfirmAction", "Clear Session Data…");
+        MenuOpenExternalItem.Text = LocalizedStrings.Get("webChannel_openInBrowser", "Open in Browser");
+    }
+
+    private void MenuPinItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_channel is null) return;
+        bool next = !App.Services.ChannelsState.IsChannelPinned(_channel.PluginId);
+        App.Services.ChannelsState.SetChannelPinned(_channel.PluginId, next);
+        WindowHelper.MainWindow?.OnCatalogChanged();
+    }
+
+    private void MenuSecretItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_channel is null) return;
+        bool next = !App.Services.ChannelsState.IsChannelSecret(_channel.PluginId);
+        App.Services.ChannelsState.SetChannelSecret(_channel.PluginId, next);
+        IsolationBadgeTextBlock.Text = WebChannelPolicyService.FormatProfileBadge(
+            _channel,
+            next,
+            App.Services.Preferences.IsChannelIsolated(_channel.PluginId));
+        WindowHelper.MainWindow?.OnCatalogChanged();
+    }
+
+    private void UpdateImdbOverlayBadge(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            ImdbOverlayBadge.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var match = System.Text.RegularExpressions.Regex.Match(url, @"\b(tt\d{6,10})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            ImdbOverlayBadge.Visibility = Visibility.Collapsed;
+            return;
+        }
+        string tconst = match.Groups[1].Value.ToLowerInvariant();
+        var lookup = App.Services.Ratings.LookupIMDb(tconst);
+        if (lookup.Found && lookup.Record is not null)
+        {
+            ImdbOverlayText.Text = $"IMDb {lookup.Record.Rating:0.0}";
+            ImdbOverlayBadge.Visibility = Visibility.Visible;
+            return;
+        }
+        ImdbOverlayBadge.Visibility = Visibility.Collapsed;
+    }
+
+    private static async Task InjectChannelCustomAssetsAsync(CoreWebView2 core, ChannelInfo channel)
+    {
+        if (string.IsNullOrWhiteSpace(channel.ManifestPath))
+        {
+            return;
+        }
+        string? manifestDir = Path.GetDirectoryName(channel.ManifestPath);
+        if (string.IsNullOrEmpty(manifestDir))
+        {
+            return;
+        }
+        string fullRoot = Path.GetFullPath(manifestDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+
+        static string? ResolveContained(string rootWithSep, string? relativePath)
+        {
+            if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+            {
+                return null;
+            }
+            try
+            {
+                string candidate = Path.GetFullPath(Path.Combine(rootWithSep, relativePath));
+                return candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) && File.Exists(candidate)
+                    ? candidate
+                    : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        string? cssFile = ResolveContained(fullRoot, channel.Descriptor.CustomCSSPath);
+        if (cssFile is not null)
+        {
+            try
+            {
+                string css = await File.ReadAllTextAsync(cssFile);
+                string encodedCss = JsonSerializer.Serialize(css);
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                    $"(() => {{ const s = document.createElement('style'); s.textContent = {encodedCss}; (document.head || document.documentElement).appendChild(s); }})();");
+            }
+            catch { }
+        }
+
+        string? jsFile = ResolveContained(fullRoot, channel.Descriptor.UserScriptPath);
+        if (jsFile is not null)
+        {
+            try
+            {
+                string script = await File.ReadAllTextAsync(jsFile);
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+            }
+            catch { }
         }
     }
 
@@ -1255,7 +1374,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         {
             return;
         }
-        if (!App.Services.Preferences.AddExtraAllowedHost(_channel.PluginId, _pendingBlockedHost))
+        if (!App.Services.ChannelsState.AddExtraAllowedHost(_channel.PluginId, _pendingBlockedHost))
         {
             WindowHelper.MainWindow?.ShowNotice($"Failed to persist allowed host '{_pendingBlockedHost}' for {_channel.Name}.");
             return;
@@ -1480,7 +1599,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                 args.Cancel = true;
                 return;
             }
-            var extraHosts = App.Services.Preferences.GetExtraAllowedHosts(_channel.PluginId);
+            var extraHosts = App.Services.ChannelsState.GetExtraAllowedHosts(_channel.PluginId);
             var decision = App.Services.Kernel.DecideNavigation(
                 args.Uri,
                 _channel.Descriptor,

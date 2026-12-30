@@ -13,6 +13,7 @@ public sealed class MainViewModel : ObservableObject
     private string _imdbPillText = "IMDb";
     private string _imdbPillTooltip = "IMDb local ratings index status";
     private bool _isDoubanEnabled;
+    private bool _isSecretRevealed;
     private string _bannerMessage = string.Empty;
     private bool _isBannerOpen;
 
@@ -60,6 +61,15 @@ public sealed class MainViewModel : ObservableObject
         set => SetProperty(ref _isDoubanEnabled, value);
     }
 
+    public bool IsSecretRevealed
+    {
+        get => _isSecretRevealed;
+        set => SetProperty(ref _isSecretRevealed, value);
+    }
+
+    public bool IsBuiltInPluginEnabled(string pluginId) =>
+        !_services.Preferences.Current.DisabledBuiltInPlugins.Contains(pluginId, StringComparer.OrdinalIgnoreCase);
+
     public string BannerMessage
     {
         get => _bannerMessage;
@@ -105,12 +115,55 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<ChannelInfo> GetEnabledChannels(ChannelSection section) =>
-        _services.Channels.Channels
-            .Where(c => c.Section == section && _services.Preferences.IsChannelEnabled(c.PluginId))
-            .OrderByDescending(c => c.IsBuiltIn)
-            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+    public IReadOnlyList<ChannelInfo> GetPinnedChannels()
+    {
+        if (!_services.ChannelsState.MasterEnabled)
+        {
+            return [];
+        }
+        var pinned = _services.ChannelsState.State.PinnedIds;
+        if (pinned.Count == 0)
+        {
+            return [];
+        }
+        var result = new List<ChannelInfo>();
+        foreach (string id in pinned)
+        {
+            var ch = _services.Channels.FindByPluginId(id);
+            if (ch is not null && _services.ChannelsState.IsChannelVisible(ch.PluginId, IsSecretRevealed))
+            {
+                result.Add(ch);
+            }
+        }
+        return result;
+    }
+
+    public IReadOnlyList<ChannelInfo> GetSecretChannels()
+    {
+        if (!_services.ChannelsState.MasterEnabled || !IsSecretRevealed)
+        {
+            return [];
+        }
+        return _services.ChannelsState.OrderChannels(
+            _services.Channels.Channels.Where(c =>
+                _services.ChannelsState.IsChannelSecret(c.PluginId)
+                && _services.ChannelsState.IsChannelEnabled(c.PluginId)));
+    }
+
+    public IReadOnlyList<ChannelInfo> GetEnabledChannels(ChannelSection section)
+    {
+        if (!_services.ChannelsState.MasterEnabled)
+        {
+            return [];
+        }
+        var pinnedSet = new HashSet<string>(_services.ChannelsState.State.PinnedIds, StringComparer.OrdinalIgnoreCase);
+        return _services.ChannelsState.OrderChannels(
+            _services.Channels.Channels.Where(c =>
+                c.Section == section
+                && !pinnedSet.Contains(c.PluginId)
+                && !_services.ChannelsState.IsChannelSecret(c.PluginId)
+                && _services.ChannelsState.IsChannelEnabled(c.PluginId)));
+    }
 
     private static string FormatCompactCount(long count)
     {

@@ -5,25 +5,97 @@ using Scena.Windows.Services;
 
 namespace Scena.Windows.ViewModels;
 
-public sealed class ChannelToggleRow : ObservableObject
+public sealed class ChannelExtraHostItem
+{
+    public string PluginId { get; init; } = string.Empty;
+    public string Host { get; init; } = string.Empty;
+    public string RemoveA11yName => LocalizedStrings.Format("settings_removeAllowedHostA11y", "Remove allowed host {0}", Host);
+}
+
+public sealed class BuiltInPluginRow : ObservableObject
 {
     private readonly AppServices _services;
     private readonly Action _onChanged;
     private readonly Action<string> _onError;
     private bool _isEnabled;
+
+    public string PluginId { get; }
+    public string Name { get; }
+    public string Description { get; }
+    public string EnableA11yName => LocalizedStrings.Format("settings_enableChannelA11y", "Enable {0}", Name);
+
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        set
+        {
+            if (_isEnabled == value) return;
+            if (!_services.Preferences.Update(p =>
+                {
+                    p.DisabledBuiltInPlugins.RemoveAll(id => string.Equals(id, PluginId, StringComparison.OrdinalIgnoreCase));
+                    if (!value) p.DisabledBuiltInPlugins.Add(PluginId);
+                }))
+            {
+                _onError($"Failed to save plugin state for '{Name}'.");
+                OnPropertyChanged();
+                return;
+            }
+            _isEnabled = value;
+            OnPropertyChanged();
+            _onChanged();
+        }
+    }
+
+    public BuiltInPluginRow(string pluginId, string name, string description, AppServices services, Action onChanged, Action<string> onError)
+    {
+        PluginId = pluginId;
+        Name = name;
+        Description = description;
+        _services = services;
+        _onChanged = onChanged;
+        _onError = onError;
+        _isEnabled = !services.Preferences.Current.DisabledBuiltInPlugins.Contains(pluginId, StringComparer.OrdinalIgnoreCase);
+    }
+}
+
+public sealed class HiddenFolderRow
+{
+    public string Path { get; init; } = string.Empty;
+    public string RemoveA11yName => LocalizedStrings.Format("settings_removeHiddenFolderA11y", "Remove hidden folder {0}", Path);
+}
+
+public sealed class ChannelToggleRow : ObservableObject
+{
+    private readonly AppServices _services;
+    private readonly Action _onChanged;
+    private readonly Action<string> _onError;
+    private readonly Action<ChannelToggleRow, int> _onMove;
+    private readonly Action<ChannelToggleRow> _onRemoveCustom;
+    private bool _isEnabled;
     private bool _useIsolatedProfile;
+    private bool _isSecret;
+    private bool _isPinned;
+
+    public ObservableCollection<ChannelExtraHostItem> ExtraHosts { get; } = [];
 
     public ChannelInfo Info { get; }
     public string Name => Info.Name;
     public string CategoryLabel => Info.Section.ToString();
     public string StoreUuidShort => Info.DataStoreUuid.Length >= 8 ? Info.DataStoreUuid[..8] : Info.DataStoreUuid;
     public string DrmLabel => Info.DrmProtected ? "PlayReady / Widevine DRM" : "Standard Web";
-    public string OriginLabel => Info.IsBuiltIn ? "Built-in" : "Plugin";
+    public string OriginLabel => Info.IsCustom ? "Custom" : (Info.IsBuiltIn ? "Built-in" : "Plugin");
+    public bool IsCustom => Info.IsCustom;
+    public bool HasExtraHosts => ExtraHosts.Count > 0;
     public string IsolateAutomationName => LocalizedStrings.Format("settings_isolateChannelA11y", "Isolate profile for {0}", Name);
     public string EnableAutomationName => LocalizedStrings.Format("settings_enableChannelA11y", "Enable {0}", Name);
+    public string SecretAutomationName => LocalizedStrings.Format("settings_secretChannelA11y", "Mark {0} as secret", Name);
+    public string PinAutomationName => LocalizedStrings.Format("settings_pinChannelA11y", "Pin {0} to sidebar", Name);
+    public string MoveUpAutomationName => LocalizedStrings.Format("settings_moveChannelUpA11y", "Move {0} up", Name);
+    public string MoveDownAutomationName => LocalizedStrings.Format("settings_moveChannelDownA11y", "Move {0} down", Name);
+    public string RemoveCustomAutomationName => LocalizedStrings.Format("settings_removeCustomChannelA11y", "Remove custom channel {0}", Name);
     public string ProfileBadgeLabel => WebChannelPolicyService.FormatProfileBadge(
         Info,
-        _services.Preferences.IsChannelSecret(Info.PluginId),
+        _isSecret,
         _useIsolatedProfile);
 
     public bool IsEnabled
@@ -31,13 +103,10 @@ public sealed class ChannelToggleRow : ObservableObject
         get => _isEnabled;
         set
         {
-            if (_isEnabled == value)
+            if (_isEnabled == value) return;
+            if (!_services.ChannelsState.SetChannelEnabled(Info.PluginId, value))
             {
-                return;
-            }
-            if (!_services.Preferences.SetChannelEnabled(Info.PluginId, value))
-            {
-                _onError($"Failed to save enabled state for '{Info.Name}'. Preferences file may be locked or corrupt.");
+                _onError(_services.ChannelsState.StatusMessage ?? $"Failed to save enabled state for '{Info.Name}'.");
                 OnPropertyChanged();
                 return;
             }
@@ -52,10 +121,7 @@ public sealed class ChannelToggleRow : ObservableObject
         get => _useIsolatedProfile;
         set
         {
-            if (_useIsolatedProfile == value)
-            {
-                return;
-            }
+            if (_useIsolatedProfile == value) return;
             if (!_services.Preferences.SetChannelIsolated(Info.PluginId, value))
             {
                 _onError($"Failed to save profile isolation preference for '{Info.Name}'.");
@@ -68,14 +134,86 @@ public sealed class ChannelToggleRow : ObservableObject
         }
     }
 
-    public ChannelToggleRow(ChannelInfo info, AppServices services, Action onChanged, Action<string> onError)
+    public bool IsSecret
+    {
+        get => _isSecret;
+        set
+        {
+            if (_isSecret == value) return;
+            if (!_services.ChannelsState.SetChannelSecret(Info.PluginId, value))
+            {
+                _onError(_services.ChannelsState.StatusMessage ?? LocalizedStrings.Format("settings_secretSaveFailedFormat", "Could not save secret setting for {0}.", Info.Name));
+                OnPropertyChanged();
+                return;
+            }
+            _isSecret = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ProfileBadgeLabel));
+            _onChanged();
+        }
+    }
+
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned == value) return;
+            if (!_services.ChannelsState.SetChannelPinned(Info.PluginId, value))
+            {
+                _onError(_services.ChannelsState.StatusMessage ?? $"Could not update pin state for '{Info.Name}'.");
+                OnPropertyChanged();
+                return;
+            }
+            _isPinned = value;
+            OnPropertyChanged();
+            _onChanged();
+        }
+    }
+
+    public void MoveUp() => _onMove(this, -1);
+    public void MoveDown() => _onMove(this, 1);
+    public void RequestRemoveCustom() => _onRemoveCustom(this);
+
+    public void RemoveExtraHost(string host)
+    {
+        if (!_services.ChannelsState.RemoveExtraAllowedHost(Info.PluginId, host))
+        {
+            _onError(_services.ChannelsState.StatusMessage ?? $"Could not remove allowed host '{host}'.");
+            return;
+        }
+        ReloadExtraHosts();
+    }
+
+    public void ReloadExtraHosts()
+    {
+        ExtraHosts.Clear();
+        foreach (string h in _services.ChannelsState.GetExtraAllowedHosts(Info.PluginId))
+        {
+            ExtraHosts.Add(new ChannelExtraHostItem { PluginId = Info.PluginId, Host = h });
+        }
+        OnPropertyChanged(nameof(HasExtraHosts));
+    }
+
+    public ChannelToggleRow(
+        ChannelInfo info,
+        AppServices services,
+        Action onChanged,
+        Action<string> onError,
+        Action<ChannelToggleRow, int> onMove,
+        Action<ChannelToggleRow> onRemoveCustom)
     {
         Info = info;
         _services = services;
         _onChanged = onChanged;
         _onError = onError;
-        _isEnabled = services.Preferences.IsChannelEnabled(info.PluginId);
+        _onMove = onMove;
+        _onRemoveCustom = onRemoveCustom;
+        _isEnabled = services.ChannelsState.IsChannelEnabled(info.PluginId);
         _useIsolatedProfile = services.Preferences.IsChannelIsolated(info.PluginId);
+        _isSecret = services.ChannelsState.IsChannelSecret(info.PluginId);
+        _isPinned = services.ChannelsState.IsChannelPinned(info.PluginId);
+        ReloadExtraHosts();
     }
 }
 
@@ -92,7 +230,29 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _autoNextEpisode;
     private bool _loopEnabled;
     private bool _doubanEnabled;
+    private bool _doubanLookupEnabled;
+    private bool _closeToTray;
+    private bool _masterChannelsEnabled;
+    private bool _audioEQEnabled;
+    private string _audioEQPreset = Spina.Generated.SpinaDefaults.AudioEQPreset;
+    private double _audioDelayMs;
+    private double _subtitleFontSize = Spina.Generated.SpinaDefaults.SubtitleFontSize;
+    private string _subtitleBackdropStyle = Spina.Generated.SpinaDefaults.SubtitleBackdropStyle;
+    private string _subtitleVerticalPosition = Spina.Generated.SpinaDefaults.SubtitleVerticalPosition;
+    private double _subtitleVerticalMarginPercent = Spina.Generated.SpinaDefaults.SubtitleVerticalMarginPercent;
+    private bool _secondarySubtitleTopAnchored = Spina.Generated.SpinaDefaults.SecondarySubtitleTopAnchored;
+    private bool _screenshotIncludeSubtitles = Spina.Generated.SpinaDefaults.ScreenshotIncludeSubtitles;
+    private string _wallLayoutStyle = Spina.Generated.SpinaDefaults.TubeWallLayoutStyle;
+    private string _wallDirectorMode = Spina.Generated.SpinaDefaults.TubeWallDirectorMode;
+    private double _wallMinHoldSec = Spina.Generated.SpinaDefaults.TubeWallMinHoldSec;
+    private double _wallMaxHoldSec = Spina.Generated.SpinaDefaults.TubeWallMaxHoldSec;
+    private double _wallCooldownSec = Spina.Generated.SpinaDefaults.TubeWallCooldownSec;
+    private bool _wallPreCueEnabled = Spina.Generated.SpinaDefaults.TubeWallPreCueEnabled;
+    private bool _wallAudioCrossfade = Spina.Generated.SpinaDefaults.TubeWallAudioCrossfade;
+    private string _wallFavoritesDir = Spina.Generated.SpinaDefaults.TubeWallFavoritesDir;
+    private string _ytDlpStatusSummary = string.Empty;
     private bool _isHistoryPaused;
+    private bool _isImportingImdb;
     private bool _showLegacyProfileNotice;
     private string _imdbStatusSummary = string.Empty;
     private string _imdbPathText = string.Empty;
@@ -103,7 +263,8 @@ public sealed class SettingsViewModel : ObservableObject
     private string _statusSeverity = "Informational";
 
     public ObservableCollection<ChannelToggleRow> ChannelRows { get; } = [];
-    public ObservableCollection<string> HiddenFolders { get; } = [];
+    public ObservableCollection<BuiltInPluginRow> BuiltInPluginRows { get; } = [];
+    public ObservableCollection<HiddenFolderRow> HiddenFolders { get; } = [];
 
     public int SelectedTabIndex
     {
@@ -327,6 +488,285 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    public bool DoubanLookupEnabled
+    {
+        get => _doubanLookupEnabled;
+        set
+        {
+            if (_doubanLookupEnabled == value) return;
+            if (!_services.Preferences.Update(p => p.DoubanLookupEnabled = value))
+            {
+                ReportError("Failed to save Douban lookup preference.");
+                OnPropertyChanged();
+                return;
+            }
+            _doubanLookupEnabled = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool CloseToTray
+    {
+        get => _closeToTray;
+        set
+        {
+            if (_closeToTray == value) return;
+            if (!_services.Preferences.Update(p => p.CloseToTray = value))
+            {
+                ReportError("Failed to save close-to-tray preference.");
+                OnPropertyChanged();
+                return;
+            }
+            _closeToTray = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool MasterChannelsEnabled
+    {
+        get => _masterChannelsEnabled;
+        set
+        {
+            if (_masterChannelsEnabled == value) return;
+            if (!_services.ChannelsState.SetMasterEnabled(value))
+            {
+                ReportError(_services.ChannelsState.StatusMessage ?? "Failed to update master Web Channels toggle.");
+                OnPropertyChanged();
+                return;
+            }
+            _masterChannelsEnabled = value;
+            OnPropertyChanged();
+            _onCatalogChanged();
+        }
+    }
+
+    public bool AudioEQEnabled
+    {
+        get => _audioEQEnabled;
+        set
+        {
+            if (_audioEQEnabled == value) return;
+            if (!_services.Preferences.Update(p => p.AudioEQEnabled = value))
+            {
+                ReportError("Failed to save EQ preference.");
+                OnPropertyChanged();
+                return;
+            }
+            _audioEQEnabled = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string AudioEQPreset
+    {
+        get => _audioEQPreset;
+        set
+        {
+            if (_audioEQPreset == value) return;
+            if (!_services.Preferences.Update(p => p.AudioEQPreset = value)) return;
+            _audioEQPreset = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public double AudioDelayMs
+    {
+        get => _audioDelayMs;
+        set
+        {
+            double clamped = double.IsFinite(value) ? Math.Clamp(value, -2000, 2000) : 0;
+            if (Math.Abs(_audioDelayMs - clamped) < 0.5) return;
+            if (!_services.Preferences.Update(p => p.AudioDelayMs = (long)Math.Round(clamped))) return;
+            _audioDelayMs = clamped;
+            OnPropertyChanged();
+        }
+    }
+
+    public double SubtitleFontSize
+    {
+        get => _subtitleFontSize;
+        set
+        {
+            double clamped = double.IsFinite(value) ? Math.Clamp(value, 14, 72) : Spina.Generated.SpinaDefaults.SubtitleFontSize;
+            if (Math.Abs(_subtitleFontSize - clamped) < 0.5) return;
+            if (!_services.Preferences.Update(p => p.SubtitleFontSize = clamped)) return;
+            _subtitleFontSize = clamped;
+            OnPropertyChanged();
+        }
+    }
+
+    public string SubtitleBackdropStyle
+    {
+        get => _subtitleBackdropStyle;
+        set
+        {
+            if (_subtitleBackdropStyle == value) return;
+            if (!_services.Preferences.Update(p => p.SubtitleBackdropStyle = value)) return;
+            _subtitleBackdropStyle = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string SubtitleVerticalPosition
+    {
+        get => _subtitleVerticalPosition;
+        set
+        {
+            if (_subtitleVerticalPosition == value) return;
+            if (!_services.Preferences.Update(p => p.SubtitleVerticalPosition = value)) return;
+            _subtitleVerticalPosition = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public double SubtitleVerticalMarginPercent
+    {
+        get => _subtitleVerticalMarginPercent;
+        set
+        {
+            double clamped = double.IsFinite(value) ? Math.Clamp(value, 0, 30) : Spina.Generated.SpinaDefaults.SubtitleVerticalMarginPercent;
+            if (Math.Abs(_subtitleVerticalMarginPercent - clamped) < 0.25) return;
+            if (!_services.Preferences.Update(p => p.SubtitleVerticalMarginPercent = clamped)) return;
+            _subtitleVerticalMarginPercent = clamped;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool SecondarySubtitleTopAnchored
+    {
+        get => _secondarySubtitleTopAnchored;
+        set
+        {
+            if (_secondarySubtitleTopAnchored == value) return;
+            if (!_services.Preferences.Update(p => p.SecondarySubtitleTopAnchored = value)) return;
+            _secondarySubtitleTopAnchored = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool ScreenshotIncludeSubtitles
+    {
+        get => _screenshotIncludeSubtitles;
+        set
+        {
+            if (_screenshotIncludeSubtitles == value) return;
+            if (!_services.Preferences.Update(p => p.ScreenshotIncludeSubtitles = value)) return;
+            _screenshotIncludeSubtitles = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string WallLayoutStyle
+    {
+        get => _wallLayoutStyle;
+        set
+        {
+            if (_wallLayoutStyle == value) return;
+            if (!_services.Preferences.Update(p => p.TubeWallLayoutStyle = value)) return;
+            _wallLayoutStyle = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string WallDirectorMode
+    {
+        get => _wallDirectorMode;
+        set
+        {
+            if (_wallDirectorMode == value) return;
+            if (!_services.Preferences.Update(p => p.TubeWallDirectorMode = value)) return;
+            _wallDirectorMode = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public double WallMinHoldSec
+    {
+        get => _wallMinHoldSec;
+        set
+        {
+            double clamped = double.IsFinite(value) ? Math.Clamp(value, 4, 120) : Spina.Generated.SpinaDefaults.TubeWallMinHoldSec;
+            if (Math.Abs(_wallMinHoldSec - clamped) < 0.5) return;
+            if (!_services.Preferences.Update(p => p.TubeWallMinHoldSec = clamped)) return;
+            _wallMinHoldSec = clamped;
+            OnPropertyChanged();
+        }
+    }
+
+    public double WallMaxHoldSec
+    {
+        get => _wallMaxHoldSec;
+        set
+        {
+            double clamped = double.IsFinite(value) ? Math.Clamp(value, 5, 300) : Spina.Generated.SpinaDefaults.TubeWallMaxHoldSec;
+            if (Math.Abs(_wallMaxHoldSec - clamped) < 0.5) return;
+            if (!_services.Preferences.Update(p => p.TubeWallMaxHoldSec = clamped)) return;
+            _wallMaxHoldSec = clamped;
+            OnPropertyChanged();
+        }
+    }
+
+    public double WallCooldownSec
+    {
+        get => _wallCooldownSec;
+        set
+        {
+            double clamped = double.IsFinite(value) ? Math.Clamp(value, 0, 300) : Spina.Generated.SpinaDefaults.TubeWallCooldownSec;
+            if (Math.Abs(_wallCooldownSec - clamped) < 0.5) return;
+            if (!_services.Preferences.Update(p => p.TubeWallCooldownSec = clamped)) return;
+            _wallCooldownSec = clamped;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool WallPreCueEnabled
+    {
+        get => _wallPreCueEnabled;
+        set
+        {
+            if (_wallPreCueEnabled == value) return;
+            if (!_services.Preferences.Update(p => p.TubeWallPreCueEnabled = value)) return;
+            _wallPreCueEnabled = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool WallAudioCrossfade
+    {
+        get => _wallAudioCrossfade;
+        set
+        {
+            if (_wallAudioCrossfade == value) return;
+            if (!_services.Preferences.Update(p => p.TubeWallAudioCrossfade = value)) return;
+            _wallAudioCrossfade = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string WallFavoritesDir
+    {
+        get => _wallFavoritesDir;
+        set
+        {
+            if (_wallFavoritesDir == value) return;
+            if (!_services.Preferences.Update(p => p.TubeWallFavoritesDir = value)) return;
+            _wallFavoritesDir = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string YtDlpStatusSummary
+    {
+        get => _ytDlpStatusSummary;
+        private set => SetProperty(ref _ytDlpStatusSummary, value);
+    }
+
+    public bool IsImportingImdb
+    {
+        get => _isImportingImdb;
+        private set => SetProperty(ref _isImportingImdb, value);
+    }
+
     public bool IsHistoryPaused
     {
         get => _isHistoryPaused;
@@ -390,11 +830,32 @@ public sealed class SettingsViewModel : ObservableObject
         _autoNextEpisode = services.Preferences.Current.AutoNextEpisode;
         _loopEnabled = services.Preferences.Current.LoopEnabled;
         _doubanEnabled = services.Preferences.Current.DoubanEnabled;
+        _doubanLookupEnabled = services.Preferences.Current.DoubanLookupEnabled;
+        _closeToTray = services.Preferences.Current.CloseToTray;
+        _masterChannelsEnabled = services.ChannelsState.MasterEnabled;
+        _audioEQEnabled = services.Preferences.Current.AudioEQEnabled;
+        _audioEQPreset = services.Preferences.Current.AudioEQPreset;
+        _audioDelayMs = services.Preferences.Current.AudioDelayMs;
+        _subtitleFontSize = services.Preferences.Current.SubtitleFontSize;
+        _subtitleBackdropStyle = services.Preferences.Current.SubtitleBackdropStyle;
+        _subtitleVerticalPosition = services.Preferences.Current.SubtitleVerticalPosition;
+        _subtitleVerticalMarginPercent = services.Preferences.Current.SubtitleVerticalMarginPercent;
+        _secondarySubtitleTopAnchored = services.Preferences.Current.SecondarySubtitleTopAnchored;
+        _screenshotIncludeSubtitles = services.Preferences.Current.ScreenshotIncludeSubtitles;
+        _wallLayoutStyle = services.Preferences.Current.TubeWallLayoutStyle;
+        _wallDirectorMode = services.Preferences.Current.TubeWallDirectorMode;
+        _wallMinHoldSec = services.Preferences.Current.TubeWallMinHoldSec;
+        _wallMaxHoldSec = services.Preferences.Current.TubeWallMaxHoldSec;
+        _wallCooldownSec = services.Preferences.Current.TubeWallCooldownSec;
+        _wallPreCueEnabled = services.Preferences.Current.TubeWallPreCueEnabled;
+        _wallAudioCrossfade = services.Preferences.Current.TubeWallAudioCrossfade;
+        _wallFavoritesDir = services.Preferences.Current.TubeWallFavoritesDir;
         _isHistoryPaused = services.WatchHistory.Document.IsHistoryPaused;
         _supportDirText = services.Preferences.SupportDirectory;
         _imdbPathText = services.Preferences.ImdbDatabasePath;
 
         RefreshStatus();
+        PopulateBuiltInPlugins();
         PopulateChannels();
         ReloadHiddenFolders();
     }
@@ -405,14 +866,23 @@ public sealed class SettingsViewModel : ObservableObject
             ? $"Rust ABI v{_services.Kernel.AbiVersion} ({Path.GetFileName(_services.Kernel.ResolvedLibraryPath ?? "spina_kernel.dll")})"
             : $"Rust unavailable · {_services.Kernel.UnavailableReason}";
         string mpvPart = _services.CinemaPlayer.IsAvailable
-            ? $"libmpv ready ({Path.GetFileName(_services.CinemaPlayer.ResolvedLibraryPath ?? "libmpv-2.dll")})"
+            ? $"libmpv ready [{_services.CinemaPlayer.ActiveRenderBackend}]"
             : "libmpv missing";
         KernelStatusSummary = $"{kernelPart} · {mpvPart}";
 
+        string? ytdlp = FindYtDlpOnPath();
+        YtDlpStatusSummary = ytdlp is not null
+            ? $"Detected: {ytdlp}"
+            : "Not installed · Optional external stdio JSON-RPC tool (install yt-dlp to enable).";
+
         var imdb = _services.Ratings.GetIMDbStatus();
         ImdbStatusSummary = imdb.Exists && imdb.RowCount > 0
-            ? $"Installed · {imdb.RowCount:N0} ratings · Run {imdb.RunDate ?? "local"}"
-            : "Not installed · Offline IMDb SQLite index is optional and can be imported via Rust core.";
+            ? LocalizedStrings.Format("settings_ratingsImdbStatusReadyFormat", "{0} titles ready", imdb.RowCount.ToString("N0"))
+                + (string.IsNullOrWhiteSpace(imdb.RunDate) ? string.Empty : $" · {imdb.RunDate}")
+            : LocalizedStrings.Get("settings_ratingsImdbStatusMissing", "Not Downloaded (offline)");
+
+        _masterChannelsEnabled = _services.ChannelsState.MasterEnabled;
+        OnPropertyChanged(nameof(MasterChannelsEnabled));
 
         _isHistoryPaused = _services.WatchHistory.Document.IsHistoryPaused;
         OnPropertyChanged(nameof(IsHistoryPaused));
@@ -425,6 +895,115 @@ public sealed class SettingsViewModel : ObservableObject
                 isolatedSet);
 
         ReloadHiddenFolders();
+    }
+
+    private static string? FindYtDlpOnPath()
+    {
+        string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        string[] names = OperatingSystem.IsWindows() ? ["yt-dlp.exe", "yt-dlp.cmd"] : ["yt-dlp"];
+        foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (string name in names)
+            {
+                try
+                {
+                    string candidate = Path.Combine(dir.Trim(), name);
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+                catch { }
+            }
+        }
+        return null;
+    }
+
+    public async Task ImportIMDbGzipAsync(string gzPath)
+    {
+        if (string.IsNullOrWhiteSpace(gzPath) || IsImportingImdb)
+        {
+            return;
+        }
+        IsImportingImdb = true;
+        try
+        {
+            var (ok, rows, error) = await Task.Run(() => _services.Ratings.ImportIMDbGzip(gzPath));
+            if (ok)
+            {
+                RefreshStatus();
+                _onRatingsChanged();
+                ReportSuccess(LocalizedStrings.Format("settings_ratingsImdbUpdatedFormat", "Updated {0} titles.", rows.ToString("N0")));
+            }
+            else
+            {
+                ReportError(error ?? "Failed to import IMDb ratings gzip.");
+            }
+        }
+        finally
+        {
+            IsImportingImdb = false;
+        }
+    }
+
+    public void ClearExpiredRatingsCache()
+    {
+        var (ok, deleted, err) = _services.Ratings.ClearExpiredCache();
+        if (ok) ReportSuccess($"Cleared {deleted} expired ratings cache row(s).");
+        else ReportError(err ?? "Failed to clear expired cache.");
+    }
+
+    public void ClearRatingsCachesPreservingPins()
+    {
+        var (ok, err) = _services.Ratings.ClearCachesPreservingPins();
+        if (ok) ReportSuccess("Cleared ratings cache while preserving user pins.");
+        else ReportError(err ?? "Failed to clear ratings cache.");
+    }
+
+    public bool ImportCustomChannelJson(string manifestJson)
+    {
+        var existingIds = _services.Channels.Channels.Select(c => c.PluginId).ToList();
+        var existingStores = _services.Channels.Channels.Select(c => c.DataStoreUuid).ToList();
+        var desc = _services.ChannelsState.ImportCustomChannelJson(manifestJson, existingIds, existingStores, out string? err);
+        if (desc is null)
+        {
+            ReportError(err ?? "Failed to validate custom channel manifest.");
+            return false;
+        }
+        _services.Channels.LoadCatalog(customChannels: _services.ChannelsState.State.CustomChannels);
+        PopulateChannels();
+        _onCatalogChanged();
+        ReportSuccess(LocalizedStrings.Format("settings_addedChannelFormat", "Added channel '{0}'.", desc.Name));
+        return true;
+    }
+
+    private void MoveChannelRow(ChannelToggleRow row, int direction)
+    {
+        var ids = ChannelRows.Select(r => r.Info.PluginId).ToList();
+        if (!_services.ChannelsState.MoveChannel(row.Info.PluginId, direction, ids))
+        {
+            ReportError(_services.ChannelsState.StatusMessage ?? "Failed to reorder channel.");
+            return;
+        }
+        PopulateChannels();
+        _onCatalogChanged();
+    }
+
+    private void RemoveCustomChannelRow(ChannelToggleRow row)
+    {
+        if (!row.Info.IsCustom)
+        {
+            return;
+        }
+        if (!_services.ChannelsState.RemoveCustomChannel(row.Info.PluginId))
+        {
+            ReportError(_services.ChannelsState.StatusMessage ?? $"Failed to remove custom channel '{row.Name}'.");
+            return;
+        }
+        _services.Channels.LoadCatalog(customChannels: _services.ChannelsState.State.CustomChannels);
+        PopulateChannels();
+        _onCatalogChanged();
+        ReportSuccess(LocalizedStrings.Format("settings_removedItemFormat", "Removed \"{0}\".", row.Name));
     }
 
     public void DismissLegacyProfileNotice()
@@ -498,21 +1077,38 @@ public sealed class SettingsViewModel : ObservableObject
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
         foreach (string folder in merged)
         {
-            HiddenFolders.Add(folder);
+            HiddenFolders.Add(new HiddenFolderRow { Path = folder });
         }
         OnPropertyChanged(nameof(HasHiddenFolders));
         OnPropertyChanged(nameof(HasNoHiddenFolders));
     }
 
-    private void PopulateChannels()
+    private void PopulateBuiltInPlugins()
+    {
+        BuiltInPluginRows.Clear();
+        BuiltInPluginRows.Add(new BuiltInPluginRow(
+            "com.scenaplayer.plugin.library",
+            LocalizedStrings.Get("nav_localMedia", "Local Media"),
+            "Local folders, NFO metadata, posters, and offline IMDb lookup.",
+            _services, _onCatalogChanged, ReportError));
+        BuiltInPluginRows.Add(new BuiltInPluginRow(
+            "com.scenaplayer.plugin.podcasts",
+            LocalizedStrings.Get("nav_podcasts", "Podcasts"),
+            "RSS/Atom feeds, OPML sync, offline downloads, and Voice Clarity EQ.",
+            _services, _onCatalogChanged, ReportError));
+        BuiltInPluginRows.Add(new BuiltInPluginRow(
+            "com.scenaplayer.plugin.tubewall",
+            LocalizedStrings.Get("nav_tubeWall", "Video Wall"),
+            "Multi-tile wall with Stage+Rail, Heat Director, bookmarks, and Hero window.",
+            _services, _onCatalogChanged, ReportError));
+    }
+
+    public void PopulateChannels()
     {
         ChannelRows.Clear();
-        foreach (var ch in _services.Channels.Channels
-                     .OrderByDescending(c => c.IsBuiltIn)
-                     .ThenBy(c => c.Section)
-                     .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var ch in _services.ChannelsState.OrderChannels(_services.Channels.Channels))
         {
-            ChannelRows.Add(new ChannelToggleRow(ch, _services, _onCatalogChanged, ReportError));
+            ChannelRows.Add(new ChannelToggleRow(ch, _services, _onCatalogChanged, ReportError, MoveChannelRow, RemoveCustomChannelRow));
         }
     }
 }

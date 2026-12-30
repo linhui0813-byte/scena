@@ -513,6 +513,7 @@ public sealed class ChannelInfo
     public string DataStoreUuid { get; init; } = string.Empty;
     public string? ManifestPath { get; init; }
     public bool IsBuiltIn { get; init; }
+    public bool IsCustom { get; init; }
     public ChannelSection Section { get; init; }
     public string Category { get; init; } = "custom";
     public string MediaKind { get; init; } = "video";
@@ -564,7 +565,32 @@ public sealed class AppPreferences
     public bool AutoNextEpisode { get; set; } = Spina.Generated.SpinaDefaults.AutoNextEpisode;
     public bool LoopEnabled { get; set; } = Spina.Generated.SpinaDefaults.LoopEnabled;
     public bool DoubanEnabled { get; set; } = false;
+    public bool DoubanLookupEnabled { get; set; } = false;
+    public bool CloseToTray { get; set; } = true;
+    public bool MiniPlayerAlwaysOnTop { get; set; } = Spina.Generated.SpinaDefaults.MiniPlayerAlwaysOnTop;
     public bool LegacyProfileNoticeDismissed { get; set; } = false;
+    public bool AudioEQEnabled { get; set; } = Spina.Generated.SpinaDefaults.AudioEQEnabled;
+    public string AudioEQPreset { get; set; } = Spina.Generated.SpinaDefaults.AudioEQPreset;
+    public long AudioDelayMs { get; set; } = Spina.Generated.SpinaDefaults.AudioDelayMs;
+    public string SubtitleFontFamily { get; set; } = Spina.Generated.SpinaDefaults.SubtitleFontFamily;
+    public double SubtitleFontSize { get; set; } = Spina.Generated.SpinaDefaults.SubtitleFontSize;
+    public string SubtitleFontWeight { get; set; } = Spina.Generated.SpinaDefaults.SubtitleFontWeight;
+    public string SubtitleTextColor { get; set; } = Spina.Generated.SpinaDefaults.SubtitleTextColor;
+    public string SubtitleVerticalPosition { get; set; } = Spina.Generated.SpinaDefaults.SubtitleVerticalPosition;
+    public double SubtitleVerticalMarginPercent { get; set; } = Spina.Generated.SpinaDefaults.SubtitleVerticalMarginPercent;
+    public string SubtitleBackdropStyle { get; set; } = Spina.Generated.SpinaDefaults.SubtitleBackdropStyle;
+    public bool SecondarySubtitleTopAnchored { get; set; } = Spina.Generated.SpinaDefaults.SecondarySubtitleTopAnchored;
+    public bool ScreenshotIncludeSubtitles { get; set; } = Spina.Generated.SpinaDefaults.ScreenshotIncludeSubtitles;
+    public string TubeWallLayoutStyle { get; set; } = Spina.Generated.SpinaDefaults.TubeWallLayoutStyle;
+    public string TubeWallDirectorMode { get; set; } = Spina.Generated.SpinaDefaults.TubeWallDirectorMode;
+    public double TubeWallMinHoldSec { get; set; } = Spina.Generated.SpinaDefaults.TubeWallMinHoldSec;
+    public double TubeWallMaxHoldSec { get; set; } = Spina.Generated.SpinaDefaults.TubeWallMaxHoldSec;
+    public double TubeWallCooldownSec { get; set; } = Spina.Generated.SpinaDefaults.TubeWallCooldownSec;
+    public bool TubeWallPreCueEnabled { get; set; } = Spina.Generated.SpinaDefaults.TubeWallPreCueEnabled;
+    public bool TubeWallAudioCrossfade { get; set; } = Spina.Generated.SpinaDefaults.TubeWallAudioCrossfade;
+    public string TubeWallFavoritesDir { get; set; } = Spina.Generated.SpinaDefaults.TubeWallFavoritesDir;
+    public bool PodcastVoiceClarityEnabled { get; set; } = false;
+    public List<string> DisabledBuiltInPlugins { get; set; } = [];
     public List<string> LibraryFolders { get; set; } = [];
     public List<string> HiddenFolders { get; set; } = [];
     public List<string> DisabledPluginIds { get; set; } = [];
@@ -713,6 +739,8 @@ public sealed class PodcastShow
     [JsonPropertyName("websiteURL")]
     public string? WebsiteUrl { get; set; }
 
+    public double? PlaybackSpeedOverride { get; set; }
+
     [JsonPropertyName("episodes")]
     public List<PodcastEpisode> Episodes { get; set; } = [];
 }
@@ -743,12 +771,251 @@ public sealed class VideoWallTileEntry
     public string Kind { get; set; } = "local"; // local | stream | web
 }
 
+public sealed class VideoWallBookmarkEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+    public string Title { get; set; } = string.Empty;
+    public string SourceUri { get; set; } = string.Empty;
+    public double PositionSeconds { get; set; }
+    public string? CollectionName { get; set; }
+    public string CreatedAtIso { get; set; } = DateTimeOffset.UtcNow.ToString("O");
+}
+
+public sealed class VideoWallCollectionEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+    public string Name { get; set; } = string.Empty;
+    public List<string> TileIds { get; set; } = [];
+}
+
 public sealed class VideoWallDocument
 {
     public int SchemaVersion { get; set; } = 1;
-    public string Layout { get; set; } = "2x2"; // 1x2 | 2x2 | 2x3
+    public string Layout { get; set; } = "2x2"; // stageRail | 1x2 | 2x2 | 2x3
     public string? ActiveAudioTileId { get; set; }
     public List<VideoWallTileEntry> Tiles { get; set; } = [];
+    public List<VideoWallBookmarkEntry> Bookmarks { get; set; } = [];
+    public List<VideoWallCollectionEntry> Collections { get; set; } = [];
+}
+
+public sealed class ChannelsStateDocument
+{
+    [JsonPropertyName("schemaVersion")]
+    public int SchemaVersion { get; set; } = 1;
+
+    [JsonPropertyName("masterEnabled")]
+    public bool MasterEnabled { get; set; } = true;
+
+    [JsonPropertyName("enabledIds")]
+    public List<string> EnabledIds { get; set; } = [];
+
+    [JsonPropertyName("disabledIds")]
+    public List<string> DisabledIds { get; set; } = [];
+
+    [JsonPropertyName("secretIds")]
+    public List<string> SecretIds { get; set; } = [];
+
+    [JsonPropertyName("pinnedIds")]
+    public List<string> PinnedIds { get; set; } = [];
+
+    [JsonPropertyName("channelOrder")]
+    public List<string> ChannelOrder { get; set; } = [];
+
+    [JsonPropertyName("extraAllowedHosts")]
+    public Dictionary<string, List<string>> ExtraAllowedHosts { get; set; } = [];
+
+    [JsonPropertyName("customChannels")]
+    public List<WebChannelDescriptor> CustomChannels { get; set; } = [];
+
+    [JsonPropertyName("migratedFromPluginsState")]
+    public bool MigratedFromPluginsState { get; set; }
+}
+
+public sealed class ChannelsStateLoadResult
+{
+    [JsonPropertyName("exists")]
+    public bool Exists { get; set; }
+
+    [JsonPropertyName("corrupt")]
+    public bool Corrupt { get; set; }
+
+    [JsonPropertyName("unsupportedFutureSchema")]
+    public bool UnsupportedFutureSchema { get; set; }
+
+    [JsonPropertyName("migratedNow")]
+    public bool MigratedNow { get; set; }
+
+    [JsonPropertyName("backupSucceeded")]
+    public bool? BackupSucceeded { get; set; }
+
+    [JsonPropertyName("backupPath")]
+    public string? BackupPath { get; set; }
+
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+
+    [JsonPropertyName("state")]
+    public ChannelsStateDocument State { get; set; } = new();
+}
+
+public sealed class ChannelsStateDelta
+{
+    [JsonPropertyName("masterEnabled")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? MasterEnabled { get; set; }
+
+    [JsonPropertyName("enableIds")]
+    public List<string> EnableIds { get; set; } = [];
+
+    [JsonPropertyName("disableIds")]
+    public List<string> DisableIds { get; set; } = [];
+
+    [JsonPropertyName("addSecretIds")]
+    public List<string> AddSecretIds { get; set; } = [];
+
+    [JsonPropertyName("removeSecretIds")]
+    public List<string> RemoveSecretIds { get; set; } = [];
+
+    [JsonPropertyName("pinIds")]
+    public List<string> PinIds { get; set; } = [];
+
+    [JsonPropertyName("unpinIds")]
+    public List<string> UnpinIds { get; set; } = [];
+
+    [JsonPropertyName("pinnedIds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? PinnedIds { get; set; }
+
+    [JsonPropertyName("channelOrder")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? ChannelOrder { get; set; }
+
+    [JsonPropertyName("removeChannelIds")]
+    public List<string> RemoveChannelIds { get; set; } = [];
+
+    [JsonPropertyName("addExtraAllowedHosts")]
+    public Dictionary<string, List<string>> AddExtraAllowedHosts { get; set; } = [];
+
+    [JsonPropertyName("removeExtraAllowedHosts")]
+    public Dictionary<string, List<string>> RemoveExtraAllowedHosts { get; set; } = [];
+
+    [JsonPropertyName("upsertCustomChannels")]
+    public List<WebChannelDescriptor> UpsertCustomChannels { get; set; } = [];
+
+    [JsonPropertyName("removeCustomChannelIds")]
+    public List<string> RemoveCustomChannelIds { get; set; } = [];
+
+    [JsonPropertyName("migratedFromPluginsState")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? MigratedFromPluginsState { get; set; }
+}
+
+public sealed class ChannelsStateMergeResult
+{
+    [JsonPropertyName("state")]
+    public ChannelsStateDocument State { get; set; } = new();
+
+    [JsonPropertyName("changed")]
+    public bool Changed { get; set; }
+}
+
+public sealed class ChannelEffectiveEnabledResult
+{
+    [JsonPropertyName("channelId")]
+    public string ChannelId { get; set; } = string.Empty;
+
+    [JsonPropertyName("masterEnabled")]
+    public bool MasterEnabled { get; set; }
+
+    [JsonPropertyName("isDisabled")]
+    public bool IsDisabled { get; set; }
+
+    [JsonPropertyName("isSecret")]
+    public bool IsSecret { get; set; }
+
+    [JsonPropertyName("isPinned")]
+    public bool IsPinned { get; set; }
+
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    [JsonPropertyName("visible")]
+    public bool Visible { get; set; }
+}
+
+public sealed class RatingsCacheIdMapRecord
+{
+    [JsonPropertyName("normKey")]
+    public string NormKey { get; set; } = string.Empty;
+
+    [JsonPropertyName("imdbId")]
+    public string? ImdbId { get; set; }
+
+    [JsonPropertyName("tmdbId")]
+    public long? TmdbId { get; set; }
+
+    [JsonPropertyName("source")]
+    public string Source { get; set; } = string.Empty;
+
+    [JsonPropertyName("confidence")]
+    public double Confidence { get; set; }
+
+    [JsonPropertyName("fetchedAtEpoch")]
+    public long FetchedAtEpoch { get; set; }
+
+    [JsonPropertyName("expiresAtEpoch")]
+    public long ExpiresAtEpoch { get; set; }
+
+    [JsonPropertyName("posterUrl")]
+    public string? PosterUrl { get; set; }
+}
+
+public sealed class RatingsCacheDoubanRecord
+{
+    [JsonPropertyName("normKey")]
+    public string NormKey { get; set; } = string.Empty;
+
+    [JsonPropertyName("doubanId")]
+    public string? DoubanId { get; set; }
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("rating")]
+    public double? Rating { get; set; }
+
+    [JsonPropertyName("votes")]
+    public long? Votes { get; set; }
+
+    [JsonPropertyName("source")]
+    public string Source { get; set; } = string.Empty;
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("fetchedAtEpoch")]
+    public long FetchedAtEpoch { get; set; }
+
+    [JsonPropertyName("expiresAtEpoch")]
+    public long ExpiresAtEpoch { get; set; }
+}
+
+public sealed class RatingsCacheClearExpiredCounts
+{
+    [JsonPropertyName("idMap")]
+    public int IdMap { get; set; }
+
+    [JsonPropertyName("doubanCache")]
+    public int DoubanCache { get; set; }
+
+    [JsonPropertyName("tmdbCache")]
+    public int TmdbCache { get; set; }
+}
+
+public sealed class RatingsCacheClearExpiredResult
+{
+    [JsonPropertyName("deleted")]
+    public RatingsCacheClearExpiredCounts Deleted { get; set; } = new();
 }
 
 public enum PlaybackSourceKind

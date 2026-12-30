@@ -30,7 +30,10 @@ public sealed class ChannelCatalogService
             "Scena",
             "Plugins");
 
-    public void LoadCatalog(string? explicitPluginsDir = null, string? explicitUserPluginsDir = null)
+    public void LoadCatalog(
+        string? explicitPluginsDir = null,
+        string? explicitUserPluginsDir = null,
+        IReadOnlyList<WebChannelDescriptor>? customChannels = null)
     {
         _channels.Clear();
         LoadErrors.Clear();
@@ -70,13 +73,76 @@ public sealed class ChannelCatalogService
         if (candidateDirs.Count == 0)
         {
             LoadErrors.Add("Bundled plugins/streaming/channels directory was not found.");
-            return;
+        }
+        else
+        {
+            foreach (string rootDir in candidateDirs)
+            {
+                LoadManifestsFromDirectory(rootDir);
+            }
         }
 
-        foreach (string rootDir in candidateDirs)
+        if (customChannels is { Count: > 0 })
         {
-            LoadManifestsFromDirectory(rootDir);
+            foreach (var rawCustom in customChannels)
+            {
+                RegisterCustom(rawCustom);
+            }
         }
+    }
+
+    private void RegisterCustom(WebChannelDescriptor raw)
+    {
+        try
+        {
+            var descriptor = _kernel.ValidateDescriptor(raw);
+            if (FindByPluginId(descriptor.Id) is { IsBuiltIn: true })
+            {
+                return;
+            }
+            string slug = MakeSlugFromId(descriptor.Id, descriptor.Name);
+            string uuid = _kernel.DeterministicUUID(descriptor.Id);
+            string category = ResolveCategory(descriptor);
+            var section = ResolveSection(category);
+            var re = descriptor.RecentlyEnjoyed;
+            var info = new ChannelInfo
+            {
+                Slug = slug,
+                Summary = "Custom user channel",
+                DataStoreUuid = uuid,
+                IsBuiltIn = false,
+                IsCustom = true,
+                Section = section,
+                Category = category,
+                MediaKind = re?.MediaKind ?? "video",
+                CoverAspect = re?.CoverAspect ?? "landscape",
+                DrmProtected = re?.DrmProtected ?? false,
+                Glyph = ResolveGlyph(section, slug),
+                Descriptor = descriptor,
+            };
+            var existing = FindByPluginId(descriptor.Id);
+            if (existing is not null)
+            {
+                int idx = _channels.IndexOf(existing);
+                if (idx >= 0) _channels[idx] = info;
+            }
+            else
+            {
+                _channels.Add(info);
+            }
+        }
+        catch (Exception ex)
+        {
+            LoadErrors.Add($"Failed to load custom channel '{raw.Id}': {ex.Message}");
+        }
+    }
+
+    private static string MakeSlugFromId(string id, string name)
+    {
+        string raw = id.Contains('.') ? id[(id.LastIndexOf('.') + 1)..] : (string.IsNullOrWhiteSpace(name) ? id : name);
+        var chars = raw.Trim().ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '-').ToArray();
+        string s = new string(chars).Trim('-');
+        return string.IsNullOrEmpty(s) ? "custom" : s;
     }
 
     private void LoadManifestsFromDirectory(string directory)

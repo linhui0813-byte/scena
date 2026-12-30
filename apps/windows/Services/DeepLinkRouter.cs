@@ -191,6 +191,14 @@ public static class DeepLinkRouter
             "settings-tab-2" => ("settings-tab-2", null, 1),
             "settings-tab-3" => ("settings-tab-3", null, 2),
             "settings-tab-4" => ("settings-tab-4", null, 3),
+            "settings-tab-5" => ("settings-tab-5", null, 4),
+            "settings-tab-6" => ("settings-tab-6", null, 5),
+            "settings/general" => ("settings-tab-1", null, 0),
+            "settings/playback" => ("settings-tab-2", null, 1),
+            "settings/channels" => ("settings-tab-3", null, 2),
+            "settings/plugins" => ("settings-tab-4", null, 3),
+            "settings/videowall" => ("settings-tab-5", null, 4),
+            "settings/ratings" => ("settings-tab-6", null, 5),
             _ => (DefaultRoute, null, null),
         };
     }

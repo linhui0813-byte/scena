@@ -7,7 +7,7 @@
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
         <!-- Channel command toolbar -->
         <Grid Grid.Row="0"
-              ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,28"
+              ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,28"
               ColumnSpacing="{StaticResource ScenaDimSix}"
               Padding="{StaticResource ScenaPadToolbar}"
               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -50,8 +50,24 @@
                 </Grid>
             </Border>
 
+            <Border x:Name="ImdbOverlayBadge"
+                    Grid.Column="5"
+                    Visibility="Collapsed"
+                    Padding="{StaticResource ScenaPadPill}"
+                    VerticalAlignment="Center"
+                    CornerRadius="{StaticResource ControlCornerRadius}"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    AutomationProperties.AutomationId="ChannelImdbBadge">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
+                    <FontIcon Glyph="&#xE734;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaBrushBookmarkGold}" />
+                    <TextBlock x:Name="ImdbOverlayText" Text="" Style="{StaticResource CaptionTextBlockStyle}" />
+                </StackPanel>
+            </Border>
+
             <ComboBox x:Name="RegionComboBox"
-                      Grid.Column="5"
+                      Grid.Column="6"
                       MinWidth="{StaticResource ScenaDimRegionMinWidth}"
                       Visibility="Collapsed"
                       SelectionChanged="RegionComboBox_SelectionChanged"
@@ -59,7 +75,7 @@
                       AutomationProperties.Name="Channel region preset" />
 
             <Button x:Name="SignOutButton"
-                    Grid.Column="6"
+                    Grid.Column="7"
                     Click="SignOutButton_Click"
                     Padding="{StaticResource ScenaPadIconButton}"
                     AutomationProperties.AutomationId="ChannelSignOutButton"
@@ -68,12 +84,29 @@
                 <FontIcon Glyph="&#xE8F8;" FontSize="{StaticResource ScenaDimGlyphMd}" />
             </Button>
 
-            <Button x:Name="OpenExternalButton" Grid.Column="7" Click="OpenExternalButton_Click" Padding="{StaticResource ScenaPadButton}" AutomationProperties.AutomationId="ChannelOpenExternalButton" AutomationProperties.Name="Open in browser" ToolTipService.ToolTip="Open current page in default browser">
+            <Button x:Name="OpenExternalButton" Grid.Column="8" Click="OpenExternalButton_Click" Padding="{StaticResource ScenaPadButton}" AutomationProperties.AutomationId="ChannelOpenExternalButton" AutomationProperties.Name="Open in browser" ToolTipService.ToolTip="Open current page in default browser">
                 <FontIcon Glyph="&#xE8A7;" FontSize="{StaticResource ScenaDimGlyphMd}" />
             </Button>
 
+            <Button x:Name="MoreOptionsButton"
+                    Grid.Column="9"
+                    Padding="{StaticResource ScenaPadIconButton}"
+                    AutomationProperties.AutomationId="ChannelMoreOptionsButton"
+                    AutomationProperties.Name="Channel options">
+                <FontIcon Glyph="&#xE712;" FontSize="{StaticResource ScenaDimGlyphMd}" />
+                <Button.Flyout>
+                    <MenuFlyout Opening="ChannelMenuFlyout_Opening">
+                        <MenuFlyoutItem x:Name="MenuPinItem" Text="" Click="MenuPinItem_Click" />
+                        <MenuFlyoutItem x:Name="MenuSecretItem" Text="" Click="MenuSecretItem_Click" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem x:Name="MenuClearSessionItem" Text="" Click="SignOutButton_Click" />
+                        <MenuFlyoutItem x:Name="MenuOpenExternalItem" Text="" Click="OpenExternalButton_Click" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+
             <ProgressRing x:Name="LoadingRing"
-                          Grid.Column="8"
+                          Grid.Column="10"
                           Width="{StaticResource ScenaDimRing}"
                           Height="{StaticResource ScenaDimRing}"
                           IsActive="False"

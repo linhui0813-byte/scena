@@ -204,7 +204,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
                     return string.Equals(webUri.Host, apex, StringComparison.OrdinalIgnoreCase)
                         || webUri.Host.EndsWith("." + apex, StringComparison.OrdinalIgnoreCase);
                 });
-                if (matched is not null && App.Services.Preferences.IsChannelEnabled(matched.PluginId))
+                if (matched is not null && App.Services.ChannelsState.IsChannelEnabled(matched.PluginId))
                 {
                     WindowHelper.MainWindow?.OpenChannelByPluginIdOrUrl(matched.PluginId, webUri.AbsoluteUri);
                 }
