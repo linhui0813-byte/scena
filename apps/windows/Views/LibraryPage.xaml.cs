@@ -26,10 +26,10 @@ public sealed partial class LibraryPage : Page, IStagePageActions
     public Visibility InvertBoolToVisibility(bool value) =>
         value ? Visibility.Collapsed : Visibility.Visible;
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        ViewModel.Reload();
+        await ViewModel.ReloadAsync();
         if (e.Parameter is string filePath && !string.IsNullOrWhiteSpace(filePath))
         {
             var match = ViewModel.Items.FirstOrDefault(

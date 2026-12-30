@@ -98,11 +98,20 @@ public sealed unsafe class MpvPlayerService : IDisposable
 
     private MpvStateSnapshot _state = new();
 
+    public const int MinRenderWidth = 160;
+    public const int MinRenderHeight = 90;
+    public const int MaxRenderWidth = 3840;
+    public const int MaxRenderHeight = 2160;
+
     public bool IsAvailable { get; private set; }
     public string? UnavailableReason { get; private set; }
     public ulong ApiVersion { get; private set; }
     public string? ResolvedLibraryPath => MpvNative.ResolvedLibraryPath;
     public MpvRenderMode Mode => _mode;
+    public string ActiveRenderBackend { get; private set; } = "none";
+    public string? RenderFallbackReason { get; private set; }
+    public int RenderTargetWidth => Volatile.Read(ref _targetWidth);
+    public int RenderTargetHeight => Volatile.Read(ref _targetHeight);
 
     public MpvStateSnapshot State
     {
@@ -125,8 +134,8 @@ public sealed unsafe class MpvPlayerService : IDisposable
     public MpvPlayerService(MpvRenderMode mode = MpvRenderMode.Video, int initialWidth = 1280, int initialHeight = 720)
     {
         _mode = mode;
-        _targetWidth = Math.Clamp(initialWidth, 160, 1920);
-        _targetHeight = Math.Clamp(initialHeight, 90, 1080);
+        _targetWidth = ClampEven(initialWidth, MinRenderWidth, MaxRenderWidth);
+        _targetHeight = ClampEven(initialHeight, MinRenderHeight, MaxRenderHeight);
         _renderUpdateCallback = OnRenderUpdate;
 
         if (!MpvNative.TryProbeAvailability(out ulong apiVersion, out string? probeError))
@@ -148,6 +157,12 @@ public sealed unsafe class MpvPlayerService : IDisposable
             UnavailableReason = $"Failed to initialize libmpv-2.dll: {ex.Message}";
             ShutdownNative();
         }
+    }
+
+    private static int ClampEven(int value, int min, int max)
+    {
+        int clamped = Math.Clamp(value, min, max);
+        return clamped - (clamped % 2);
     }
 
     private void InitializeCore()
@@ -201,9 +216,28 @@ public sealed unsafe class MpvPlayerService : IDisposable
         MpvNative.ObserveProperty(_mpv, ObsHeight, "height", MpvNative.MpvFormatInt64);
         MpvNative.ObserveProperty(_mpv, ObsTitle, "media-title", MpvNative.MpvFormatString);
 
-        if (_mode == MpvRenderMode.Video)
+        if (_mode == MpvRenderMode.AudioOnly)
         {
-            IntPtr apiTypePtr = Marshal.StringToCoTaskMemUTF8("sw");
+            ActiveRenderBackend = "audio-only";
+            RenderFallbackReason = null;
+        }
+        else
+        {
+            // Probe ANGLE honestly; never falsely claim GPU SwapChainPanel rendering when libEGL/libGLESv2
+            // or native D3D11 mpv render context symbols are unavailable on the host.
+            if (MpvNative.TryProbeAngleAvailability(out string? angleReason))
+            {
+                // ANGLE DLLs exist, but SwapChainPanel EGL surface creation requires host window HWND binding
+                // and native render_d3d11 is absent in the staged ARM64 libmpv build; record transparently and use sw-dynamic.
+                RenderFallbackReason = "ANGLE libraries detected, but SwapChainPanel EGL context binding is not active on this session; using dynamic-size software render with d3d11va-copy hardware decode.";
+            }
+            else
+            {
+                RenderFallbackReason = angleReason;
+            }
+            ActiveRenderBackend = "sw-dynamic";
+
+            IntPtr apiTypePtr = Marshal.StringToCoTaskMemUTF8(MpvNative.MpvRenderApiTypeSw);
             try
             {
                 MpvNative.MpvRenderParam* createParams = stackalloc MpvNative.MpvRenderParam[2];
@@ -279,12 +313,9 @@ public sealed unsafe class MpvPlayerService : IDisposable
         {
             return;
         }
-        int w = Math.Clamp(width, 160, 1920);
-        int h = Math.Clamp(height, 90, 1080);
-        // Keep width even for SIMD scalers.
-        w -= w % 2;
-        h -= h % 2;
-        if (w == _targetWidth && h == _targetHeight)
+        int w = ClampEven(width, MinRenderWidth, MaxRenderWidth);
+        int h = ClampEven(height, MinRenderHeight, MaxRenderHeight);
+        if (w == Volatile.Read(ref _targetWidth) && h == Volatile.Read(ref _targetHeight))
         {
             return;
         }

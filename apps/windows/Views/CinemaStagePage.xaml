@@ -23,8 +23,11 @@
                  AutomationProperties.AutomationId="CinemaStatusInfoBar" />
 
         <!-- Full-bleed video output surface + floating top chrome + dual subtitle overlay -->
-        <Grid Grid.Row="1"
+        <Grid x:Name="CinemaVideoSurface"
+              Grid.Row="1"
               Background="{ThemeResource ScenaCinemaSurfaceBrush}"
+              SizeChanged="CinemaVideoSurface_SizeChanged"
+              Loaded="CinemaVideoSurface_Loaded"
               DoubleTapped="VideoSurface_DoubleTapped"
               IsTapEnabled="True"
               AutomationProperties.AutomationId="CinemaVideoSurface"

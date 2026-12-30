@@ -207,6 +207,9 @@ public sealed class VideoWallService
         return false;
     }
 
+    public static bool IsWebTile(VideoWallTileEntry? entry) =>
+        entry is not null && string.Equals(entry.Kind, "web", StringComparison.OrdinalIgnoreCase);
+
     public VideoWallTileEntry? AddTile(string title, string sourceUri, string kind = "local")
     {
         string trimmed = sourceUri?.Trim() ?? string.Empty;
@@ -216,15 +219,22 @@ public sealed class VideoWallService
             return null;
         }
 
-        if (string.Equals(kind, "stream", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(kind, "stream", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(kind, "web", StringComparison.OrdinalIgnoreCase))
         {
+            bool wasWeb = string.Equals(kind, "web", StringComparison.OrdinalIgnoreCase);
             if (!ValidateSource(trimmed, out string normalized, out string resolvedKind, out string suggested, out string? err))
             {
                 StatusMessage = err;
                 return null;
             }
+            if (wasWeb && !string.Equals(resolvedKind, "stream", StringComparison.OrdinalIgnoreCase))
+            {
+                StatusMessage = "Web tiles require an http:// or https:// URL.";
+                return null;
+            }
             trimmed = normalized;
-            kind = resolvedKind;
+            kind = wasWeb ? "web" : resolvedKind;
             if (string.IsNullOrWhiteSpace(title))
             {
                 title = suggested;

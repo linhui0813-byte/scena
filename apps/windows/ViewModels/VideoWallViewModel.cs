@@ -31,6 +31,12 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     public string Title => Entry.Title;
     public string SourceUri => Entry.SourceUri;
     public string KindLabel => Entry.Kind.ToUpperInvariant();
+    public bool IsWebTile => VideoWallService.IsWebTile(Entry);
+    public bool IsVideoTile => !IsWebTile;
+    public string WebNoticeText => LocalizedStrings.Get("wall_webTileNotice", "Web tile — open in channel or browser (not sent to libmpv).");
+    public string OpenActionLabel => IsWebTile
+        ? LocalizedStrings.Get("wall_openWebTile", "Open Web")
+        : LocalizedStrings.Get("wall_openInCinema", "Open in Cinema");
 
     public WriteableBitmap? FrameBitmap
     {
@@ -95,10 +101,26 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         _onOpenCinemaRequested = onOpenCinemaRequested;
     }
 
+    public void SetRenderSize(int width, int height)
+    {
+        if (_disposed || IsWebTile || _player is null)
+        {
+            return;
+        }
+        _player.SetRenderSize(width, height);
+    }
+
     public void StartPlayback(bool autoPlay = true)
     {
         if (_disposed)
         {
+            return;
+        }
+        if (IsWebTile)
+        {
+            // Never pass web page URLs blindly to libmpv; fail closed with an explicit web-tile status.
+            StatusBadge = "Web Tile";
+            IsPlaying = false;
             return;
         }
         if (_player is null)
@@ -131,6 +153,11 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
 
     public void Play()
     {
+        if (IsWebTile)
+        {
+            StatusBadge = "Web Tile";
+            return;
+        }
         if (_player is null || !_player.IsAvailable)
         {
             StartPlayback(autoPlay: true);
@@ -141,6 +168,11 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
 
     public void TogglePlayPause()
     {
+        if (IsWebTile)
+        {
+            _onOpenCinemaRequested(this);
+            return;
+        }
         if (_player is null || !_player.IsAvailable)
         {
             StartPlayback(autoPlay: true);

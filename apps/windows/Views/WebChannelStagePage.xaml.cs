@@ -915,7 +915,14 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
 
             if (_channel.DrmProtected || !cover.AllowsWebViewSnapshot)
             {
-                chosenArtwork ??= null;
+                // Suppress disallowed/snapshot artwork on DRM-protected channels unless backed by
+                // an approved HTTPS metadata source (URL template, JSON-LD, MediaSession, or og:image).
+                bool isSafeMetadataSource = chosenProv is "url_template" or "json_ld" or "og_image" or "media_session" or "official_poster";
+                if (!isSafeMetadataSource || !IsHttpsUrl(chosenArtwork))
+                {
+                    chosenArtwork = null;
+                    chosenProv = null;
+                }
             }
 
             string navKey = root.TryGetProperty("navKey", out var nk) && nk.GetString() is { Length: > 0 } jsNav

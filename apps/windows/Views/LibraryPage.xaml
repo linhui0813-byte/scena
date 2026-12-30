@@ -8,7 +8,7 @@
     Background="Transparent">
     <Grid RowDefinitions="Auto,Auto,Auto,*" Padding="{StaticResource ScenaPadPage}" RowSpacing="{StaticResource ScenaDimFourteen}">
         <!-- Header & Actions -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource ScenaDimTen}">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaDimTen}">
             <StackPanel Spacing="{StaticResource ScenaDimTwo}">
                 <TextBlock x:Name="PageTitleText"
                            Text="Local Media"
@@ -17,8 +17,17 @@
                            Style="{StaticResource BodyTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
+            <ProgressRing x:Name="ScanProgressRing"
+                          Grid.Column="1"
+                          Width="{StaticResource ScenaDimRing}"
+                          Height="{StaticResource ScenaDimRing}"
+                          VerticalAlignment="Center"
+                          IsActive="{x:Bind ViewModel.IsScanning, Mode=OneWay}"
+                          Visibility="{x:Bind BoolToVisibility(ViewModel.IsScanning), Mode=OneWay}"
+                          AutomationProperties.AutomationId="LibraryScanProgressRing"
+                          AutomationProperties.Name="Scanning local media folders" />
             <AutoSuggestBox x:Name="SearchBox"
-                            Grid.Column="1"
+                            Grid.Column="2"
                             Width="{StaticResource ScenaDimSearchWidthMd}"
                             VerticalAlignment="Center"
                             PlaceholderText="Search library"
@@ -26,7 +35,7 @@
                             Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.AutomationId="LibrarySearchBox"
                             AutomationProperties.Name="Search local media library" />
-            <Button x:Name="AddFolderButton" Grid.Column="2" VerticalAlignment="Center" Click="AddFolderButton_Click" Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="LibraryAddFolderButton" AutomationProperties.Name="Add media folder">
+            <Button x:Name="AddFolderButton" Grid.Column="3" VerticalAlignment="Center" Click="AddFolderButton_Click" Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="LibraryAddFolderButton" AutomationProperties.Name="Add media folder">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
                     <FontIcon Glyph="&#xE8F4;" FontSize="{StaticResource ScenaDimGlyphMd}" />
                     <TextBlock Text="Add Folder" />

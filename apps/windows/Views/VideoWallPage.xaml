@@ -120,7 +120,30 @@
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center" />
                                     <Image Stretch="UniformToFill"
-                                           Source="{x:Bind FrameBitmap, Mode=OneWay}" />
+                                           Source="{x:Bind FrameBitmap, Mode=OneWay}"
+                                           Visibility="{x:Bind local:VideoWallPage.BoolToVis(IsVideoTile)}" />
+                                    <StackPanel Spacing="{StaticResource ScenaSpaceSm}"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Margin="{StaticResource ScenaMarginBanner}"
+                                                Visibility="{x:Bind local:VideoWallPage.BoolToVis(IsWebTile)}">
+                                        <FontIcon Glyph="&#xE774;"
+                                                  FontSize="{StaticResource ScenaDimGlyphLg}"
+                                                  Foreground="{ThemeResource ScenaCinemaTextBrush}"
+                                                  HorizontalAlignment="Center" />
+                                        <TextBlock Text="{x:Bind WebNoticeText}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   MaxWidth="{StaticResource ScenaDimInputMaxWidthMd}" />
+                                        <Button Tag="{x:Bind}"
+                                                Click="TileOpenCinemaButton_Click"
+                                                HorizontalAlignment="Center"
+                                                Content="{x:Bind OpenActionLabel}"
+                                                AutomationProperties.AutomationId="WallWebTileOpenButton"
+                                                AutomationProperties.Name="{x:Bind OpenActionLabel}" />
+                                    </StackPanel>
                                     <Border HorizontalAlignment="Left"
                                             VerticalAlignment="Top"
                                             Margin="{StaticResource ScenaMarginBadgeMd}"

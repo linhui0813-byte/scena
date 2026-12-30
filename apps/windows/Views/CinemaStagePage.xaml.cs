@@ -78,6 +78,7 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
 
         ViewModel.SyncFromPreferences();
         SyncSpeedSelector(ViewModel.PlaybackSpeed);
+        UpdateRenderViewportSize();
 
         if (!player.IsAvailable)
         {
@@ -319,6 +320,29 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
                 e.Handled = true;
             }
         }
+    }
+
+    private void CinemaVideoSurface_Loaded(object sender, RoutedEventArgs e) => UpdateRenderViewportSize();
+
+    private void CinemaVideoSurface_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateRenderViewportSize(e.NewSize.Width, e.NewSize.Height);
+
+    private void UpdateRenderViewportSize(double width = 0, double height = 0)
+    {
+        double w = width > 0 ? width : CinemaVideoSurface.ActualWidth;
+        double h = height > 0 ? height : CinemaVideoSurface.ActualHeight;
+        if (w <= 0 || h <= 0)
+        {
+            return;
+        }
+        double scale = XamlRoot?.RasterizationScale ?? 1.0;
+        if (!double.IsFinite(scale) || scale <= 0)
+        {
+            scale = 1.0;
+        }
+        App.Services.CinemaPlayer.SetRenderSize(
+            (int)Math.Round(w * scale),
+            (int)Math.Round(h * scale));
     }
 
     private void VideoSurface_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)

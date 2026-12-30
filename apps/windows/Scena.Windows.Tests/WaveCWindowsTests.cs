@@ -201,6 +201,49 @@ public sealed class WaveCWindowsTests : IDisposable
     }
 
     [Fact]
+    public void LocalLibraryService_ScanFolders_EnforcesWatchHistoryHiddenFolders_AndCoverFallback()
+    {
+        RequireKernel();
+        string supportDir = Path.Combine(_tempDir, "lib-hidden-prefs");
+        string mediaRoot = Path.Combine(_tempDir, "media-root");
+        string visibleDir = Path.Combine(mediaRoot, "VisibleMovie");
+        string hiddenDir = Path.Combine(mediaRoot, "SecretMovie");
+        Directory.CreateDirectory(visibleDir);
+        Directory.CreateDirectory(hiddenDir);
+
+        string visibleFile = Path.Combine(visibleDir, "Visible.2025.mp4");
+        string visibleCover = Path.Combine(visibleDir, "cover.png");
+        string hiddenFile = Path.Combine(hiddenDir, "Hidden.2025.mp4");
+        File.WriteAllBytes(visibleFile, [0, 1]);
+        File.WriteAllBytes(visibleCover, [0x89, 0x50, 0x4E, 0x47]);
+        File.WriteAllBytes(hiddenFile, [0, 1]);
+
+        var prefs = new AppPreferencesStore(supportDir);
+        prefs.Load();
+        prefs.Update(p => p.LibraryFolders.Add(mediaRoot));
+
+        var lib = new LocalLibraryService(_kernel, prefs);
+        var items = lib.ScanFolders(extraHiddenFolders: [hiddenDir]);
+        Assert.Single(items);
+        Assert.Equal(Path.GetFullPath(visibleFile), items[0].FilePath);
+        Assert.Equal(Path.GetFullPath(visibleCover), LocalLibraryService.FindSidecarPosterForMedia(visibleFile));
+    }
+
+    [Fact]
+    public void VideoWallService_WebTile_PreservedAndRejectedForNonHttp()
+    {
+        var prefs = new AppPreferencesStore(Path.Combine(_tempDir, "wall-web-prefs"));
+        var wall = new VideoWallService(prefs);
+        Assert.True(wall.Load());
+
+        Assert.Null(wall.AddTile("Bad Web", "file:///tmp/page.html", "web"));
+        var tile = wall.AddTile("Example Stream", "https://example.org/watch/123", "web");
+        Assert.NotNull(tile);
+        Assert.Equal("web", tile!.Kind);
+        Assert.True(VideoWallService.IsWebTile(tile));
+    }
+
+    [Fact]
     public void WebChannelPolicyService_AuthPopups_CrossPluginRouting_AndHostScopedSignOut()
     {
         RequireKernel();

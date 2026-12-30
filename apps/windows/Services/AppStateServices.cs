@@ -1224,13 +1224,19 @@ public sealed class LocalLibraryService
         }
     }
 
-    public List<LocalMediaItem> ScanFolders()
+    public List<LocalMediaItem> ScanFolders(IReadOnlyList<string>? extraHiddenFolders = null)
     {
         var items = new List<LocalMediaItem>();
         if (!_kernel.IsAvailable)
         {
             return items;
         }
+
+        var combinedHiddenFolders = _prefs.Current.HiddenFolders
+            .Concat(extraHiddenFolders ?? [])
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         bool hasImdbDb = File.Exists(_prefs.ImdbDatabasePath);
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1259,8 +1265,8 @@ public sealed class LocalLibraryService
                     continue;
                 }
 
-                if (_prefs.Current.HiddenFolders.Count > 0
-                    && _kernel.IsPathHidden(normalizedFile, _prefs.Current.HiddenFolders).Hidden)
+                if (combinedHiddenFolders.Count > 0
+                    && _kernel.IsPathHidden(normalizedFile, combinedHiddenFolders).Hidden)
                 {
                     continue;
                 }
@@ -1347,6 +1353,23 @@ public sealed class LocalLibraryService
             Path.Combine(dir, "tvshow.nfo"),
         ];
         return candidates.FirstOrDefault(File.Exists);
+    }
+
+    public static string? FindSidecarPosterForMedia(string? mediaPath)
+    {
+        if (string.IsNullOrWhiteSpace(mediaPath))
+        {
+            return null;
+        }
+        try
+        {
+            string full = Path.GetFullPath(mediaPath.Trim());
+            return FindSidecarPoster(Path.GetDirectoryName(full), Path.GetFileNameWithoutExtension(full));
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static string? FindSidecarPoster(string? dir, string stem)

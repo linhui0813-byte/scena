@@ -30,6 +30,9 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     public Visibility BoolToVisibility(bool value) =>
         value ? Visibility.Visible : Visibility.Collapsed;
 
+    public static Visibility BoolToVis(bool value) =>
+        value ? Visibility.Visible : Visibility.Collapsed;
+
     public static Thickness AudioBorderThickness(bool isActive) =>
         isActive ? new Thickness(2) : new Thickness(1);
 
@@ -81,15 +84,28 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         {
             int cols = containerWidth < 760 ? 1 : ViewModel.DesiredColumns;
             int rows = containerWidth < 760 ? Math.Max(1, ViewModel.Tiles.Count) : ViewModel.DesiredRows;
-            double gap = 14.0;
+            double gap = 12.0;
             double tileWidth = Math.Max(260, (containerWidth - (cols * gap)) / cols);
             double heightBudget = containerHeight > 0
                 ? (containerHeight - (rows * gap)) / rows
                 : Math.Round(tileWidth * 0.62);
             double minTileHeight = rows == 1 ? 340 : 240;
+            double tileHeight = Math.Max(minTileHeight, Math.Min(heightBudget, Math.Round(tileWidth * 0.72)));
             wrap.ItemWidth = tileWidth;
-            wrap.ItemHeight = Math.Max(minTileHeight, Math.Min(heightBudget, Math.Round(tileWidth * 0.72)));
+            wrap.ItemHeight = tileHeight;
             wrap.MaximumRowsOrColumns = cols;
+
+            double scale = XamlRoot?.RasterizationScale ?? 1.0;
+            if (!double.IsFinite(scale) || scale <= 0)
+            {
+                scale = 1.0;
+            }
+            int pxW = (int)Math.Round(tileWidth * scale);
+            int pxH = (int)Math.Round(Math.Max(120, tileHeight - 40) * scale);
+            foreach (var tile in ViewModel.Tiles)
+            {
+                tile.SetRenderSize(pxW, pxH);
+            }
         }
     }
 
@@ -165,6 +181,32 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     {
         if (sender is Button btn && btn.Tag is VideoWallTileViewModel tile)
         {
+            if (tile.IsWebTile && Uri.TryCreate(tile.SourceUri, UriKind.Absolute, out var webUri)
+                && (string.Equals(webUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(webUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)))
+            {
+                var matched = App.Services.Channels.Channels.FirstOrDefault(c =>
+                {
+                    if (!Uri.TryCreate(c.Descriptor.HomeURL, UriKind.Absolute, out var home))
+                    {
+                        return false;
+                    }
+                    string apex = home.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+                        ? home.Host[4..]
+                        : home.Host;
+                    return string.Equals(webUri.Host, apex, StringComparison.OrdinalIgnoreCase)
+                        || webUri.Host.EndsWith("." + apex, StringComparison.OrdinalIgnoreCase);
+                });
+                if (matched is not null && App.Services.Preferences.IsChannelEnabled(matched.PluginId))
+                {
+                    WindowHelper.MainWindow?.OpenChannelByPluginIdOrUrl(matched.PluginId, webUri.AbsoluteUri);
+                }
+                else
+                {
+                    _ = global::Windows.System.Launcher.LaunchUriAsync(webUri);
+                }
+                return;
+            }
             tile.RequestOpenCinema();
         }
     }

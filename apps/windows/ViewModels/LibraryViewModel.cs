@@ -13,9 +13,11 @@ public sealed class LibraryViewModel : ObservableObject
     private string _searchQuery = string.Empty;
     private LocalMediaItem? _selectedItem;
     private bool _isEmpty = true;
+    private bool _isScanning;
     private bool _hasMediaItems;
     private string _statusMessage = string.Empty;
     private bool _isStatusOpen;
+    private int _scanSequence;
 
     public ObservableCollection<LocalMediaItem> Items { get; } = [];
     public ObservableCollection<string> Folders { get; } = [];
@@ -85,6 +87,12 @@ public sealed class LibraryViewModel : ObservableObject
         ? string.Join(", ", SelectedItem.Cast.Take(8).Select(c => string.IsNullOrWhiteSpace(c.Role) ? c.Name : $"{c.Name} ({c.Role})"))
         : "—";
 
+    public bool IsScanning
+    {
+        get => _isScanning;
+        private set => SetProperty(ref _isScanning, value);
+    }
+
     public bool IsEmpty
     {
         get => _isEmpty;
@@ -119,7 +127,6 @@ public sealed class LibraryViewModel : ObservableObject
     public LibraryViewModel(AppServices services)
     {
         _services = services;
-        Reload();
     }
 
     public void ShowError(string message)
@@ -145,7 +152,7 @@ public sealed class LibraryViewModel : ObservableObject
             ShowError("Failed to save library folder. Preferences file may be locked or corrupt.");
             return;
         }
-        Reload();
+        _ = ReloadAsync();
     }
 
     public void RemoveFolder(string folderPath)
@@ -156,20 +163,24 @@ public sealed class LibraryViewModel : ObservableObject
             ShowError("Failed to remove library folder. Preferences file may be locked or corrupt.");
             return;
         }
-        Reload();
+        _ = ReloadAsync();
     }
 
-    public void Reload()
+    public void Reload() => _ = ReloadAsync();
+
+    public async Task ReloadAsync()
     {
+        int seq = Interlocked.Increment(ref _scanSequence);
         Folders.Clear();
         foreach (string folder in _services.Preferences.Current.LibraryFolders)
         {
             Folders.Add(folder);
         }
 
-        _allItems.Clear();
         if (!_services.Kernel.IsAvailable)
         {
+            IsScanning = false;
+            _allItems.Clear();
             StatusMessage = _services.Kernel.UnavailableReason ?? "Native core unavailable; filename/NFO parsing paused.";
             IsStatusOpen = true;
             ApplyFilter();
@@ -178,8 +189,33 @@ public sealed class LibraryViewModel : ObservableObject
 
         StatusMessage = string.Empty;
         IsStatusOpen = false;
-        _allItems.AddRange(_services.Library.ScanFolders());
+        IsScanning = true;
+
+        var extraHidden = _services.WatchHistory.Document.HiddenFolderPaths.ToList();
+        List<LocalMediaItem> scanned;
+        try
+        {
+            scanned = await Task.Run(() => _services.Library.ScanFolders(extraHidden));
+        }
+        catch (Exception ex)
+        {
+            if (seq == Volatile.Read(ref _scanSequence))
+            {
+                IsScanning = false;
+                ShowError($"Library scan failed: {ex.Message}");
+            }
+            return;
+        }
+
+        if (seq != Volatile.Read(ref _scanSequence))
+        {
+            return;
+        }
+
+        _allItems.Clear();
+        _allItems.AddRange(scanned);
         ApplyFilter();
+        IsScanning = false;
     }
 
     private void ApplyFilter()

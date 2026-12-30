@@ -31,12 +31,20 @@ internal static class MpvNative
     public const int MpvEndFileReasonQuit = 3;
     public const int MpvEndFileReasonError = 4;
 
+    public const string MpvRenderApiTypeSw = "sw";
+    public const string MpvRenderApiTypeOpenGL = "opengl";
+    public const string MpvRenderApiTypeD3D11 = "d3d11";
+
     public const int MpvRenderParamInvalid = 0;
     public const int MpvRenderParamApiType = 1;
+    public const int MpvRenderParamOpenGLInitParams = 2;
+    public const int MpvRenderParamOpenGLFbo = 3;
     public const int MpvRenderParamSwSize = 17;
     public const int MpvRenderParamSwFormat = 18;
     public const int MpvRenderParamSwStride = 19;
     public const int MpvRenderParamSwPointer = 20;
+    public const int MpvRenderParamD3D11InitParams = 21;
+    public const int MpvRenderParamD3D11Fbo = 22;
 
     public const ulong MpvRenderUpdateFrame = 1UL << 0;
 
@@ -114,6 +122,73 @@ internal static class MpvNative
             error = "libmpv-2.dll was not found. Stage libmpv-2.dll next to Scena.Windows.exe, pass -LibmpvDir to build-windows.ps1, or set SCENA_LIBMPV_DLL.";
             return false;
         }
+    }
+
+    /// <summary>
+    /// Probes whether standalone ANGLE libraries (libEGL.dll + libGLESv2.dll) are available
+    /// for future SwapChainPanel OpenGL-over-D3D11 rendering without crashing or lying about GPU status.
+    /// </summary>
+    public static bool TryProbeAngleAvailability(out string? unavailableReason)
+    {
+        string baseDir = AppContext.BaseDirectory;
+        string arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64";
+        string[] searchDirs =
+        [
+            baseDir,
+            Path.Combine(baseDir, "Native", arch),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Scena", "deps", "angle"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scena-deps", "angle"),
+        ];
+
+        bool foundEgl = false;
+        bool foundGles = false;
+        foreach (string dir in searchDirs)
+        {
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                continue;
+            }
+            string egl = Path.Combine(dir, "libEGL.dll");
+            string gles = Path.Combine(dir, "libGLESv2.dll");
+            if (File.Exists(egl) && File.Exists(gles))
+            {
+                if (NativeLibrary.TryLoad(egl, out IntPtr eglHandle))
+                {
+                    foundEgl = true;
+                    NativeLibrary.Free(eglHandle);
+                }
+                if (NativeLibrary.TryLoad(gles, out IntPtr glesHandle))
+                {
+                    foundGles = true;
+                    NativeLibrary.Free(glesHandle);
+                }
+                if (foundEgl && foundGles)
+                {
+                    unavailableReason = null;
+                    return true;
+                }
+            }
+        }
+
+        if (NativeLibrary.TryLoad("libEGL.dll", out IntPtr sysEgl))
+        {
+            foundEgl = true;
+            NativeLibrary.Free(sysEgl);
+        }
+        if (NativeLibrary.TryLoad("libGLESv2.dll", out IntPtr sysGles))
+        {
+            foundGles = true;
+            NativeLibrary.Free(sysGles);
+        }
+
+        if (foundEgl && foundGles)
+        {
+            unavailableReason = null;
+            return true;
+        }
+
+        unavailableReason = "ANGLE (libEGL.dll / libGLESv2.dll) is not installed and staged libmpv-2.dll lacks native render_d3d11 (ra_d3d11); using dynamic-size software render with d3d11va-copy hardware decode.";
+        return false;
     }
 
     [StructLayout(LayoutKind.Sequential)]
