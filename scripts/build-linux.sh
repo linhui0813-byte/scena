@@ -93,7 +93,18 @@ if [[ -f "$OUT_DIR/cef-helper/scena-cef-helper" ]]; then
   if [[ -d "$CEF_STAGE/Resources" ]]; then
     for f in "$CEF_STAGE/Resources/"* "$CEF_STAGE/Release/libcef.so" "$CEF_STAGE/Release/v8_context_snapshot.bin" "$CEF_STAGE/Release/libvk_swiftshader.so" "$CEF_STAGE/Release/libvulkan.so.1" "$CEF_STAGE/Release/vk_swiftshader_icd.json"; do
       if [[ -e "$f" ]]; then
-        rm -rf "$OUT_DIR/$(basename "$f")" && cp -aL "$f" "$OUT_DIR/"
+        base="$(basename "$f")"
+        dst="$OUT_DIR/$base"
+        if [[ -e "$dst" ]]; then
+          src_real="$(readlink -f "$f" 2>/dev/null || python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$f")"
+          dst_real="$(readlink -f "$dst" 2>/dev/null || python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$dst")"
+          src_parent="$(readlink -f "$(dirname "$f")" 2>/dev/null || python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$(dirname "$f")")"
+          dst_parent="$(readlink -f "$OUT_DIR" 2>/dev/null || python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$OUT_DIR")"
+          if [[ "$src_parent" == "$dst_parent" || ( ! -L "$dst" && "$src_real" == "$dst_real" ) ]]; then
+            continue
+          fi
+        fi
+        rm -rf "$dst" && cp -aL "$f" "$OUT_DIR/"
       fi
     done
   fi

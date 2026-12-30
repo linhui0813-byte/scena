@@ -639,13 +639,15 @@ struct IconPresenceTests {
 
         // Real async timeout fires and clears fullscreen suspension when didEnterFullScreen never arrives.
         controller.handleWillEnterFullScreen(windowID: mainID, timeout: .milliseconds(30))
+        #expect(controller.isAnyWindowFullScreen)
         #expect(controller.currentPolicy.motionSuppressed)
         for _ in 0..<40 {
-            if controller.currentPolicy.motionSuppressed == systemSuppressed {
+            if !controller.isAnyWindowFullScreen && controller.currentPolicy.motionSuppressed == systemSuppressed {
                 break
             }
             try await Task.sleep(for: .milliseconds(20))
         }
+        #expect(!controller.isAnyWindowFullScreen)
         #expect(controller.currentPolicy.motionSuppressed == systemSuppressed)
 
         // Closing the window that was entering fullscreen clears fullscreen suspension.

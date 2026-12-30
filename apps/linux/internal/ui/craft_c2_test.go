@@ -7,6 +7,7 @@ import (
 
 	"github.com/xiaolai/scena/apps/linux/internal/models"
 	"github.com/xiaolai/scena/apps/linux/internal/mpv"
+	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
 func TestComputeStageRailGeometry(t *testing.T) {
@@ -88,6 +89,13 @@ func TestCanvasRenderOverlays(t *testing.T) {
 }
 
 func TestVotesTooltipFormatting(t *testing.T) {
+	t.Cleanup(state.ResetI18nCache)
+	t.Setenv("LANGUAGE", "en")
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_MESSAGES", "")
+	t.Setenv("LANG", "en_US.UTF-8")
+	state.ResetI18nCache()
+
 	score := 8.1
 	votes := 785432
 	tip := formatVotesTooltip("IMDb", &score, &votes, "Open in IMDb channel")
@@ -96,6 +104,15 @@ func TestVotesTooltipFormatting(t *testing.T) {
 	}
 	if got := formatCompactCount(1_460_000); got != "1.5M" {
 		t.Fatalf("expected 1.5M, got %q", got)
+	}
+
+	t.Setenv("LANGUAGE", "zh_CN:en")
+	t.Setenv("LC_ALL", "zh_CN.UTF-8")
+	t.Setenv("LANG", "zh_CN.UTF-8")
+	state.ResetI18nCache()
+	zhTip := formatVotesTooltip("IMDb", &score, &votes, "")
+	if !strings.Contains(zhTip, "785.4K 人评分") {
+		t.Fatalf("unexpected zh_CN tooltip: %q", zhTip)
 	}
 }
 

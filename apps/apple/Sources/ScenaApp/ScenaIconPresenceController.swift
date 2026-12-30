@@ -38,7 +38,7 @@ final class ScenaIconPresenceController: NSObject {
     private var hasAppliedStaticOnce = false
     private var isScreenSleeping = false
     private var isSessionInactive = false
-    private var isAnyWindowFullScreen = false
+    private(set) var isAnyWindowFullScreen = false
     private var enteringFullScreenWindowID: ObjectIdentifier?
     private var fullScreenEnterTimeoutTask: Task<Void, Never>?
     private var trayFrameTickCounter = 0

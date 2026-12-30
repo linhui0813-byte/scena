@@ -402,17 +402,18 @@ func (ins *CinemaInspector) buildVideoTab() *gtk.Box {
 	card.AddCssClass("scena-inspector-card")
 
 	aspects := []string{"auto", "16:9", "4:3", "2.39:1", "1:1"}
+	aspectLabels := []string{state.Tr("aspect.auto", "Auto"), "16:9", "4:3", state.Tr("transform.aspectCinema", "2.39:1 Cinema"), "1:1"}
 	aLbl := gtk.NewLabel(state.Tr("inspector.aspectRatio", "Aspect Ratio"))
 	aLbl.SetXalign(0)
 	aLbl.AddCssClass("caption")
-	aDrop := gtk.NewDropDown(gtk.NewStringList([]string{state.Tr("aspect.auto", "Auto"), "16:9", "4:3", state.Tr("transform.aspectCinema", "2.39:1 Cinema"), "1:1"}), nil)
+	aDrop := gtk.NewDropDown(gtk.NewStringList(aspectLabels), nil)
 	ins.aspectDrop = aDrop
 	ins.aspectNotify.watchUint(&aDrop.Object, aDrop.GetSelected, func(sel uint32) {
 		if ins.suppress || int(sel) >= len(aspects) || ins.cinema.player == nil {
 			return
 		}
 		ins.cinema.player.SetAspectRatio(aspects[sel])
-		ins.cinema.ShowOSD(state.Tr("transform.aspect", "Aspect") + " " + aspects[sel])
+		ins.cinema.ShowOSD(state.Tr("transform.aspect", "Aspect") + " " + aspectLabels[sel])
 	})
 	card.Append(&aLbl.Widget)
 	card.Append(&aDrop.Widget)
