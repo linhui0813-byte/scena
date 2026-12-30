@@ -72,11 +72,19 @@ struct HEVCCompatAssetLoaderTests {
         defer { try? FileManager.default.removeItem(at: noHVCCURL.deletingLastPathComponent()) }
         #expect(HEVCCompatBoxScanner.findHEV1PatchOffsets(in: noHVCCURL) == nil)
 
-        // Corrupt 0-size and truncated boxes -> returns nil quickly with no hang or crash
+        // Corrupt 0-size and truncated boxes (including boxSize > end) -> returns nil with no trap/hang
         let corrupt = Data([0, 0, 0, 0, 0x6D, 0x6F, 0x6F, 0x76, 0, 0, 0, 1, 0x6D, 0x6F, 0x6F, 0x76])
         let corruptURL = try writeTempFile(corrupt)
         defer { try? FileManager.default.removeItem(at: corruptURL.deletingLastPathComponent()) }
         #expect(HEVCCompatBoxScanner.findHEV1PatchOffsets(in: corruptURL) == nil)
+
+        // Real truncated box where claimed boxSize (813) exceeds file end (40)
+        var trunc = [UInt8](repeating: 0, count: 32)
+        trunc[3] = 32; trunc[4] = 0x66; trunc[5] = 0x74; trunc[6] = 0x79; trunc[7] = 0x70 // ftyp(32)
+        trunc.append(contentsOf: [0x00, 0x00, 0x03, 0x2D, 0x6D, 0x6F, 0x6F, 0x76]) // moov(813) truncated at 40
+        let truncURL = try writeTempFile(Data(trunc))
+        defer { try? FileManager.default.removeItem(at: truncURL.deletingLastPathComponent()) }
+        #expect(HEVCCompatBoxScanner.findHEV1PatchOffsets(in: truncURL) == nil)
     }
 
     @Test("Rewrites hev1 -> hvc1 cleanly across split chunk boundaries")

@@ -152,7 +152,7 @@ public enum HEVCCompatBoxScanner {
                 boxSize = size32
                 headerLen = 8
             }
-            guard boxSize >= headerLen, pos <= end - boxSize else { return }
+            guard boxSize >= headerLen, boxSize <= end - pos else { return }
             let payloadStart = pos + headerLen
             let boxEnd = pos + boxSize
 
@@ -185,7 +185,7 @@ public enum HEVCCompatBoxScanner {
             guard let eh = preadExact(fd: fd, offset: epos, count: 8), eh.count == 8 else { return }
             let esize = UInt64(u32BE(eh, 0))
             let etype = fourCC(eh, 4)
-            guard esize >= 8, epos <= end - esize else { return }
+            guard esize >= 8, esize <= end - epos else { return }
             let entryEnd = epos + esize
             if etype == "hev1" {
                 let childStart = epos + 8 + visualSampleEntryFixedBytes
@@ -228,7 +228,7 @@ public enum HEVCCompatBoxScanner {
                 boxSize = size32
                 headerLen = 8
             }
-            guard boxSize >= headerLen, pos <= end - boxSize else { return false }
+            guard boxSize >= headerLen, boxSize <= end - pos else { return false }
             if type == "hvcC" {
                 return true
             }
