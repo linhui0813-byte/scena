@@ -9,6 +9,7 @@ import (
 	"codeberg.org/puregotk/puregotk/v4/gobject"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"github.com/xiaolai/scena/apps/linux"
+	"github.com/xiaolai/scena/apps/linux/generated"
 )
 
 //go:embed app.css
@@ -28,6 +29,22 @@ const (
 	WindowMinHeight     = 480
 	BreakpointWidthSP   = 760
 )
+
+// SpinaSpacePx returns a Spina-generated spacing token in pixels, falling back when absent.
+func SpinaSpacePx(key string, fallback int32) int32 {
+	if v, ok := generated.SpacePx[key]; ok && v > 0 {
+		return int32(v)
+	}
+	return fallback
+}
+
+// SpinaMotionMs returns a Spina-generated motion duration in milliseconds, falling back when absent.
+func SpinaMotionMs(key string, fallback uint32) uint32 {
+	if v, ok := generated.MotionMs[key]; ok && v > 0 {
+		return uint32(v)
+	}
+	return fallback
+}
 
 func loadStylesheets() {
 	display := gdk.DisplayGetDefault()

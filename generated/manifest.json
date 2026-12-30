@@ -38,6 +38,10 @@
       "domain": "abi"
     },
     {
+      "path": "apps/linux/generated/spina_tokens.go",
+      "domain": "tokens"
+    },
+    {
       "path": "apps/windows/Generated/SpinaDefaults.g.cs",
       "domain": "schema"
     },

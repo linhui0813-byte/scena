@@ -1,6 +1,6 @@
 {
   "lock_schema_version": 2,
-  "spina_version": "0.6.0",
+  "spina_version": "0.7.0",
   "contract_sha256": "68ade84419e0dd38de1f356d00dcaea8f8346c8c6353dfc324e9d3799c25a6aa",
   "domains": {
     "tokens_sha256": "674dcfae9b2a923eb6c266466e5f6a8f330238cb07b3cfd1be7044c0557c2630",
@@ -39,6 +39,7 @@
     "apps/linux/generated/spina-tokens.generated.css": "3fc60078d6e849f9b60c12cfee51dfd0ea4252480c6c50df54360cf86aef329b",
     "apps/linux/generated/spina_defaults.go": "2767aebd5ec7056905e08949e1cb327a1e303d77374ee108f1b719d5e2d2964f",
     "apps/linux/generated/spina_kernel_bridge.go": "fd0ad66914006953b24eab2fef67bc8a0c9535d9bbf2751c80676dc77b49491c",
+    "apps/linux/generated/spina_tokens.go": "cfde2a2c84a9ff7e158b251dd3aa5a7bae330f102578c40cc18f0ec994b245c6",
     "apps/windows/Generated/SpinaDefaults.g.cs": "ef50a09e0ca6a9ce9725378ccb81ffa8083271a1503cba03cdf209136726820b",
     "apps/windows/Generated/SpinaKernelBridge.g.cs": "c3ed292f6f51d49b9948bc9aa3bd1ad6d5ce747457eae27c203697f1209356ff",
     "apps/windows/Generated/SpinaKernelBridge.props": "0d23b40ec5a17aef7254ed1b2a0294b4d36704af4d94055373d509592959dfb2",
@@ -48,7 +49,7 @@
     "core/generated/spina_defaults.rs": "cfc1d7aae6a5edfa42c5b9afbd35b10253b60df52bd5835978f38ca37a49ac81",
     "core/include/spina_kernel.h": "0cae2fb05125f0522870aac141800bd0f1238eb8589fdea4f5e7aaeafb6ff782",
     "generated/ffi-coverage.json": "55eb7f7e5ea7671abfda98bf399c9a166af835910ae5603b4cb3b600bfca5bb4",
-    "generated/manifest.json": "3a9d3f922050f828df8ed5265dd3bbbf72e03b301104d8f3ab5848fa3ad25dbf"
+    "generated/manifest.json": "7faf746adc671e301297baca3e96d39c0e3c5c79f6b0969972a803f8fff1e84c"
   },
   "prebuilt_artifacts": {}
 }
