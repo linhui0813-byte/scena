@@ -41,6 +41,12 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
     {
         InitializeComponent();
         _channelWebView = ChannelWebView;
+        LegacyProfileInfoBar.Title = LocalizedStrings.Get("settings_sharedProfileTitle", "Shared SSO Profile");
+        RuntimeInfoBar.Title = LocalizedStrings.Get("webChannel_cefUnavailable", "WebView2 Runtime Required");
+        RecoveryInfoBar.Title = LocalizedStrings.Get("webChannel_cefProcessStopped", "Page Failed to Load");
+        BlockedHostInfoBar.Title = LocalizedStrings.Get("webChannel_allowHost", "Navigation Held by Channel Allowlist");
+        AllowHostButton.Content = LocalizedStrings.Get("webChannel_allowHost", "Allow Host");
+        OpenBlockedExternalButton.Content = LocalizedStrings.Get("webChannel_openInBrowser", "Open in Browser");
         RetryButton.Content = LocalizedStrings.Get("wall_tile_retry", "Retry");
     }
 
@@ -581,9 +587,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         {
             WindowHelper.MainWindow?.OpenChannelByPluginIdOrUrl(target.PluginId, url);
             WindowHelper.MainWindow?.ShowNotice(
-                string.Format(
-                    LocalizedStrings.Get("webChannel_openedInFormat", "Opened in {0}").Replace("%@", "{0}"),
-                    target.Name));
+                LocalizedStrings.Format("webChannel_openedInFormat", "Opened in {0}", target.Name));
         });
         return true;
     }
@@ -1090,10 +1094,9 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         {
             bool isShared = _activeProfileMode != WebChannelProfileMode.Isolated;
             string message = isShared
-                ? string.Format(
-                    LocalizedStrings.Get(
-                        "webChannel_signOutMessageFormat",
-                        "This removes cookies, logins, and cached site data only for {0}. Other channels are unaffected.").Replace("%@", "{0}"),
+                ? LocalizedStrings.Format(
+                    "webChannel_signOutMessageFormat",
+                    "This removes cookies, logins, and cached site data only for {0}. Other channels are unaffected.",
                     _channel.Name)
                 : $"This clears all cookies and site data inside {_channel.Name}'s isolated profile.";
 
@@ -1126,9 +1129,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                     | CoreWebView2BrowsingDataKinds.IndexedDb
                     | CoreWebView2BrowsingDataKinds.LocalStorage
                     | CoreWebView2BrowsingDataKinds.ServiceWorkers);
-                notice = string.Format(
-                    LocalizedStrings.Get("webChannel_clearedSessionFormat", "Cleared session data for {0}.").Replace("%@", "{0}"),
-                    _channel.Name);
+                notice = LocalizedStrings.Format("webChannel_clearedSessionFormat", "Cleared session data for {0}.", _channel.Name);
             }
             else
             {

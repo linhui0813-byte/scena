@@ -61,11 +61,12 @@
             <SelectorBarItem x:Name="FilterReading" Text="Reading" Tag="reading" />
         </SelectorBar>
 
-        <InfoBar Grid.Row="2"
+        <InfoBar x:Name="HistoryStatusInfoBar"
+                 Grid.Row="2"
                  Severity="Warning"
                  IsClosable="True"
                  IsOpen="{x:Bind ViewModel.IsStatusOpen, Mode=TwoWay}"
-                 Title="History Notice"
+                 Title=""
                  Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                  AutomationProperties.AutomationId="HistoryStatusInfoBar" />
 

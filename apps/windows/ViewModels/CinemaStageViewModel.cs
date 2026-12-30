@@ -617,11 +617,12 @@ public sealed class CinemaStageViewModel : ObservableObject
         {
             _lastRecordedPosition = snapshot.PositionSeconds;
             _services.ActiveCinemaLastRecordedPos = snapshot.PositionSeconds;
+            string? localPoster = LocalLibraryService.FindSidecarPosterForMedia(_currentMediaPath);
             _services.WatchHistory.RecordLocalMediaVisit(
                 _currentMediaPath,
                 Title,
                 subtitle: string.IsNullOrWhiteSpace(MediaBadge) ? Path.GetFileName(_currentMediaPath) : MediaBadge,
-                artworkUrl: null,
+                artworkUrl: localPoster,
                 positionSeconds: snapshot.PositionSeconds,
                 durationSeconds: _lastKnownDuration > 0 ? _lastKnownDuration : snapshot.DurationSeconds,
                 navigationKey: _currentNavKey);

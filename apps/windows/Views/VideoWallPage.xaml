@@ -7,11 +7,37 @@
     xmlns:local="using:Scena.Windows.Views"
     Background="Transparent">
     <Grid RowDefinitions="Auto,Auto,*" Padding="{StaticResource ScenaPadPage}" RowSpacing="{StaticResource ScenaSpaceMd}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="WallNarrowState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="StreamUrlBox.MinWidth" Value="100" />
+                        <Setter Target="StreamUrlBox.MaxWidth" Value="150" />
+                        <Setter Target="PageSubtitleText.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WallWideState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="960" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="StreamUrlBox.MinWidth" Value="150" />
+                        <Setter Target="StreamUrlBox.MaxWidth" Value="240" />
+                        <Setter Target="PageSubtitleText.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
         <!-- Header & Wall Controls -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
             <StackPanel Spacing="{StaticResource ScenaDimTwo}">
-                <TextBlock x:Name="PageTitleText" Text="Video Wall" Style="{StaticResource TitleTextBlockStyle}" />
-                <TextBlock Text="Multi-tile native playback grid with single active-audio switching."
+                <TextBlock x:Name="PageTitleText" Text="" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock x:Name="PageSubtitleText"
+                           Text=""
                            Style="{StaticResource BodyTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            TextTrimming="CharacterEllipsis" />
@@ -22,7 +48,7 @@
                      MinWidth="{StaticResource ScenaDimInputMinWidthSm}"
                      MaxWidth="{StaticResource ScenaDimInputMaxWidthMd}"
                      VerticalAlignment="Center"
-                     PlaceholderText="Stream URL or local path"
+                     PlaceholderText=""
                      Text="{x:Bind ViewModel.StreamInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                      AutomationProperties.AutomationId="WallStreamUrlBox"
                      AutomationProperties.Name="Video wall stream URL or path" />
@@ -33,7 +59,7 @@
                     Click="AddStreamButton_Click"
                     AutomationProperties.AutomationId="WallAddStreamButton"
                     AutomationProperties.Name="Add stream tile">
-                <TextBlock Text="Add URL" />
+                <TextBlock x:Name="AddUrlLabel" Text="" />
             </Button>
 
             <Button x:Name="AddLocalTileButton"
@@ -45,7 +71,7 @@
                     AutomationProperties.Name="Add local video tile">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
                     <FontIcon Glyph="&#xE710;" FontSize="{StaticResource ScenaDimGlyphSm}" />
-                    <TextBlock Text="Add Tile" />
+                    <TextBlock x:Name="AddTileLabel" Text="" />
                 </StackPanel>
             </Button>
 
@@ -225,8 +251,9 @@
                     BorderThickness="1">
                 <StackPanel Spacing="{StaticResource ScenaSpaceMd}" HorizontalAlignment="Center">
                     <FontIcon Glyph="&#xE714;" FontSize="{StaticResource ScenaDimGlyphXl}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                    <TextBlock Text="Build Your Video Wall" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-                    <TextBlock Text="Add local video clips or live stream URLs. Strictly one tile carries active audio at a time while every other tile stays muted."
+                    <TextBlock x:Name="EmptyWallTitleText" Text="" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmptyWallSubtitleText"
+                               Text=""
                                Style="{StaticResource BodyTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                TextAlignment="Center"
@@ -236,7 +263,7 @@
                             HorizontalAlignment="Center"
                             AutomationProperties.AutomationId="WallEmptyAddButton"
                             AutomationProperties.Name="Add first video tile">
-                        <TextBlock Text="Add Local Video Tile" />
+                        <TextBlock x:Name="EmptyWallAddLabel" Text="" />
                     </Button>
                 </StackPanel>
             </Border>

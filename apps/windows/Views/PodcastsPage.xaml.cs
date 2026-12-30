@@ -30,6 +30,16 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
         string pageTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
         PageTitleText.Text = pageTitle;
         StatusInfoBar.Title = pageTitle;
+        PageSubtitleText.Text = LocalizedStrings.Get("podcasts_emptySubtitle", "RSS/Atom & OPML parsed locally via Rust core with libmpv audio playback.");
+        FeedUrlBox.PlaceholderText = LocalizedStrings.Get("podcasts_feedUrlPlaceholder", "https:// feed URL or .xml");
+        SubscribeLabel.Text = LocalizedStrings.Get("podcasts_addFeed", "Subscribe");
+        ImportLabel.Text = LocalizedStrings.Get("podcasts_importOpml", "Import");
+        ExportLabel.Text = LocalizedStrings.Get("podcasts_exportOpml", "Export");
+        ShowsHeaderText.Text = LocalizedStrings.Get("podcasts_shows", "Shows");
+        EmptyShowsText.Text = LocalizedStrings.Get("podcasts_emptyShowsSubtitle", "Subscribe to an HTTPS feed, import an OPML file, or open a local RSS XML fixture.");
+        SelectShowHintText.Text = LocalizedStrings.Get("podcasts_emptyEpisodesSubtitle", "Select or add a podcast show to browse episodes.");
+        ToolTipService.SetToolTip(ImportOpmlButton, LocalizedStrings.Get("podcasts_importOpml", "Import OPML subscriptions"));
+        ToolTipService.SetToolTip(ExportOpmlButton, LocalizedStrings.Get("podcasts_exportOpml", "Export OPML subscriptions"));
         PodcastSeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(PodcastSeekSlider_PointerPressed), handledEventsToo: true);
         PodcastSeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(PodcastSeekSlider_PointerReleased), handledEventsToo: true);
         PodcastSeekSlider.PointerCaptureLost += PodcastSeekSlider_PointerCaptureLost;

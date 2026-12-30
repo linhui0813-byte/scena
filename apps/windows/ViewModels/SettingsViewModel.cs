@@ -19,6 +19,8 @@ public sealed class ChannelToggleRow : ObservableObject
     public string StoreUuidShort => Info.DataStoreUuid.Length >= 8 ? Info.DataStoreUuid[..8] : Info.DataStoreUuid;
     public string DrmLabel => Info.DrmProtected ? "PlayReady / Widevine DRM" : "Standard Web";
     public string OriginLabel => Info.IsBuiltIn ? "Built-in" : "Plugin";
+    public string IsolateAutomationName => LocalizedStrings.Format("settings_isolateChannelA11y", "Isolate profile for {0}", Name);
+    public string EnableAutomationName => LocalizedStrings.Format("settings_enableChannelA11y", "Enable {0}", Name);
     public string ProfileBadgeLabel => WebChannelPolicyService.FormatProfileBadge(
         Info,
         _services.Preferences.IsChannelSecret(Info.PluginId),

@@ -7,15 +7,55 @@
     xmlns:local="using:Scena.Windows.Views"
     Background="Transparent">
     <Grid RowDefinitions="Auto,Auto,Auto,*" Padding="{StaticResource ScenaPadPage}" RowSpacing="{StaticResource ScenaDimFourteen}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="LibraryNarrowState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="InspectorCol.Width" Value="0" />
+                        <Setter Target="LibrarySplitGrid.ColumnSpacing" Value="0" />
+                        <Setter Target="LibraryInspectorBorder.(Grid.Row)" Value="1" />
+                        <Setter Target="LibraryInspectorBorder.(Grid.Column)" Value="0" />
+                        <Setter Target="LibraryInspectorBorder.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="LibraryInspectorBorder.MaxHeight" Value="220" />
+                        <Setter Target="LibraryInspectorBorder.Margin" Value="0,12,0,0" />
+                        <Setter Target="SearchBox.Width" Value="180" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="LibraryMediumState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="960" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="InspectorCol.Width" Value="280" />
+                        <Setter Target="SearchBox.Width" Value="220" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="LibraryWideState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1280" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="InspectorCol.Width" Value="320" />
+                        <Setter Target="SearchBox.Width" Value="240" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
         <!-- Header & Actions -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource ScenaDimTen}">
             <StackPanel Spacing="{StaticResource ScenaDimTwo}">
                 <TextBlock x:Name="PageTitleText"
-                           Text="Local Media"
+                           Text=""
                            Style="{StaticResource TitleTextBlockStyle}" />
-                <TextBlock Text="Parsed by Rust core filename &amp; NFO engine with sidecar posters and offline IMDb lookups."
+                <TextBlock x:Name="PageSubtitleText"
+                           Text=""
                            Style="{StaticResource BodyTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <ProgressRing x:Name="ScanProgressRing"
                           Grid.Column="1"
@@ -30,7 +70,7 @@
                             Grid.Column="2"
                             Width="{StaticResource ScenaDimSearchWidthMd}"
                             VerticalAlignment="Center"
-                            PlaceholderText="Search library"
+                            PlaceholderText=""
                             QueryIcon="Find"
                             Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.AutomationId="LibrarySearchBox"
@@ -38,7 +78,7 @@
             <Button x:Name="AddFolderButton" Grid.Column="3" VerticalAlignment="Center" Click="AddFolderButton_Click" Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="LibraryAddFolderButton" AutomationProperties.Name="Add media folder">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
                     <FontIcon Glyph="&#xE8F4;" FontSize="{StaticResource ScenaDimGlyphMd}" />
-                    <TextBlock Text="Add Folder" />
+                    <TextBlock x:Name="AddFolderLabel" Text="" />
                 </StackPanel>
             </Button>
         </Grid>
@@ -48,10 +88,10 @@
             <SelectorBar x:Name="FilterBar"
                          SelectionChanged="FilterBar_SelectionChanged"
                          AutomationProperties.AutomationId="LibraryFilterBar">
-                <SelectorBarItem Text="All" Tag="all" IsSelected="True" />
-                <SelectorBarItem Text="Movies" Tag="movies" />
-                <SelectorBarItem Text="TV Shows" Tag="tv" />
-                <SelectorBarItem Text="Audio" Tag="audio" />
+                <SelectorBarItem x:Name="FilterAllItem" Text="" Tag="all" IsSelected="True" />
+                <SelectorBarItem x:Name="FilterMoviesItem" Text="" Tag="movies" />
+                <SelectorBarItem x:Name="FilterTvItem" Text="" Tag="tv" />
+                <SelectorBarItem x:Name="FilterAudioItem" Text="" Tag="audio" />
             </SelectorBar>
 
             <ScrollViewer Grid.Column="1"
@@ -86,16 +126,25 @@
             </ScrollViewer>
         </Grid>
 
-        <InfoBar Grid.Row="2"
+        <InfoBar x:Name="LibraryStatusInfoBar"
+                 Grid.Row="2"
                  Severity="Warning"
                  IsClosable="True"
                  IsOpen="{x:Bind ViewModel.IsStatusOpen, Mode=TwoWay}"
-                 Title="Library Notice"
+                 Title=""
                  Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                  AutomationProperties.AutomationId="LibraryStatusInfoBar" />
 
         <!-- Virtualized GridView + Detail Inspector pane -->
-        <Grid Grid.Row="3" ColumnDefinitions="*,320" ColumnSpacing="{StaticResource ScenaSpaceBase}">
+        <Grid x:Name="LibrarySplitGrid" Grid.Row="3" ColumnSpacing="{StaticResource ScenaSpaceBase}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="InspectorCol" Width="320" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid Grid.Column="0">
                 <GridView x:Name="MediaGrid"
                           ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
@@ -176,7 +225,8 @@
             </Grid>
 
             <!-- Detail inspector -->
-            <Border Grid.Column="1"
+            <Border x:Name="LibraryInspectorBorder"
+                    Grid.Column="1"
                     Padding="{StaticResource ScenaPadCardLg}"
                     CornerRadius="{StaticResource OverlayCornerRadius}"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -187,7 +237,7 @@
                                   HorizontalScrollBarVisibility="Disabled"
                                   Visibility="{x:Bind BoolToVisibility(ViewModel.HasSelectedItem), Mode=OneWay}">
                         <StackPanel Spacing="{StaticResource ScenaDimTen}">
-                            <TextBlock Text="Details" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <TextBlock x:Name="DetailsHeaderText" Text="" Style="{StaticResource SubtitleTextBlockStyle}" />
                             <Border Height="{StaticResource ScenaDimDetailPosterHeight}"
                                     CornerRadius="{StaticResource ControlCornerRadius}"
                                     Background="{ThemeResource SubtleFillColorSecondaryBrush}">
@@ -207,7 +257,7 @@
                                     AutomationProperties.Name="Play selected item in Cinema">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}" HorizontalAlignment="Center">
                                     <FontIcon Glyph="&#xE768;" FontSize="{StaticResource ScenaDimGlyphSm}" />
-                                    <TextBlock Text="Play in Cinema" />
+                                    <TextBlock x:Name="PlayInCinemaLabel" Text="" />
                                 </StackPanel>
                             </Button>
                             <TextBlock Text="{x:Bind ViewModel.SelectedSubtitle, Mode=OneWay}"
@@ -221,15 +271,15 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        TextWrapping="Wrap" />
                             <StackPanel Spacing="{StaticResource ScenaSpaceXs}">
-                                <TextBlock Text="Genres" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="GenresHeaderText" Text="" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                 <TextBlock Text="{x:Bind ViewModel.SelectedGenres, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="{StaticResource ScenaSpaceXs}">
-                                <TextBlock Text="Source Tags" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="TagsHeaderText" Text="" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                 <TextBlock Text="{x:Bind ViewModel.SelectedTags, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="{StaticResource ScenaSpaceXs}">
-                                <TextBlock Text="Cast" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="CastHeaderText" Text="" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                 <TextBlock Text="{x:Bind ViewModel.SelectedCast, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                             </StackPanel>
                             <TextBlock Text="{x:Bind ViewModel.SelectedItem.FilePath, Mode=OneWay}"
@@ -239,7 +289,8 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <TextBlock Text="Select an item to inspect filename tags, NFO metadata, and offline IMDb rating."
+                    <TextBlock x:Name="EmptyInspectorText"
+                               Text=""
                                Style="{StaticResource BodyTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                TextWrapping="Wrap"

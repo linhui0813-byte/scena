@@ -98,7 +98,7 @@
                                                   VerticalAlignment="Center"
                                                   ToolTipService.ToolTip="Keep cookies and logins separate from the shared default profile"
                                                   AutomationProperties.AutomationId="ChannelIsolateToggleSwitch"
-                                                  AutomationProperties.Name="{x:Bind Name}" />
+                                                  AutomationProperties.Name="{x:Bind IsolateAutomationName}" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="3"
                                               IsOn="{x:Bind IsEnabled, Mode=TwoWay}"
@@ -107,7 +107,7 @@
                                               MinWidth="{StaticResource ScenaDimZero}"
                                               VerticalAlignment="Center"
                                               AutomationProperties.AutomationId="ChannelToggleSwitch"
-                                              AutomationProperties.Name="{x:Bind Name}" />
+                                              AutomationProperties.Name="{x:Bind EnableAutomationName}" />
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>
@@ -191,7 +191,7 @@
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
                                         <FontIcon Glyph="&#xE72E;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <TextBlock Grid.Column="1" Text="{x:Bind}" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <Button Grid.Column="2" Tag="{x:Bind}" Click="RemoveHiddenFolderButton_Click" Content="{x:Bind local:SettingsPage.RemoveHiddenFolderLabel}" AutomationProperties.AutomationId="RemoveHiddenFolderButton" />
+                                        <Button Grid.Column="2" Tag="{x:Bind}" Click="RemoveHiddenFolderButton_Click" Content="{x:Bind local:SettingsPage.RemoveHiddenFolderLabel}" AutomationProperties.AutomationId="RemoveHiddenFolderButton" AutomationProperties.Name="{x:Bind}" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>

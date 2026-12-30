@@ -46,7 +46,7 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="DoubanPillButton" Click="DoubanPillButton_Click" Visibility="{x:Bind BoolToVisibility(ViewModel.IsDoubanEnabled), Mode=OneWay}" Padding="{StaticResource ScenaPadPill}" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.AutomationId="TopBarDoubanPill" AutomationProperties.Name="Douban Ratings Enabled" ToolTipService.ToolTip="Optional Douban ratings enabled in Settings">
-                        <TextBlock Text="Douban" Style="{StaticResource CaptionTextBlockStyle}" />
+                        <TextBlock x:Name="DoubanPillText" Text="" Style="{StaticResource CaptionTextBlockStyle}" />
                     </Button>
                 </StackPanel>
             </TitleBar.Content>
@@ -58,13 +58,15 @@
                  Severity="Warning"
                  IsClosable="True"
                  IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
-                 Title="Runtime Status"
+                 Title=""
                  Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
                  AutomationProperties.AutomationId="StartupInfoBar" />
 
         <NavigationView x:Name="NavView"
                         Grid.Row="2"
                         PaneDisplayMode="Auto"
+                        CompactModeThresholdWidth="960"
+                        ExpandedModeThresholdWidth="1280"
                         OpenPaneLength="{StaticResource ScenaSpaceSidebarIdealWidth}"
                         IsBackButtonVisible="Collapsed"
                         IsPaneToggleButtonVisible="False"

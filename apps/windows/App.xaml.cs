@@ -388,11 +388,12 @@ public sealed class AppServices : IDisposable
             string title = !string.IsNullOrWhiteSpace(ActiveCinemaTitle)
                 ? ActiveCinemaTitle!
                 : Path.GetFileNameWithoutExtension(ActiveCinemaMediaPath);
+            string? localPoster = LocalLibraryService.FindSidecarPosterForMedia(ActiveCinemaMediaPath);
             WatchHistory.RecordLocalMediaVisit(
                 ActiveCinemaMediaPath,
                 title,
                 subtitle: ActiveCinemaSubtitle ?? Path.GetFileName(ActiveCinemaMediaPath),
-                artworkUrl: null,
+                artworkUrl: localPoster,
                 positionSeconds: initialPos,
                 durationSeconds: ActiveCinemaLastKnownDuration > 0 ? ActiveCinemaLastKnownDuration : null,
                 navigationKey: ActiveCinemaNavKey);
@@ -437,11 +438,12 @@ public sealed class AppServices : IDisposable
             string title = !string.IsNullOrWhiteSpace(ActiveCinemaTitle)
                 ? ActiveCinemaTitle!
                 : Path.GetFileNameWithoutExtension(finishedPath);
+            string? localPoster = LocalLibraryService.FindSidecarPosterForMedia(finishedPath);
             WatchHistory.RecordLocalMediaVisit(
                 finishedPath,
                 title,
                 subtitle: ActiveCinemaSubtitle ?? Path.GetFileName(finishedPath),
-                artworkUrl: null,
+                artworkUrl: localPoster,
                 positionSeconds: dur,
                 durationSeconds: dur,
                 navigationKey: ActiveCinemaNavKey,

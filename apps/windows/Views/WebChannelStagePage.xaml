@@ -87,7 +87,7 @@
                  Severity="Informational"
                  IsClosable="True"
                  IsOpen="False"
-                 Title="Shared SSO Profile"
+                 Title=""
                  Closed="LegacyProfileInfoBar_Closed"
                  AutomationProperties.AutomationId="LegacyProfileInfoBar" />
 
@@ -98,7 +98,7 @@
                  Severity="Error"
                  IsClosable="False"
                  IsOpen="False"
-                 Title="WebView2 Runtime Required"
+                 Title=""
                  AutomationProperties.AutomationId="WebView2RuntimeInfoBar" />
 
         <!-- Process / Navigation error recovery InfoBar with Retry -->
@@ -108,12 +108,12 @@
                  Severity="Error"
                  IsClosable="True"
                  IsOpen="False"
-                 Title="Page Failed to Load"
+                 Title=""
                  AutomationProperties.AutomationId="WebView2RecoveryInfoBar">
             <InfoBar.ActionButton>
                 <Button x:Name="RetryButton"
                         Click="RetryButton_Click"
-                        Content="Retry"
+                        Content=""
                         AutomationProperties.AutomationId="WebView2RetryButton"
                         AutomationProperties.Name="Retry loading channel" />
             </InfoBar.ActionButton>
@@ -126,13 +126,13 @@
                  Severity="Warning"
                  IsClosable="True"
                  IsOpen="False"
-                 Title="Navigation Held by Channel Allowlist"
+                 Title=""
                  AutomationProperties.AutomationId="BlockedHostInfoBar">
             <InfoBar.ActionButton>
-                <Button x:Name="AllowHostButton" Click="AllowHostButton_Click" Content="Allow Host" AutomationProperties.AutomationId="AllowBlockedHostButton" AutomationProperties.Name="Allow blocked host" />
+                <Button x:Name="AllowHostButton" Click="AllowHostButton_Click" Content="" AutomationProperties.AutomationId="AllowBlockedHostButton" AutomationProperties.Name="Allow blocked host" />
             </InfoBar.ActionButton>
             <InfoBar.Content>
-                <Button x:Name="OpenBlockedExternalButton" Click="OpenBlockedExternalButton_Click" Content="Open in Browser" Margin="{StaticResource ScenaMarginTopBarTrailing}" AutomationProperties.AutomationId="OpenBlockedExternalButton" AutomationProperties.Name="Open blocked URL in browser" />
+                <Button x:Name="OpenBlockedExternalButton" Click="OpenBlockedExternalButton_Click" Content="" Margin="{StaticResource ScenaMarginTopBarTrailing}" AutomationProperties.AutomationId="OpenBlockedExternalButton" AutomationProperties.Name="Open blocked URL in browser" />
             </InfoBar.Content>
         </InfoBar>
 

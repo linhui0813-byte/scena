@@ -23,6 +23,13 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         string pageTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
         PageTitleText.Text = pageTitle;
         StatusInfoBar.Title = pageTitle;
+        PageSubtitleText.Text = LocalizedStrings.Get("wall_subtitle", "Multi-tile native playback grid with single active-audio switching.");
+        StreamUrlBox.PlaceholderText = LocalizedStrings.Get("wall_a11y_streamInput", "Stream URL or local path");
+        AddUrlLabel.Text = LocalizedStrings.Get("wall_addFeedBucket", "Add URL");
+        AddTileLabel.Text = LocalizedStrings.Get("wall_addCollection", "Add Tile");
+        EmptyWallTitleText.Text = LocalizedStrings.Get("nav_tubeWall", "Build Your Video Wall");
+        EmptyWallSubtitleText.Text = LocalizedStrings.Get("wall_emptySubtitle", "Add local video clips or live stream URLs. Strictly one tile carries active audio at a time while every other tile stays muted.");
+        EmptyWallAddLabel.Text = LocalizedStrings.Get("cinema_openVideoFile", "Add Local Video Tile");
 
         SyncLayoutSelector(ViewModel.Layout);
     }

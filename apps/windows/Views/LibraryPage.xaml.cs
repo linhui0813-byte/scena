@@ -17,7 +17,20 @@ public sealed partial class LibraryPage : Page, IStagePageActions
         ViewModel = new LibraryViewModel(App.Services);
         InitializeComponent();
         PageTitleText.Text = LocalizedStrings.Get("nav_localMedia", "Local Media");
-        SearchBox.PlaceholderText = LocalizedStrings.Get("library_searchVideos", "Search media");
+        PageSubtitleText.Text = LocalizedStrings.Get("library_emptyFolderHint", "Parsed by Rust core filename & NFO engine with sidecar posters and offline IMDb lookups.");
+        SearchBox.PlaceholderText = LocalizedStrings.Get("library_searchVideos", "Search library");
+        AddFolderLabel.Text = LocalizedStrings.Get("settings_addLibraryFolder", "Add Folder");
+        FilterAllItem.Text = LocalizedStrings.Get("library_filterAllMedia", "All");
+        FilterMoviesItem.Text = LocalizedStrings.Get("library_filterMovies", "Movies");
+        FilterTvItem.Text = LocalizedStrings.Get("library_filterTVShows", "TV Shows");
+        FilterAudioItem.Text = LocalizedStrings.Get("library_filterAudio", "Audio");
+        LibraryStatusInfoBar.Title = LocalizedStrings.Get("nav_localMedia", "Library Notice");
+        DetailsHeaderText.Text = LocalizedStrings.Get("library_details", "Details");
+        PlayInCinemaLabel.Text = LocalizedStrings.Get("cinema_playInCinema", "Play in Cinema");
+        GenresHeaderText.Text = LocalizedStrings.Get("library_genres", "Genres");
+        TagsHeaderText.Text = LocalizedStrings.Get("library_sourceTags", "Source Tags");
+        CastHeaderText.Text = LocalizedStrings.Get("library_cast", "Cast");
+        EmptyInspectorText.Text = LocalizedStrings.Get("library_selectItemHint", "Select an item to inspect filename tags, NFO metadata, and offline IMDb rating.");
     }
 
     public Visibility BoolToVisibility(bool value) =>

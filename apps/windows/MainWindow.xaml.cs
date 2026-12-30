@@ -62,6 +62,10 @@ public sealed partial class MainWindow : Window
         ViewModel = new MainViewModel(services);
 
         InitializeComponent();
+        AppTitleBar.Title = LocalizedStrings.Get("app_name", "Scena");
+        DoubanPillText.Text = LocalizedStrings.Get("inspector_ratingDouban", "Douban");
+        StartupInfoBar.Title = LocalizedStrings.Get("settings_tab_diagnostics", "Runtime Status");
+        ToolTipService.SetToolTip(DoubanPillButton, LocalizedStrings.Get("settings_ratings_douban_showInToolbar", "Optional Douban ratings enabled in Settings"));
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -154,8 +158,27 @@ public sealed partial class MainWindow : Window
         {
             bar.ButtonBackgroundColor = Colors.Transparent;
             bar.ButtonInactiveBackgroundColor = Colors.Transparent;
-            bar.ButtonForegroundColor = effectiveDark ? Colors.White : Colors.Black;
-            bar.ButtonInactiveForegroundColor = effectiveDark ? Colors.Gray : Colors.DimGray;
+            bool isHighContrast = false;
+            try
+            {
+                isHighContrast = new global::Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+            }
+            catch
+            {
+                isHighContrast = false;
+            }
+            if (isHighContrast)
+            {
+                var ui = new global::Windows.UI.ViewManagement.UISettings();
+                var fg = ui.GetColorValue(global::Windows.UI.ViewManagement.UIColorType.Foreground);
+                bar.ButtonForegroundColor = fg;
+                bar.ButtonInactiveForegroundColor = fg;
+            }
+            else
+            {
+                bar.ButtonForegroundColor = effectiveDark ? Colors.White : Colors.Black;
+                bar.ButtonInactiveForegroundColor = effectiveDark ? Colors.Gray : Colors.DimGray;
+            }
         }
 
         _trayIcon?.UpdateThemeIcon(effectiveDark);
@@ -523,22 +546,7 @@ public sealed partial class MainWindow : Window
             case VideoWallPage:
                 SelectNavTag("video-wall");
                 ViewModel.ActiveTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
-                ViewModel.ActiveSubtitle = "Multi-Tile Live Grid";
-                break;
-            case PlaceholderStagePage stage:
-                var kind = parameter is PlaceholderStageKind pk ? pk : stage.StageKind;
-                if (kind == PlaceholderStageKind.Podcasts)
-                {
-                    SelectNavTag("podcasts");
-                    ViewModel.ActiveTitle = LocalizedStrings.Get("nav_podcasts", "Podcasts");
-                    ViewModel.ActiveSubtitle = "Planned · Wave W2";
-                }
-                else
-                {
-                    SelectNavTag("video-wall");
-                    ViewModel.ActiveTitle = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
-                    ViewModel.ActiveSubtitle = "Planned · Wave W3";
-                }
+                ViewModel.ActiveSubtitle = LocalizedStrings.Get("wall_subtitle", "Multi-Tile Live Grid");
                 break;
             case WebChannelStagePage webPage:
                 var channel = (parameter as WebChannelNavArgs)?.Channel ?? webPage.ActiveChannel;

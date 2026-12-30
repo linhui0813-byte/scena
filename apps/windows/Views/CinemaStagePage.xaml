@@ -18,7 +18,7 @@
                  IsClosable="True"
                  IsOpen="{x:Bind ViewModel.IsStatusOpen, Mode=TwoWay}"
                  Severity="{x:Bind ToInfoBarSeverity(ViewModel.StatusSeverity), Mode=OneWay}"
-                 Title="Cinema Player"
+                 Title=""
                  Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                  AutomationProperties.AutomationId="CinemaStatusInfoBar" />
 
@@ -54,11 +54,13 @@
                               FontSize="{StaticResource ScenaDimGlyphXl}"
                               Foreground="{ThemeResource ScenaCinemaTextBrush}"
                               HorizontalAlignment="Center" />
-                    <TextBlock Text="Native libmpv Cinema Stage"
+                    <TextBlock x:Name="EmptyCinemaTitleText"
+                               Text=""
                                Style="{StaticResource SubtitleTextBlockStyle}"
                                Foreground="{ThemeResource ScenaCinemaTextBrush}"
                                HorizontalAlignment="Center" />
-                    <TextBlock Text="Open a video from Local Media or pick a file below to play with hardware decode (d3d11va with automatic software fallback) and Rust-parsed dual subtitles."
+                    <TextBlock x:Name="EmptyCinemaSubtitleText"
+                               Text=""
                                Style="{StaticResource BodyTextBlockStyle}"
                                Foreground="{ThemeResource ScenaCinemaSubTextBrush}"
                                TextAlignment="Center"
@@ -71,7 +73,7 @@
                             AutomationProperties.Name="Open media file">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
                             <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource ScenaDimGlyphMd}" />
-                            <TextBlock Text="Open Video File" />
+                            <TextBlock x:Name="EmptyCinemaOpenLabel" Text="" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -119,7 +121,7 @@
                             AutomationProperties.Name="Open video file">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaDimSix}">
                             <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource ScenaDimGlyphSm}" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
-                            <TextBlock Text="Open" Foreground="{ThemeResource ScenaCinemaTextBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+                            <TextBlock x:Name="CinemaOpenLabel" Text="" Foreground="{ThemeResource ScenaCinemaTextBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
                         </StackPanel>
                     </Button>
 
@@ -128,9 +130,8 @@
                             Click="LoadPrimarySubButton_Click"
                             Padding="{StaticResource ScenaPadButton}"
                             AutomationProperties.AutomationId="CinemaLoadPrimarySubButton"
-                            AutomationProperties.Name="Load primary subtitle"
-                            ToolTipService.ToolTip="Load Primary Subtitle (.srt, .vtt, .ass, .ssa)">
-                        <TextBlock Text="Sub 1" Foreground="{ThemeResource ScenaCinemaTextBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+                            AutomationProperties.Name="Load primary subtitle">
+                        <TextBlock x:Name="CinemaSub1Label" Text="" Foreground="{ThemeResource ScenaCinemaTextBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
                     </Button>
 
                     <Button x:Name="LoadSubSecondaryButton"
@@ -138,9 +139,8 @@
                             Click="LoadSecondarySubButton_Click"
                             Padding="{StaticResource ScenaPadButton}"
                             AutomationProperties.AutomationId="CinemaLoadSecondarySubButton"
-                            AutomationProperties.Name="Load secondary subtitle"
-                            ToolTipService.ToolTip="Load Secondary Subtitle (.srt, .vtt, .ass, .ssa)">
-                        <TextBlock Text="Sub 2" Foreground="{ThemeResource ScenaCinemaTextBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+                            AutomationProperties.Name="Load secondary subtitle">
+                        <TextBlock x:Name="CinemaSub2Label" Text="" Foreground="{ThemeResource ScenaCinemaTextBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
                     </Button>
 
                     <Button x:Name="ScreenshotButton"

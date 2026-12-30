@@ -1,15 +1,19 @@
 using System.Globalization;
+using System.Reflection;
 using System.Xml.Linq;
 
 namespace Scena.Windows.Services;
 
 /// <summary>
 /// Resolves Spina-generated <c>Resources.resw</c> keys cleanly on both MSIX and unpackaged launches.
-/// Uses <c>ResourceLoader</c> when available in Windows App SDK, falling back to the staged
-/// <c>Strings/&lt;lang&gt;/Resources.resw</c> XML and then the explicit caller fallback string.
+/// Caches <c>ResourceLoader</c> once per process (zero per-lookup reflection) and falls back to the
+/// staged <c>Strings/&lt;lang&gt;/Resources.resw</c> XML and then the explicit caller fallback string.
 /// </summary>
 public static class LocalizedStrings
 {
+    private sealed record MrtHandle(object Loader, MethodInfo GetStringMethod);
+
+    private static readonly Lazy<MrtHandle?> CachedMrt = new(CreateMrtHandle);
     private static readonly Lazy<Dictionary<string, string>> ReswFallback = new(LoadReswTable);
 
     public static bool IsChinese =>
@@ -21,17 +25,21 @@ public static class LocalizedStrings
     {
         if (OperatingSystem.IsWindows())
         {
-            try
+            var mrt = CachedMrt.Value;
+            if (mrt is not null)
             {
-                string? value = TryMrtLookup(key);
-                if (!string.IsNullOrWhiteSpace(value))
+                try
                 {
-                    return value;
+                    if (mrt.GetStringMethod.Invoke(mrt.Loader, [key]) is string value
+                        && !string.IsNullOrWhiteSpace(value))
+                    {
+                        return value;
+                    }
                 }
-            }
-            catch
-            {
-                // Fall back to direct RESW XML table on unpackaged shells without initialized MRT.
+                catch
+                {
+                    // Fall back to direct RESW XML table when MRT returns errors.
+                }
             }
         }
 
@@ -43,24 +51,65 @@ public static class LocalizedStrings
         return fallback;
     }
 
-    private static string? TryMrtLookup(string key)
+    /// <summary>
+    /// Formats a localized <c>.NET</c> template string (<c>{0}</c>, <c>{1}</c>, ...) safely.
+    /// </summary>
+    public static string Format(string key, string fallback, params object[] args)
     {
-        var type = Type.GetType("Microsoft.Windows.ApplicationModel.Resources.ResourceLoader, Microsoft.Windows.ApplicationModel.Resources.Projection");
-        if (type is null)
+        string template = Get(key, fallback);
+        if (args.Length == 0)
+        {
+            return template;
+        }
+        try
+        {
+            return string.Format(CultureInfo.CurrentCulture, template, args);
+        }
+        catch (FormatException)
+        {
+            try
+            {
+                return string.Format(CultureInfo.CurrentCulture, fallback, args);
+            }
+            catch (FormatException)
+            {
+                return fallback;
+            }
+        }
+    }
+
+    private static MrtHandle? CreateMrtHandle()
+    {
+        if (!OperatingSystem.IsWindows())
         {
             return null;
         }
-        object? loader = Activator.CreateInstance(type);
-        var method = type.GetMethod("GetString", [typeof(string)]);
-        return method?.Invoke(loader, [key]) as string;
+        try
+        {
+            var type = Type.GetType(
+                "Microsoft.Windows.ApplicationModel.Resources.ResourceLoader, Microsoft.Windows.ApplicationModel.Resources.Projection");
+            if (type is null)
+            {
+                return null;
+            }
+            var method = type.GetMethod("GetString", [typeof(string)]);
+            if (method is null)
+            {
+                return null;
+            }
+            object? loader = Activator.CreateInstance(type);
+            return loader is null ? null : new MrtHandle(loader, method);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static Dictionary<string, string> LoadReswTable()
     {
         var table = new Dictionary<string, string>(StringComparer.Ordinal);
-        string culture = CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
-            ? "zh-Hans"
-            : "en-US";
+        string culture = IsChinese ? "zh-Hans" : "en-US";
 
         string[] candidates =
         [

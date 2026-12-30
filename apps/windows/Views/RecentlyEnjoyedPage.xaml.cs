@@ -29,6 +29,7 @@ public sealed partial class RecentlyEnjoyedPage : Page, IStagePageActions
         SearchBox.PlaceholderText = LocalizedStrings.Get("history_searchPlaceholder", zh ? "搜索观看记录" : "Search watch history");
         EmptyTitleText.Text = LocalizedStrings.Get("history_emptyTitle", zh ? "暂无观看记录" : "Nothing Watched Yet");
         EmptySubtitleText.Text = LocalizedStrings.Get("history_emptySubtitle", zh ? "播放本地视频、收听播客或打开已启用的频道后将显示在这里。" : "Play a local video, listen to a podcast, or open any enabled streaming channel to see items here.");
+        HistoryStatusInfoBar.Title = LocalizedStrings.Get("nav_recentlyWatched", zh ? "历史通知" : "History Notice");
         UpdatePauseLabel();
     }
 

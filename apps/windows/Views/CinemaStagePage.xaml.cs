@@ -38,6 +38,17 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
     {
         ViewModel = new CinemaStageViewModel(App.Services);
         InitializeComponent();
+        CinemaInfoBar.Title = LocalizedStrings.Get("cinema_title", "Cinema Player");
+        EmptyCinemaTitleText.Text = LocalizedStrings.Get("cinema_stageReady", "Cinema Stage Ready");
+        EmptyCinemaSubtitleText.Text = LocalizedStrings.Get("cinema_stageReadyHint", "Open a file or select media from Local Media / Podcasts. Space plays/pauses; double-click toggles fullscreen.");
+        EmptyCinemaOpenLabel.Text = LocalizedStrings.Get("cinema_openVideoFile", "Open Video File");
+        CinemaOpenLabel.Text = LocalizedStrings.Get("panel_load", "Open");
+        CinemaSub1Label.Text = LocalizedStrings.Get("cinema_subSlot1", "Sub 1");
+        CinemaSub2Label.Text = LocalizedStrings.Get("cinema_subSlot2", "Sub 2");
+        ToolTipService.SetToolTip(LoadSubPrimaryButton, LocalizedStrings.Get("cinema_loadPrimarySubtitle", "Load Primary Subtitle (.srt, .vtt, .ass, .ssa)"));
+        ToolTipService.SetToolTip(LoadSubSecondaryButton, LocalizedStrings.Get("cinema_loadSecondarySubtitle", "Load Secondary Subtitle (.srt, .vtt, .ass, .ssa)"));
+        ToolTipService.SetToolTip(ScreenshotButton, LocalizedStrings.Get("cinema_captureScreenshot", "Capture Frame Screenshot"));
+        ToolTipService.SetToolTip(BackToLibraryButton, LocalizedStrings.Get("library_backToLocalMedia", "Back to Local Media"));
 
         SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(SeekSlider_PointerPressed), handledEventsToo: true);
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), handledEventsToo: true);
