@@ -425,6 +425,20 @@ func (p *Player) Load(uriOrPath string) error {
 	return p.LoadAt(uriOrPath, 0)
 }
 
+const mpvAPILoadfileIndex uint64 = (2 << 16) | 3 // mpv 0.38.0 (API 2.3) added loadfile index argument.
+
+// loadFileCommandArgs builds version-compatible mpv loadfile command arguments across libmpv 0.37 (2.2) and >=0.38 (2.3+).
+func loadFileCommandArgs(apiVersion uint64, uriOrPath string, startSec float64) []string {
+	if startSec <= 0.05 {
+		return []string{"loadfile", uriOrPath, "replace"}
+	}
+	startOpt := fmt.Sprintf("start=%.3f", startSec)
+	if apiVersion >= mpvAPILoadfileIndex {
+		return []string{"loadfile", uriOrPath, "replace", "-1", startOpt}
+	}
+	return []string{"loadfile", uriOrPath, "replace", startOpt}
+}
+
 // LoadAt opens media starting at startSec (when > 0) via libmpv loadfile options.
 func (p *Player) LoadAt(uriOrPath string, startSec float64) error {
 	p.mu.Lock()
@@ -435,14 +449,8 @@ func (p *Player) LoadAt(uriOrPath string, startSec float64) error {
 	p.lastErr = ""
 	p.eofHit = false
 	p.mediaURI = uriOrPath
-	var err error
-	if startSec > 0.05 {
-		// mpv loadfile syntax: loadfile <url> replace <index> <options>
-		err = p.fn.execCommand(p.ctx, "loadfile", uriOrPath, "replace", "-1", fmt.Sprintf("start=%.2f", startSec))
-	} else {
-		err = p.fn.execCommand(p.ctx, "loadfile", uriOrPath, "replace")
-	}
-	if err != nil {
+	args := loadFileCommandArgs(p.fn.clientAPIVersion(), uriOrPath, startSec)
+	if err := p.fn.execCommand(p.ctx, args...); err != nil {
 		p.mediaURI = ""
 		p.lastErr = err.Error()
 		return err
@@ -466,14 +474,9 @@ func (p *Player) RestoreVideoTrack() error {
 	if p.getInt64Locked("vid") > 0 {
 		return nil
 	}
-	if pos > 0.05 {
-		if err := p.fn.execCommand(p.ctx, "loadfile", p.mediaURI, "replace", "-1", fmt.Sprintf("start=%.2f", pos)); err != nil {
-			return err
-		}
-	} else {
-		if err := p.fn.execCommand(p.ctx, "loadfile", p.mediaURI, "replace"); err != nil {
-			return err
-		}
+	args := loadFileCommandArgs(p.fn.clientAPIVersion(), p.mediaURI, pos)
+	if err := p.fn.execCommand(p.ctx, args...); err != nil {
+		return err
 	}
 	p.setFlagLocked("pause", paused)
 	return nil

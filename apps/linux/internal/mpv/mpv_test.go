@@ -3,6 +3,7 @@ package mpv
 import (
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -86,5 +87,52 @@ func TestLibMPVFailedLoadClearsLoadedState(t *testing.T) {
 	}
 	if p.Snapshot().Loaded {
 		t.Fatalf("expected Loaded=false after failed load, got %+v", p.Snapshot())
+	}
+}
+
+func TestLoadFileCommandArgsPortability(t *testing.T) {
+	cases := []struct {
+		name string
+		api  uint64
+		uri  string
+		pos  float64
+		want []string
+	}{
+		{
+			name: "zero_start_037",
+			api:  0x20002,
+			uri:  "/tmp/a.mp4",
+			pos:  0,
+			want: []string{"loadfile", "/tmp/a.mp4", "replace"},
+		},
+		{
+			name: "zero_start_038",
+			api:  0x20003,
+			uri:  "/tmp/a.mp4",
+			pos:  0,
+			want: []string{"loadfile", "/tmp/a.mp4", "replace"},
+		},
+		{
+			name: "seek_mpv_037_no_index",
+			api:  0x20002,
+			uri:  "/tmp/a.mp4",
+			pos:  12.5,
+			want: []string{"loadfile", "/tmp/a.mp4", "replace", "start=12.500"},
+		},
+		{
+			name: "seek_mpv_038_with_index",
+			api:  0x20003,
+			uri:  "/tmp/a.mp4",
+			pos:  12.5,
+			want: []string{"loadfile", "/tmp/a.mp4", "replace", "-1", "start=12.500"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := loadFileCommandArgs(tc.api, tc.uri, tc.pos)
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("loadFileCommandArgs(%#x, %q, %.2f) = %v, want %v", tc.api, tc.uri, tc.pos, got, tc.want)
+			}
+		})
 	}
 }
