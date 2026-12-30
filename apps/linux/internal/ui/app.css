@@ -382,3 +382,295 @@
 .scena-filter-bar {
   padding: 6px 12px;
 }
+
+/* Wave C2 — HeaderBar contextual rating pills */
+.scena-header-rating-imdb {
+  background-color: alpha(@scena_dark_bookmark_gold, 0.22);
+  color: @warning_color;
+  border: 1px solid alpha(@scena_dark_bookmark_gold, 0.45);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-weight: 700;
+}
+
+.scena-header-rating-douban {
+  background-color: alpha(@scena_dark_primary, 0.18);
+  color: @accent_color;
+  border: 1px solid alpha(@scena_dark_primary, 0.42);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-weight: 700;
+}
+
+/* Available On provider chips */
+.scena-provider-chip {
+  background-color: alpha(@window_fg_color, 0.06);
+  border: 1px solid alpha(@borders, 0.85);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.scena-provider-chip:hover {
+  border-color: alpha(@scena_primary, 0.72);
+  background-color: alpha(@scena_primary, 0.12);
+}
+
+.scena-provider-chip-scena {
+  border-color: alpha(@scena_primary, 0.48);
+  background-color: alpha(@scena_primary, 0.09);
+}
+
+.scena-provider-offer {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.72;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.09);
+}
+
+/* Sidebar count badges, live playing dot & inline mute toggle */
+.scena-count-badge {
+  background-color: alpha(@window_fg_color, 0.10);
+  color: alpha(@window_fg_color, 0.78);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  min-width: 18px;
+}
+
+.scena-count-badge-accent {
+  background-color: @scena_primary;
+  color: @scena_on_primary;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  min-width: 18px;
+}
+
+.scena-live-dot {
+  color: @scena_dark_primary;
+}
+
+.scena-sidebar-mute {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0px 4px;
+}
+
+/* Cinema & Video Wall floating dark glass HUD — ALWAYS dark even in Light Mode */
+.scena-hud-glass {
+  background-color: alpha(@scena_dark_chrome, 0.84);
+  color: @scena_dark_on_background;
+  border: 1px solid alpha(@scena_dark_on_background, 0.16);
+  border-radius: 14px;
+  padding: 6px 12px;
+  box-shadow: 0 10px 28px alpha(@scena_dark_background, 0.55);
+}
+
+.scena-hud-glass label,
+.scena-hud-glass button {
+  color: @scena_dark_on_background;
+}
+
+.scena-hud-glass button:hover {
+  background-color: alpha(@scena_dark_on_background, 0.14);
+}
+
+.scena-hud-glass button.suggested-action {
+  background-color: @scena_dark_primary;
+  color: @scena_dark_on_primary;
+}
+
+.scena-osd-pill {
+  background-color: alpha(@scena_dark_background, 0.86);
+  color: @scena_dark_on_background;
+  border: 1px solid alpha(@scena_dark_on_background, 0.22);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Sliding Cinema Inspector */
+.scena-inspector-panel {
+  background-color: alpha(@scena_dark_surface, 0.96);
+  color: @scena_dark_on_background;
+  border-left: 1px solid alpha(@scena_dark_on_background, 0.12);
+  padding: 12px;
+}
+
+.scena-inspector-panel label {
+  color: @scena_dark_on_background;
+}
+
+.scena-inspector-card {
+  background-color: alpha(@scena_dark_on_background, 0.05);
+  border: 1px solid alpha(@scena_dark_on_background, 0.10);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.scena-eq-slider {
+  min-height: 112px;
+}
+
+.scena-eq-label {
+  font-size: 9.5px;
+  opacity: 0.72;
+}
+
+.scena-sub-preview-stage {
+  background-image: linear-gradient(155deg, @scena_icon_indigo_top, @scena_dark_background);
+  border: 1px solid alpha(@scena_dark_on_background, 0.14);
+  border-radius: 10px;
+  min-height: 82px;
+  padding: 10px;
+}
+
+.scena-sub-box-none {
+  background-color: transparent;
+}
+
+.scena-sub-box-soft {
+  background-color: alpha(@scena_dark_background, 0.54);
+  border-radius: 8px;
+}
+
+.scena-sub-box-outline {
+  background-color: alpha(@scena_dark_background, 0.28);
+  border: 1px solid alpha(@scena_dark_background, 0.85);
+}
+
+.scena-sub-color-white { color: @scena_on_primary; }
+.scena-sub-color-yellow { color: @scena_dark_bookmark_gold; }
+.scena-sub-color-cyan { color: @scena_dark_primary; }
+.scena-sub-color-amber { color: @scena_dark_anticipation_amber; }
+
+.scena-sub-weight-normal { font-weight: 400; }
+.scena-sub-weight-medium { font-weight: 500; }
+.scena-sub-weight-bold { font-weight: 700; }
+
+/* Broadcast Video Wall hover-only chrome & status badges */
+.scena-wall-tile-clean {
+  background-color: @scena_dark_background;
+  border: 1px solid alpha(@scena_dark_on_background, 0.08);
+  border-radius: 12px;
+  color: @scena_dark_on_background;
+}
+
+.scena-wall-tile-stage {
+  background-color: @scena_dark_background;
+  border: 2px solid @scena_dark_primary;
+  border-radius: 12px;
+  color: @scena_dark_on_background;
+}
+
+.scena-wall-tile-next {
+  background-color: @scena_dark_background;
+  border: 2px solid @scena_dark_anticipation_amber;
+  border-radius: 12px;
+  color: @scena_dark_on_background;
+}
+
+.scena-badge-onstage {
+  background-color: @scena_dark_primary;
+  color: @scena_dark_on_primary;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.scena-badge-upnext {
+  background-color: @scena_dark_anticipation_amber;
+  color: @scena_dark_background;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.scena-wall-tile-overlay-top {
+  background-image: linear-gradient(to bottom, alpha(@scena_dark_background, 0.78), alpha(@scena_dark_background, 0.0));
+  padding: 8px 10px;
+}
+
+.scena-wall-tile-overlay-bottom {
+  background-image: linear-gradient(to top, alpha(@scena_dark_background, 0.88), alpha(@scena_dark_background, 0.0));
+  padding: 8px 10px;
+}
+
+.scena-wall-tile-overlay-top label,
+.scena-wall-tile-overlay-bottom label,
+.scena-wall-tile-overlay-bottom button {
+  color: @scena_dark_on_background;
+}
+
+/* Podcasts master-detail polish */
+.scena-podcast-dot {
+  color: @scena_primary;
+  font-size: 11px;
+}
+
+.scena-podcast-notes {
+  background-color: alpha(@window_fg_color, 0.04);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 4px 12px 8px 46px;
+}
+
+.scena-podcast-miniplayer {
+  background-color: @headerbar_bg_color;
+  border-top: 1px solid alpha(@borders, 0.85);
+  padding: 8px 14px;
+}
+
+/* WebChannel 2px loading bar & floating Ctrl+F bar */
+.scena-web-progress {
+  min-height: 2px;
+  margin: 0px;
+  padding: 0px;
+}
+
+.scena-web-progress trough {
+  min-height: 2px;
+  border-radius: 0px;
+  background-color: transparent;
+}
+
+.scena-web-progress progress {
+  min-height: 2px;
+  border-radius: 0px;
+  background-color: @scena_primary;
+}
+
+.scena-find-bar {
+  background-color: @headerbar_bg_color;
+  border: 1px solid @borders;
+  border-radius: 12px;
+  padding: 6px 8px;
+  box-shadow: 0 8px 20px alpha(@scena_dark_background, 0.24);
+}
+
+/* Keyboard shortcuts keycap pill */
+.scena-keycap {
+  background-color: alpha(@window_fg_color, 0.08);
+  border: 1px solid alpha(@borders, 0.9);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.scena-mini-player {
+  background-color: @scena_dark_chrome;
+  color: @scena_dark_on_background;
+}
+
+.scena-mini-player label,
+.scena-mini-player button {
+  color: @scena_dark_on_background;
+}

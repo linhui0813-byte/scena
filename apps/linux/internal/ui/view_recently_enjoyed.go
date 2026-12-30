@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -534,18 +535,57 @@ func (v *RecentlyEnjoyedView) appendCard(entry coreabi.WatchHistoryEntry, idx in
 		}
 	}
 
-	// Top-right IMDb rating badge (crisp gold pill).
+	// Top-right IMDb rating badge (crisp gold pill; also enriched asynchronously when missing).
+	rBox := gtk.NewBox(gtk.OrientationHorizontalValue, 4)
+	rBox.SetHalign(gtk.AlignEndValue)
+	rBox.SetValign(gtk.AlignStartValue)
+	rBox.SetMarginTop(SpaceSM)
+	rBox.SetMarginEnd(SpaceSM)
+	rLbl := gtk.NewLabel("")
+	rLbl.AddCssClass("scena-rating-badge")
+	rLbl.AddCssClass("numeric")
+	rLbl.SetVisible(entry.IMDbRating != nil)
 	if entry.IMDbRating != nil {
-		rBox := gtk.NewBox(gtk.OrientationHorizontalValue, 0)
-		rBox.SetHalign(gtk.AlignEndValue)
-		rBox.SetValign(gtk.AlignStartValue)
-		rBox.SetMarginTop(SpaceSM)
-		rBox.SetMarginEnd(SpaceSM)
-		rLbl := gtk.NewLabel(fmt.Sprintf("%s %.1f", state.Tr("ratings.imdbShort", "IMDb"), *entry.IMDbRating))
-		rLbl.AddCssClass("scena-rating-badge")
-		rLbl.AddCssClass("numeric")
-		rBox.Append(&rLbl.Widget)
-		overlay.AddOverlay(&rBox.Widget)
+		rLbl.SetText(fmt.Sprintf("%s %.1f", state.Tr("ratings.imdbShort", "IMDb"), *entry.IMDbRating))
+	}
+	dLbl := gtk.NewLabel("")
+	dLbl.AddCssClass("scena-douban-badge")
+	dLbl.AddCssClass("numeric")
+	dLbl.SetVisible(false)
+	rBox.Append(&rLbl.Widget)
+	rBox.Append(&dLbl.Widget)
+	overlay.AddOverlay(&rBox.Widget)
+
+	if v.app.Ratings != nil && (v.app.Ratings.EffectiveTMDBKey() != "" || v.app.Prefs.Snapshot().DoubanEnabled) && (entry.IMDbRating == nil || entry.ArtworkPathOrURL == nil || *entry.ArtworkPathOrURL == "") && entry.SourceKind != "podcast" {
+		entCopy := entry
+		rLblRef := rLbl
+		dLblRef := dLbl
+		rLblRef.Ref()
+		dLblRef.Ref()
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			res := v.app.Ratings.LookupTitle(ctx, entCopy.Title, "", "movie", nil, "", "", nil, v.app.Catalog, v.app.IsChannelVisible)
+			v.app.dispatchUI(func() {
+				defer rLblRef.Unref()
+				defer dLblRef.Unref()
+				if res.IMDbScore != nil {
+					rLblRef.SetText(fmt.Sprintf("%s %.1f", state.Tr("ratings.imdbShort", "IMDb"), *res.IMDbScore))
+					rLblRef.SetVisible(true)
+				}
+				if res.DoubanScore != nil && v.app.Prefs.Snapshot().ShowDoubanInToolbar {
+					dLblRef.SetText(fmt.Sprintf("%s %.1f", state.Tr("ratings.doubanShort", "Douban"), *res.DoubanScore))
+					dLblRef.SetVisible(true)
+				}
+				if res.PosterURL != "" && (entCopy.ArtworkPathOrURL == nil || *entCopy.ArtworkPathOrURL == "") {
+					v.covers.resolveLocal(res.PosterURL, func(fetchedPath string) {
+						v.app.dispatchUI(func() {
+							v.applyCoverInPlace(entCopy.ID, fetchedPath)
+						})
+					})
+				}
+			})
+		}()
 	}
 
 	hasProgress := entry.PositionSeconds != nil && entry.DurationSeconds != nil && *entry.DurationSeconds > 0

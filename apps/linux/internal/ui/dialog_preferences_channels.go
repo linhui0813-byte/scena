@@ -611,18 +611,7 @@ func (h *PreferencesDialogHolder) Refresh() {
 		h.wvRow.SetSubtitle(escMarkup(state.Tr("settings.widevineBlockedNote", "DRM channels offer Open in System Browser until a local CDM is configured.")))
 	}
 
-	if h.app.Kernel != nil {
-		if st, err := h.app.Kernel.GetIMDbStatus(snap.ImdbDatabasePath); err == nil && st.Exists {
-			h.imdbStatusRow.SetSubtitle(fmt.Sprintf("%d · %s", st.RowCount, snap.ImdbDatabasePath))
-		} else {
-			h.imdbStatusRow.SetSubtitle(snap.ImdbDatabasePath)
-		}
-		if h.app.RatingsCacheHandle != "" {
-			if pins, err := h.app.Kernel.ListRatingsPins(h.app.RatingsCacheHandle); err == nil {
-				h.cacheStatusRow.SetSubtitle(fmt.Sprintf("%d", len(pins)))
-			}
-		}
-	}
+	h.refreshRatingsFields(snap)
 
 	// Rebuild channel rows live so reorder/add/import/remove reflects immediately without restart.
 	h.rebuildChannelRows()

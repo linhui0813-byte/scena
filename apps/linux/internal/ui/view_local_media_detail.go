@@ -1,12 +1,15 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
 	"codeberg.org/puregotk/puregotk/v4/gdk"
+	"codeberg.org/puregotk/puregotk/v4/gio"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
@@ -31,13 +34,17 @@ type libraryDetailDialog struct {
 	genreFlow    *gtk.FlowBox
 	castBox      *gtk.Box
 	castFlow     *gtk.FlowBox
-	localRow     *adw.ActionRow
+	availGrp     *adw.PreferencesGroup
+	availFlow    *gtk.FlowBox
+	availList    []state.AvailableOnProvider
+	availAct     *gio.SimpleAction
+	onAvailOpen  func(gio.SimpleAction, uintptr)
+	reqSeq       uint64
 
 	onPlay       func(gtk.Button)
 	onFromStart  func(gtk.Button)
 	onFixMatch   func(gtk.Button)
 	onMarkToggle func(gtk.Button)
-	onOpenLocal  func(gtk.Button)
 }
 
 func (v *LocalMediaView) ShowDetails(item models.LocalMediaItem) {
@@ -76,11 +83,6 @@ func newLibraryDetailDialog(v *LocalMediaView) *libraryDetailDialog {
 		_ = d.view.app.Prefs.SetLocalWatched(d.target.Path, !cur)
 		d.view.applyFilter()
 		d.populate(d.target)
-	}
-	d.onOpenLocal = func(_ gtk.Button) {
-		t := d.target
-		d.dlg.Close()
-		d.view.playItem(t, -1)
 	}
 
 	tv := adw.NewToolbarView()
@@ -263,18 +265,40 @@ func newLibraryDetailDialog(v *LocalMediaView) *libraryDetailDialog {
 
 	availGrp := adw.NewPreferencesGroup()
 	availGrp.SetTitle(state.Tr("availability.sectionTitle", "Available On"))
-	availGrp.SetDescription(state.Tr("availability.emptyNoTMDbKey", "Add a free TMDb API key in Settings to check streaming availability."))
-	localRow := adw.NewActionRow()
-	localRow.SetTitle(state.Tr("availability.localMedia", "Local Media"))
-	ic := gtk.NewImageFromIconName("folder-videos-symbolic")
-	localRow.AddPrefix(&ic.Widget)
-	lpBtn := gtk.NewButtonWithLabel(state.Tr("availability.offerLocal", "Play"))
-	lpBtn.AddCssClass("suggested-action")
-	lpBtn.SetValign(gtk.AlignCenterValue)
-	lpBtn.ConnectClicked(&d.onOpenLocal)
-	localRow.AddSuffix(&lpBtn.Widget)
-	d.localRow = localRow
-	availGrp.Add(&localRow.Widget)
+	availGrp.SetDescription(state.Tr("availability.emptyNoTMDbKey", "Add a free TMDb API key in Preferences → Ratings to check streaming availability."))
+	availFlow := gtk.NewFlowBox()
+	availFlow.SetSelectionMode(gtk.SelectionNoneValue)
+	availFlow.SetColumnSpacing(SpaceXS)
+	availFlow.SetRowSpacing(SpaceXS)
+	availFlow.SetMarginTop(SpaceXS)
+	availGrp.Add(&availFlow.Widget)
+	d.availGrp = availGrp
+	d.availFlow = availFlow
+	d.availAct, d.onAvailOpen = registerProviderActionGroup(
+		&details.Widget,
+		func() []state.AvailableOnProvider { return d.availList },
+		func(p state.AvailableOnProvider) {
+			if p.Offer == "local" {
+				t := d.target
+				d.dlg.Close()
+				d.view.playItem(t, -1)
+				return
+			}
+			if p.OpensInScena && p.ChannelSlug != "" {
+				d.dlg.Close()
+				d.view.mw.OpenChannelAtURL(p.ChannelSlug, p.URL)
+				return
+			}
+			if p.URL != "" {
+				launcher := gtk.NewUriLauncher(p.URL)
+				cb, token := registerAsyncCallback(func(resPtr uintptr) {
+					_, _ = launcher.LaunchFinish(wrapAsyncResult(resPtr))
+				})
+				launcher.Launch(&d.view.mw.Win.Window, nil, cb, token)
+			}
+		},
+	)
+	d.availAct.ConnectActivate(&d.onAvailOpen)
 	details.Append(&availGrp.Widget)
 
 	body.Append(&details.Widget)
@@ -364,5 +388,45 @@ func (d *libraryDetailDialog) populate(item models.LocalMediaItem) {
 		d.castFlow.Insert(&cl.Widget, -1)
 	}
 
-	d.localRow.SetSubtitle(item.Path)
+	d.availList = state.BuildAvailableOnProviders(item.Path, nil, nil, d.view.app.Catalog, d.view.app.IsChannelVisible)
+	buildAvailableOnChips(d.availFlow, d.availList)
+	d.reqSeq++
+	seq := d.reqSeq
+	if d.view.app.Ratings != nil {
+		d.availGrp.SetDescription("Checking streaming availability…")
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			defer cancel()
+			res := d.view.app.Ratings.LookupTitle(ctx, item.Title, "", item.Kind, item.Year, item.IMDbID, item.Path, nil, d.view.app.Catalog, d.view.app.IsChannelVisible)
+			d.view.app.dispatchUI(func() {
+				if d.reqSeq != seq {
+					return
+				}
+				if res.IMDbScore != nil {
+					d.imdbBadge.SetText(fmt.Sprintf("%s %.1f", state.Tr("ratings.imdbShort", "IMDb"), *res.IMDbScore))
+					d.imdbBadge.SetTooltipText(formatVotesTooltip("IMDb", res.IMDbScore, res.IMDbVotes, ""))
+					d.imdbBadge.SetVisible(true)
+					d.ratingRow.SetVisible(true)
+				}
+				if res.DoubanScore != nil {
+					d.doubanBadge.SetText(fmt.Sprintf("%s %.1f", state.Tr("ratings.doubanShort", "Douban"), *res.DoubanScore))
+					d.doubanBadge.SetVisible(true)
+					d.ratingRow.SetVisible(true)
+				}
+				if res.Overview != "" && strings.TrimSpace(item.Plot) == "" {
+					d.plotLbl.SetText(res.Overview)
+					d.plotLbl.RemoveCssClass("dim-label")
+				}
+				d.availList = res.Providers
+				buildAvailableOnChips(d.availFlow, d.availList)
+				if res.Attribution != "" {
+					d.availGrp.SetDescription(res.Attribution + " · " + res.Region)
+				} else if d.view.app.Ratings.EffectiveTMDBKey() == "" {
+					d.availGrp.SetDescription(state.Tr("availability.emptyNoTMDbKey", "Add a free TMDb API key in Preferences → Ratings to check streaming availability."))
+				} else {
+					d.availGrp.SetDescription(state.Tr("availability.emptyNoneFound", "No streaming providers found for this region."))
+				}
+			})
+		}()
+	}
 }

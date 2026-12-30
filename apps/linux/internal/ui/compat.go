@@ -2,9 +2,11 @@ package ui
 
 import (
 	"sync"
+	"unsafe"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
 	"codeberg.org/puregotk/puregotk/v4/gio"
+	"codeberg.org/puregotk/puregotk/v4/glib"
 	"codeberg.org/puregotk/puregotk/v4/gobject"
 )
 
@@ -45,6 +47,26 @@ func (s *notifySlot) watchUint(obj *gobject.Object, get func() uint32, onChange 
 		}
 	}
 	obj.ConnectNotify(&s.cb)
+}
+
+func (s *notifySlot) watchString(obj *gobject.Object, get func() string, onChange func(string)) {
+	last := get()
+	s.cb = func(_ gobject.Object, _ uintptr) {
+		cur := get()
+		if cur != last {
+			last = cur
+			onChange(cur)
+		}
+	}
+	obj.ConnectNotify(&s.cb)
+}
+
+func variantInt32FromPtr(paramPtr uintptr) (int, bool) {
+	if paramPtr == 0 {
+		return 0, false
+	}
+	v := (*glib.Variant)(unsafe.Pointer(paramPtr)) // nolint:unsafeptr // GIO-owned GVariant* passed for signal callback duration.
+	return int(v.GetInt32()), true
 }
 
 // asyncCallbackRegistry multiplexes ALL gio.AsyncReadyCallback invocations across the entire app

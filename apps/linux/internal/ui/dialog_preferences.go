@@ -63,11 +63,19 @@ type PreferencesDialogHolder struct {
 	channelRowCache  map[string]*channelPrefRow
 	channelRows      []*channelPrefRow
 	chanCfgDlg       *channelConfigDialog
-	wallLayoutRow    *adw.ComboRow
-	heatDirectorRow  *adw.SwitchRow
-	doubanRow        *adw.SwitchRow
-	imdbStatusRow    *adw.ActionRow
-	cacheStatusRow   *adw.ActionRow
+	wallLayoutRow      *adw.ComboRow
+	heatDirectorRow    *adw.SwitchRow
+	doubanRow          *adw.SwitchRow
+	showDoubanBarRow   *adw.SwitchRow
+	imdbAutoRow        *adw.SwitchRow
+	tmdbKeyRow         *adw.PasswordEntryRow
+	tmdbLangRow        *adw.ComboRow
+	tmdbRegionRow      *adw.ComboRow
+	doubanEndpointRow  *adw.EntryRow
+	doubanTokenRow     *adw.PasswordEntryRow
+	doubanBreakerRow   *adw.ActionRow
+	imdbStatusRow      *adw.ActionRow
+	cacheStatusRow     *adw.ActionRow
 
 	addChanDlg     *adw.AlertDialog
 	addChanNameEnt *gtk.Entry
@@ -86,9 +94,19 @@ type PreferencesDialogHolder struct {
 	clearSecExitNotify  notifySlot
 	preferDarkWebNotify notifySlot
 	wallLayoutNotify    notifySlot
-	heatDirectorNotify notifySlot
-	doubanNotify       notifySlot
-	onAddFolder        func(gtk.Button)
+	heatDirectorNotify  notifySlot
+	doubanNotify        notifySlot
+	showDoubanNotify    notifySlot
+	imdbAutoNotify      notifySlot
+	tmdbLangNotify      notifySlot
+	tmdbRegionNotify    notifySlot
+	tmdbKeyNotify       notifySlot
+	doubanEPNotify      notifySlot
+	doubanTokNotify     notifySlot
+	onTMDBKeyApply      func(adw.EntryRow)
+	onDownloadIMDb      func(gtk.Button)
+	onResetBreaker      func(gtk.Button)
+	onAddFolder         func(gtk.Button)
 	onChooseWV         func(gtk.Button)
 	onResetShared      func(gtk.Button)
 	onAddChannel       func(gtk.Button)
@@ -709,89 +727,6 @@ func (h *PreferencesDialogHolder) buildVideoWallPage(dlg *adw.PreferencesDialog)
 		h.mw.VideoWall.SetHeatDirector(on)
 	})
 	grp.Add(&heatRow.Widget)
-	page.Add(grp)
-	dlg.Add(page)
-}
-
-func (h *PreferencesDialogHolder) buildRatingsPage(dlg *adw.PreferencesDialog) {
-	page := adw.NewPreferencesPage()
-	page.SetTitle(state.Tr("settings.tab.ratings", "Ratings"))
-	page.SetIconName("starred-symbolic")
-	h.pagesByName["ratings"] = page
-
-	grp := adw.NewPreferencesGroup()
-	grp.SetTitle(escMarkup(state.Tr("ratings.sectionTitle", "Ratings & Availability")))
-
-	// Opt-in Douban lookup (ENABLED — no longer hardcoded disabled!).
-	doubanRow := adw.NewSwitchRow()
-	doubanRow.SetTitle(state.Tr("settings.doubanRatingsEnabled", "Enable Douban Ratings Lookup"))
-	doubanRow.SetSubtitle("Opt-in external ratings enrichment (cached locally via Rust SQLite cache; off by default).")
-	setA11yLabel(doubanRow, state.Tr("settings.doubanRatingsEnabled", "Enable Douban Ratings Lookup"))
-	h.doubanRow = doubanRow
-	h.doubanNotify.watchBool(&doubanRow.Object, doubanRow.GetActive, func(on bool) {
-		if h.suppressEvents {
-			return
-		}
-		if err := h.app.Prefs.Update(func(p *models.Preferences) { p.DoubanEnabled = on }); err != nil {
-			h.mw.ShowToast("Failed to save Douban setting: " + err.Error())
-		}
-	})
-	grp.Add(&doubanRow.Widget)
-
-	imdbRow := adw.NewActionRow()
-	imdbRow.SetTitle(state.Tr("ratings.imdbShort", "IMDb"))
-	impBtn := gtk.NewButtonWithLabel(state.Tr("settings.imdbImportTsvGz", "Import title.ratings.tsv.gz…"))
-	impBtn.AddCssClass("suggested-action")
-	impBtn.SetValign(gtk.AlignCenterValue)
-	setA11yLabel(impBtn, state.Tr("settings.imdbImportGzip", "Import IMDb Gzip…"))
-	h.onImportIMDb = func(_ gtk.Button) { h.promptImportIMDbGzip() }
-	impBtn.ConnectClicked(&h.onImportIMDb)
-	imdbRow.AddSuffix(&impBtn.Widget)
-	h.imdbStatusRow = imdbRow
-	grp.Add(&imdbRow.Widget)
-
-	cacheRow := adw.NewActionRow()
-	cacheRow.SetTitle(escMarkup(state.Tr("settings.tmdbPurgeCache", "Ratings Cache")))
-	cacheBtns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	cacheBtns.SetValign(gtk.AlignCenterValue)
-	expBtn := gtk.NewButtonWithLabel(state.Tr("settings.cacheClearExpired", "Clear Expired"))
-	setA11yLabel(expBtn, "Clear expired ratings cache entries")
-	h.onClearExpired = func(_ gtk.Button) {
-		if h.app.Kernel == nil || h.app.RatingsCacheHandle == "" {
-			h.mw.ShowToast("Ratings cache unavailable")
-			return
-		}
-		res, err := h.app.Kernel.ClearExpiredRatingsCache(h.app.RatingsCacheHandle)
-		if err != nil {
-			h.mw.ShowToast("Clear expired failed: " + err.Error())
-			return
-		}
-		h.mw.ShowToast(fmt.Sprintf("Cleared expired (idMap=%d, douban=%d, tmdb=%d)", res.Deleted.IDMap, res.Deleted.DoubanCache, res.Deleted.TMDBCache))
-		h.Refresh()
-	}
-	expBtn.ConnectClicked(&h.onClearExpired)
-
-	clrBtn := gtk.NewButtonWithLabel(state.Tr("settings.tmdbPurgeCache", "Purge Cache"))
-	clrBtn.AddCssClass("destructive-action")
-	setA11yLabel(clrBtn, state.Tr("settings.tmdbPurgeCache", "Purge ratings cache preserving pins"))
-	h.onClearCache = func(_ gtk.Button) {
-		if h.app.Kernel == nil || h.app.RatingsCacheHandle == "" {
-			return
-		}
-		if err := h.app.Kernel.ClearRatingsCachePreservingPins(h.app.RatingsCacheHandle); err != nil {
-			h.mw.ShowToast("Purge cache failed: " + err.Error())
-			return
-		}
-		h.mw.ShowToast(state.Tr("settings.tmdbCachePurged", "Metadata cache cleared (manual pins preserved)."))
-		h.Refresh()
-	}
-	clrBtn.ConnectClicked(&h.onClearCache)
-
-	cacheBtns.Append(&expBtn.Widget)
-	cacheBtns.Append(&clrBtn.Widget)
-	cacheRow.AddSuffix(&cacheBtns.Widget)
-	h.cacheStatusRow = cacheRow
-	grp.Add(&cacheRow.Widget)
 	page.Add(grp)
 	dlg.Add(page)
 }
