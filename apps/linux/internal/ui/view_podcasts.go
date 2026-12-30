@@ -10,10 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
-	"codeberg.org/puregotk/puregotk/v4/gdk"
+	"codeberg.org/puregotk/puregotk/v4/gio"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"codeberg.org/puregotk/puregotk/v4/pango"
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
@@ -29,112 +30,137 @@ type itunesSearchResult struct {
 }
 
 type PodcastsView struct {
-	Root         *gtk.Box
-	app          *AppController
-	mw           *MainWindow
-	banner       *adw.Banner
-	listBox      *gtk.ListBox
-	episodeList  *gtk.ListBox
-	searchList   *gtk.ListBox
-	statusStack  *gtk.Stack
-	epShowTitle  *gtk.Label
-	epShowSub    *gtk.Label
-	speedDrop    *gtk.DropDown
-	voiceBtn     *gtk.ToggleButton
-	covers       *coverCache
-	shows        []coreabi.PodcastShow
-	searchHits   []itunesSearchResult
-	activeShow   *coreabi.PodcastShow
-	subscribeDlg *adw.AlertDialog
-	subscribeEnt *gtk.Entry
-	searchDlg    *adw.AlertDialog
-	searchEnt    *gtk.Entry
-	notesDlg     *adw.AlertDialog
-	suppressSpd  bool
+	Root              *gtk.Box
+	app               *AppController
+	mw                *MainWindow
+	banner            *adw.Banner
+	listBox           *gtk.ListBox
+	episodeList       *gtk.ListBox
+	searchList        *gtk.ListBox
+	statusStack       *gtk.Stack
+	detailStack       *gtk.Stack
+	epHeroArt         *gtk.Image
+	epShowTitle       *gtk.Label
+	epShowSub         *gtk.Label
+	epShowDesc        *gtk.Label
+	epFilterBtns      [3]*gtk.ToggleButton
+	epFilter          string
+	epQuery           string
+	expandedNotesID   string
+	speedDrop         *gtk.DropDown
+	voiceBtn          *gtk.ToggleButton
+	epCtxPop          *gtk.PopoverMenu
+	covers            *coverCache
+	shows             []coreabi.PodcastShow
+	filteredEpisodes  []coreabi.PodcastEpisode
+	searchHits        []itunesSearchResult
+	activeShow        *coreabi.PodcastShow
+	activeEp          *coreabi.PodcastEpisode
+	activeEpShowTitle string
+	subscribeDlg      *adw.AlertDialog
+	subscribeEnt      *gtk.Entry
+	searchDlg         *adw.AlertDialog
+	searchEnt         *gtk.Entry
+	miniBar           *gtk.Box
+	miniArtPic        *gtk.Image
+	miniTitleLbl      *gtk.Label
+	miniShowLbl       *gtk.Label
+	miniPlayBtn       *gtk.Button
+	suppressSpd       bool
 
-	speedNotify     notifySlot
-	onSubscribeURL  func(gtk.Button)
-	onSubscribeResp func(adw.AlertDialog, string)
-	onSearchDir     func(gtk.Button)
-	onSearchResp    func(adw.AlertDialog, string)
-	onSearchHit     func(gtk.ListBox, uintptr)
-	onRefreshAll    func(gtk.Button)
-	onImportRSS     func(gtk.Button)
-	onImportOP      func(gtk.Button)
-	onExportOP      func(gtk.Button)
-	onBackShows     func(gtk.Button)
-	onRefreshShow   func(gtk.Button)
-	onDownloadEp    func(gtk.Button)
-	onShowNotes     func(gtk.Button)
-	onVoiceToggle   func(gtk.ToggleButton)
-	onUnsubscribe   func(gtk.Button)
-	onRowActivated  func(gtk.ListBox, uintptr)
-	onEpActivated   func(gtk.ListBox, uintptr)
+	dlMu       sync.Mutex
+	dlProgress map[string]float64
+
+	speedNotify      notifySlot
+	onSubscribeURL   func(gtk.Button)
+	onSubscribeResp  func(adw.AlertDialog, string)
+	onSearchDir      func(gtk.Button)
+	onSearchResp     func(adw.AlertDialog, string)
+	onSearchHit      func(gtk.ListBox, uintptr)
+	onRefreshAll     func(gtk.Button)
+	onImportRSS      func(gtk.Button)
+	onImportOP       func(gtk.Button)
+	onExportOP       func(gtk.Button)
+	onRefreshShow    func(gtk.Button)
+	onVoiceToggle    func(gtk.ToggleButton)
+	onUnsubscribe    func(gtk.Button)
+	onRowActivated   func(gtk.ListBox, uintptr)
+	onEpActivated    func(gtk.ListBox, uintptr)
+	onEpRightClick   func(gtk.GestureClick, int32, float64, float64)
+	onFilterAll      func(gtk.ToggleButton)
+	onFilterUnplay   func(gtk.ToggleButton)
+	onFilterDL       func(gtk.ToggleButton)
+	onEpSearch       func(gtk.SearchEntry)
+	onEpPlay         func(gio.SimpleAction, uintptr)
+	onEpDownload     func(gio.SimpleAction, uintptr)
+	onEpDelete       func(gio.SimpleAction, uintptr)
+	onEpNotes        func(gio.SimpleAction, uintptr)
+	onEpTogglePlayed func(gio.SimpleAction, uintptr)
+	onEpCopyLink     func(gio.SimpleAction, uintptr)
+	onMiniBack       func(gtk.Button)
+	onMiniPlay       func(gtk.Button)
+	onMiniFwd        func(gtk.Button)
+	onMiniCinema     func(gtk.Button)
 }
 
 func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
-	v := &PodcastsView{app: app, mw: mw, covers: newCoverCache()}
+	v := &PodcastsView{
+		app:        app,
+		mw:         mw,
+		covers:     newCoverCache(),
+		epFilter:   "all",
+		dlProgress: map[string]float64{},
+	}
 
 	root := gtk.NewBox(gtk.OrientationVerticalValue, 0)
 	v.Root = root
+	v.setupEpisodeActions()
 
 	banner := adw.NewBanner("")
 	banner.SetRevealed(false)
 	v.banner = banner
 	root.Append(&banner.Widget)
 
+	// Top action strip.
 	barScroll := gtk.NewScrolledWindow()
 	barScroll.SetPolicy(gtk.PolicyAutomaticValue, gtk.PolicyNeverValue)
 	barScroll.SetPropagateNaturalWidth(false)
 	bar := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 	bar.AddCssClass("scena-toolbar-strip")
-	hdr := gtk.NewLabel(state.Tr("nav.podcasts", "Podcasts"))
-	hdr.AddCssClass("heading")
-	hdr.SetEllipsize(pango.EllipsizeEndValue)
-	hdr.SetHexpand(true)
-	hdr.SetXalign(0)
-	hdr.SetVisible(false) // Title already shown in AdwHeaderBar above.
-	bar.Append(&hdr.Widget)
 
 	searchBtn := gtk.NewButtonFromIconName("system-search-symbolic")
 	searchBtn.SetTooltipText(state.Tr("podcasts.search", "Search iTunes Podcast Directory"))
-	setA11yLabel(searchBtn, state.Tr("podcasts.search", "Search podcasts"))
 	v.onSearchDir = func(_ gtk.Button) { v.PromptSearchDirectory() }
 	searchBtn.ConnectClicked(&v.onSearchDir)
 	bar.Append(&searchBtn.Widget)
 
 	refreshBtn := gtk.NewButtonFromIconName("view-refresh-symbolic")
 	refreshBtn.SetTooltipText(state.Tr("podcasts.refreshAllFeeds", "Refresh all HTTPS podcast feeds"))
-	setA11yLabel(refreshBtn, state.Tr("podcasts.refreshAllFeeds", "Refresh all podcast feeds"))
 	v.onRefreshAll = func(_ gtk.Button) { v.RefreshRemoteAll() }
 	refreshBtn.ConnectClicked(&v.onRefreshAll)
 	bar.Append(&refreshBtn.Widget)
 
+	sp := gtk.NewBox(gtk.OrientationHorizontalValue, 0)
+	sp.SetHexpand(true)
+	bar.Append(&sp.Widget)
+
 	subURLBtn := gtk.NewButtonWithLabel(state.Tr("podcasts.addFeed", "URL…"))
-	subURLBtn.SetTooltipText(state.Tr("podcasts.addFeedTitle", "Subscribe to HTTPS RSS/Atom feed URL"))
 	subURLBtn.AddCssClass("suggested-action")
-	setA11yLabel(subURLBtn, state.Tr("podcasts.addFeedTitle", "Subscribe URL"))
 	v.onSubscribeURL = func(_ gtk.Button) { v.PromptSubscribeURL() }
 	subURLBtn.ConnectClicked(&v.onSubscribeURL)
 	bar.Append(&subURLBtn.Widget)
 
 	opmlBtn := gtk.NewButtonWithLabel(state.Tr("podcasts.importShort", "OPML…"))
-	opmlBtn.SetTooltipText(state.Tr("podcasts.importOPML", "Import OPML subscription file"))
-	setA11yLabel(opmlBtn, state.Tr("podcasts.importOPML", "Import OPML"))
 	v.onImportOP = func(_ gtk.Button) { v.PromptImportOPML() }
 	opmlBtn.ConnectClicked(&v.onImportOP)
 	bar.Append(&opmlBtn.Widget)
 
 	expBtn := gtk.NewButtonWithLabel(state.Tr("podcasts.exportShort", "Export…"))
-	expBtn.SetTooltipText(state.Tr("podcasts.exportOPML", "Export OPML subscriptions"))
-	setA11yLabel(expBtn, state.Tr("podcasts.exportOPML", "Export OPML"))
 	v.onExportOP = func(_ gtk.Button) { v.PromptExportOPML() }
 	expBtn.ConnectClicked(&v.onExportOP)
 	bar.Append(&expBtn.Widget)
 
 	rssBtn := gtk.NewButtonWithLabel("RSS…")
-	rssBtn.SetTooltipText(state.Tr("podcasts.importRSSXML", "Import local RSS/Atom XML file"))
-	setA11yLabel(rssBtn, state.Tr("podcasts.importRSSXML", "Import RSS XML"))
 	v.onImportRSS = func(_ gtk.Button) { v.PromptImportRSS() }
 	rssBtn.ConnectClicked(&v.onImportRSS)
 	bar.Append(&rssBtn.Widget)
@@ -145,23 +171,19 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 	stack.SetVexpand(true)
 	v.statusStack = stack
 
-	// Page 1: Subscribed shows list.
-	scroller := gtk.NewScrolledWindow()
-	scroller.SetVexpand(true)
-	clamp := adw.NewClamp()
-	clamp.SetMaximumSize(960)
-	clamp.SetMarginTop(SpaceLG)
-	clamp.SetMarginBottom(SpaceXL)
-	clamp.SetMarginStart(SpaceLG)
-	clamp.SetMarginEnd(SpaceLG)
+	// Page 1: Persistent 2-column Master-Detail split (Shows | Episodes).
+	paned := gtk.NewPaned(gtk.OrientationHorizontalValue)
+	paned.SetPosition(320)
+	paned.SetVexpand(true)
+	paned.SetHexpand(true)
 
-	list := gtk.NewListBox()
-	list.AddCssClass("boxed-list")
-	list.SetSelectionMode(gtk.SelectionNoneValue)
-	list.SetActivateOnSingleClick(true)
-	list.SetValign(gtk.AlignStartValue)
-	v.listBox = list
-
+	showScroll := gtk.NewScrolledWindow()
+	showScroll.SetPolicy(gtk.PolicyNeverValue, gtk.PolicyAutomaticValue)
+	showScroll.SetSizeRequest(220, -1)
+	showList := gtk.NewListBox()
+	showList.AddCssClass("navigation-sidebar")
+	showList.SetSelectionMode(gtk.SelectionSingleValue)
+	v.listBox = showList
 	v.onRowActivated = func(_ gtk.ListBox, rowPtr uintptr) {
 		if rowPtr == 0 {
 			return
@@ -171,56 +193,63 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 			return
 		}
 		idx := int(row.GetIndex())
-		if idx < 0 || idx >= len(v.shows) {
-			return
+		if idx >= 0 && idx < len(v.shows) {
+			v.selectShow(v.shows[idx])
 		}
-		v.openShowEpisodes(v.shows[idx])
 	}
-	list.ConnectRowActivated(&v.onRowActivated)
-	clamp.SetChild(&list.Widget)
-	scroller.SetChild(&clamp.Widget)
+	showList.ConnectRowActivated(&v.onRowActivated)
+	showScroll.SetChild(&showList.Widget)
+	paned.SetStartChild(&showScroll.Widget)
 
-	// Page 2: Episode picker with per-show speed, Voice Clarity EQ, download, show notes.
+	detailStack := gtk.NewStack()
+	detailStack.SetVexpand(true)
+	detailStack.SetHexpand(true)
+	v.detailStack = detailStack
+
 	epScroll := gtk.NewScrolledWindow()
 	epScroll.SetVexpand(true)
-	epClamp := adw.NewClamp()
-	epClamp.SetMaximumSize(960)
-	epClamp.SetMarginTop(SpaceLG)
-	epClamp.SetMarginBottom(SpaceXL)
-	epClamp.SetMarginStart(SpaceLG)
-	epClamp.SetMarginEnd(SpaceLG)
-
 	epBox := gtk.NewBox(gtk.OrientationVerticalValue, SpaceMD)
-	epHead := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
-	backBtn := gtk.NewButtonFromIconName("go-previous-symbolic")
-	backBtn.SetTooltipText(state.Tr("podcasts.backToShows", "Back to subscribed shows"))
-	setA11yLabel(backBtn, state.Tr("podcasts.backToShows", "Back to shows"))
-	v.onBackShows = func(_ gtk.Button) {
-		v.activeShow = nil
-		v.Refresh()
-	}
-	backBtn.ConnectClicked(&v.onBackShows)
-	epHead.Append(&backBtn.Widget)
+	epBox.SetMarginTop(SpaceMD)
+	epBox.SetMarginBottom(SpaceLG)
+	epBox.SetMarginStart(SpaceMD)
+	epBox.SetMarginEnd(SpaceMD)
 
-	epMeta := gtk.NewBox(gtk.OrientationVerticalValue, 2)
-	epMeta.SetHexpand(true)
+	// Show Hero header with exact 88x88 artwork, title, per-show speed, and Voice Clarity EQ.
+	hero := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceMD)
+	heroArt := gtk.NewImage()
+	heroArt.SetPixelSize(88)
+	heroArt.SetValign(gtk.AlignStartValue)
+	heroArt.AddCssClass("scena-cover-image")
+	heroArt.SetVisible(false)
+	v.epHeroArt = heroArt
+	hero.Append(&heroArt.Widget)
+
+	heroMeta := gtk.NewBox(gtk.OrientationVerticalValue, 4)
+	heroMeta.SetHexpand(true)
 	epTitle := gtk.NewLabel("")
-	epTitle.AddCssClass("title-3")
+	epTitle.AddCssClass("title-2")
 	epTitle.SetXalign(0)
+	epTitle.SetWrap(true)
 	epSub := gtk.NewLabel("")
 	epSub.AddCssClass("caption")
 	epSub.AddCssClass("dim-label")
 	epSub.SetXalign(0)
+	epDesc := gtk.NewLabel("")
+	epDesc.AddCssClass("caption")
+	epDesc.SetXalign(0)
+	epDesc.SetWrap(true)
+	epDesc.SetLines(2)
+	epDesc.SetEllipsize(pango.EllipsizeEndValue)
 	v.epShowTitle = epTitle
 	v.epShowSub = epSub
-	epMeta.Append(&epTitle.Widget)
-	epMeta.Append(&epSub.Widget)
-	epHead.Append(&epMeta.Widget)
+	v.epShowDesc = epDesc
+	heroMeta.Append(&epTitle.Widget)
+	heroMeta.Append(&epSub.Widget)
+	heroMeta.Append(&epDesc.Widget)
 
+	heroCtrl := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 	speedVals := []float64{1.0, 1.25, 1.5, 1.75, 2.0}
 	speedDrop := gtk.NewDropDown(gtk.NewStringList([]string{"1.0x", "1.25x", "1.5x", "1.75x", "2.0x"}), nil)
-	speedDrop.SetTooltipText(state.Tr("podcasts.perShowSpeed", "Show Playback Speed"))
-	setA11yLabel(speedDrop, state.Tr("podcasts.perShowSpeed", "Show Playback Speed"))
 	v.speedDrop = speedDrop
 	v.speedNotify.watchUint(&speedDrop.Object, speedDrop.GetSelected, func(sel uint32) {
 		if v.suppressSpd || v.activeShow == nil || int(sel) >= len(speedVals) {
@@ -236,13 +265,11 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 		})
 		v.mw.Cinema.SetSpeed(sp)
 	})
-	epHead.Append(&speedDrop.Widget)
+	heroCtrl.Append(&speedDrop.Widget)
 
 	voiceBtn := gtk.NewToggleButton()
-	voiceBtn.SetLabel(state.Tr("podcasts.voiceClarity", "Voice EQ"))
-	voiceBtn.SetTooltipText(state.Tr("podcasts.voiceClarity", "Voice Clarity EQ"))
+	voiceBtn.SetLabel("Voice EQ")
 	voiceBtn.SetActive(app.Prefs.Snapshot().PodcastVoiceClarity)
-	setA11yLabel(voiceBtn, state.Tr("podcasts.voiceClarity", "Voice Clarity EQ"))
 	v.voiceBtn = voiceBtn
 	v.onVoiceToggle = func(b gtk.ToggleButton) {
 		on := b.GetActive()
@@ -256,102 +283,64 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 		v.mw.Cinema.ApplyAudioDSP()
 	}
 	voiceBtn.ConnectToggled(&v.onVoiceToggle)
-	epHead.Append(&voiceBtn.Widget)
+	heroCtrl.Append(&voiceBtn.Widget)
 
-	dlBtn := gtk.NewButtonFromIconName("folder-download-symbolic")
-	dlBtn.SetTooltipText(state.Tr("podcasts.downloadEpisode", "Download latest episode offline"))
-	setA11yLabel(dlBtn, state.Tr("podcasts.downloadEpisode", "Download episode"))
-	v.onDownloadEp = func(_ gtk.Button) {
-		if v.activeShow != nil && len(v.activeShow.Episodes) > 0 {
-			v.downloadEpisodeOffline(v.activeShow.Episodes[0])
-		}
-	}
-	dlBtn.ConnectClicked(&v.onDownloadEp)
-	epHead.Append(&dlBtn.Widget)
-
-	notesBtn := gtk.NewButtonFromIconName("dialog-information-symbolic")
-	notesBtn.SetTooltipText(state.Tr("podcasts.showNotes", "Show notes"))
-	setA11yLabel(notesBtn, state.Tr("podcasts.showNotes", "Show notes"))
-	v.onShowNotes = func(_ gtk.Button) {
-		if v.activeShow != nil && len(v.activeShow.Episodes) > 0 {
-			v.displayShowNotes(v.activeShow.Episodes[0])
-		}
-	}
-	notesBtn.ConnectClicked(&v.onShowNotes)
-	epHead.Append(&notesBtn.Widget)
-
-	rfShowBtn := gtk.NewButtonWithLabel(state.Tr("podcasts.refreshFeed", "Refresh"))
-	v.onRefreshShow = func(_ gtk.Button) {
-		if v.activeShow == nil {
-			return
-		}
-		target := *v.activeShow
-		if !strings.HasPrefix(strings.ToLower(target.FeedURL), "https://") || strings.Contains(target.FeedURL, "local.invalid/") {
-			v.mw.ShowToast("Local XML feeds cannot be refreshed over HTTPS.")
-			return
-		}
-		v.mw.ShowToast("Refreshing " + target.Title + "…")
-		go func() {
-			updated, err := v.app.Podcasts.RefreshShowHTTPS(target.FeedURL)
-			v.app.dispatchUI(func() {
-				if err != nil {
-					if !strings.Contains(err.Error(), "no longer subscribed") {
-						v.mw.ShowToast("Refresh failed: " + err.Error())
-					}
-					return
-				}
-				v.shows = v.app.Podcasts.Shows()
-				if v.activeShow != nil && v.activeShow.ID == target.ID {
-					v.openShowEpisodes(updated)
-				} else {
-					v.Refresh()
-				}
-				v.mw.ShowToast("Updated " + updated.Title)
-			})
-		}()
-	}
+	rfShowBtn := gtk.NewButtonFromIconName("view-refresh-symbolic")
+	rfShowBtn.SetTooltipText("Refresh Feed")
+	v.onRefreshShow = func(_ gtk.Button) { v.refreshActiveShow() }
 	rfShowBtn.ConnectClicked(&v.onRefreshShow)
-	epHead.Append(&rfShowBtn.Widget)
+	heroCtrl.Append(&rfShowBtn.Widget)
 
-	unsubBtn := gtk.NewButtonWithLabel(state.Tr("podcasts.unsubscribe", "Unsubscribe"))
+	unsubBtn := gtk.NewButtonFromIconName("user-trash-symbolic")
 	unsubBtn.AddCssClass("destructive-action")
-	v.onUnsubscribe = func(_ gtk.Button) {
-		if v.activeShow == nil {
-			return
-		}
-		show := *v.activeShow
-		v.mw.ConfirmDestructive(
-			state.Tr("podcasts.unsubscribe", "Unsubscribe")+" — "+show.Title,
-			show.FeedURL,
-			state.Tr("podcasts.unsubscribe", "Unsubscribe"),
-			func() {
-				removed, err := v.app.Podcasts.RemoveShowByIDOrFeed(show.ID, show.FeedURL)
-				if err != nil {
-					v.mw.ShowToast("Unsubscribe failed: " + err.Error())
-					return
-				}
-				v.activeShow = nil
-				v.Refresh()
-				if !removed {
-					v.mw.ShowToast(show.Title + " was already removed")
-					return
-				}
-				v.mw.ShowToast("Unsubscribed from " + show.Title)
-			},
-		)
-	}
+	unsubBtn.SetTooltipText("Unsubscribe")
+	v.onUnsubscribe = func(_ gtk.Button) { v.confirmUnsubscribeActive() }
 	unsubBtn.ConnectClicked(&v.onUnsubscribe)
-	epHead.Append(&unsubBtn.Widget)
-	epBox.Append(&epHead.Widget)
+	heroCtrl.Append(&unsubBtn.Widget)
+	heroMeta.Append(&heroCtrl.Widget)
+	hero.Append(&heroMeta.Widget)
+	epBox.Append(&hero.Widget)
+
+	// Filter bar: All / Unplayed / Downloaded + search.
+	filtRow := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	labels := []string{"All", "Unplayed", "Downloaded"}
+	for i := 0; i < 3; i++ {
+		tb := gtk.NewToggleButton()
+		tb.SetLabel(labels[i])
+		if i == 0 {
+			tb.SetActive(true)
+		}
+		v.epFilterBtns[i] = tb
+		filtRow.Append(&tb.Widget)
+	}
+	v.onFilterAll = func(b gtk.ToggleButton) { if b.GetActive() { v.setEpisodeFilter("all", 0) } }
+	v.onFilterUnplay = func(b gtk.ToggleButton) { if b.GetActive() { v.setEpisodeFilter("unplayed", 1) } }
+	v.onFilterDL = func(b gtk.ToggleButton) { if b.GetActive() { v.setEpisodeFilter("downloaded", 2) } }
+	v.epFilterBtns[0].ConnectToggled(&v.onFilterAll)
+	v.epFilterBtns[1].ConnectToggled(&v.onFilterUnplay)
+	v.epFilterBtns[2].ConnectToggled(&v.onFilterDL)
+
+	fSpacer := gtk.NewBox(gtk.OrientationHorizontalValue, 0)
+	fSpacer.SetHexpand(true)
+	filtRow.Append(&fSpacer.Widget)
+
+	epSearch := gtk.NewSearchEntry()
+	epSearch.SetPlaceholderText("Filter episodes…")
+	v.onEpSearch = func(e gtk.SearchEntry) {
+		v.epQuery = strings.ToLower(strings.TrimSpace(e.GetText()))
+		v.rebuildEpisodeRows()
+	}
+	epSearch.ConnectSearchChanged(&v.onEpSearch)
+	filtRow.Append(&epSearch.Widget)
+	epBox.Append(&filtRow.Widget)
 
 	epList := gtk.NewListBox()
 	epList.AddCssClass("boxed-list")
 	epList.SetSelectionMode(gtk.SelectionNoneValue)
 	epList.SetActivateOnSingleClick(true)
-	epList.SetValign(gtk.AlignStartValue)
 	v.episodeList = epList
 	v.onEpActivated = func(_ gtk.ListBox, rowPtr uintptr) {
-		if rowPtr == 0 || v.activeShow == nil {
+		if rowPtr == 0 {
 			return
 		}
 		row := gtk.ListBoxRowNewFromInternalPtr(rowPtr)
@@ -359,38 +348,43 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 			return
 		}
 		idx := int(row.GetIndex())
-		if idx < 0 || idx >= len(v.activeShow.Episodes) {
-			return
+		if idx >= 0 && idx < len(v.filteredEpisodes) {
+			v.playEpisode(v.filteredEpisodes[idx])
 		}
-		ep := v.activeShow.Episodes[idx]
-		playTarget := ep.AudioURL
-		if local := v.localEpisodePath(ep.ID); local != "" {
-			playTarget = local
-		}
-		if spd, ok := v.app.Prefs.Snapshot().PodcastSpeedByShow[v.activeShow.ID]; ok && spd > 0 {
-			v.mw.Cinema.SetSpeed(spd)
-		}
-		art := ""
-		if ep.ArtworkURL != nil {
-			art = *ep.ArtworkURL
-		} else if v.activeShow.ArtworkURL != nil {
-			art = *v.activeShow.ArtworkURL
-		}
-		v.mw.Navigate(models.Route{Kind: "cinema"})
-		v.mw.Cinema.OpenMediaWithArtwork(playTarget, ep.Title, "", art, 0)
 	}
 	epList.ConnectRowActivated(&v.onEpActivated)
-	epBox.Append(&epList.Widget)
-	epClamp.SetChild(&epBox.Widget)
-	epScroll.SetChild(&epClamp.Widget)
 
-	// Page 3: iTunes Search results.
+	rc := gtk.NewGestureClick()
+	rc.SetButton(3)
+	v.onEpRightClick = func(_ gtk.GestureClick, _ int32, x, y float64) {
+		row := v.episodeList.GetRowAtY(int32(y))
+		if row == nil {
+			return
+		}
+		v.showEpisodeContextMenu(int(row.GetIndex()), int32(x), int32(y))
+	}
+	rc.ConnectPressed(&v.onEpRightClick)
+	epList.AddController(&rc.EventController)
+
+	epBox.Append(&epList.Widget)
+	epScroll.SetChild(&epBox.Widget)
+
+	noSel := adw.NewStatusPage()
+	noSel.SetIconName("audio-input-microphone-symbolic")
+	noSel.SetTitle("Select a Podcast")
+	noSel.SetDescription("Choose a show on the left to browse episodes, notes, and offline downloads.")
+
+	detailStack.AddNamed(&noSel.Widget, "none")
+	detailStack.AddNamed(&epScroll.Widget, "show")
+	detailStack.SetVisibleChildName("none")
+	paned.SetEndChild(&detailStack.Widget)
+
+	// Page 2: Directory search results.
 	searchScroll := gtk.NewScrolledWindow()
 	searchScroll.SetVexpand(true)
 	searchClamp := adw.NewClamp()
-	searchClamp.SetMaximumSize(960)
+	searchClamp.SetMaximumSize(920)
 	searchClamp.SetMarginTop(SpaceLG)
-	searchClamp.SetMarginBottom(SpaceXL)
 	searchClamp.SetMarginStart(SpaceLG)
 	searchClamp.SetMarginEnd(SpaceLG)
 	searchList := gtk.NewListBox()
@@ -415,7 +409,6 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 			v.mw.ShowToast("Feed URL is not HTTPS")
 			return
 		}
-		v.mw.ShowToast("Subscribing to " + hit.CollectionName + "…")
 		go func() {
 			show, err := v.app.Podcasts.FetchAndSubscribeHTTPS(hit.FeedURL)
 			v.app.dispatchUI(func() {
@@ -423,6 +416,7 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 					v.mw.ShowToast("Subscribe failed: " + err.Error())
 					return
 				}
+				v.activeShow = &show
 				v.Refresh()
 				v.mw.ShowToast("Subscribed to " + show.Title)
 			})
@@ -432,7 +426,7 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 	searchClamp.SetChild(&searchList.Widget)
 	searchScroll.SetChild(&searchClamp.Widget)
 
-	// Page 4: Empty state.
+	// Page 3: Empty state.
 	empty := adw.NewStatusPage()
 	empty.SetIconName("audio-input-microphone-symbolic")
 	empty.SetTitle(state.Tr("podcasts.emptyShowsTitle", "No Podcast Subscriptions"))
@@ -454,14 +448,24 @@ func NewPodcastsView(app *AppController, mw *MainWindow) *PodcastsView {
 	ctaBox.Append(&ctaRSS.Widget)
 	empty.SetChild(&ctaBox.Widget)
 
-	stack.AddNamed(&scroller.Widget, "list")
-	stack.AddNamed(&epScroll.Widget, "episodes")
+	stack.AddNamed(&paned.Widget, "split")
 	stack.AddNamed(&searchScroll.Widget, "search")
 	stack.AddNamed(&empty.Widget, "empty")
 	root.Append(&stack.Widget)
+	root.Append(&v.buildMiniPlayerBar().Widget)
 
 	v.Refresh()
 	return v
+}
+
+func (v *PodcastsView) setEpisodeFilter(name string, activeIdx int) {
+	v.epFilter = name
+	for i := 0; i < 3; i++ {
+		if v.epFilterBtns[i] != nil && v.epFilterBtns[i].GetActive() != (i == activeIdx) {
+			v.epFilterBtns[i].SetActive(i == activeIdx)
+		}
+	}
+	v.rebuildEpisodeRows()
 }
 
 func (v *PodcastsView) downloadsDir() string {
@@ -484,69 +488,165 @@ func (v *PodcastsView) localEpisodePath(epID string) string {
 	return ""
 }
 
-func (v *PodcastsView) downloadEpisodeOffline(ep coreabi.PodcastEpisode) {
-	if !strings.HasPrefix(strings.ToLower(ep.AudioURL), "https://") {
-		v.mw.ShowToast("Offline download requires an https:// audio URL")
+func (v *PodcastsView) refreshActiveShow() {
+	if v.activeShow == nil {
 		return
 	}
-	safe := strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
-			return r
-		}
-		return '_'
-	}, ep.ID)
-	dest := filepath.Join(v.downloadsDir(), safe+".mp3")
-	v.mw.ShowToast("Downloading " + ep.Title + "…")
+	target := *v.activeShow
+	if !strings.HasPrefix(strings.ToLower(target.FeedURL), "https://") || strings.Contains(target.FeedURL, "local.invalid/") {
+		v.mw.ShowToast("Local XML feeds cannot be refreshed over HTTPS.")
+		return
+	}
+	v.mw.ShowToast("Refreshing " + target.Title + "…")
 	go func() {
-		client := &http.Client{Timeout: 90 * time.Second}
-		resp, err := client.Get(ep.AudioURL)
-		if err != nil || resp.StatusCode >= 300 {
-			if resp != nil {
-				_ = resp.Body.Close()
-			}
-			v.app.dispatchUI(func() { v.mw.ShowToast("Download failed: " + ep.Title) })
-			return
-		}
-		defer resp.Body.Close()
-		tmp := dest + ".tmp"
-		f, err := os.Create(tmp)
-		if err != nil {
-			return
-		}
-		_, copyErr := io.Copy(f, io.LimitReader(resp.Body, 250*1024*1024))
-		_ = f.Close()
-		if copyErr != nil {
-			_ = os.Remove(tmp)
-			return
-		}
-		_ = os.Rename(tmp, dest)
+		updated, err := v.app.Podcasts.RefreshShowHTTPS(target.FeedURL)
 		v.app.dispatchUI(func() {
-			v.mw.ShowToast("Downloaded: " + ep.Title)
-			if v.activeShow != nil {
-				v.openShowEpisodes(*v.activeShow)
+			if err != nil {
+				v.mw.ShowToast("Refresh failed: " + err.Error())
+				return
 			}
+			v.shows = v.app.Podcasts.Shows()
+			v.selectShow(updated)
+			v.mw.ShowToast("Updated " + updated.Title)
 		})
 	}()
 }
 
-func (v *PodcastsView) displayShowNotes(ep coreabi.PodcastEpisode) {
-	notes := state.Tr("podcasts.noShowNotes", "No show notes provided.")
-	if ep.ShowNotes != nil && strings.TrimSpace(*ep.ShowNotes) != "" {
-		notes = *ep.ShowNotes
-	} else if strings.TrimSpace(ep.Summary) != "" {
-		notes = ep.Summary
+func (v *PodcastsView) confirmUnsubscribeActive() {
+	if v.activeShow == nil {
+		return
 	}
-	if v.notesDlg == nil {
-		dlg := adw.NewAlertDialog(ep.Title, notes)
-		dlg.AddResponse("close", state.Tr("library.close", "Close"))
-		dlg.SetDefaultResponse("close")
-		dlg.SetCloseResponse("close")
-		v.notesDlg = dlg
+	show := *v.activeShow
+	v.mw.ConfirmDestructive(
+		state.Tr("podcasts.unsubscribe", "Unsubscribe")+" — "+show.Title,
+		show.FeedURL,
+		state.Tr("podcasts.unsubscribe", "Unsubscribe"),
+		func() {
+			_, err := v.app.Podcasts.RemoveShowByIDOrFeed(show.ID, show.FeedURL)
+			if err != nil {
+				v.mw.ShowToast("Unsubscribe failed: " + err.Error())
+				return
+			}
+			v.activeShow = nil
+			v.Refresh()
+			v.mw.ShowToast("Unsubscribed from " + show.Title)
+		},
+	)
+}
+
+func (v *PodcastsView) selectShow(show coreabi.PodcastShow) {
+	cp := show
+	v.activeShow = &cp
+	v.epShowTitle.SetText(show.Title)
+	sub := show.Author
+	if sub == "" {
+		sub = show.FeedURL
+	}
+	v.epShowSub.SetText(fmt.Sprintf("%s · %d episode(s)", sub, len(show.Episodes)))
+	v.epShowDesc.SetText(show.Summary)
+	v.epHeroArt.SetVisible(false)
+	if show.ArtworkURL != nil && *show.ArtworkURL != "" {
+		applyImageAsync(v.covers, v.app, *show.ArtworkURL, v.epHeroArt)
+	}
+	v.suppressSpd = true
+	speedVals := []float64{1.0, 1.25, 1.5, 1.75, 2.0}
+	sel := uint32(0)
+	if saved, ok := v.app.Prefs.Snapshot().PodcastSpeedByShow[show.ID]; ok {
+		for i, sv := range speedVals {
+			if sv == saved {
+				sel = uint32(i)
+				break
+			}
+		}
+	}
+	v.speedDrop.SetSelected(sel)
+	v.suppressSpd = false
+	v.rebuildEpisodeRows()
+	v.detailStack.SetVisibleChildName("show")
+}
+
+func (v *PodcastsView) rebuildShowRows() {
+	clearListBoxChildren(v.listBox)
+	played := v.app.Prefs.Snapshot().PlayedPodcastEpisodeIDs
+	for _, s := range v.shows {
+		row := gtk.NewListBoxRow()
+		box := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceSM)
+		box.SetMarginTop(6)
+		box.SetMarginBottom(6)
+		box.SetMarginStart(8)
+		box.SetMarginEnd(8)
+
+		if s.ArtworkURL != nil && *s.ArtworkURL != "" {
+			img := gtk.NewImage()
+			img.SetPixelSize(44)
+			img.SetValign(gtk.AlignCenterValue)
+			img.AddCssClass("scena-cover-image")
+			img.SetVisible(false)
+			box.Append(&img.Widget)
+			applyImageAsync(v.covers, v.app, *s.ArtworkURL, img)
+		} else {
+			ic := gtk.NewImageFromIconName("audio-input-microphone-symbolic")
+			ic.SetPixelSize(28)
+			box.Append(&ic.Widget)
+		}
+
+		meta := gtk.NewBox(gtk.OrientationVerticalValue, 2)
+		meta.SetHexpand(true)
+		t := gtk.NewLabel(s.Title)
+		t.SetXalign(0)
+		t.SetEllipsize(pango.EllipsizeEndValue)
+		t.AddCssClass("heading")
+		a := gtk.NewLabel(s.Author)
+		a.SetXalign(0)
+		a.SetEllipsize(pango.EllipsizeEndValue)
+		a.AddCssClass("caption")
+		a.AddCssClass("dim-label")
+		meta.Append(&t.Widget)
+		meta.Append(&a.Widget)
+		box.Append(&meta.Widget)
+
+		if unp := v.unplayedCountForShow(s, played); unp > 0 {
+			badge := gtk.NewLabel(fmt.Sprintf("%d", unp))
+			badge.AddCssClass("scena-count-badge-accent")
+			badge.AddCssClass("numeric")
+			badge.SetValign(gtk.AlignCenterValue)
+			box.Append(&badge.Widget)
+		}
+		row.SetChild(&box.Widget)
+		v.listBox.Append(&row.Widget)
+	}
+}
+
+func (v *PodcastsView) Refresh() {
+	if errText := v.app.Podcasts.CorruptError(); errText != "" {
+		v.banner.SetTitle(errText)
+		v.banner.SetRevealed(true)
 	} else {
-		v.notesDlg.SetHeading(ep.Title)
-		v.notesDlg.SetBody(notes)
+		v.banner.SetRevealed(false)
 	}
-	v.notesDlg.Present(&v.mw.Win.Widget)
+	v.shows = v.app.Podcasts.Shows()
+	if len(v.shows) == 0 {
+		v.activeShow = nil
+		v.statusStack.SetVisibleChildName("empty")
+		return
+	}
+	v.rebuildShowRows()
+	v.statusStack.SetVisibleChildName("split")
+	if v.activeShow != nil {
+		for i, s := range v.shows {
+			if s.ID == v.activeShow.ID {
+				v.selectShow(s)
+				if r := v.listBox.GetRowAtIndex(int32(i)); r != nil {
+					v.listBox.SelectRow(r)
+				}
+				return
+			}
+		}
+	}
+	v.selectShow(v.shows[0])
+	if r := v.listBox.GetRowAtIndex(0); r != nil {
+		v.listBox.SelectRow(r)
+	}
 }
 
 func (v *PodcastsView) PromptSearchDirectory() {
@@ -595,13 +695,7 @@ func (v *PodcastsView) runITunesSearch(term string) {
 		return
 	}
 	v.app.dispatchUI(func() {
-		for {
-			child := v.searchList.GetFirstChild()
-			if child == nil {
-				break
-			}
-			v.searchList.Remove(child)
-		}
+		clearListBoxChildren(v.searchList)
 		v.searchHits = payload.Results
 		for _, h := range payload.Results {
 			row := adw.NewActionRow()
@@ -630,8 +724,7 @@ func (v *PodcastsView) PromptExportOPML() {
 		if err != nil || f == nil {
 			return
 		}
-		data := BuildOPML(shows)
-		if err := os.WriteFile(f.GetPath(), data, 0o644); err != nil {
+		if err := os.WriteFile(f.GetPath(), BuildOPML(shows), 0o644); err != nil {
 			v.mw.ShowToast("Export failed: " + err.Error())
 			return
 		}
@@ -649,9 +742,9 @@ func BuildOPML(shows []coreabi.PodcastShow) []byte {
 		HTMLURL string `xml:"htmlUrl,attr,omitempty"`
 	}
 	type opmlDoc struct {
-		XMLName xml.Name `xml:"opml"`
-		Version string   `xml:"version,attr"`
-		Title   string   `xml:"head>title"`
+		XMLName xml.Name      `xml:"opml"`
+		Version string        `xml:"version,attr"`
+		Title   string        `xml:"head>title"`
 		Items   []opmlOutline `xml:"body>outline"`
 	}
 	doc := opmlDoc{Version: "2.0", Title: "Scena Podcasts"}
@@ -660,9 +753,7 @@ func BuildOPML(shows []coreabi.PodcastShow) []byte {
 		if s.WebsiteURL != nil {
 			html = *s.WebsiteURL
 		}
-		doc.Items = append(doc.Items, opmlOutline{
-			Text: s.Title, Type: "rss", XMLURL: s.FeedURL, HTMLURL: html,
-		})
+		doc.Items = append(doc.Items, opmlOutline{Text: s.Title, Type: "rss", XMLURL: s.FeedURL, HTMLURL: html})
 	}
 	out, _ := xml.MarshalIndent(doc, "", "  ")
 	return append([]byte(xml.Header), out...)
@@ -689,7 +780,6 @@ func (v *PodcastsView) PromptSubscribeURL() {
 				v.mw.ShowToast("Feed URL must start with https://")
 				return
 			}
-			v.mw.ShowToast("Fetching feed…")
 			go func() {
 				show, err := v.app.Podcasts.FetchAndSubscribeHTTPS(feedURL)
 				v.app.dispatchUI(func() {
@@ -697,6 +787,7 @@ func (v *PodcastsView) PromptSubscribeURL() {
 						v.mw.ShowToast("Subscribe failed: " + err.Error())
 						return
 					}
+					v.activeShow = &show
 					v.Refresh()
 					v.mw.ShowToast("Subscribed to " + show.Title)
 				})
@@ -723,12 +814,12 @@ func (v *PodcastsView) PromptImportRSS() {
 			v.mw.ShowToast("Read failed: " + err.Error())
 			return
 		}
-		synthURL := state.LocalFeedSyntheticURL(path, raw)
-		show, err := v.app.Podcasts.AddFeedBytes(raw, synthURL, true)
+		show, err := v.app.Podcasts.AddFeedBytes(raw, state.LocalFeedSyntheticURL(path, raw), true)
 		if err != nil {
 			v.mw.ShowToast("Feed import failed: " + err.Error())
 			return
 		}
+		v.activeShow = &show
 		v.Refresh()
 		v.mw.ShowToast("Subscribed to " + show.Title)
 	})
@@ -754,7 +845,7 @@ func (v *PodcastsView) PromptImportOPML() {
 			return
 		}
 		v.Refresh()
-		v.mw.ShowToast(fmt.Sprintf("Imported %d new of %d OPML subscription(s); refreshing feeds…", added, len(subs)))
+		v.mw.ShowToast(fmt.Sprintf("Imported %d new of %d OPML subscription(s)", added, len(subs)))
 		v.RefreshRemoteAll()
 	})
 	dlg.Open(&v.mw.Win.Window, nil, cb, token)
@@ -776,149 +867,4 @@ func (v *PodcastsView) RefreshRemoteAll() {
 			}
 		})
 	}()
-}
-
-func (v *PodcastsView) openShowEpisodes(show coreabi.PodcastShow) {
-	cp := show
-	v.activeShow = &cp
-	v.epShowTitle.SetText(show.Title)
-	sub := show.Author
-	if sub == "" {
-		sub = show.FeedURL
-	}
-	v.epShowSub.SetText(fmt.Sprintf("%s · %d episode(s)", sub, len(show.Episodes)))
-
-	v.suppressSpd = true
-	speedVals := []float64{1.0, 1.25, 1.5, 1.75, 2.0}
-	sel := uint32(0)
-	if saved, ok := v.app.Prefs.Snapshot().PodcastSpeedByShow[show.ID]; ok {
-		for i, sv := range speedVals {
-			if sv == saved {
-				sel = uint32(i)
-				break
-			}
-		}
-	}
-	v.speedDrop.SetSelected(sel)
-	v.suppressSpd = false
-
-	for {
-		child := v.episodeList.GetFirstChild()
-		if child == nil {
-			break
-		}
-		v.episodeList.Remove(child)
-	}
-	if len(show.Episodes) == 0 {
-		row := adw.NewActionRow()
-		row.SetTitle(state.Tr("podcasts.noDownloadsYet", "No episodes downloaded yet"))
-		row.SetSubtitle(state.Tr("podcasts.refreshToFetch", "Click Refresh Feed to fetch episodes"))
-		v.episodeList.Append(&row.Widget)
-	} else {
-		for _, ep := range show.Episodes {
-			row := adw.NewActionRow()
-			row.SetActivatable(true)
-			row.SetTitle(ep.Title)
-			meta := []string{}
-			if v.localEpisodePath(ep.ID) != "" {
-				meta = append(meta, state.Tr("podcasts.filterDownloaded", "Downloaded"))
-			}
-			if ep.PubDateISO != nil && *ep.PubDateISO != "" {
-				meta = append(meta, strings.Split(*ep.PubDateISO, "T")[0])
-			}
-			if ep.Duration != nil && *ep.Duration > 0 {
-				meta = append(meta, formatClock(*ep.Duration))
-			}
-			if len(meta) == 0 {
-				meta = append(meta, ep.Summary)
-			}
-			row.SetSubtitle(strings.Join(meta, " · "))
-
-			artURL := ""
-			if ep.ArtworkURL != nil {
-				artURL = *ep.ArtworkURL
-			} else if show.ArtworkURL != nil {
-				artURL = *show.ArtworkURL
-			}
-			if artURL != "" {
-				if local := v.covers.resolveLocal(artURL, nil); local != "" {
-					if tex, err := gdk.NewTextureFromFilename(local); err == nil && tex != nil {
-						img := gtk.NewImageFromPaintable(tex)
-						img.SetPixelSize(38)
-						img.SetValign(gtk.AlignCenterValue)
-						tex.Unref()
-						row.AddPrefix(&img.Widget)
-					}
-				}
-			}
-
-			playIcon := gtk.NewImageFromIconName("media-playback-start-symbolic")
-			row.AddSuffix(&playIcon.Widget)
-			v.episodeList.Append(&row.Widget)
-		}
-	}
-	v.statusStack.SetVisibleChildName("episodes")
-}
-
-func (v *PodcastsView) Refresh() {
-	if errText := v.app.Podcasts.CorruptError(); errText != "" {
-		v.banner.SetTitle(errText)
-		v.banner.SetRevealed(true)
-	} else {
-		v.banner.SetRevealed(false)
-	}
-	for {
-		child := v.listBox.GetFirstChild()
-		if child == nil {
-			break
-		}
-		v.listBox.Remove(child)
-	}
-	v.shows = v.app.Podcasts.Shows()
-	if len(v.shows) == 0 {
-		v.activeShow = nil
-		v.statusStack.SetVisibleChildName("empty")
-		return
-	}
-	if v.activeShow != nil {
-		for _, s := range v.shows {
-			if s.ID == v.activeShow.ID {
-				v.openShowEpisodes(s)
-				return
-			}
-		}
-		v.activeShow = nil
-	}
-	for _, s := range v.shows {
-		v.appendShowRow(s)
-	}
-	v.statusStack.SetVisibleChildName("list")
-}
-
-func (v *PodcastsView) appendShowRow(show coreabi.PodcastShow) {
-	row := adw.NewActionRow()
-	row.SetActivatable(true)
-	row.SetTitle(show.Title)
-	if len(show.Episodes) == 0 && strings.HasPrefix(strings.ToLower(show.FeedURL), "https://") && !strings.Contains(show.FeedURL, "local.invalid/") {
-		row.SetSubtitle(state.Tr("podcasts.opmlImportedHint", "Imported from OPML · click to open or refresh episodes"))
-	} else {
-		row.SetSubtitle(fmt.Sprintf("%s · %d episode(s)", show.Author, len(show.Episodes)))
-	}
-	if show.ArtworkURL != nil && *show.ArtworkURL != "" {
-		if local := v.covers.resolveLocal(*show.ArtworkURL, nil); local != "" {
-			if tex, err := gdk.NewTextureFromFilename(local); err == nil && tex != nil {
-				img := gtk.NewImageFromPaintable(tex)
-				img.SetPixelSize(40)
-				img.SetValign(gtk.AlignCenterValue)
-				tex.Unref()
-				row.AddPrefix(&img.Widget)
-			}
-		}
-	} else {
-		icon := gtk.NewImageFromIconName("audio-input-microphone-symbolic")
-		row.AddPrefix(&icon.Widget)
-	}
-	arrow := gtk.NewImageFromIconName("go-next-symbolic")
-	row.AddSuffix(&arrow.Widget)
-	v.listBox.Append(&row.Widget)
 }
