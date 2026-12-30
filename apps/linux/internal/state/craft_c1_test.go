@@ -77,3 +77,45 @@ func TestWatchHistoryPreservesIMDbRatingAcrossRemoveAndReload(t *testing.T) {
 		t.Fatalf("expected sidecar deleted after Clear, stat err=%v", err)
 	}
 }
+
+func TestScanLibraryMixedEpisodeNFOSharesLocalizedTVShowTitle(t *testing.T) {
+	k, err := coreabi.Open("", `{"platform":"linux"}`)
+	if err != nil {
+		t.Fatalf("coreabi.Open failed: %v", err)
+	}
+	defer k.Close()
+
+	root := t.TempDir()
+	showDir := filepath.Join(root, "Andor")
+	if err := os.MkdirAll(showDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Shared localized tvshow.nfo in show folder.
+	tvNFO := `<tvshow><title>安多</title><year>2022</year></tvshow>`
+	if err := os.WriteFile(filepath.Join(showDir, "tvshow.nfo"), []byte(tvNFO), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Episode A has its own episode-level .nfo overwriting Title.
+	epA := filepath.Join(showDir, "Andor.S01E01.1080p.mkv")
+	if err := os.WriteFile(epA, []byte("a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(showDir, "Andor.S01E01.1080p.nfo"), []byte(`<episodedetails><title>Kassa</title></episodedetails>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Episode B has NO episode-level .nfo.
+	epB := filepath.Join(showDir, "Andor.S01E02.1080p.mkv")
+	if err := os.WriteFile(epB, []byte("b"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	items := ScanLibraryFolders(k, []string{showDir}, nil, "")
+	if len(items) != 2 {
+		t.Fatalf("expected 2 episodes, got %d", len(items))
+	}
+	for _, it := range items {
+		if it.ShowTitle != "安多" {
+			t.Fatalf("expected ShowTitle='安多' for %s (mixed NFO coverage), got %q (Title=%q)", filepath.Base(it.Path), it.ShowTitle, it.Title)
+		}
+	}
+}

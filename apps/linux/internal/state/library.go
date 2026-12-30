@@ -3,12 +3,27 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
 )
+
+var seasonDirPattern = regexp.MustCompile(`(?i)^(?:season\s*\d+|s\d{1,2}|specials)$`)
+
+// ShowRootDir returns the directory containing the show itself, stripping a trailing Season/Specials folder.
+func ShowRootDir(mediaPath string) string {
+	dir := filepath.Clean(filepath.Dir(mediaPath))
+	if seasonDirPattern.MatchString(filepath.Base(dir)) {
+		parent := filepath.Dir(dir)
+		if parent != "" && parent != dir {
+			return filepath.Clean(parent)
+		}
+	}
+	return dir
+}
 
 // Unified local media extensions matching core/src/media.rs + supported libmpv containers.
 var mediaExtensions = map[string]bool{
@@ -161,9 +176,25 @@ func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath, ratingsCacheH
 		}
 	}
 
-	// Preserve filename-parsed series title before episode-specific .nfo files overwrite item.Title.
-	if item.Kind == "tv" || item.Kind == "episode" || item.Season != nil {
+	// Preserve filename-parsed series title before episode-specific .nfo files overwrite item.Title,
+	// then consistently read tvshow.nfo (from dir or parent show root) so episodes with and without
+	// individual .nfo files always share the exact same ShowTitle.
+	isTV := item.Kind == "tv" || item.Kind == "episode" || item.Season != nil
+	if isTV {
 		item.ShowTitle = strings.TrimSpace(filenameTitle)
+		showRoot := ShowRootDir(path)
+		tvCandidates := []string{filepath.Join(dir, "tvshow.nfo")}
+		if showRoot != filepath.Clean(dir) {
+			tvCandidates = append(tvCandidates, filepath.Join(showRoot, "tvshow.nfo"))
+		}
+		for _, tvCand := range tvCandidates {
+			if raw, err := os.ReadFile(tvCand); err == nil && kernel != nil {
+				if nfo, err := kernel.ParseNFOBytes(raw); err == nil && nfo.Title != nil && strings.TrimSpace(*nfo.Title) != "" {
+					item.ShowTitle = strings.TrimSpace(*nfo.Title)
+					break
+				}
+			}
+		}
 	}
 
 	// Sidecar .nfo metadata (raw bytes passed as dataBase64 to preserve UTF-16/legacy encodings).
@@ -176,9 +207,6 @@ func buildLocalMediaItem(kernel *coreabi.Kernel, path, imdbDBPath, ratingsCacheH
 		if raw, err := os.ReadFile(cand); err == nil && kernel != nil {
 			if nfo, err := kernel.ParseNFOBytes(raw); err == nil {
 				if nfo.Title != nil && *nfo.Title != "" {
-					if filepath.Base(cand) == "tvshow.nfo" {
-						item.ShowTitle = strings.TrimSpace(*nfo.Title)
-					}
 					item.Title = *nfo.Title
 				}
 				if nfo.Year != nil {

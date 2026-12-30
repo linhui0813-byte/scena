@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -822,18 +821,10 @@ func isTVItem(it models.LocalMediaItem) bool {
 	return kind == "tv" || kind == "episode" || it.Season != nil
 }
 
-var seasonFolderRe = regexp.MustCompile(`(?i)^(?:season\s*\d+|s\d{1,2}|specials)$`)
-
 // tvShowGroupKey groups TV episodes by show folder (stripping Season subdirs) and stable series title,
 // preventing episode-specific NFO titles (e.g. "Pilot") from splitting a show or merging unrelated shows.
 func tvShowGroupKey(it models.LocalMediaItem) (key, displayName string) {
-	showDir := filepath.Clean(filepath.Dir(it.Path))
-	if seasonFolderRe.MatchString(filepath.Base(showDir)) {
-		parent := filepath.Dir(showDir)
-		if parent != "" && parent != showDir {
-			showDir = filepath.Clean(parent)
-		}
-	}
+	showDir := state.ShowRootDir(it.Path)
 	displayName = strings.TrimSpace(it.ShowTitle)
 	if displayName == "" {
 		base := filepath.Base(showDir)
