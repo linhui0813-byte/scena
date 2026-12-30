@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"net/url"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
@@ -35,6 +37,10 @@ type LaunchOptions struct {
 	Height          int
 	OpenPrefs       bool
 	PrefsPage       string
+	OpenInspector   bool
+	InspectorTab    string
+	OpenShortcuts   bool
+	ShowHUD         bool
 	DemoMode        bool
 	RevealSecret    bool
 	SnapshotPath    string
@@ -55,6 +61,10 @@ func ParseLaunchOptions(args []string) (LaunchOptions, []string) {
 	height := fs.Int("height", 0, "Initial window height")
 	openPrefs := fs.Bool("open-preferences", false, "Open Preferences dialog")
 	prefsPage := fs.String("prefs-page", "", "Open specific Preferences page: general|playback|channels|plugins|videowall|ratings")
+	openInsp := fs.Bool("open-inspector", false, "Open Cinema sliding Inspector")
+	inspTab := fs.String("inspector-tab", "", "Select Cinema Inspector tab: audio|video|subs|queue|info")
+	openShortcuts := fs.Bool("open-shortcuts", false, "Open Keyboard Shortcuts dialog")
+	showHUD := fs.Bool("show-hud", false, "Keep Cinema floating HUD visible (disables auto-hide)")
 	demo := fs.Bool("demo", false, "Seed sample watch history cards when empty")
 	revealSecret := fs.Bool("reveal-secret", false, "Start with secret channels revealed")
 	snapshot := fs.String("snapshot", "", "Capture GTK window tree to PNG path and exit")
@@ -70,6 +80,10 @@ func ParseLaunchOptions(args []string) (LaunchOptions, []string) {
 		Height:          *height,
 		OpenPrefs:       *openPrefs,
 		PrefsPage:       *prefsPage,
+		OpenInspector:   *openInsp,
+		InspectorTab:    *inspTab,
+		OpenShortcuts:   *openShortcuts,
+		ShowHUD:         *showHUD,
 		DemoMode:        *demo,
 		RevealSecret:    *revealSecret,
 		SnapshotPath:    *snapshot,
@@ -89,6 +103,7 @@ type AppController struct {
 	Catalog            *state.ChannelCatalog
 	History            *state.WatchHistoryStore
 	Podcasts           *state.PodcastStore
+	Ratings            *state.RatingsService
 	RatingsCacheHandle string
 	SecretRevealed     bool
 	MPRIS              *dbus.MPRISService
@@ -158,6 +173,7 @@ func NewAppController(opts LaunchOptions) *AppController {
 		flags |= gio.GApplicationNonUniqueValue
 	}
 	app := adw.NewApplication(AppID, flags)
+	ratingsSvc := state.NewRatingsService(k, prefs, ratingsHandle)
 	ac := &AppController{
 		AdwApp:             app,
 		Opts:               opts,
@@ -168,8 +184,19 @@ func NewAppController(opts LaunchOptions) *AppController {
 		Catalog:            catalog,
 		History:            history,
 		Podcasts:           podcasts,
+		Ratings:            ratingsSvc,
 		RatingsCacheHandle: ratingsHandle,
 		isSnapshotMode:     opts.SnapshotPath != "",
+	}
+	if !ac.isSnapshotMode {
+		snap := prefs.Snapshot()
+		if state.ShouldWeeklyRefreshIMDb(snap.IMDbAutoRefresh, snap.IMDbLastSyncUnix, time.Now()) {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+				defer cancel()
+				_, _ = ratingsSvc.DownloadAndImportIMDb(ctx, snap.ImdbDatabasePath, state.IMDbDatasetURL)
+			}()
+		}
 	}
 	ac.onUIDrain = func(_ uintptr) bool {
 		ac.drainUIQueue()
@@ -413,6 +440,24 @@ func (a *AppController) applyLaunchOptions(opts LaunchOptions) {
 			a.Window.RebuildSidebar()
 		}
 	}
+	if opts.ShowHUD && a.Window != nil && a.Window.Cinema != nil {
+		a.Window.Cinema.hudPinned = true
+		a.Window.Cinema.wakeHUD()
+	}
+	if opts.OpenInspector && a.Window != nil && a.Window.Cinema != nil {
+		tab := opts.InspectorTab
+		a.dispatchUI(func() {
+			a.Window.Cinema.SetInspectorVisible(true)
+			if tab != "" && a.Window.Cinema.inspector != nil {
+				a.Window.Cinema.inspector.SelectTab(tab)
+			}
+		})
+	}
+	if opts.OpenShortcuts && a.Window != nil {
+		a.dispatchUI(func() {
+			a.Window.ShowShortcutsDialog()
+		})
+	}
 	if opts.OpenPrefs || opts.PrefsPage != "" {
 		page := opts.PrefsPage
 		a.dispatchUI(func() {
@@ -431,12 +476,27 @@ func (a *AppController) applyLaunchOptions(opts LaunchOptions) {
 		a.snapTarget = opts.SnapshotPath
 		a.onSnapTimer = func(_ uintptr) bool {
 			a.snapAttempts++
-			err := a.captureWindowSnapshot(a.snapTarget)
-			if err != nil && a.snapAttempts < 20 {
+			// Freeze SetPaintable churn right before capturing so GTK4's WidgetPaintable has a stable
+			// frame with real decoded video pixels (never an invalidated mid-upload empty render node).
+			if a.Window != nil && a.snapAttempts >= 1 {
+				if a.Window.Cinema != nil {
+					a.Window.Cinema.hudPinned = true
+					a.Window.Cinema.freezeRender = true
+				}
+				if a.Window.VideoWall != nil {
+					a.Window.VideoWall.freezeRender = true
+				}
+			}
+			// Wait 1 extra retry after freezing so the current compositor tick completes cleanly.
+			if a.snapAttempts == 1 && (a.Window.activeRoute.Kind == "cinema" || a.Window.activeRoute.Kind == "videowall") {
 				return true
 			}
+			err := a.captureWindowSnapshot(a.snapTarget)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "snapshot failed: %v\n", err)
+				fmt.Fprintf(os.Stderr, "snapshot attempt %d failed: %v\n", a.snapAttempts, err)
+				if a.snapAttempts < 20 {
+					return true
+				}
 				a.exitCode = 1
 			}
 			a.AdwApp.Quit()
@@ -468,6 +528,14 @@ func (a *AppController) captureWindowSnapshot(outPath string) error {
 	var targetWidget *gtk.Widget
 	if (a.Opts.OpenPrefs || a.Opts.PrefsPage != "") && a.Window.prefsDlg != nil && a.Window.prefsDlg.Dialog != nil {
 		targetWidget = &a.Window.prefsDlg.Dialog.Widget
+		if tw := float64(targetWidget.GetWidth()); tw > 1 {
+			w = tw
+		}
+		if th := float64(targetWidget.GetHeight()); th > 1 {
+			h = th
+		}
+	} else if a.Opts.OpenShortcuts && a.Window.shortcutsDlg != nil {
+		targetWidget = &a.Window.shortcutsDlg.Widget
 		if tw := float64(targetWidget.GetWidth()); tw > 1 {
 			w = tw
 		}
@@ -613,14 +681,23 @@ func (a *AppController) startDBusServices() {
 		},
 		OnNext: func() {
 			a.dispatchUI(func() {
-				if a.Window != nil && a.Window.activeMediaStage == "cinema" {
+				if a.Window == nil {
+					return
+				}
+				switch a.Window.activeMediaStage {
+				case "videowall":
+					a.Window.VideoWall.PromoteNextToStage()
+				case "cinema":
 					a.Window.Cinema.NextTrackInQueue()
 				}
 			})
 		},
 		OnPrevious: func() {
 			a.dispatchUI(func() {
-				if a.Window != nil && a.Window.activeMediaStage == "cinema" {
+				if a.Window == nil {
+					return
+				}
+				if a.Window.activeMediaStage == "cinema" {
 					a.Window.Cinema.PrevTrackInQueue()
 				}
 			})
@@ -661,6 +738,20 @@ func (a *AppController) startDBusServices() {
 				}
 			})
 		},
+		OnSetLoopStatus: func(status string) {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.Cinema.SetLoop(status == "Track" || status == "Playlist")
+				}
+			})
+		},
+		OnSetRate: func(rate float64) {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.Cinema.SetSpeed(rate)
+				}
+			})
+		},
 	}); err == nil {
 		a.MPRIS = mpris
 	}
@@ -673,10 +764,56 @@ func (a *AppController) startDBusServices() {
 				}
 			})
 		},
+		OnPrev: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil && a.Window.activeMediaStage == "cinema" {
+					a.Window.Cinema.PrevTrackInQueue()
+				}
+			})
+		},
 		OnPlayPause: func() {
 			a.dispatchUI(func() {
 				if a.Window != nil {
 					a.Window.ActiveStagePlayPause()
+				}
+			})
+		},
+		OnNext: func() {
+			a.dispatchUI(func() {
+				if a.Window == nil {
+					return
+				}
+				if a.Window.activeMediaStage == "videowall" {
+					a.Window.VideoWall.PromoteNextToStage()
+				} else if a.Window.activeMediaStage == "cinema" {
+					a.Window.Cinema.NextTrackInQueue()
+				}
+			})
+		},
+		OnMute: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					if a.Window.activeMediaStage == "videowall" {
+						a.Window.VideoWall.MuteAll()
+					} else {
+						a.Window.Cinema.ToggleMute()
+					}
+				}
+			})
+		},
+		OnPreferences: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.Win.Present()
+					a.Window.OpenPreferences()
+				}
+			})
+		},
+		OnOpenChannel: func(slug string) {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.Win.Present()
+					a.Window.Navigate(models.Route{Kind: "channel", ChannelID: slug})
 				}
 			})
 		},
@@ -685,6 +822,18 @@ func (a *AppController) startDBusServices() {
 		},
 	}); err == nil {
 		a.SNI = sni
+		if a.Catalog != nil {
+			var quick []dbus.SNIChannelItem
+			for _, ch := range a.Catalog.Channels {
+				if a.IsChannelVisible(ch.PluginID()) && !a.IsChannelSecret(ch.PluginID()) {
+					quick = append(quick, dbus.SNIChannelItem{Slug: ch.Slug, Name: ch.Name()})
+					if len(quick) >= 5 {
+						break
+					}
+				}
+			}
+			sni.SetQuickChannels(quick)
+		}
 	}
 }
 

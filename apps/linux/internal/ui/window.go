@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"fmt"
 	"path/filepath"
+	"slices"
 
 	"codeberg.org/puregotk/puregotk/v4/adw"
 	"codeberg.org/puregotk/puregotk/v4/gdk"
@@ -22,6 +24,14 @@ type MainWindow struct {
 	Banner       *adw.Banner
 	MigBanner    *adw.Banner
 
+	imdbPillBtn    *gtk.Button
+	imdbPillLbl    *gtk.Label
+	doubanPillBtn  *gtk.Button
+	doubanPillLbl  *gtk.Label
+	activeRatings  *state.TitleRatingsResult
+	onIMDbPill     func(gtk.Button)
+	onDoubanPill   func(gtk.Button)
+
 	RecentlyEnjoyed *RecentlyEnjoyedView
 	Cinema          *CinemaView
 	LocalMedia      *LocalMediaView
@@ -30,6 +40,7 @@ type MainWindow struct {
 	WebChannel      *WebChannelView
 
 	prefsDlg          *PreferencesDialogHolder
+	shortcutsDlg      *adw.Dialog
 	confirmDlg        *adw.AlertDialog
 	confirmAction     func()
 	onConfirmResponse func(adw.AlertDialog, string)
@@ -119,6 +130,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 			}
 		},
 	)
+	mw.Sidebar.SetCallbacks(mw.handleSidebarContextAction, mw.handleSidebarInlineMute)
 	mw.RebuildSidebar()
 	sidebarTV.SetContent(&mw.Sidebar.Root.Widget)
 	sidebarPage := adw.NewNavigationPage(&sidebarTV.Widget, state.Tr("app.name", "Scena"))
@@ -143,6 +155,20 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	}
 	sidebarToggle.ConnectClicked(&mw.onSidebarToggle)
 	contentHeader.PackStart(&sidebarToggle.Widget)
+
+	imdbBtn, imdbLbl := makeRatingPillButton("scena-ch-imdb-symbolic", "scena-header-rating-imdb")
+	mw.imdbPillBtn = imdbBtn
+	mw.imdbPillLbl = imdbLbl
+	mw.onIMDbPill = func(_ gtk.Button) { mw.OpenActiveIMDb() }
+	imdbBtn.ConnectClicked(&mw.onIMDbPill)
+	contentHeader.PackEnd(&imdbBtn.Widget)
+
+	doubanBtn, doubanLbl := makeRatingPillButton("scena-ch-douban-symbolic", "scena-header-rating-douban")
+	mw.doubanPillBtn = doubanBtn
+	mw.doubanPillLbl = doubanLbl
+	mw.onDoubanPill = func(_ gtk.Button) { mw.OpenActiveDouban() }
+	doubanBtn.ConnectClicked(&mw.onDoubanPill)
+	contentHeader.PackEnd(&doubanBtn.Widget)
 
 	openFileBtn := gtk.NewButtonFromIconName("document-open-symbolic")
 	openFileBtn.SetTooltipText(state.Tr("action.openFile", "Open local media file"))
@@ -239,6 +265,33 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 					mw.LocalMedia.FocusSearch()
 					return true
 				}
+				if mw.activeRoute.Kind == "channel" && mw.WebChannel != nil {
+					mw.WebChannel.ShowFindBar()
+					return true
+				}
+			case '/', '?':
+				mw.ShowShortcutsDialog()
+				return true
+			case 'i', 'I':
+				if mw.activeRoute.Kind == "cinema" && mw.Cinema != nil {
+					mw.Cinema.ToggleInspector()
+					return true
+				}
+			case '+', '=':
+				if mw.activeRoute.Kind == "channel" && mw.WebChannel != nil {
+					mw.WebChannel.AdjustZoom(0.5)
+					return true
+				}
+			case '-', '_':
+				if mw.activeRoute.Kind == "channel" && mw.WebChannel != nil {
+					mw.WebChannel.AdjustZoom(-0.5)
+					return true
+				}
+			case '0':
+				if mw.activeRoute.Kind == "channel" && mw.WebChannel != nil {
+					mw.WebChannel.ResetZoom()
+					return true
+				}
 			case '1':
 				mw.Navigate(models.Route{Kind: "recently-enjoyed"})
 				return true
@@ -270,9 +323,22 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 		if mw.activeRoute.Kind == "cinema" {
 			return mw.Cinema.HandleKey(keyval, mods)
 		}
-		if keyval == uint32(gdk.KEY_Escape) && win.IsFullscreen() {
-			win.Unfullscreen()
+		if mw.activeRoute.Kind == "videowall" {
+			return mw.VideoWall.HandleKey(keyval, mods)
+		}
+		if keyval == '?' {
+			mw.ShowShortcutsDialog()
 			return true
+		}
+		if keyval == uint32(gdk.KEY_Escape) {
+			if mw.activeRoute.Kind == "channel" && mw.WebChannel != nil && mw.WebChannel.findRev != nil && mw.WebChannel.findRev.GetRevealChild() {
+				mw.WebChannel.HideFindBar()
+				return true
+			}
+			if win.IsFullscreen() {
+				win.Unfullscreen()
+				return true
+			}
 		}
 		return false
 	}
@@ -349,29 +415,34 @@ func (mw *MainWindow) Navigate(route models.Route) {
 		mw.applyAudioExclusion("recently-enjoyed")
 		mw.ContentTitle.SetTitle(state.Tr("nav.recentlyWatched", "Recently Enjoyed"))
 		mw.ContentTitle.SetSubtitle("")
+		mw.UpdateHeaderRatings(nil)
 		mw.RecentlyEnjoyed.Refresh()
 		mw.ContentStack.SetVisibleChildName("recently-enjoyed")
 	case "cinema":
 		mw.applyAudioExclusion("cinema")
 		mw.ContentTitle.SetTitle(state.Tr("nav.nowPlaying", "Cinema Player"))
 		mw.ContentTitle.SetSubtitle("")
+		mw.RefreshHeaderRatingsVisibility()
 		mw.ContentStack.SetVisibleChildName("cinema")
 	case "local-media":
 		mw.applyAudioExclusion("local-media")
 		mw.ContentTitle.SetTitle(state.Tr("nav.localMedia", "Local Media"))
 		mw.ContentTitle.SetSubtitle("")
+		mw.UpdateHeaderRatings(nil)
 		mw.LocalMedia.Refresh()
 		mw.ContentStack.SetVisibleChildName("local-media")
 	case "podcasts":
 		mw.applyAudioExclusion("podcasts")
 		mw.ContentTitle.SetTitle(state.Tr("nav.podcasts", "Podcasts"))
 		mw.ContentTitle.SetSubtitle("")
+		mw.UpdateHeaderRatings(nil)
 		mw.Podcasts.Refresh()
 		mw.ContentStack.SetVisibleChildName("podcasts")
 	case "videowall":
 		mw.applyAudioExclusion("videowall")
 		mw.ContentTitle.SetTitle(state.Tr("nav.tubeWall", "Video Wall"))
 		mw.ContentTitle.SetSubtitle("")
+		mw.UpdateHeaderRatings(nil)
 		mw.VideoWall.Refresh()
 		mw.ContentStack.SetVisibleChildName("videowall")
 	case "settings":
@@ -478,12 +549,134 @@ func (mw *MainWindow) PromptOpenMediaFile() {
 	dlg.Open(&mw.Win.Window, nil, cb, token)
 }
 
+func (mw *MainWindow) handleSidebarContextAction(action string, it sidebarItem) {
+	switch action {
+	case "pin":
+		if mw.App.ChannelsState != nil && it.pluginID != "" {
+			_ = mw.App.ChannelsState.SetChannelPinned(it.pluginID, !it.isPinned)
+			mw.RebuildSidebar()
+		}
+	case "open-browser":
+		if it.homeURL != "" {
+			launcher := gtk.NewUriLauncher(it.homeURL)
+			cb, token := registerAsyncCallback(func(resPtr uintptr) {
+				_, _ = launcher.LaunchFinish(wrapAsyncResult(resPtr))
+			})
+			launcher.Launch(&mw.Win.Window, nil, cb, token)
+		}
+	case "copy-link":
+		if it.homeURL != "" {
+			mw.CopyTextToClipboard(it.homeURL)
+			mw.ShowToast(state.Tr("action.copied", "Copied link"))
+		}
+	case "mute":
+		mw.handleSidebarInlineMute(it)
+	case "send-wall":
+		if it.homeURL != "" && mw.VideoWall != nil {
+			mw.VideoWall.AddTile(it.homeURL, it.label)
+			mw.ShowToast("Sent " + it.label + " to Video Wall")
+		}
+	case "sign-out":
+		if it.route.Kind == "channel" && mw.WebChannel != nil {
+			mw.Navigate(it.route)
+			mw.WebChannel.ConfirmClearChannelSession()
+		}
+	}
+}
+
+func (mw *MainWindow) handleSidebarInlineMute(it sidebarItem) {
+	if it.route.Kind == "channel" && it.pluginID != "" {
+		nextMuted := !it.isMuted
+		_ = mw.App.Prefs.Update(func(p *models.Preferences) {
+			p.MutedChannelIDs = slices.DeleteFunc(p.MutedChannelIDs, func(id string) bool { return id == it.pluginID })
+			if nextMuted {
+				p.MutedChannelIDs = append(p.MutedChannelIDs, it.pluginID)
+			}
+		})
+		if mw.WebChannel != nil && mw.WebChannel.activeChannelID == it.pluginID {
+			mw.WebChannel.SetBackgroundPaused(false, nextMuted)
+		}
+		mw.RebuildSidebar()
+		return
+	}
+	if it.route.Kind == "videowall" && mw.VideoWall != nil {
+		if it.isMuted {
+			mw.VideoWall.SetPaused(false)
+		} else {
+			mw.VideoWall.MuteAll()
+		}
+		mw.RebuildSidebar()
+		return
+	}
+	if mw.Cinema != nil {
+		mw.Cinema.ToggleMute()
+		mw.RebuildSidebar()
+	}
+}
+
+func (mw *MainWindow) CopyTextToClipboard(text string) {
+	if disp := gdk.DisplayGetDefault(); disp != nil {
+		if cb := disp.GetClipboard(); cb != nil {
+			cb.SetText(text)
+		}
+	}
+}
+
 func (mw *MainWindow) RebuildSidebar() {
+	snap := mw.App.Prefs.Snapshot()
+	unplayed := 0
+	if mw.App.Podcasts != nil {
+		for _, sh := range mw.App.Podcasts.Shows() {
+			for _, ep := range sh.Episodes {
+				if !slices.Contains(snap.PlayedPodcastEpisodeIDs, ep.ID) {
+					unplayed++
+				}
+			}
+		}
+	}
+	recCount := 0
+	if mw.App.History != nil {
+		recCount = len(mw.App.History.Entries())
+	}
+	localCount := 0
+	if mw.LocalMedia != nil {
+		localCount = len(mw.LocalMedia.allItems)
+	}
+	npActive := false
+	npTitle := ""
+	npMuted := false
+	audioKind := mw.activeMediaStage
+	audioChID := ""
+	if mw.Cinema != nil && mw.Cinema.activeURI != "" {
+		npActive = true
+		npTitle = mw.Cinema.activeTitle
+		npMuted = mw.Cinema.IsMuted()
+		audioKind = "cinema"
+	} else if mw.VideoWall != nil && mw.VideoWall.activeTileID != "" && !mw.VideoWall.wallPaused {
+		npActive = true
+		npTitle = mw.VideoWall.ActiveTileTitle()
+		audioKind = "videowall"
+	} else if mw.WebChannel != nil && mw.WebChannel.activeChannel != nil && mw.activeRoute.Kind == "channel" {
+		npActive = true
+		npTitle = mw.WebChannel.activeChannel.Name()
+		npMuted = mw.WebChannel.backgroundMuted
+		audioKind = "channel"
+		audioChID = mw.WebChannel.activeChannel.Slug
+	}
 	opts := SidebarFilterOptions{
-		MasterEnabled:  true,
-		IsVisible:      mw.App.IsChannelVisible,
-		IsSecret:       mw.App.IsChannelSecret,
-		SecretRevealed: mw.App.SecretRevealed,
+		MasterEnabled:        true,
+		MutedIDs:             snap.MutedChannelIDs,
+		IsVisible:            mw.App.IsChannelVisible,
+		IsSecret:             mw.App.IsChannelSecret,
+		SecretRevealed:       mw.App.SecretRevealed,
+		RecentlyCount:        recCount,
+		LocalMediaCount:      localCount,
+		UnplayedPodcasts:     unplayed,
+		NowPlayingActive:     npActive,
+		NowPlayingTitle:      npTitle,
+		NowPlayingMuted:      npMuted,
+		ActiveAudioKind:      audioKind,
+		ActiveAudioChannelID: audioChID,
 	}
 	channels := mw.App.Catalog.Channels
 	if mw.App.ChannelsState != nil {
@@ -494,6 +687,85 @@ func (mw *MainWindow) RebuildSidebar() {
 	}
 	mw.Sidebar.RebuildWithOptions(channels, opts)
 	mw.Sidebar.SelectRoute(mw.activeRoute)
+}
+
+func (mw *MainWindow) UpdateHeaderRatings(res *state.TitleRatingsResult) {
+	mw.activeRatings = res
+	mw.RefreshHeaderRatingsVisibility()
+}
+
+func (mw *MainWindow) RefreshHeaderRatingsVisibility() {
+	if mw.imdbPillBtn == nil || mw.doubanPillBtn == nil {
+		return
+	}
+	res := mw.activeRatings
+	showCtx := mw.activeRoute.Kind == "channel" || mw.activeRoute.Kind == "cinema"
+	if res == nil || !showCtx {
+		mw.imdbPillBtn.SetVisible(false)
+		mw.doubanPillBtn.SetVisible(false)
+		return
+	}
+	if res.IMDbScore != nil || res.IMDbID != "" {
+		txt := "IMDb"
+		if res.IMDbScore != nil {
+			txt = fmt.Sprintf("%.1f", *res.IMDbScore)
+		}
+		mw.imdbPillLbl.SetText(txt)
+		mw.imdbPillBtn.SetTooltipText(formatVotesTooltip("IMDb", res.IMDbScore, res.IMDbVotes, "Open in IMDb channel"))
+		setA11yLabel(mw.imdbPillBtn, formatVotesTooltip("IMDb", res.IMDbScore, res.IMDbVotes, "Open in IMDb channel"))
+		mw.imdbPillBtn.SetVisible(true)
+	} else {
+		mw.imdbPillBtn.SetVisible(false)
+	}
+
+	showDouban := mw.App.Prefs.Snapshot().ShowDoubanInToolbar
+	if showDouban && (res.DoubanScore != nil || res.DoubanSearchURL != "") {
+		txt := state.Tr("ratings.doubanShort", "Douban")
+		if res.DoubanScore != nil {
+			txt = fmt.Sprintf("%.1f", *res.DoubanScore)
+		}
+		mw.doubanPillLbl.SetText(txt)
+		tip := formatVotesTooltip("Douban", res.DoubanScore, res.DoubanVotes, "Open on Douban")
+		if res.DoubanBlocked {
+			tip = "Douban cooling down (6h breaker) — Open search"
+		}
+		mw.doubanPillBtn.SetTooltipText(tip)
+		setA11yLabel(mw.doubanPillBtn, tip)
+		mw.doubanPillBtn.SetVisible(true)
+	} else {
+		mw.doubanPillBtn.SetVisible(false)
+	}
+}
+
+func (mw *MainWindow) OpenActiveIMDb() {
+	if mw.activeRatings == nil {
+		return
+	}
+	target := state.IMDbTitleURL(mw.activeRatings.IMDbID)
+	if target == "" {
+		target = state.IMDbSearchURL(mw.activeRatings.Title)
+	}
+	mw.OpenChannelAtURL("imdb", target)
+}
+
+func (mw *MainWindow) OpenActiveDouban() {
+	if mw.activeRatings == nil {
+		return
+	}
+	target := ""
+	if mw.activeRatings.DoubanID != "" {
+		target = "https://movie.douban.com/subject/" + mw.activeRatings.DoubanID + "/"
+	} else if mw.activeRatings.DoubanSearchURL != "" {
+		target = mw.activeRatings.DoubanSearchURL
+	}
+	if target == "" {
+		return
+	}
+	launcher := gtk.NewUriLauncher(target)
+	cb, token := registerAsyncCallback(func(resPtr uintptr) {
+		_, _ = launcher.LaunchFinish(wrapAsyncResult(resPtr))
+	})
+	launcher.Launch(&mw.Win.Window, nil, cb, token)
 }
 
 func baseNameOrFull(p string) string {

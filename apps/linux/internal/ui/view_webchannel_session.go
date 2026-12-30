@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -235,10 +236,22 @@ func (v *WebChannelView) drainPendingOnUI() {
 			v.mw.ShowToast("Sign-in popup opened")
 		case "popup_closed":
 			v.popupCloseBtn.SetVisible(false)
+		case "load_progress":
+			if v.loadProgress != nil {
+				if ev.Progress <= 0 || ev.Progress >= 0.99 {
+					v.loadProgress.SetVisible(false)
+					v.loadProgress.SetFraction(0)
+				} else {
+					v.loadProgress.SetFraction(ev.Progress)
+					v.loadProgress.SetVisible(true)
+				}
+			}
+		case "media_identity":
+			v.handleMediaIdentityEvent(ev)
 		case "blocked":
-			// Cross-plugin routing (e.g., Mini4K -> IMDb, P1-9).
+			// Cross-plugin routing (respecting Master toggle AND Secret visibility!).
 			if v.activeChannel != nil && ev.URL != "" && ev.URL != v.lastCrossURL {
-				if target := v.app.Catalog.FindChannelForURL(ev.URL, v.activeChannel.PluginID(), v.app.Prefs.IsChannelEnabled); target != nil {
+				if target := v.app.Catalog.FindChannelForURL(ev.URL, v.activeChannel.PluginID(), v.app.IsChannelVisible); target != nil {
 					v.lastCrossURL = ev.URL
 					v.mw.OpenChannelAtURL(target.Slug, ev.URL)
 					v.mw.ShowToast("Opened in " + target.Name())
@@ -288,6 +301,33 @@ func (v *WebChannelView) drainPendingOnUI() {
 			v.contentStack.SetVisibleChildName("fallback")
 		}
 	}
+}
+
+func (v *WebChannelView) handleMediaIdentityEvent(ev cefclient.Event) {
+	if v.activeChannel == nil || v.app.Ratings == nil {
+		return
+	}
+	id := state.ParseMediaIdentityJSON(ev.PayloadJSON, *v.activeChannel, ev.URL)
+	if id == nil {
+		v.lastIdentityKey = ""
+		v.mw.UpdateHeaderRatings(nil)
+		return
+	}
+	key := id.CanonicalURL + "|" + id.Title + "|" + id.IMDbID
+	if key == v.lastIdentityKey {
+		return
+	}
+	v.lastIdentityKey = key
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		res := v.app.Ratings.LookupTitle(ctx, id.Title, id.OriginalTitle, id.Kind, id.Year, id.IMDbID, "", id.WatchProviders, v.app.Catalog, v.app.IsChannelVisible)
+		v.app.dispatchUI(func() {
+			if v.lastIdentityKey == key && v.mw != nil {
+				v.mw.UpdateHeaderRatings(&res)
+			}
+		})
+	}()
 }
 
 func (v *WebChannelView) recordMediaEvent(ev cefclient.Event) {

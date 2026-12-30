@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,12 @@ type WebChannelView struct {
 	drmBanner       *adw.Banner
 	blockedBanner   *adw.Banner
 	crashBanner     *adw.Banner
+	loadProgress    *gtk.ProgressBar
+	findRev         *gtk.Revealer
+	findEntry       *gtk.SearchEntry
+	findMatchCase   *gtk.ToggleButton
+	zoomLevel       float64
+	lastIdentityKey string
 	contentStack    *gtk.Stack
 	fallbackStatus  *adw.StatusPage
 	restartBtn      *gtk.Button
@@ -74,6 +81,15 @@ type WebChannelView struct {
 	onFwd         func(gtk.Button)
 	onReload      func(gtk.Button)
 	onHome        func(gtk.Button)
+	onCopyLink    func(gtk.Button)
+	onSendWall    func(gtk.Button)
+	onZoomOut     func(gtk.Button)
+	onZoomIn      func(gtk.Button)
+	onFindOpen    func(gtk.Button)
+	onFindChanged func(gtk.SearchEntry)
+	onFindPrev    func(gtk.Button)
+	onFindNext    func(gtk.Button)
+	onFindClose   func(gtk.Button)
 	onClearSess   func(gtk.Button)
 	onClosePopup  func(gtk.Button)
 	onOpenExt     func(gtk.Button)
@@ -208,6 +224,50 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	v.onClearSess = func(_ gtk.Button) { v.ConfirmClearChannelSession() }
 	clearSessBtn.ConnectClicked(&v.onClearSess)
 
+	copyBtn := gtk.NewButtonFromIconName("edit-copy-symbolic")
+	copyBtn.AddCssClass("flat")
+	copyBtn.SetTooltipText("Copy Link")
+	v.onCopyLink = func(_ gtk.Button) {
+		if v.currentURL != "" {
+			v.mw.CopyTextToClipboard(v.currentURL)
+			v.mw.ShowToast("Copied link")
+		}
+	}
+	copyBtn.ConnectClicked(&v.onCopyLink)
+
+	wallBtn := gtk.NewButtonFromIconName("view-grid-symbolic")
+	wallBtn.AddCssClass("flat")
+	wallBtn.SetTooltipText("Send to Video Wall")
+	v.onSendWall = func(_ gtk.Button) {
+		if v.currentURL != "" {
+			name := v.currentURL
+			if v.activeChannel != nil {
+				name = v.activeChannel.Name()
+			}
+			v.mw.VideoWall.AddTile(v.currentURL, name)
+			v.mw.ShowToast("Sent " + name + " to Video Wall")
+		}
+	}
+	wallBtn.ConnectClicked(&v.onSendWall)
+
+	findBtn := gtk.NewButtonFromIconName("edit-find-symbolic")
+	findBtn.AddCssClass("flat")
+	findBtn.SetTooltipText("Find in Page (Ctrl+F)")
+	v.onFindOpen = func(_ gtk.Button) { v.ShowFindBar() }
+	findBtn.ConnectClicked(&v.onFindOpen)
+
+	zOutBtn := gtk.NewButtonFromIconName("zoom-out-symbolic")
+	zOutBtn.AddCssClass("flat")
+	zOutBtn.SetTooltipText("Zoom Out (Ctrl+-)")
+	v.onZoomOut = func(_ gtk.Button) { v.AdjustZoom(-0.5) }
+	zOutBtn.ConnectClicked(&v.onZoomOut)
+
+	zInBtn := gtk.NewButtonFromIconName("zoom-in-symbolic")
+	zInBtn.AddCssClass("flat")
+	zInBtn.SetTooltipText("Zoom In (Ctrl++)")
+	v.onZoomIn = func(_ gtk.Button) { v.AdjustZoom(0.5) }
+	zInBtn.ConnectClicked(&v.onZoomIn)
+
 	extBtn := gtk.NewButtonFromIconName("web-browser-symbolic")
 	extBtn.SetTooltipText(state.Tr("a11y.openInBrowser", "Open current channel in system browser"))
 	setA11yLabel(extBtn, state.Tr("a11y.openInBrowser", "Open in system browser"))
@@ -223,9 +283,21 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	nav.Append(&regionDrop.Widget)
 	nav.Append(&iso.Widget)
 	nav.Append(&popupCloseBtn.Widget)
+	nav.Append(&findBtn.Widget)
+	nav.Append(&zOutBtn.Widget)
+	nav.Append(&zInBtn.Widget)
+	nav.Append(&copyBtn.Widget)
+	nav.Append(&wallBtn.Widget)
 	nav.Append(&clearSessBtn.Widget)
 	nav.Append(&extBtn.Widget)
 	root.Append(&nav.Widget)
+
+	loadPB := gtk.NewProgressBar()
+	loadPB.AddCssClass("scena-web-progress")
+	loadPB.SetFraction(0)
+	loadPB.SetVisible(false)
+	v.loadProgress = loadPB
+	root.Append(&loadPB.Widget)
 
 	drmBanner := adw.NewBanner(state.Tr("webChannel.widevineNotConfiguredHint", "Widevine CDM not configured…"))
 	drmBanner.SetButtonLabel(state.Tr("webChannel.configureWidevine", "Configure Widevine CDM…"))
@@ -454,7 +526,61 @@ func NewWebChannelView(app *AppController, mw *MainWindow) *WebChannelView {
 	stack.AddNamed(&pic.Widget, "osr")
 	stack.AddNamed(&fb.Widget, "fallback")
 	stack.SetVisibleChildName("fallback")
-	root.Append(&stack.Widget)
+
+	webOverlay := gtk.NewOverlay()
+	webOverlay.SetVexpand(true)
+	webOverlay.SetHexpand(true)
+	webOverlay.SetChild(&stack.Widget)
+
+	findRev := gtk.NewRevealer()
+	findRev.SetTransitionType(gtk.RevealerTransitionTypeSlideDownValue)
+	findRev.SetRevealChild(false)
+	findRev.SetHalign(gtk.AlignEndValue)
+	findRev.SetValign(gtk.AlignStartValue)
+	findRev.SetMarginTop(SpaceSM)
+	findRev.SetMarginEnd(SpaceSM)
+	findBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	findBox.AddCssClass("scena-find-bar")
+	fEnt := gtk.NewSearchEntry()
+	fEnt.SetPlaceholderText("Find in page…")
+	fEnt.SetWidthChars(18)
+	v.findEntry = fEnt
+	v.onFindChanged = func(e gtk.SearchEntry) {
+		v.runFindInPage(e.GetText(), true, false)
+	}
+	fEnt.ConnectSearchChanged(&v.onFindChanged)
+	fPrev := gtk.NewButtonFromIconName("go-up-symbolic")
+	fPrev.AddCssClass("flat")
+	fPrev.SetTooltipText("Previous match")
+	setA11yLabel(fPrev, "Previous match")
+	v.onFindPrev = func(_ gtk.Button) { v.runFindInPage(v.findEntry.GetText(), false, true) }
+	fPrev.ConnectClicked(&v.onFindPrev)
+	fNext := gtk.NewButtonFromIconName("go-down-symbolic")
+	fNext.AddCssClass("flat")
+	fNext.SetTooltipText("Next match")
+	setA11yLabel(fNext, "Next match")
+	v.onFindNext = func(_ gtk.Button) { v.runFindInPage(v.findEntry.GetText(), true, true) }
+	fNext.ConnectClicked(&v.onFindNext)
+	fCase := gtk.NewToggleButton()
+	fCase.SetLabel("Aa")
+	fCase.AddCssClass("flat")
+	fCase.SetTooltipText("Match case")
+	v.findMatchCase = fCase
+	fClose := gtk.NewButtonFromIconName("window-close-symbolic")
+	fClose.AddCssClass("flat")
+	fClose.SetTooltipText("Close find bar (Esc)")
+	setA11yLabel(fClose, "Close find bar")
+	v.onFindClose = func(_ gtk.Button) { v.HideFindBar() }
+	fClose.ConnectClicked(&v.onFindClose)
+	findBox.Append(&fEnt.Widget)
+	findBox.Append(&fPrev.Widget)
+	findBox.Append(&fNext.Widget)
+	findBox.Append(&fCase.Widget)
+	findBox.Append(&fClose.Widget)
+	findRev.SetChild(&findBox.Widget)
+	v.findRev = findRev
+	webOverlay.AddOverlay(&findRev.Widget)
+	root.Append(&webOverlay.Widget)
 
 	v.onPump = func(_ uintptr) bool {
 		v.drainPendingOnUI()
@@ -672,4 +798,60 @@ func (v *WebChannelView) ConfirmClearChannelSession() {
 			v.mw.ShowToast("Clearing session for " + ch.Name() + " (awaiting confirmation)…")
 		},
 	)
+}
+
+func (v *WebChannelView) ShowFindBar() {
+	if v.findRev == nil || v.findEntry == nil {
+		return
+	}
+	v.findRev.SetRevealChild(true)
+	v.findEntry.GrabFocus()
+}
+
+func (v *WebChannelView) HideFindBar() {
+	if v.findRev != nil {
+		v.findRev.SetRevealChild(false)
+	}
+	if v.client != nil {
+		_ = v.client.Send(cefclient.Command{Type: "stop_finding"})
+	}
+}
+
+func (v *WebChannelView) runFindInPage(query string, forward, findNext bool) {
+	if v.client == nil {
+		return
+	}
+	matchCase := v.findMatchCase != nil && v.findMatchCase.GetActive()
+	_ = v.client.Send(cefclient.Command{
+		Type:      "find_in_page",
+		Query:     query,
+		Forward:   forward,
+		MatchCase: matchCase,
+		FindNext:  findNext,
+	})
+}
+
+func (v *WebChannelView) AdjustZoom(delta float64) {
+	v.zoomLevel += delta
+	if v.zoomLevel < -4.0 {
+		v.zoomLevel = -4.0
+	}
+	if v.zoomLevel > 6.0 {
+		v.zoomLevel = 6.0
+	}
+	if v.client != nil {
+		z := v.zoomLevel
+		_ = v.client.Send(cefclient.Command{Type: "set_zoom", ZoomLevel: &z})
+	}
+	pct := 100 + int(v.zoomLevel*15)
+	v.mw.ShowToast(fmt.Sprintf("Zoom %d%%", pct))
+}
+
+func (v *WebChannelView) ResetZoom() {
+	v.zoomLevel = 0
+	if v.client != nil {
+		z := 0.0
+		_ = v.client.Send(cefclient.Command{Type: "set_zoom", ZoomLevel: &z})
+	}
+	v.mw.ShowToast("Zoom 100%")
 }
