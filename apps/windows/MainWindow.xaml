@@ -15,6 +15,8 @@
           PreviewKeyDown="RootGrid_PreviewKeyDown">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchAccelerator_Invoked" />
+            <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="HideToTrayAccelerator_Invoked" />
+            <KeyboardAccelerator Key="Q" Modifiers="Control" Invoked="QuitShortcutAccelerator_Invoked" />
             <KeyboardAccelerator Key="F5" Invoked="RefreshAccelerator_Invoked" />
             <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="BackAccelerator_Invoked" />
             <KeyboardAccelerator Key="Right" Modifiers="Menu" Invoked="ForwardAccelerator_Invoked" />

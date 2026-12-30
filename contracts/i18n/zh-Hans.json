@@ -624,8 +624,8 @@
     "description": "Toggle Scena NSStatusItem menu bar presence"
   },
   "settings.dockAnimationEnabled": {
-    "value": "播放时动态显示程序坞图标",
-    "description": "Toggle animated reel Dock icon during playback"
+    "value": "播放时开启动态程序坞和菜单栏图标",
+    "description": "Toggle animated reel Dock & menu bar icon during playback"
   },
   "action.enterFullScreen": {
     "value": "进入全屏幕",
@@ -1935,6 +1935,18 @@
     "value": "关闭媒体",
     "description": "Context menu action to close active media"
   },
+  "action.closeWindow": {
+    "value": "关闭窗口",
+    "description": "File menu command to close the key window or hide the main window to the tray"
+  },
+  "quitProtection.hudHint": {
+    "value": "已隐藏至菜单栏 — 再按一次 ⌘Q 退出",
+    "description": "Non-activating HUD pill shown after first Cmd+Q hides Scena to the menu bar"
+  },
+  "quitProtection.toastHint": {
+    "value": "再按一次 Ctrl+Q 退出",
+    "description": "Toast hint shown after first Ctrl+Q when system tray is unavailable"
+  },
   "action.open": {
     "value": "打开",
     "description": "Generic open button or panel prompt"
@@ -2902,6 +2914,14 @@
   "shortcuts.toggleSecretPlugins": {
     "value": "显示 / 隐藏私密插件",
     "description": "Keyboard shortcuts sheet description for Cmd+Option+Shift+H"
+  },
+  "shortcuts.hideToTray": {
+    "value": "隐藏至托盘 / 关闭窗口",
+    "description": "Keyboard shortcuts sheet description for Cmd+W / Ctrl+W"
+  },
+  "shortcuts.doubleQuit": {
+    "value": "隐藏至托盘（连按两次退出）",
+    "description": "Keyboard shortcuts sheet description for Cmd+Q / Ctrl+Q double-press quit protection"
   },
   "wall.pinControls": {
     "value": "固定控制栏",

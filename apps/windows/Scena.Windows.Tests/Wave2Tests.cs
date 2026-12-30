@@ -512,6 +512,97 @@ public sealed class Wave2Tests : IDisposable
         Assert.Null(method);
     }
 
+    [Fact]
+    public void QuitProtectionPolicy_GuardsDoubleCtrlQAndAllowsMenuQuit()
+    {
+        var now = TimeSpan.FromSeconds(100);
+        var policy = new QuitProtectionPolicy(TimeSpan.FromMilliseconds(1500), () => now);
+
+        Assert.False(policy.IsArmed);
+        Assert.Equal(QuitProtectionAction.HideToTrayAndArm, policy.HandleKeyboardQuit());
+        Assert.True(policy.IsArmed);
+
+        now += TimeSpan.FromMilliseconds(1200);
+        Assert.Equal(QuitProtectionAction.QuitNow, policy.HandleKeyboardQuit());
+        Assert.False(policy.IsArmed);
+
+        Assert.Equal(QuitProtectionAction.HideToTrayAndArm, policy.HandleKeyboardQuit());
+        now += TimeSpan.FromMilliseconds(1500);
+        Assert.True(policy.IsArmed);
+        now += TimeSpan.FromMilliseconds(1);
+        Assert.False(policy.IsArmed);
+        Assert.Equal(QuitProtectionAction.HideToTrayAndArm, policy.HandleKeyboardQuit());
+
+        policy.Reset();
+        Assert.False(policy.IsArmed);
+
+        Assert.Equal(QuitProtectionAction.HideToTrayAndArm, policy.HandleKeyboardQuit());
+        Assert.Equal(QuitProtectionAction.QuitNow, policy.HandleMenuQuit());
+        Assert.False(policy.IsArmed);
+    }
+
+    [Fact]
+    public void DockAnimationPreference_DefaultsTrueAndPersistsOptOut()
+    {
+        string dir = Path.Combine(_tempDir, "dock-anim-prefs");
+        var store = new AppPreferencesStore(dir);
+        store.Load();
+        Assert.True(store.Current.DockAnimationEnabled);
+
+        Assert.True(store.Update(p => p.DockAnimationEnabled = false));
+        var reloaded = new AppPreferencesStore(dir);
+        reloaded.Load();
+        Assert.False(reloaded.Current.DockAnimationEnabled);
+    }
+
+    [Fact]
+    public void ReelFrameDecoder_DecodesAll24DistinctFramesForTrayAndTaskbar()
+    {
+        string? spritePath = null;
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            string candidate = Path.Combine(dir.FullName, "Assets", "Icons", "ScenaReelFrames.png");
+            if (File.Exists(candidate))
+            {
+                spritePath = candidate;
+                break;
+            }
+            string nested = Path.Combine(dir.FullName, "apps", "windows", "Assets", "Icons", "ScenaReelFrames.png");
+            if (File.Exists(nested))
+            {
+                spritePath = nested;
+                break;
+            }
+            dir = dir.Parent;
+        }
+        Assert.NotNull(spritePath);
+
+        var masks = ReelFrameDecoder.DecodeMaskFrames(File.ReadAllBytes(spritePath!), 32);
+        Assert.Equal(ReelFrameDecoder.FrameCount, masks.Count);
+        Assert.All(masks, m =>
+        {
+            Assert.Equal(32 * 32, m.Length);
+            Assert.Contains(m, b => b > 0);
+        });
+
+        byte[] tray0 = ReelFrameDecoder.RenderTrayBgra(masks[0], 32, isDarkTheme: true);
+        byte[] trayLight0 = ReelFrameDecoder.RenderTrayBgra(masks[0], 32, isDarkTheme: false);
+        byte[] task0 = ReelFrameDecoder.RenderTaskbarBgra(masks[0], 32);
+        Assert.Equal(32 * 32 * 4, tray0.Length);
+        Assert.Equal(32 * 32 * 4, task0.Length);
+        Assert.False(tray0.SequenceEqual(trayLight0));
+        // Rounded taskbar icon corners are transparent while center is opaque.
+        Assert.Equal(0, task0[3]);
+        Assert.Equal(255, task0[((16 * 32) + 16) * 4 + 3]);
+
+        foreach (int idx in new[] { 6, 12, 18 })
+        {
+            Assert.False(masks[0].SequenceEqual(masks[idx]));
+            Assert.False(task0.SequenceEqual(ReelFrameDecoder.RenderTaskbarBgra(masks[idx], 32)));
+        }
+    }
+
     public void Dispose()
     {
         try

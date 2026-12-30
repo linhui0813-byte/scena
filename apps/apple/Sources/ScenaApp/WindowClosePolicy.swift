@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import ScenaDesignSystem
 
@@ -28,6 +29,57 @@ public enum WindowClosePolicy {
             pauseTubeWall: true,
             pauseVideoWebChannels: true
         )
+    }
+}
+
+public enum QuitProtectionAction: Equatable, Sendable {
+    case hideToTrayAndArm(windowSeconds: TimeInterval)
+    case quitNow
+}
+
+/// Pure policy guarding `⌘Q` against accidental app termination while preserving explicit menu quits.
+public struct QuitProtectionPolicy: Sendable {
+    public static let defaultDoublePressWindow: TimeInterval = 1.5
+    public let windowSeconds: TimeInterval
+    private var armedUntil: TimeInterval?
+
+    public init(windowSeconds: TimeInterval = defaultDoublePressWindow) {
+        self.windowSeconds = windowSeconds
+    }
+
+    public mutating func handleKeyboardQuit(now: TimeInterval) -> QuitProtectionAction {
+        if let armedUntil, now <= armedUntil {
+            self.armedUntil = nil
+            return .quitNow
+        }
+        self.armedUntil = now + windowSeconds
+        return .hideToTrayAndArm(windowSeconds: windowSeconds)
+    }
+
+    public mutating func handleMenuQuit() -> QuitProtectionAction {
+        armedUntil = nil
+        return .quitNow
+    }
+
+    public mutating func reset() {
+        armedUntil = nil
+    }
+
+    public func isArmed(at now: TimeInterval) -> Bool {
+        guard let armedUntil else { return false }
+        return now <= armedUntil
+    }
+
+    public static func isKeyboardShortcutEvent(
+        type: NSEvent.EventType,
+        modifiers: NSEvent.ModifierFlags,
+        charactersIgnoringModifiers: String?,
+        key: String
+    ) -> Bool {
+        guard type == .keyDown else { return false }
+        let relevant = modifiers.intersection([.command, .option, .control, .shift])
+        guard relevant == .command else { return false }
+        return charactersIgnoringModifiers?.lowercased() == key.lowercased()
     }
 }
 

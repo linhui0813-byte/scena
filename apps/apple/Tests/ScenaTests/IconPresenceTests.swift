@@ -416,7 +416,11 @@ struct IconPresenceTests {
         controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
         let playingImage = controller.trayIconState.trayImage
         #expect(playingImage.isTemplate)
-        #expect(playingImage === idleImage)
+        #expect(playingImage.size == NSSize(width: 18, height: 18))
+        var playingRect = CGRect(origin: .zero, size: playingImage.size)
+        let playingCG = try #require(playingImage.cgImage(forProposedRect: &playingRect, context: nil, hints: nil))
+        #expect(playingCG.width == 36 && playingCG.height == 36)
+        #expect(rgbaBytes(of: playingCG) == rgbaBytes(of: expectedFrame0))
         #expect(controller.trayIconState.isPlaying)
         #expect(controller.trayIconState.statusText == ScenaLocalized.statusPlaying)
 
@@ -445,7 +449,7 @@ struct IconPresenceTests {
         #expect(ScenaIconPresenceController.preferredMainWindow(in: [preview, main]) === main)
     }
 
-    @Test("Scena reel trayIconState.trayImage stays strictly identical across idle, playing, and Dock animation ticks")
+    @Test("Playing animates both Dock and Tray template frames, stays unsuspended when hidden, and settles to frame 0 on stop")
     @MainActor
     func trayImageStaticAcrossDockAnimationTicks() async throws {
         let resourcesURL = repoResourcesURL()
@@ -467,6 +471,15 @@ struct IconPresenceTests {
         #expect(idleCG.width == 36 && idleCG.height == 36)
         #expect(rgbaBytes(of: idleCG) == rgbaBytes(of: expectedFrame0))
 
+        // Start observer pipeline and verify NSApplication.didHideNotification does NOT suppress motion.
+        let _ = NSApplication.shared
+        controller.start(appModel: nil)
+        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+        try? await Task.sleep(for: .milliseconds(50))
+        let systemSuppressed = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            || ProcessInfo.processInfo.isLowPowerModeEnabled
+        #expect(controller.currentPolicy.motionSuppressed == systemSuppressed)
+
         let trayImageDidMutate = OSAllocatedUnfairLock(initialState: false)
         withObservationTracking {
             _ = controller.trayIconState.trayImage
@@ -475,33 +488,51 @@ struct IconPresenceTests {
         }
 
         controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
-        let playingTray = controller.trayIconState.trayImage
-        #expect(playingTray === idleTray)
 
         var seenDockIDs: Set<ObjectIdentifier> = []
+        var seenTrayIDs: Set<ObjectIdentifier> = []
         if let initialDock = controller.currentDockImage {
             seenDockIDs.insert(ObjectIdentifier(initialDock))
         }
+        seenTrayIDs.insert(ObjectIdentifier(controller.trayIconState.trayImage))
+        var duplicateReconciled = false
         for _ in 0..<80 {
             if let dock = controller.currentDockImage {
                 seenDockIDs.insert(ObjectIdentifier(dock))
             }
-            if seenDockIDs.count >= 4 {
+            let tray = controller.trayIconState.trayImage
+            #expect(tray.isTemplate)
+            #expect(tray.size == NSSize(width: 18, height: 18))
+            var trayRect = CGRect(origin: .zero, size: tray.size)
+            let trayCG = try #require(tray.cgImage(forProposedRect: &trayRect, context: nil, hints: nil))
+            #expect(trayCG.width == 36 && trayCG.height == 36)
+            seenTrayIDs.insert(ObjectIdentifier(tray))
+
+            if seenTrayIDs.count >= 2 && !duplicateReconciled {
+                let beforeDup = controller.trayIconState.trayImage
+                controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+                #expect(controller.trayIconState.trayImage === beforeDup)
+                duplicateReconciled = true
+            }
+            if seenDockIDs.count >= 4 && seenTrayIDs.count >= 4 && duplicateReconciled {
                 break
             }
             try? await Task.sleep(for: .milliseconds(25))
         }
-        // Duplicate playing reconcile while animating must remain a strict no-op for trayIconState.trayImage.
-        controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
 
         #expect(seenDockIDs.count >= 4)
-        #expect(controller.trayIconState.trayImage === idleTray)
-        #expect(!trayImageDidMutate.withLock { $0 })
+        #expect(seenTrayIDs.count >= 4)
+        #expect(duplicateReconciled)
+        #expect(trayImageDidMutate.withLock { $0 })
 
-        // Transition back to idle keeps the exact same static reel tray image with zero MenuBarExtra mutation.
+        // Verify didHideNotification does not stop an active playing loop either.
+        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+        #expect(controller.isAnimating)
+
+        // Transition back to idle restores static reel frame 0 and clears Dock override.
         controller.reconcile(isPlaying: false, reduceMotion: false, lowPowerMode: false)
-        #expect(!trayImageDidMutate.withLock { $0 })
         #expect(controller.trayIconState.trayImage === idleTray)
+        #expect(controller.currentTrayImage === idleTray)
         #expect(controller.currentDockImage == nil)
     }
 }

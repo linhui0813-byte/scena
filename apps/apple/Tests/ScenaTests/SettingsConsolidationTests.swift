@@ -36,12 +36,12 @@ struct SettingsConsolidationTests {
         #expect(model.workspaceMode == .stage(pluginID: TubeWallPlugin.pluginID))
         #expect(model.currentWindowTitle == "Video Wall")
         #expect(model.showMenuBarIcon == true)
-        #expect(model.dockAnimationEnabled == false)
+        #expect(model.dockAnimationEnabled == true)
 
-        // Explicit saved UserDefaults opt-in stays respected.
-        defaults.set(true, forKey: AppModel.dockAnimationEnabledDefaultsKey)
-        let optedInModel = AppModel(arguments: ["scena", "--video-wall"], appSupportDir: tmp, userDefaults: defaults)
-        #expect(optedInModel.dockAnimationEnabled == true)
+        // Explicit saved UserDefaults opt-out stays respected.
+        defaults.set(false, forKey: AppModel.dockAnimationEnabledDefaultsKey)
+        let optedOutModel = AppModel(arguments: ["scena", "--video-wall"], appSupportDir: tmp, userDefaults: defaults)
+        #expect(optedOutModel.dockAnimationEnabled == false)
 
         let legacyModel = AppModel(arguments: ["scena", "--tubewall"], appSupportDir: tmp, userDefaults: defaults)
         #expect(legacyModel.workspaceMode == .stage(pluginID: TubeWallPlugin.pluginID))

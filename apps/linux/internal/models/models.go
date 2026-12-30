@@ -91,6 +91,7 @@ type Preferences struct {
 	WallBookmarks                   []WallBookmark      `json:"wallBookmarks,omitempty"`
 	WallCollections                 []WallCollection    `json:"wallCollections,omitempty"`
 	PreferDarkThemeOnWebsites       *bool               `json:"preferDarkThemeOnWebsites,omitempty"`
+	DockAnimationEnabled            *bool               `json:"dockAnimationEnabled,omitempty"`
 	CustomUserAgentByChannel        map[string]string   `json:"customUserAgentByChannel,omitempty"`
 	WatchedLocalPaths               []string            `json:"watchedLocalPaths,omitempty"`
 }

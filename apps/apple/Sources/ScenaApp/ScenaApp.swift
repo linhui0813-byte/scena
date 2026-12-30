@@ -19,12 +19,93 @@ enum ScenaMain {
 }
 
 @MainActor
+private final class QuitProtectionHUDPanel: NSPanel {
+    private let label: NSTextField
+
+    init() {
+        self.label = NSTextField(labelWithString: ScenaLocalized.quitProtectionHudHint)
+        super.init(
+            contentRect: .zero,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        level = .floating
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        ignoresMouseEvents = true
+        isReleasedWhenClosed = false
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        hidesOnDeactivate = false
+
+        let effect = NSVisualEffectView()
+        effect.material = .hudWindow
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = ScenaTokens.Radius.lg
+        effect.layer?.cornerCurve = .continuous
+        effect.layer?.masksToBounds = true
+        effect.layer?.borderWidth = 1
+        effect.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(ScenaTokens.Opacity.hairline).cgColor
+
+        label.font = .systemFont(ofSize: ScenaTokens.FontSize.body, weight: .medium)
+        label.textColor = .labelColor
+        label.alignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        effect.addSubview(label)
+
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: ScenaTokens.Space.lg),
+            label.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -ScenaTokens.Space.lg),
+            label.topAnchor.constraint(equalTo: effect.topAnchor, constant: ScenaTokens.Space.md),
+            label.bottomAnchor.constraint(equalTo: effect.bottomAnchor, constant: -ScenaTokens.Space.md)
+        ])
+
+        contentView = effect
+    }
+
+    func show(hint: String) {
+        label.stringValue = hint
+        if let contentView {
+            contentView.layoutSubtreeIfNeeded()
+            let size = contentView.fittingSize
+            let targetScreen = ScenaIconPresenceController.preferredMainWindow(in: NSApp?.windows ?? [])?.screen
+                ?? NSScreen.main
+                ?? NSScreen.screens.first
+            if let screen = targetScreen {
+                let vf = screen.visibleFrame
+                let origin = NSPoint(
+                    x: vf.midX - size.width / 2,
+                    y: vf.minY + ScenaTokens.Space.xl * 5
+                )
+                setFrame(NSRect(origin: origin, size: size), display: true)
+            } else {
+                setContentSize(size)
+            }
+        }
+        orderFrontRegardless()
+    }
+
+    func dismiss() {
+        orderOut(nil)
+    }
+}
+
+@MainActor
 final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
     private static weak var boundModel: AppModel?
     private static weak var sharedDelegate: ScenaAppDelegate?
     private static var openMainWindowFallback: (() -> Void)?
     lazy var iconPresence = ScenaIconPresenceController()
     var trayIconState: TrayIconState { iconPresence.trayIconState }
+    private var quitProtection = QuitProtectionPolicy()
+    private var quitArmGeneration: UInt64 = 0
+    private var quitArmTask: Task<Void, Never>?
+    private var quitHUDPanel: QuitProtectionHUDPanel?
+    private var pendingFullScreenHideIDs: Set<ObjectIdentifier> = []
+    private var fullScreenExitObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
 
     override init() {
         super.init()
@@ -39,6 +120,162 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
     static func setOpenMainWindowFallback(_ handler: @escaping () -> Void) {
         openMainWindowFallback = handler
         sharedDelegate?.iconPresence.setOpenMainWindowFallback(handler)
+    }
+
+    static func isStandardScenaWindow(_ window: NSWindow) -> Bool {
+        guard !(window is NSPanel),
+              window.level == .normal,
+              window.styleMask.contains(.titled),
+              (window.canBecomeMain || window.canBecomeKey) else {
+            return false
+        }
+        let id = window.identifier?.rawValue.lowercased() ?? ""
+        if id.contains("tray-popover-preview") {
+            return false
+        }
+        if window === ScenaIconPresenceController.preferredMainWindow(in: NSApp?.windows ?? []) {
+            return true
+        }
+        let allowedTokens = ["main", "mini-player", "settings", "keyboard-shortcuts", "web-auth-popup"]
+        return allowedTokens.contains(where: { id.contains($0) })
+            || window.title == ScenaLocalized.appName
+            || window.title == ScenaLocalized.navMiniPlayer
+            || window.title == ScenaLocalized.shortcutsTitle
+    }
+
+    private func visibleStandardWindows(excluding excluded: NSWindow? = nil) -> [NSWindow] {
+        (NSApp?.windows ?? []).filter { win in
+            win !== excluded
+                && win.isVisible
+                && !pendingFullScreenHideIDs.contains(ObjectIdentifier(win))
+                && Self.isStandardScenaWindow(win)
+        }
+    }
+
+    private func hideStandardWindow(_ window: NSWindow, hideAppWhenDone: Bool) {
+        let winID = ObjectIdentifier(window)
+        if window.styleMask.contains(.fullScreen) {
+            pendingFullScreenHideIDs.insert(winID)
+            if fullScreenExitObservers[winID] == nil {
+                let observer = NotificationCenter.default.addObserver(
+                    forName: NSWindow.didExitFullScreenNotification,
+                    object: window,
+                    queue: .main
+                ) { [weak self, weak window] _ in
+                    Task { @MainActor [weak self, weak window] in
+                        guard let self else { return }
+                        if let obs = self.fullScreenExitObservers.removeValue(forKey: winID) {
+                            NotificationCenter.default.removeObserver(obs)
+                        }
+                        guard self.pendingFullScreenHideIDs.remove(winID) != nil,
+                              let window else {
+                            return
+                        }
+                        window.orderOut(nil)
+                        if hideAppWhenDone,
+                           self.quitArmTask == nil,
+                           self.visibleStandardWindows().isEmpty {
+                            NSApp?.hide(nil)
+                        }
+                    }
+                }
+                fullScreenExitObservers[winID] = observer
+            }
+            window.toggleFullScreen(nil)
+        } else {
+            window.orderOut(nil)
+        }
+    }
+
+    private func cancelArm() {
+        quitArmGeneration &+= 1
+        quitArmTask?.cancel()
+        quitArmTask = nil
+        quitProtection.reset()
+        quitHUDPanel?.dismiss()
+        pendingFullScreenHideIDs.removeAll()
+        for (_, obs) in fullScreenExitObservers {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        fullScreenExitObservers.removeAll()
+    }
+
+    static func cancelQuitProtectionArm() {
+        sharedDelegate?.cancelArm()
+    }
+
+    static func quitImmediately() {
+        _ = sharedDelegate?.quitProtection.handleMenuQuit()
+        sharedDelegate?.cancelArm()
+        NSApp?.terminate(nil)
+    }
+
+    static func handleKeyboardQuit() {
+        sharedDelegate?.performKeyboardQuit()
+    }
+
+    private func performKeyboardQuit() {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch quitProtection.handleKeyboardQuit(now: now) {
+        case .quitNow:
+            cancelArm()
+            NSApp?.terminate(nil)
+
+        case .hideToTrayAndArm(let windowSeconds):
+            // 1. Hide all visible standard Scena windows (never touching menu bar or HUD panels).
+            let windowsToHide = visibleStandardWindows()
+            for win in windowsToHide {
+                hideStandardWindow(win, hideAppWhenDone: false)
+            }
+            // 2. Pause video while allowing audio/music/podcasts to keep playing in the tray.
+            Self.boundModel?.handleMainWindowWillClose(hasVisibleMiniPlayer: false)
+            // 3. Do NOT call NSApp.hide(nil) yet so a rapid 2nd Cmd+Q hits Scena.
+            if quitHUDPanel == nil {
+                quitHUDPanel = QuitProtectionHUDPanel()
+            }
+            quitHUDPanel?.show(hint: ScenaLocalized.quitProtectionHudHint)
+            // 4. Arm expiry task; hide cleanly to yield focus only if no standard window is visible.
+            quitArmTask?.cancel()
+            quitArmGeneration &+= 1
+            let generation = quitArmGeneration
+            let sleepMs = max(1, Int((windowSeconds * 1000).rounded()))
+            quitArmTask = Task { @MainActor [weak self] in
+                do {
+                    try await Task.sleep(for: .milliseconds(sleepMs))
+                } catch {
+                    return
+                }
+                guard let self, self.quitArmGeneration == generation else { return }
+                self.quitHUDPanel?.dismiss()
+                self.quitProtection.reset()
+                self.quitArmTask = nil
+                if self.visibleStandardWindows().isEmpty, self.pendingFullScreenHideIDs.isEmpty {
+                    NSApp?.hide(nil)
+                }
+            }
+        }
+    }
+
+    static func handleCloseWindowCommand() {
+        guard let keyWindow = NSApp?.keyWindow else { return }
+        let windows = NSApp?.windows ?? []
+        let mainWindow = ScenaIconPresenceController.preferredMainWindow(in: windows)
+        if keyWindow === mainWindow {
+            let hasVisibleMiniPlayer = windows.contains { win in
+                win !== keyWindow
+                    && win.isVisible
+                    && (win.identifier?.rawValue.lowercased().contains("mini-player") == true || win.title == ScenaLocalized.navMiniPlayer)
+            }
+            let wasFullScreen = keyWindow.styleMask.contains(.fullScreen)
+            let hasOtherVisible = sharedDelegate?.visibleStandardWindows(excluding: keyWindow).isEmpty == false
+            sharedDelegate?.hideStandardWindow(keyWindow, hideAppWhenDone: !hasOtherVisible)
+            boundModel?.handleMainWindowWillClose(hasVisibleMiniPlayer: hasVisibleMiniPlayer)
+            if !wasFullScreen && !hasOtherVisible {
+                NSApp?.hide(nil)
+            }
+        } else {
+            keyWindow.performClose(nil)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -75,6 +312,7 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Self.cancelQuitProtectionArm()
         iconPresence.handleApplicationReopen(hasVisibleWindows: flag)
         return true
     }
@@ -86,6 +324,7 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        cancelArm()
         Self.boundModel?.shutdown()
         ChildProcessRegistry.terminateAll()
         iconPresence.teardown()
@@ -196,6 +435,31 @@ private struct TheaterCommands: Commands {
     @Environment(\.openSettings) private var openSettings
 
     var body: some Commands {
+        CommandGroup(replacing: .appTermination) {
+            Button(ScenaLocalized.trayQuit) {
+                if let event = NSApp?.currentEvent,
+                   QuitProtectionPolicy.isKeyboardShortcutEvent(
+                       type: event.type,
+                       modifiers: event.modifierFlags,
+                       charactersIgnoringModifiers: event.charactersIgnoringModifiers,
+                       key: "q"
+                   ) {
+                    guard !event.isARepeat else { return }
+                    ScenaAppDelegate.handleKeyboardQuit()
+                } else {
+                    ScenaAppDelegate.quitImmediately()
+                }
+            }
+            .keyboardShortcut("q", modifiers: .command)
+        }
+
+        CommandGroup(replacing: .saveItem) {
+            Button(ScenaLocalized.actionCloseWindow) {
+                ScenaAppDelegate.handleCloseWindowCommand()
+            }
+            .keyboardShortcut("w", modifiers: .command)
+        }
+
         CommandGroup(after: .newItem) {
             Button(ScenaLocalized.actionOpenFile) {
                 appModel.promptOpenFile()
@@ -211,6 +475,7 @@ private struct TheaterCommands: Commands {
         CommandMenu(ScenaLocalized.menuNavigate) {
             Section {
                 Button(ScenaLocalized.trayShowWindow) {
+                    ScenaAppDelegate.cancelQuitProtectionArm()
                     openWindow(id: "main")
                     NSApp?.unhide(nil)
                     NSApp?.activate(ignoringOtherApps: true)
@@ -730,6 +995,7 @@ private struct TheaterCommands: Commands {
         CommandGroup(before: .windowList) {
             Section {
                 Button(ScenaLocalized.trayShowWindow) {
+                    ScenaAppDelegate.cancelQuitProtectionArm()
                     openWindow(id: "main")
                     NSApp?.unhide(nil)
                     NSApp?.activate(ignoringOtherApps: true)

@@ -301,4 +301,44 @@ struct Wave2HardeningTests {
         #expect(locked.chromeOpacity == 1.0)
         #expect(locked.showsTopToolbarContent)
     }
+
+    @Test("QuitProtectionPolicy guards double Cmd+Q, respects expiry, allows menu quit, and validates shortcut events")
+    func quitProtectionPolicyAndShortcutDetection() {
+        var policy = QuitProtectionPolicy(windowSeconds: 1.5)
+        #expect(!policy.isArmed(at: 10.0))
+
+        // First press hides to tray and arms the 1.5s window.
+        #expect(policy.handleKeyboardQuit(now: 10.0) == .hideToTrayAndArm(windowSeconds: 1.5))
+        #expect(policy.isArmed(at: 11.0))
+        #expect(policy.isArmed(at: 11.5))
+        #expect(!policy.isArmed(at: 11.51))
+
+        // Second press within 1.5s quits and disarms.
+        #expect(policy.handleKeyboardQuit(now: 11.2) == .quitNow)
+        #expect(!policy.isArmed(at: 11.2))
+
+        // Press after window expiry re-arms instead of quitting.
+        #expect(policy.handleKeyboardQuit(now: 20.0) == .hideToTrayAndArm(windowSeconds: 1.5))
+        #expect(policy.handleKeyboardQuit(now: 21.6) == .hideToTrayAndArm(windowSeconds: 1.5))
+        #expect(policy.isArmed(at: 22.0))
+
+        // Reset clears arming (e.g. window reopened).
+        policy.reset()
+        #expect(!policy.isArmed(at: 22.0))
+        #expect(policy.handleKeyboardQuit(now: 22.1) == .hideToTrayAndArm(windowSeconds: 1.5))
+
+        // Menu quit always quits immediately and clears arming.
+        #expect(policy.handleMenuQuit() == .quitNow)
+        #expect(!policy.isArmed(at: 22.2))
+
+        // Shortcut event filter accepts only Cmd+Q keyDown and rejects mouse / wrong modifiers / wrong key.
+        #expect(QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: .command, charactersIgnoringModifiers: "q", key: "q"))
+        #expect(QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: [.command, .numericPad], charactersIgnoringModifiers: "Q", key: "q"))
+        #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(type: .leftMouseUp, modifiers: .command, charactersIgnoringModifiers: "q", key: "q"))
+        #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: [.command, .shift], charactersIgnoringModifiers: "q", key: "q"))
+        #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: [.command, .option], charactersIgnoringModifiers: "q", key: "q"))
+        #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: [.control], charactersIgnoringModifiers: "q", key: "q"))
+        #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: .command, charactersIgnoringModifiers: "w", key: "q"))
+        #expect(!QuitProtectionPolicy.isKeyboardShortcutEvent(type: .keyDown, modifiers: .command, charactersIgnoringModifiers: nil, key: "q"))
+    }
 }

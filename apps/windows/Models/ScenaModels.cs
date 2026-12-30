@@ -576,6 +576,7 @@ public sealed class AppPreferences
     public bool ImdbAutoRefreshWeekly { get; set; } = true;
     public string ImdbLastAutoRefreshCheckIso { get; set; } = string.Empty;
     public bool CloseToTray { get; set; } = true;
+    public bool DockAnimationEnabled { get; set; } = Spina.Generated.SpinaDefaults.DockAnimationEnabled;
     public bool MiniPlayerAlwaysOnTop { get; set; } = Spina.Generated.SpinaDefaults.MiniPlayerAlwaysOnTop;
     public bool LegacyProfileNoticeDismissed { get; set; } = false;
     public bool AudioEQEnabled { get; set; } = Spina.Generated.SpinaDefaults.AudioEQEnabled;

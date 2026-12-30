@@ -66,6 +66,8 @@ public struct KeyboardShortcutsSheetView: View {
                     ShortcutEntry(keys: "⌘F", label: ScenaLocalized.webChannelFindPlaceholder),
                     ShortcutEntry(keys: "⌘0", label: ScenaLocalized.menuActualSize),
                     ShortcutEntry(keys: "⌘⌥⇧H", label: ScenaLocalized.shortcutsToggleSecretPlugins),
+                    ShortcutEntry(keys: "⌘W", label: ScenaLocalized.shortcutsHideToTray),
+                    ShortcutEntry(keys: "⌘Q / ⌘Q ×2", label: ScenaLocalized.shortcutsDoubleQuit),
                     ShortcutEntry(keys: "⌘/", label: ScenaLocalized.shortcutsTitle)
                 ]
             ),

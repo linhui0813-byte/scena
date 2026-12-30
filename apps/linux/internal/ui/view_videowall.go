@@ -712,8 +712,14 @@ func (v *VideoWallView) SetPaused(paused bool) {
 	v.updateSlotChrome()
 	if paused {
 		v.app.MPRIS.UpdateState("Paused", activeTitle, "Scena Video Wall", 0, 0, 1.0)
+		if v.mw == nil || v.mw.activeMediaStage == "videowall" {
+			v.app.SNI.SetPlaying(false)
+		}
 	} else {
 		v.app.MPRIS.UpdateState("Playing", activeTitle, "Scena Video Wall", 0, 0, 1.0)
+		if v.stageActive && len(v.tiles) > 0 {
+			v.app.SNI.SetPlaying(true)
+		}
 	}
 	if v.mw != nil {
 		v.mw.RebuildSidebar()
@@ -737,6 +743,7 @@ func (v *VideoWallView) TogglePlayPause() {
 func (v *VideoWallView) Stop() {
 	v.SetPaused(true)
 	v.app.MPRIS.UpdateState("Stopped", "", "", 0, 0, 1.0)
+	v.app.SNI.SetPlaying(false)
 }
 
 func (v *VideoWallView) PromptAddTile() {

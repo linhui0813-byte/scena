@@ -109,6 +109,7 @@ type AppController struct {
 	MPRIS              *dbus.MPRISService
 	SNI                *dbus.SNIService
 	Window             *MainWindow
+	QuitProtection     *QuitProtectionPolicy
 	exitCode           int
 	isPrimaryInstance  bool
 	isSnapshotMode     bool
@@ -121,15 +122,17 @@ type AppController struct {
 	onUIDrain     glib.SourceFunc
 
 	// Retained long-lived callbacks (never GC-unsafe local &cb).
-	onStartup      func(gio.Application)
-	onActivate     func(gio.Application)
-	onCommandLine  func(gio.Application, uintptr) int32
-	onOpen         func(gio.Application, uintptr, int32, string)
-	onActPrefs     func(gio.SimpleAction, uintptr)
-	onActQuit      func(gio.SimpleAction, uintptr)
-	onActOpen      func(gio.SimpleAction, uintptr)
-	onActCloseMed  func(gio.SimpleAction, uintptr)
-	onActSecret    func(gio.SimpleAction, uintptr)
+	onStartup         func(gio.Application)
+	onActivate        func(gio.Application)
+	onCommandLine     func(gio.Application, uintptr) int32
+	onOpen            func(gio.Application, uintptr, int32, string)
+	onActPrefs        func(gio.SimpleAction, uintptr)
+	onActQuit         func(gio.SimpleAction, uintptr)
+	onActQuitShortcut func(gio.SimpleAction, uintptr)
+	onActOpen         func(gio.SimpleAction, uintptr)
+	onActCloseMed     func(gio.SimpleAction, uintptr)
+	onActHideToTray   func(gio.SimpleAction, uintptr)
+	onActSecret       func(gio.SimpleAction, uintptr)
 	onSnapTimer    glib.SourceFunc
 	snapAttempts   int
 	snapTarget     string
@@ -186,6 +189,7 @@ func NewAppController(opts LaunchOptions) *AppController {
 		Podcasts:           podcasts,
 		Ratings:            ratingsSvc,
 		RatingsCacheHandle: ratingsHandle,
+		QuitProtection:     NewQuitProtectionPolicy(QuitProtectionWindow, nil),
 		isSnapshotMode:     opts.SnapshotPath != "",
 	}
 	if !ac.isSnapshotMode {
@@ -259,7 +263,7 @@ func (a *AppController) Run(args []string) int {
 	a.onActivate = func(_ gio.Application) {
 		a.isPrimaryInstance = true
 		a.ensureWindow()
-		a.Window.Win.Present()
+		a.Window.PresentMain()
 		if !a.didInitialLaunch {
 			a.didInitialLaunch = true
 			a.applyLaunchOptions(a.Opts)
@@ -271,7 +275,7 @@ func (a *AppController) Run(args []string) int {
 	a.onCommandLine = func(_ gio.Application, cmdPtr uintptr) int32 {
 		a.isPrimaryInstance = true
 		a.ensureWindow()
-		a.Window.Win.Present()
+		a.Window.PresentMain()
 		if cmdPtr != 0 {
 			cmd := gio.ApplicationCommandLineNewFromInternalPtr(cmdPtr)
 			if cmd != nil {
@@ -318,7 +322,7 @@ func (a *AppController) Run(args []string) int {
 	// Decode the GFile** array passed by GApplication::open (never inspect argv[0]).
 	a.onOpen = func(_ gio.Application, filesPtr uintptr, nFiles int32, _ string) {
 		a.ensureWindow()
-		a.Window.Win.Present()
+		a.Window.PresentMain()
 		if nFiles <= 0 || filesPtr == 0 {
 			return
 		}
@@ -405,7 +409,14 @@ func (a *AppController) ensureWindow() {
 	}
 	closeMedAct.ConnectActivate(&a.onActCloseMed)
 	a.Window.Win.AddAction(closeMedAct)
-	a.AdwApp.SetAccelsForAction("win.close-media", []string{"<Primary>w"})
+
+	hideTrayAct := gio.NewSimpleAction("hide-to-tray", nil)
+	a.onActHideToTray = func(_ gio.SimpleAction, _ uintptr) {
+		a.Window.HideToTray()
+	}
+	hideTrayAct.ConnectActivate(&a.onActHideToTray)
+	a.Window.Win.AddAction(hideTrayAct)
+	a.AdwApp.SetAccelsForAction("win.hide-to-tray", []string{"<Primary>w"})
 }
 
 func (a *AppController) applyLaunchOptions(opts LaunchOptions) {
@@ -634,11 +645,35 @@ func (a *AppController) registerActions() {
 
 	quitAct := gio.NewSimpleAction("quit", nil)
 	a.onActQuit = func(_ gio.SimpleAction, _ uintptr) {
+		if a.QuitProtection != nil {
+			_ = a.QuitProtection.HandleMenuQuit()
+		}
 		a.AdwApp.Quit()
 	}
 	quitAct.ConnectActivate(&a.onActQuit)
 	a.AdwApp.AddAction(quitAct)
-	a.AdwApp.SetAccelsForAction("app.quit", []string{"<Primary>q"})
+
+	quitShortcutAct := gio.NewSimpleAction("quit-shortcut", nil)
+	a.onActQuitShortcut = func(_ gio.SimpleAction, _ uintptr) {
+		if a.QuitProtection == nil {
+			a.QuitProtection = NewQuitProtectionPolicy(QuitProtectionWindow, nil)
+		}
+		if a.QuitProtection.HandleKeyboardQuit() == QuitActionQuitNow {
+			a.AdwApp.Quit()
+			return
+		}
+		if a.Window == nil {
+			return
+		}
+		if a.SNI != nil {
+			a.Window.HideToTray()
+		} else {
+			a.Window.ShowToast(state.Tr("quitProtection.toastHint", "Press Ctrl+Q again to quit"))
+		}
+	}
+	quitShortcutAct.ConnectActivate(&a.onActQuitShortcut)
+	a.AdwApp.AddAction(quitShortcutAct)
+	a.AdwApp.SetAccelsForAction("app.quit-shortcut", []string{"<Primary>q"})
 
 	secretAct := gio.NewSimpleAction("toggle-secret", nil)
 	a.onActSecret = func(_ gio.SimpleAction, _ uintptr) {
@@ -705,7 +740,7 @@ func (a *AppController) startDBusServices() {
 		OnRaise: func() {
 			a.dispatchUI(func() {
 				if a.Window != nil {
-					a.Window.Win.Present()
+					a.Window.PresentMain()
 				}
 			})
 		},
@@ -767,7 +802,7 @@ func (a *AppController) startDBusServices() {
 		OnActivate: func() {
 			a.dispatchUI(func() {
 				if a.Window != nil {
-					a.Window.Win.Present()
+					a.Window.PresentMain()
 				}
 			})
 		},
@@ -811,7 +846,7 @@ func (a *AppController) startDBusServices() {
 		OnPreferences: func() {
 			a.dispatchUI(func() {
 				if a.Window != nil {
-					a.Window.Win.Present()
+					a.Window.PresentMain()
 					a.Window.OpenPreferences()
 				}
 			})
@@ -819,7 +854,7 @@ func (a *AppController) startDBusServices() {
 		OnOpenChannel: func(slug string) {
 			a.dispatchUI(func() {
 				if a.Window != nil {
-					a.Window.Win.Present()
+					a.Window.PresentMain()
 					a.Window.Navigate(models.Route{Kind: "channel", ChannelID: slug})
 				}
 			})
@@ -829,6 +864,7 @@ func (a *AppController) startDBusServices() {
 		},
 	}); err == nil {
 		a.SNI = sni
+		sni.SetAnimationEnabled(a.Prefs.DockAnimationEnabled())
 		if a.Catalog != nil {
 			var quick []dbus.SNIChannelItem
 			for _, ch := range a.Catalog.Channels {

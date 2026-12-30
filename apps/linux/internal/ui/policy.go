@@ -1,10 +1,90 @@
 package ui
 
 import (
+	"net/url"
+	"path"
 	"strings"
+	"time"
 
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
 )
+
+// QuitProtectionWindow is the double-press interval for Ctrl+Q quit protection.
+const QuitProtectionWindow = 1500 * time.Millisecond
+
+// QuitProtectionAction describes the action to take on a quit shortcut or menu invocation.
+type QuitProtectionAction int
+
+const (
+	QuitActionHideAndArm QuitProtectionAction = iota
+	QuitActionQuitNow
+)
+
+// QuitProtectionPolicy guards Ctrl+Q against accidental exit while keeping menu quits immediate.
+type QuitProtectionPolicy struct {
+	window     time.Duration
+	armed      bool
+	armedUntil time.Time
+	nowFn      func() time.Time
+}
+
+// NewQuitProtectionPolicy creates a policy using window (default 1.5s) and injectable clock (default time.Now).
+func NewQuitProtectionPolicy(window time.Duration, nowFn func() time.Time) *QuitProtectionPolicy {
+	if window <= 0 {
+		window = QuitProtectionWindow
+	}
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	return &QuitProtectionPolicy{window: window, nowFn: nowFn}
+}
+
+// HandleKeyboardQuit arms on first Ctrl+Q press and returns QuitActionQuitNow on a second press within window.
+func (p *QuitProtectionPolicy) HandleKeyboardQuit() QuitProtectionAction {
+	now := p.nowFn()
+	if p.armed && !now.After(p.armedUntil) {
+		p.armed = false
+		p.armedUntil = time.Time{}
+		return QuitActionQuitNow
+	}
+	p.armed = true
+	p.armedUntil = now.Add(p.window)
+	return QuitActionHideAndArm
+}
+
+// HandleMenuQuit clears any armed state and immediately authorizes quitting.
+func (p *QuitProtectionPolicy) HandleMenuQuit() QuitProtectionAction {
+	p.Reset()
+	return QuitActionQuitNow
+}
+
+// Reset cancels any active double-press quit arm.
+func (p *QuitProtectionPolicy) Reset() {
+	p.armed = false
+	p.armedUntil = time.Time{}
+}
+
+// IsArmed reports whether a second Ctrl+Q press right now would quit immediately.
+func (p *QuitProtectionPolicy) IsArmed() bool {
+	return p.armed && !p.nowFn().After(p.armedUntil)
+}
+
+func isAudioOnlyURI(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+	target := trimmed
+	if u, err := url.Parse(trimmed); err == nil && u.Path != "" {
+		target = u.Path
+	}
+	switch strings.ToLower(path.Ext(target)) {
+	case ".mp3", ".m4a", ".m4b", ".flac", ".wav", ".ogg", ".opus", ".aac", ".alac", ".wma":
+		return true
+	default:
+		return false
+	}
+}
 
 // NextSidebarState computes the next (collapsed, showContent) values for AdwNavigationSplitView (P0-6).
 // In wide desktop mode, toggling hides/shows the sidebar WITHOUT ever setting (collapsed=true, showContent=false),

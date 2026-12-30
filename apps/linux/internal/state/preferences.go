@@ -27,13 +27,15 @@ type PreferencesStore struct {
 
 // DefaultPreferences returns safe cross-platform defaults sourced from Spina generated constants (Douban OFF by default).
 func DefaultPreferences(dataDir string) models.Preferences {
+	defaultDockAnim := generated.DefaultDockAnimationEnabled
 	return models.Preferences{
-		Theme:              generated.DefaultAppearanceMode,
-		Volume:             generated.DefaultVolume,
-		PlaybackSpeed:      generated.DefaultPlaybackSpeed,
-		AutoNextEpisode:    generated.DefaultAutoNextEpisode,
-		LoopEnabled:        generated.DefaultLoopEnabled,
-		DoubanEnabled:      false,
+		Theme:                generated.DefaultAppearanceMode,
+		Volume:               generated.DefaultVolume,
+		PlaybackSpeed:        generated.DefaultPlaybackSpeed,
+		AutoNextEpisode:      generated.DefaultAutoNextEpisode,
+		LoopEnabled:          generated.DefaultLoopEnabled,
+		DockAnimationEnabled: &defaultDockAnim,
+		DoubanEnabled:        false,
 		LibraryFolders:     []string{},
 		DisabledChannelIDs: []string{},
 		IsolatedChannelIDs: []string{},
@@ -260,6 +262,10 @@ func clonePrefs(src models.Preferences) models.Preferences {
 		b := *src.PreferDarkThemeOnWebsites
 		cp.PreferDarkThemeOnWebsites = &b
 	}
+	if src.DockAnimationEnabled != nil {
+		b := *src.DockAnimationEnabled
+		cp.DockAnimationEnabled = &b
+	}
 	return cp
 }
 
@@ -416,6 +422,23 @@ func (s *PreferencesStore) SetPreferDarkThemeOnWebsites(enabled bool) error {
 	return s.Update(func(p *models.Preferences) {
 		v := enabled
 		p.PreferDarkThemeOnWebsites = &v
+	})
+}
+
+// DockAnimationEnabled defaults to Spina's generated default when unset on legacy configs.
+func (s *PreferencesStore) DockAnimationEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current.DockAnimationEnabled == nil {
+		return generated.DefaultDockAnimationEnabled
+	}
+	return *s.current.DockAnimationEnabled
+}
+
+func (s *PreferencesStore) SetDockAnimationEnabled(enabled bool) error {
+	return s.Update(func(p *models.Preferences) {
+		v := enabled
+		p.DockAnimationEnabled = &v
 	})
 }
 

@@ -52,6 +52,8 @@ public static class KeyboardShortcutsDialog
                 new("Alt+← / Alt+→", zh ? "后退 / 前进" : "Navigate Back / Forward"),
                 new("F5", zh ? "刷新当前页面" : "Reload current page"),
                 new("Ctrl+,", zh ? "打开设置" : "Open Settings"),
+                new("Ctrl+W", LocalizedStrings.Get("shortcuts_hideToTray", zh ? "隐藏至托盘 / 关闭窗口" : "Hide to Tray / Close Window")),
+                new("Ctrl+Q (×2)", LocalizedStrings.Get("shortcuts_doubleQuit", zh ? "隐藏至托盘（连按两次退出）" : "Hide to Tray (Press Twice to Quit)")),
                 new("Ctrl+Alt+Shift+H", zh ? "显示 / 隐藏私密频道" : "Reveal / Hide Secret channels"),
             ]);
 

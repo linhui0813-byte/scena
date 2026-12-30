@@ -40,7 +40,7 @@ final class ScenaIconPresenceController: NSObject {
     private var isScreenSleeping = false
     private var isSessionInactive = false
     private var motionState = IconPresenceMotionState()
-    private var isSuspendedBySystem: Bool { isAppHidden || isScreenSleeping || isSessionInactive }
+    private var isSuspendedBySystem: Bool { isScreenSleeping || isSessionInactive }
     private(set) var currentPolicy = IconPresencePolicy.resolve(
         isPlaying: false,
         reduceMotion: false,
@@ -163,6 +163,7 @@ final class ScenaIconPresenceController: NSObject {
     }
 
     @objc func showMainWindow(_ sender: Any? = nil) {
+        ScenaAppDelegate.cancelQuitProtectionArm()
         NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
         if let window = Self.preferredMainWindow(in: NSApp.windows) {
@@ -317,8 +318,7 @@ final class ScenaIconPresenceController: NSObject {
         )
         currentPolicy = next
         let status = next.isPlaying ? ScenaLocalized.statusPlaying : ScenaLocalized.statusReady
-        let tray = staticTrayImage(forPlaying: next.isPlaying)
-        currentTrayImage = tray
+        let willAnimate = motionState.reconcile(policy: next)
         if appModel?.showMenuBarIcon != false {
             if trayIconState.isPlaying != next.isPlaying {
                 trayIconState.isPlaying = next.isPlaying
@@ -326,9 +326,8 @@ final class ScenaIconPresenceController: NSObject {
             if trayIconState.statusText != status {
                 trayIconState.statusText = status
             }
-            syncTrayIconImage(tray)
         }
-        if motionState.reconcile(policy: next) {
+        if willAnimate {
             startAnimationLoopIfNeeded()
         } else {
             stopAnimation()
@@ -339,6 +338,7 @@ final class ScenaIconPresenceController: NSObject {
     private func startAnimationLoopIfNeeded() {
         guard animationTask == nil else { return }
         let dockFrames = renderer.dockFrames()
+        let trayFrames = renderer.trayFrames()
         guard dockFrames.count == currentPolicy.frameCount else {
             stopAnimation()
             applyStatic()
@@ -346,7 +346,7 @@ final class ScenaIconPresenceController: NSObject {
         }
         let interval = currentPolicy.frameIntervalMilliseconds
         let frameCount = currentPolicy.frameCount
-        applyFrame(at: motionState.frameIndex, dockFrames: dockFrames)
+        applyFrame(at: motionState.frameIndex, dockFrames: dockFrames, trayFrames: trayFrames)
         animationTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do {
@@ -360,7 +360,7 @@ final class ScenaIconPresenceController: NSObject {
                     self.applyStatic()
                     return
                 }
-                self.applyFrame(at: self.motionState.frameIndex, dockFrames: dockFrames)
+                self.applyFrame(at: self.motionState.frameIndex, dockFrames: dockFrames, trayFrames: trayFrames)
             }
         }
     }
@@ -374,11 +374,21 @@ final class ScenaIconPresenceController: NSObject {
     private func applyStatic() {
         // Restore native macOS 26/27 1024px Liquid Glass .icon Dock asset when idle or animation disabled.
         publishDockImage(nil, restoreNativeDockIcon: true)
+        if appModel?.showMenuBarIcon != false {
+            let tray = staticTrayImage(forPlaying: currentPolicy.isPlaying)
+            currentTrayImage = tray
+            syncTrayIconImage(tray)
+        }
     }
 
-    private func applyFrame(at index: Int, dockFrames: [NSImage]) {
+    private func applyFrame(at index: Int, dockFrames: [NSImage], trayFrames: [NSImage]) {
         let dock = dockFrames.indices.contains(index) ? dockFrames[index] : nil
         publishDockImage(dock, restoreNativeDockIcon: false)
+        if appModel?.showMenuBarIcon != false, trayFrames.indices.contains(index) {
+            let tray = trayFrames[index]
+            currentTrayImage = tray
+            syncTrayIconImage(tray)
+        }
     }
 
     private func publishDockImage(_ dock: NSImage?, restoreNativeDockIcon: Bool) {

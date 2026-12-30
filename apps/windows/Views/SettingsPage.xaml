@@ -62,6 +62,15 @@
                                       AutomationProperties.Name="Close window to system tray" />
                     </ctk:SettingsCard>
 
+                    <ctk:SettingsCard x:Name="DockAnimationCard" Header="" Description="">
+                        <ctk:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE768;" />
+                        </ctk:SettingsCard.HeaderIcon>
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.DockAnimationEnabled, Mode=TwoWay}"
+                                      AutomationProperties.AutomationId="SettingsDockAnimationToggle"
+                                      AutomationProperties.Name="Animate taskbar and tray icon while playing" />
+                    </ctk:SettingsCard>
+
                     <ctk:SettingsExpander x:Name="HistoryPrivacyExpander" Header="" Description="" IsExpanded="True">
                         <ctk:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE81C;" />

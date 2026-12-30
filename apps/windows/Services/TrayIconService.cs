@@ -12,12 +12,16 @@ namespace Scena.Windows.Services;
 public sealed class TrayIconService : IDisposable
 {
     private const uint WmNull = 0x0000;
+    private const uint WmSetIcon = 0x0080;
     private const uint WmAppTrayCallback = 0x8000 + 0x41;
     private const uint WmCommand = 0x0111;
     private const uint WmLButtonUp = 0x0202;
     private const uint WmLButtonDblClk = 0x0203;
     private const uint WmRButtonUp = 0x0205;
     private const uint WmContextMenu = 0x007B;
+    private const int IconSmall = 0;
+    private const int IconBig = 1;
+    private const int AnimIconSize = 32;
 
     private const uint NimAdd = 0x00000000;
     private const uint NimModify = 0x00000001;
@@ -68,6 +72,16 @@ public sealed class TrayIconService : IDisposable
 
     private IntPtr _prevWndProc;
     private IntPtr _hIcon;
+    private IntPtr _staticTaskbarIcon;
+    private bool _isDarkTheme;
+    private bool _animationEnabled;
+    private bool _isPlaying;
+    private bool _framesLoadAttempted;
+    private List<byte[]>? _maskFrames;
+    private List<IntPtr> _trayAnimIcons = [];
+    private List<IntPtr> _taskbarAnimIcons = [];
+    private DispatcherQueueTimer? _animTimer;
+    private int _animFrame;
     private bool _added;
     private bool _disposed;
     private string _lastTip = "Scena";
@@ -82,6 +96,7 @@ public sealed class TrayIconService : IDisposable
         bool isDarkTheme,
         Action onShowWindow,
         Action onQuit,
+        bool animationEnabled = true,
         Action? onSettings = null,
         Action? onToggleMute = null,
         Func<IReadOnlyList<(string PluginId, string Name)>>? getQuickChannels = null,
@@ -92,6 +107,8 @@ public sealed class TrayIconService : IDisposable
         _ownerHwnd = ownerHwnd;
         _coordinator = coordinator;
         _dispatcher = dispatcher;
+        _isDarkTheme = isDarkTheme;
+        _animationEnabled = animationEnabled;
         _onShowWindow = onShowWindow;
         _onQuit = onQuit;
         _onSettings = onSettings;
@@ -109,6 +126,11 @@ public sealed class TrayIconService : IDisposable
             {
                 _hIcon = LoadImageW(IntPtr.Zero, iconPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
                 _activeIconPath = iconPath;
+            }
+            string appIcoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons", "app.ico");
+            if (File.Exists(appIcoPath))
+            {
+                _staticTaskbarIcon = LoadImageW(IntPtr.Zero, appIcoPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
             }
 
             _prevWndProc = SetWindowLongPtrW(_ownerHwnd, GwlpWndProc, Marshal.GetFunctionPointerForDelegate(_wndProc));
@@ -156,25 +178,42 @@ public sealed class TrayIconService : IDisposable
         _dispatcher.TryEnqueue(() =>
         {
             if (!_added || _disposed) return;
+            bool themeChanged = _isDarkTheme != isDarkTheme;
+            _isDarkTheme = isDarkTheme;
             string? nextPath = ResolveTrayIconPath(isDarkTheme);
-            if (string.IsNullOrEmpty(nextPath) || string.Equals(nextPath, _activeIconPath, StringComparison.OrdinalIgnoreCase)) return;
-            IntPtr nextIcon = LoadImageW(IntPtr.Zero, nextPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
-            if (nextIcon == IntPtr.Zero) return;
-            var nid = new NotifyIconDataW
+            if (!string.IsNullOrEmpty(nextPath) && !string.Equals(nextPath, _activeIconPath, StringComparison.OrdinalIgnoreCase))
             {
-                cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
-                hWnd = _ownerHwnd,
-                uID = 1,
-                uFlags = NifIcon,
-                hIcon = nextIcon,
-            };
-            if (Shell_NotifyIconW(NimModify, ref nid))
-            {
-                if (_hIcon != IntPtr.Zero) DestroyIcon(_hIcon);
-                _hIcon = nextIcon;
-                _activeIconPath = nextPath;
+                IntPtr nextIcon = LoadImageW(IntPtr.Zero, nextPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
+                if (nextIcon != IntPtr.Zero)
+                {
+                    if (_animTimer?.IsRunning != true)
+                    {
+                        SetTrayIconHandle(nextIcon);
+                    }
+                    if (_hIcon != IntPtr.Zero) DestroyIcon(_hIcon);
+                    _hIcon = nextIcon;
+                    _activeIconPath = nextPath;
+                }
             }
-            else DestroyIcon(nextIcon);
+            if (themeChanged)
+            {
+                DestroyIconList(_trayAnimIcons);
+                if (_animTimer?.IsRunning == true && EnsureAnimIconsLoaded())
+                {
+                    ApplyAnimFrame(_animFrame % _trayAnimIcons.Count);
+                }
+            }
+        });
+    }
+
+    public void SetAnimationEnabled(bool enabled)
+    {
+        if (_disposed) return;
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (_disposed) return;
+            _animationEnabled = enabled;
+            ReconcileAnimation();
         });
     }
 
@@ -184,6 +223,8 @@ public sealed class TrayIconService : IDisposable
         _dispatcher.TryEnqueue(() =>
         {
             if (!_added || _disposed) return;
+            _isPlaying = snapshot.IsPlaying;
+            ReconcileAnimation();
             string statusPrefix = snapshot.IsPlaying
                 ? (LocalizedStrings.IsChinese ? "正在播放" : "Playing")
                 : (LocalizedStrings.IsChinese ? "已暂停" : "Paused");
@@ -203,6 +244,177 @@ public sealed class TrayIconService : IDisposable
             };
             _ = Shell_NotifyIconW(NimModify, ref nid);
         });
+    }
+
+    private void ReconcileAnimation()
+    {
+        if (!_added || _disposed) return;
+        if (_isPlaying && _animationEnabled)
+        {
+            if (!EnsureAnimIconsLoaded()) return;
+            if (_animTimer is null)
+            {
+                _animTimer = _dispatcher.CreateTimer();
+                _animTimer.Interval = TimeSpan.FromMilliseconds(100);
+                _animTimer.IsRepeating = true;
+                _animTimer.Tick += (_, _) =>
+                {
+                    if (_disposed || !_added || !_isPlaying || !_animationEnabled || _trayAnimIcons.Count == 0)
+                    {
+                        StopAnimationAndRestoreStatic();
+                        return;
+                    }
+                    _animFrame = (_animFrame + 1) % _trayAnimIcons.Count;
+                    ApplyAnimFrame(_animFrame);
+                };
+            }
+            if (!_animTimer.IsRunning)
+            {
+                _animFrame = 0;
+                ApplyAnimFrame(0);
+                _animTimer.Start();
+            }
+        }
+        else
+        {
+            StopAnimationAndRestoreStatic();
+        }
+    }
+
+    private void StopAnimationAndRestoreStatic()
+    {
+        _animTimer?.Stop();
+        _animFrame = 0;
+        if (_hIcon != IntPtr.Zero)
+        {
+            SetTrayIconHandle(_hIcon);
+        }
+        if (_staticTaskbarIcon != IntPtr.Zero)
+        {
+            SetWindowTaskbarIcons(_staticTaskbarIcon);
+        }
+    }
+
+    private void ApplyAnimFrame(int index)
+    {
+        if (index >= 0 && index < _trayAnimIcons.Count && _trayAnimIcons[index] != IntPtr.Zero)
+        {
+            SetTrayIconHandle(_trayAnimIcons[index]);
+        }
+        if (index >= 0 && index < _taskbarAnimIcons.Count && _taskbarAnimIcons[index] != IntPtr.Zero)
+        {
+            SetWindowTaskbarIcons(_taskbarAnimIcons[index]);
+        }
+    }
+
+    private void SetTrayIconHandle(IntPtr icon)
+    {
+        var nid = new NotifyIconDataW
+        {
+            cbSize = (uint)Marshal.SizeOf<NotifyIconDataW>(),
+            hWnd = _ownerHwnd,
+            uID = 1,
+            uFlags = NifIcon,
+            hIcon = icon,
+        };
+        _ = Shell_NotifyIconW(NimModify, ref nid);
+    }
+
+    private void SetWindowTaskbarIcons(IntPtr icon)
+    {
+        _ = SendMessageW(_ownerHwnd, WmSetIcon, IconBig, icon);
+        _ = SendMessageW(_ownerHwnd, WmSetIcon, IconSmall, icon);
+    }
+
+    private bool EnsureAnimIconsLoaded()
+    {
+        if (!_framesLoadAttempted)
+        {
+            _framesLoadAttempted = true;
+            try
+            {
+                string spritePath = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons", "ScenaReelFrames.png");
+                if (File.Exists(spritePath))
+                {
+                    _maskFrames = ReelFrameDecoder.DecodeMaskFrames(File.ReadAllBytes(spritePath), AnimIconSize);
+                }
+            }
+            catch
+            {
+                _maskFrames = null;
+            }
+        }
+        if (_maskFrames is not { Count: ReelFrameDecoder.FrameCount })
+        {
+            return false;
+        }
+        if (_trayAnimIcons.Count != ReelFrameDecoder.FrameCount)
+        {
+            DestroyIconList(_trayAnimIcons);
+            foreach (var mask in _maskFrames)
+            {
+                _trayAnimIcons.Add(CreateIconFromBgra(ReelFrameDecoder.RenderTrayBgra(mask, AnimIconSize, _isDarkTheme), AnimIconSize));
+            }
+        }
+        if (_taskbarAnimIcons.Count != ReelFrameDecoder.FrameCount)
+        {
+            DestroyIconList(_taskbarAnimIcons);
+            foreach (var mask in _maskFrames)
+            {
+                _taskbarAnimIcons.Add(CreateIconFromBgra(ReelFrameDecoder.RenderTaskbarBgra(mask, AnimIconSize), AnimIconSize));
+            }
+        }
+        return _trayAnimIcons.Count == ReelFrameDecoder.FrameCount;
+    }
+
+    private static IntPtr CreateIconFromBgra(byte[] bgra, int size)
+    {
+        var bmi = new BitmapInfoHeader
+        {
+            biSize = (uint)Marshal.SizeOf<BitmapInfoHeader>(),
+            biWidth = size,
+            biHeight = -size, // top-down DIB
+            biPlanes = 1,
+            biBitCount = 32,
+            biCompression = 0, // BI_RGB
+        };
+        IntPtr colorBmp = IntPtr.Zero;
+        IntPtr maskBmp = IntPtr.Zero;
+        try
+        {
+            colorBmp = CreateDIBSection(IntPtr.Zero, ref bmi, 0, out IntPtr bits, IntPtr.Zero, 0);
+            if (colorBmp == IntPtr.Zero || bits == IntPtr.Zero) return IntPtr.Zero;
+            Marshal.Copy(bgra, 0, bits, bgra.Length);
+
+            int maskBytesPerRow = ((size + 31) / 32) * 4;
+            byte[] andMask = new byte[maskBytesPerRow * size];
+            maskBmp = CreateBitmap(size, size, 1, 1, andMask);
+            if (maskBmp == IntPtr.Zero) return IntPtr.Zero;
+
+            var iconInfo = new IconInfo
+            {
+                fIcon = true,
+                xHotspot = 0,
+                yHotspot = 0,
+                hbmMask = maskBmp,
+                hbmColor = colorBmp,
+            };
+            return CreateIconIndirect(ref iconInfo);
+        }
+        finally
+        {
+            if (colorBmp != IntPtr.Zero) _ = DeleteObject(colorBmp);
+            if (maskBmp != IntPtr.Zero) _ = DeleteObject(maskBmp);
+        }
+    }
+
+    private static void DestroyIconList(List<IntPtr> list)
+    {
+        foreach (IntPtr h in list)
+        {
+            if (h != IntPtr.Zero) _ = DestroyIcon(h);
+        }
+        list.Clear();
     }
 
     private IntPtr WindowProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
@@ -334,6 +546,8 @@ public sealed class TrayIconService : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _animTimer?.Stop();
+        _animTimer = null;
         _coordinator.StateChanged -= OnPlaybackStateChanged;
         if (_added)
         {
@@ -345,6 +559,13 @@ public sealed class TrayIconService : IDisposable
         {
             SetWindowLongPtrW(_ownerHwnd, GwlpWndProc, _prevWndProc);
             _prevWndProc = IntPtr.Zero;
+        }
+        DestroyIconList(_trayAnimIcons);
+        DestroyIconList(_taskbarAnimIcons);
+        if (_staticTaskbarIcon != IntPtr.Zero)
+        {
+            DestroyIcon(_staticTaskbarIcon);
+            _staticTaskbarIcon = IntPtr.Zero;
         }
         if (_hIcon != IntPtr.Zero)
         {
@@ -358,6 +579,33 @@ public sealed class TrayIconService : IDisposable
 
     [StructLayout(LayoutKind.Sequential)]
     private struct PointStruct { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BitmapInfoHeader
+    {
+        public uint biSize;
+        public int biWidth;
+        public int biHeight;
+        public ushort biPlanes;
+        public ushort biBitCount;
+        public uint biCompression;
+        public uint biSizeImage;
+        public int biXPelsPerMeter;
+        public int biYPelsPerMeter;
+        public uint biClrUsed;
+        public uint biClrImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IconInfo
+    {
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool fIcon;
+        public uint xHotspot;
+        public uint yHotspot;
+        public IntPtr hbmMask;
+        public IntPtr hbmColor;
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct NotifyIconDataW
@@ -413,4 +661,15 @@ public sealed class TrayIconService : IDisposable
     private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
     [DllImport("user32.dll", EntryPoint = "CallWindowProcW")]
     private static extern IntPtr CallWindowProcW(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, int wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    private static extern IntPtr CreateIconIndirect(ref IconInfo piconinfo);
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BitmapInfoHeader pbmi, uint usage, out IntPtr ppvBits, IntPtr hSection, uint offset);
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateBitmap(int nWidth, int nHeight, uint nPlanes, uint nBitCount, byte[] lpBits);
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteObject(IntPtr ho);
 }

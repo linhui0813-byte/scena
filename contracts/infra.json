@@ -362,6 +362,11 @@
       "reason": "Vector SVG channel badge symbol bundled inside ScenaDesignSystem."
     },
     {
+      "path": "apps/linux/assets/ScenaReelFrames.png",
+      "kind": "asset_bundle",
+      "reason": "Linux StatusNotifierItem animated tray reel sprite sheet asset."
+    },
+    {
       "path": "apps/linux/assets/embed.go",
       "kind": "asset_bundle",
       "reason": "Go go:embed wrapper bundling Linux hicolor application and tray icons."
@@ -660,6 +665,11 @@
       "path": "apps/windows/Assets/Icons/tray-32.png",
       "kind": "asset_bundle",
       "reason": "Windows MSIX tile, app, and system tray icon asset."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/ScenaReelFrames.png",
+      "kind": "asset_bundle",
+      "reason": "Windows taskbar and system tray animated reel sprite sheet asset."
     },
     {
       "path": "apps/windows/Assets/Icons/tray-dark.ico",

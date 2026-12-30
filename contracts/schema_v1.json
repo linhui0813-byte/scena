@@ -13,7 +13,7 @@
     "autoPauseAudioFocus": { "type": "bool", "default": true, "owner": "shell" },
     "singleClickPause": { "type": "bool", "default": true, "owner": "shell" },
     "showMenuBarIcon": { "type": "bool", "default": true, "owner": "shell" },
-    "dockAnimationEnabled": { "type": "bool", "default": false, "owner": "shell" },
+    "dockAnimationEnabled": { "type": "bool", "default": true, "owner": "shell" },
     "miniPlayerAlwaysOnTop": { "type": "bool", "default": true, "owner": "shell" },
     "inspectorVisible": { "type": "bool", "default": false, "owner": "shell" },
     "appearanceMode": { "type": "string", "default": "dark", "owner": "shell" },

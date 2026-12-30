@@ -524,6 +524,9 @@ func (h *PreferencesDialogHolder) Refresh() {
 	}
 	h.autoNextRow.SetActive(snap.AutoNextEpisode)
 	h.loopRow.SetActive(snap.LoopEnabled)
+	if h.dockAnimRow != nil {
+		h.dockAnimRow.SetActive(h.app.Prefs.DockAnimationEnabled())
+	}
 	h.clearSecExitRow.SetActive(snap.ClearSecretOnExit)
 	h.preferDarkWebRow.SetActive(h.app.Prefs.PreferDarkThemeOnWebsites())
 	h.eqEnableRow.SetActive(snap.AudioEQEnabled)

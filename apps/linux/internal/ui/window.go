@@ -356,6 +356,28 @@ func (mw *MainWindow) ShowToast(msg string) {
 	mw.ToastOverlay.AddToast(t)
 }
 
+// PresentMain clears any armed quit-protection state and brings the main window to the foreground.
+func (mw *MainWindow) PresentMain() {
+	if mw.App != nil && mw.App.QuitProtection != nil {
+		mw.App.QuitProtection.Reset()
+	}
+	mw.Win.Present()
+}
+
+// HideToTray pauses non-audio video stages and hides the main window when the SNI tray icon is active.
+func (mw *MainWindow) HideToTray() {
+	if mw.activeMediaStage == "videowall" && mw.VideoWall != nil {
+		mw.VideoWall.SetPaused(true)
+	} else if mw.activeMediaStage == "webchannel" && mw.WebChannel != nil {
+		mw.WebChannel.SetBackgroundPaused(true, true)
+	} else if mw.Cinema != nil && !isAudioOnlyURI(mw.Cinema.activeURI) {
+		mw.Cinema.SetPaused(true)
+	}
+	if mw.App != nil && mw.App.SNI != nil {
+		mw.Win.SetVisible(false)
+	}
+}
+
 func (mw *MainWindow) isChannelMuted(pluginID string) bool {
 	if pluginID == "" || mw.App == nil || mw.App.Prefs == nil {
 		return false

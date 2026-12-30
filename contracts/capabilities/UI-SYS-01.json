@@ -14,6 +14,7 @@
   "i18n_prefixes": [
     "plugin.",
     "plugins.",
+    "quitProtection.",
     "shortcuts.",
     "tray."
   ],

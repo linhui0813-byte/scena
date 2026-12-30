@@ -240,6 +240,7 @@ public sealed class SettingsViewModel : ObservableObject
     private readonly Action<string> _onThemeChanged;
     private readonly Action _onCatalogChanged;
     private readonly Action _onRatingsChanged;
+    private readonly Action<bool>? _onDockAnimationChanged;
 
     private int _selectedTabIndex;
     private double _volumePercent;
@@ -256,6 +257,7 @@ public sealed class SettingsViewModel : ObservableObject
     private string _doubanBreakerSummary = string.Empty;
     private bool _isDoubanBreakerTripped;
     private bool _closeToTray;
+    private bool _dockAnimationEnabled = Spina.Generated.SpinaDefaults.DockAnimationEnabled;
     private bool _masterChannelsEnabled;
     private bool _audioEQEnabled;
     private string _audioEQPreset = Spina.Generated.SpinaDefaults.AudioEQPreset;
@@ -700,6 +702,24 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    public bool DockAnimationEnabled
+    {
+        get => _dockAnimationEnabled;
+        set
+        {
+            if (_dockAnimationEnabled == value) return;
+            if (!_services.Preferences.Update(p => p.DockAnimationEnabled = value))
+            {
+                ReportError("Failed to save taskbar/tray icon animation preference.");
+                OnPropertyChanged();
+                return;
+            }
+            _dockAnimationEnabled = value;
+            _onDockAnimationChanged?.Invoke(value);
+            OnPropertyChanged();
+        }
+    }
+
     public bool MasterChannelsEnabled
     {
         get => _masterChannelsEnabled;
@@ -1043,12 +1063,14 @@ public sealed class SettingsViewModel : ObservableObject
         AppServices services,
         Action<string> onThemeChanged,
         Action onCatalogChanged,
-        Action onRatingsChanged)
+        Action onRatingsChanged,
+        Action<bool>? onDockAnimationChanged = null)
     {
         _services = services;
         _onThemeChanged = onThemeChanged;
         _onCatalogChanged = onCatalogChanged;
         _onRatingsChanged = onRatingsChanged;
+        _onDockAnimationChanged = onDockAnimationChanged;
 
         _volumePercent = Math.Round(services.Preferences.Current.Volume * 100.0);
         _playbackSpeed = services.Preferences.Current.PlaybackSpeed;
@@ -1060,6 +1082,7 @@ public sealed class SettingsViewModel : ObservableObject
         _tmdbLanguage = services.Preferences.Current.TmdbLanguage;
         _imdbAutoRefreshWeekly = services.Preferences.Current.ImdbAutoRefreshWeekly;
         _closeToTray = services.Preferences.Current.CloseToTray;
+        _dockAnimationEnabled = services.Preferences.Current.DockAnimationEnabled;
         _masterChannelsEnabled = services.ChannelsState.MasterEnabled;
         _audioEQEnabled = services.Preferences.Current.AudioEQEnabled;
         _audioEQPreset = services.Preferences.Current.AudioEQPreset;

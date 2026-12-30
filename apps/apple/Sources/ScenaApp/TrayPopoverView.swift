@@ -631,7 +631,7 @@ public struct TrayPopoverView: View {
             .fixedSize()
 
             Button(ScenaLocalized.trayQuitShort) {
-                NSApp?.terminate(nil)
+                ScenaAppDelegate.quitImmediately()
             }
             .buttonStyle(.borderless)
             .font(.system(size: ScenaTokens.FontSize.caption))
@@ -644,6 +644,7 @@ public struct TrayPopoverView: View {
     }
 
     private func activateMainWindow() {
+        ScenaAppDelegate.cancelQuitProtectionArm()
         openWindow(id: "main")
         NSApp?.unhide(nil)
         NSApp?.activate(ignoringOtherApps: true)

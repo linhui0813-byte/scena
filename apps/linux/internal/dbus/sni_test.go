@@ -7,6 +7,8 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+
+	"github.com/xiaolai/scena/apps/linux/assets"
 )
 
 func TestDefaultSNIPixmaps(t *testing.T) {
@@ -82,5 +84,70 @@ func TestSNIIconPayloadAndIntrospection(t *testing.T) {
 	}
 	if !strings.Contains(sniIntrospectXML, `<property name="IconPixmap" type="a(iiay)" access="read"/>`) {
 		t.Fatal("sniIntrospectXML missing IconPixmap a(iiay) property declaration")
+	}
+	if !strings.Contains(sniIntrospectXML, `<signal name="NewIcon"/>`) {
+		t.Fatal("sniIntrospectXML missing NewIcon signal declaration")
+	}
+}
+
+func TestSliceSNIReelFrames(t *testing.T) {
+	frames, err := sliceSNIReelFrames(assets.ScenaReelFramesPNG)
+	if err != nil {
+		t.Fatalf("sliceSNIReelFrames failed: %v", err)
+	}
+	if len(frames) != sniReelFrameCount {
+		t.Fatalf("got %d frames, want %d", len(frames), sniReelFrameCount)
+	}
+	for i, group := range frames {
+		if len(group) != 1 {
+			t.Fatalf("frame[%d] expected 1 pixmap, got %d", i, len(group))
+		}
+		pm := group[0]
+		if pm.Width != sniReelFrameSize || pm.Height != sniReelFrameSize {
+			t.Fatalf("frame[%d] dims = %dx%d, want %dx%d", i, pm.Width, pm.Height, sniReelFrameSize, sniReelFrameSize)
+		}
+		if len(pm.Pixels) != sniReelFrameSize*sniReelFrameSize*4 {
+			t.Fatalf("frame[%d] byte len = %d", i, len(pm.Pixels))
+		}
+		if pm.Pixels[0] != 0 {
+			t.Fatalf("frame[%d] top-left corner alpha = %d, want 0", i, pm.Pixels[0])
+		}
+		centerAlpha := pm.Pixels[((sniReelFrameSize/2)*sniReelFrameSize+(sniReelFrameSize/2))*4]
+		if centerAlpha != 255 {
+			t.Fatalf("frame[%d] center alpha = %d, want 255", i, centerAlpha)
+		}
+	}
+	for _, idx := range []int{6, 12, 18} {
+		if bytes.Equal(frames[0][0].Pixels, frames[idx][0].Pixels) {
+			t.Fatalf("frame[%d] identical to frame[0]", idx)
+		}
+	}
+}
+
+func TestSNIAnimationToggleAndClose(t *testing.T) {
+	s := &SNIService{
+		animEnabled: true,
+		done:        make(chan struct{}),
+	}
+	s.SetPlaying(true)
+	if !s.IsAnimating() {
+		t.Fatal("expected SNI animation active when playing && enabled")
+	}
+	s.SetAnimationEnabled(false)
+	if s.IsAnimating() {
+		t.Fatal("expected SNI animation stopped when disabled")
+	}
+	s.SetAnimationEnabled(true)
+	if !s.IsAnimating() {
+		t.Fatal("expected SNI animation restarted when re-enabled while playing")
+	}
+	s.SetPlaying(false)
+	if s.IsAnimating() {
+		t.Fatal("expected SNI animation stopped when paused/stopped")
+	}
+	s.SetPlaying(true)
+	s.Close()
+	if s.IsAnimating() {
+		t.Fatal("expected SNI animation stopped after Close()")
 	}
 }

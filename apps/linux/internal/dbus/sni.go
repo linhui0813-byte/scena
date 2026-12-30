@@ -3,16 +3,25 @@ package dbus
 import (
 	"bytes"
 	"fmt"
+	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 	"github.com/xiaolai/scena/apps/linux/assets"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
+)
+
+const (
+	sniReelFrameCount = 24
+	sniReelFrameSize  = 32
+	sniAnimInterval   = 120 * time.Millisecond
 )
 
 // SNIChannelItem describes a quick-switch channel surfaced inside the tray menu.
@@ -49,6 +58,13 @@ type SNIService struct {
 	sigCh         chan *dbus.Signal
 	done          chan struct{}
 	closed        bool
+	reelFrames    [][]sniPixmap
+	reelLoadTried bool
+	animEnabled   bool
+	isPlaying     bool
+	animStop      chan struct{}
+	animDone      chan struct{}
+	animFrame     int
 }
 
 type sniObject struct{ s *SNIService }
@@ -248,6 +264,91 @@ func defaultSNIPixmaps() []sniPixmap {
 	return out
 }
 
+func sliceSNIReelFrames(raw []byte) ([][]sniPixmap, error) {
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if h <= 0 || w != h*sniReelFrameCount {
+		return nil, fmt.Errorf("unexpected sprite dimensions %dx%d (want %dxH)", w, h, sniReelFrameCount)
+	}
+	out := make([][]sniPixmap, sniReelFrameCount)
+	const sz = sniReelFrameSize
+	scale := float64(h) / float64(sz)
+	// Smooth rounded-square coverage + indigo gradient (#1E2459 -> #121638) + white rotating reel mask.
+	half := float64(sz) / 2.0
+	innerR := float64(sz) * 0.44
+	cornerR := float64(sz) * 0.22
+	for f := 0; f < sniReelFrameCount; f++ {
+		srcX0 := b.Min.X + f*h
+		pixels := make([]byte, sz*sz*4)
+		for y := 0; y < sz; y++ {
+			t := float64(y) / float64(sz-1)
+			bgR := 0x1E + (0x12-0x1E)*t
+			bgG := 0x24 + (0x16-0x24)*t
+			bgB := 0x59 + (0x38-0x59)*t
+
+			sy0 := int(math.Floor(float64(y) * scale))
+			sy1 := int(math.Ceil(float64(y+1) * scale))
+			if sy1 <= sy0 {
+				sy1 = sy0 + 1
+			}
+			if sy1 > h {
+				sy1 = h
+			}
+
+			for x := 0; x < sz; x++ {
+				dx := math.Abs(float64(x)+0.5-half) - (innerR - cornerR)
+				dy := math.Abs(float64(y)+0.5-half) - (innerR - cornerR)
+				qx, qy := math.Max(dx, 0), math.Max(dy, 0)
+				dist := math.Hypot(qx, qy) + math.Min(math.Max(dx, dy), 0) - cornerR
+				plateA := math.Max(0, math.Min(1, 0.5-dist))
+				if plateA <= 0.004 {
+					continue
+				}
+
+				sx0 := int(math.Floor(float64(x) * scale))
+				sx1 := int(math.Ceil(float64(x+1) * scale))
+				if sx1 <= sx0 {
+					sx1 = sx0 + 1
+				}
+				if sx1 > h {
+					sx1 = h
+				}
+
+				var alphaSum float64
+				var count float64
+				for sy := sy0; sy < sy1; sy++ {
+					for sx := sx0; sx < sx1; sx++ {
+						c := color.NRGBAModel.Convert(img.At(srcX0+sx, b.Min.Y+sy)).(color.NRGBA)
+						alphaSum += float64(c.A) / 255.0
+						count++
+					}
+				}
+				maskA := 0.0
+				if count > 0 {
+					maskA = math.Min(1, math.Max(0, (alphaSum/count)*1.15))
+				}
+				r := bgR*(1-maskA) + 250.0*maskA
+				g := bgG*(1-maskA) + 251.0*maskA
+				bl := bgB*(1-maskA) + 255.0*maskA
+				off := (y*sz + x) * 4
+				pixels[off] = uint8(math.Round(plateA * 255.0))
+				pixels[off+1] = uint8(math.Round(math.Min(255, math.Max(0, r))))
+				pixels[off+2] = uint8(math.Round(math.Min(255, math.Max(0, g))))
+				pixels[off+3] = uint8(math.Round(math.Min(255, math.Max(0, bl))))
+			}
+		}
+		out[f] = []sniPixmap{{Width: sz, Height: sz, Pixels: pixels}}
+	}
+	return out, nil
+}
+
+// Keep unused image import satisfied if needed in builds without extra decoders.
+var _ image.Image
+
 func sniIconPayload() (string, []sniPixmap) {
 	pixmaps := defaultSNIPixmaps()
 	if len(pixmaps) > 0 {
@@ -266,6 +367,7 @@ const sniIntrospectXML = `
     <method name="ContextMenu"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
     <method name="SecondaryActivate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
     <method name="Scroll"><arg name="delta" type="i" direction="in"/><arg name="orientation" type="s" direction="in"/></method>
+    <signal name="NewIcon"/>
     <property name="Category" type="s" access="read"/>
     <property name="Id" type="s" access="read"/>
     <property name="Title" type="s" access="read"/>
@@ -288,11 +390,12 @@ func StartSNI(cb SNICallbacks) (*SNIService, error) {
 	s := &SNIService{
 		conn:       conn,
 		cb:         cb,
-		bus:        busName,
-		iconName:   iconName,
-		iconPixmap: iconPixmap,
-		sigCh:      make(chan *dbus.Signal, 8),
-		done:       make(chan struct{}),
+		bus:         busName,
+		iconName:    iconName,
+		iconPixmap:  iconPixmap,
+		sigCh:       make(chan *dbus.Signal, 8),
+		done:        make(chan struct{}),
+		animEnabled: true,
 	}
 	path := dbus.ObjectPath("/StatusNotifierItem")
 	menuPath := dbus.ObjectPath("/MenuBar")
@@ -430,6 +533,132 @@ func (s *SNIService) SetStatusText(desc string) {
 	s.emitLayoutUpdated()
 }
 
+func (s *SNIService) SetAnimationEnabled(enabled bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.animEnabled = enabled
+	s.mu.Unlock()
+	s.reconcileAnimation()
+}
+
+func (s *SNIService) SetPlaying(playing bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.isPlaying = playing
+	s.mu.Unlock()
+	s.reconcileAnimation()
+}
+
+func (s *SNIService) IsAnimating() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.animStop != nil
+}
+
+func (s *SNIService) applyIconPixmap(pixmaps []sniPixmap) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.iconPixmap = pixmaps
+	props := s.props
+	conn := s.conn
+	if props != nil {
+		s.safeSetProp("org.kde.StatusNotifierItem", "IconPixmap", pixmaps)
+	}
+	if conn != nil {
+		_ = conn.Emit(dbus.ObjectPath("/StatusNotifierItem"), "org.kde.StatusNotifierItem.NewIcon")
+	}
+	s.mu.Unlock()
+}
+
+func (s *SNIService) reconcileAnimation() {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	shouldRun := s.isPlaying && s.animEnabled
+	if shouldRun {
+		if s.animStop != nil {
+			s.mu.Unlock()
+			return
+		}
+		if !s.reelLoadTried {
+			s.reelLoadTried = true
+			if frames, err := sliceSNIReelFrames(assets.ScenaReelFramesPNG); err == nil {
+				s.reelFrames = frames
+			}
+		}
+		if len(s.reelFrames) == 0 {
+			s.mu.Unlock()
+			return
+		}
+		stop := make(chan struct{})
+		done := make(chan struct{})
+		s.animStop = stop
+		s.animDone = done
+		s.animFrame = 0
+		frames := s.reelFrames
+		s.mu.Unlock()
+
+		s.applyIconPixmap(frames[0])
+		go s.runAnimationLoop(stop, done, frames)
+		return
+	}
+
+	stop := s.animStop
+	done := s.animDone
+	s.animStop = nil
+	s.animDone = nil
+	s.animFrame = 0
+	s.mu.Unlock()
+
+	if stop != nil {
+		close(stop)
+		<-done
+	}
+	s.applyIconPixmap(defaultSNIPixmaps())
+}
+
+func (s *SNIService) runAnimationLoop(stop, done chan struct{}, frames [][]sniPixmap) {
+	defer close(done)
+	ticker := time.NewTicker(sniAnimInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			s.mu.Lock()
+			if s.closed || s.animStop != stop {
+				s.mu.Unlock()
+				return
+			}
+			s.animFrame = (s.animFrame + 1) % len(frames)
+			pm := frames[s.animFrame]
+			s.mu.Unlock()
+			s.applyIconPixmap(pm)
+		}
+	}
+}
+
 func (s *SNIService) Close() {
 	if s == nil {
 		return
@@ -440,6 +669,10 @@ func (s *SNIService) Close() {
 		return
 	}
 	s.closed = true
+	stop := s.animStop
+	done := s.animDone
+	s.animStop = nil
+	s.animDone = nil
 	conn := s.conn
 	bus := s.bus
 	sigCh := s.sigCh
@@ -447,6 +680,10 @@ func (s *SNIService) Close() {
 	s.props = nil
 	s.mu.Unlock()
 
+	if stop != nil {
+		close(stop)
+		<-done
+	}
 	if conn != nil {
 		conn.RemoveSignal(sigCh)
 		close(s.done)

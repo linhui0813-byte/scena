@@ -37,6 +37,7 @@ type PreferencesDialogHolder struct {
 	pagesByName    map[string]*adw.PreferencesPage
 
 	themeRow        *adw.ComboRow
+	dockAnimRow     *adw.SwitchRow
 	addFolderRow    *adw.ActionRow
 	folderRowsBox   *gtk.ListBox
 	folderPaths     []string
@@ -83,6 +84,7 @@ type PreferencesDialogHolder struct {
 	addChanSecChk  *gtk.CheckButton
 
 	themeNotify         notifySlot
+	dockAnimNotify      notifySlot
 	autoNextNotify      notifySlot
 	loopNotify          notifySlot
 	speedNotify         notifySlot
@@ -192,6 +194,22 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 		h.app.ApplyTheme(mode)
 	})
 	appearGrp.Add(&themeRow.Widget)
+
+	dockAnimRow := adw.NewSwitchRow()
+	dockAnimRow.SetTitle(state.Tr("settings.dockAnimationEnabled", "Animate Dock & menu bar icon while playing"))
+	setA11yLabel(dockAnimRow, state.Tr("settings.dockAnimationEnabled", "Animate Dock & menu bar icon while playing"))
+	h.dockAnimRow = dockAnimRow
+	h.dockAnimNotify.watchBool(&dockAnimRow.Object, dockAnimRow.GetActive, func(on bool) {
+		if h.suppressEvents {
+			return
+		}
+		if err := h.app.Prefs.SetDockAnimationEnabled(on); err != nil {
+			h.mw.ShowToast("Failed to save tray icon animation setting: " + err.Error())
+			return
+		}
+		h.app.SNI.SetAnimationEnabled(on)
+	})
+	appearGrp.Add(&dockAnimRow.Widget)
 	page.Add(appearGrp)
 
 	libGrp := adw.NewPreferencesGroup()

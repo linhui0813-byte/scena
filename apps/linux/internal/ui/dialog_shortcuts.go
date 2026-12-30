@@ -85,8 +85,8 @@ func (mw *MainWindow) ShowShortcutsDialog() {
 					{"Ctrl+F", "Find in Page / Search View"},
 					{"Ctrl++ / Ctrl+-", "Zoom In / Zoom Out"},
 					{"Ctrl+0", "Reset Zoom (100%)"},
-					{"Ctrl+W", "Stop Active Media"},
-					{"Ctrl+Q", "Quit Scena"},
+					{"Ctrl+W", state.Tr("shortcuts.hideToTray", "Hide to Tray / Close Window")},
+					{"Ctrl+Q / Ctrl+Q ×2", state.Tr("shortcuts.doubleQuit", "Hide to Tray (Press Twice to Quit)")},
 				},
 			},
 		}

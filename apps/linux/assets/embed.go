@@ -14,6 +14,9 @@ var (
 	//go:embed icons/hicolor/48x48/apps/scena.png
 	ScenaIcon48PNG []byte
 
+	//go:embed ScenaReelFrames.png
+	ScenaReelFramesPNG []byte
+
 	//go:embed channel-symbols/*.svg
 	ChannelSymbolsFS embed.FS
 )

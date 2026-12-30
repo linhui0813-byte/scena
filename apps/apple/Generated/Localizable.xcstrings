@@ -1009,6 +1009,24 @@
         }
       }
     },
+    "action.closeWindow": {
+      "comment": "File menu command to close the key window or hide the main window to the tray",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭窗口"
+          }
+        }
+      }
+    },
     "action.dismiss": {
       "comment": "Dismiss banner or error pill",
       "extractionState": "manual",
@@ -9775,6 +9793,42 @@
         }
       }
     },
+    "quitProtection.hudHint": {
+      "comment": "Non-activating HUD pill shown after first Cmd+Q hides Scena to the menu bar",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden to menu bar — press ⌘Q again to quit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隐藏至菜单栏 — 再按一次 ⌘Q 退出"
+          }
+        }
+      }
+    },
+    "quitProtection.toastHint": {
+      "comment": "Toast hint shown after first Ctrl+Q when system tray is unavailable",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Ctrl+Q again to quit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再按一次 Ctrl+Q 退出"
+          }
+        }
+      }
+    },
     "ratings.ambiguousMatch": {
       "comment": "Notice when IMDb suggestion matching is ambiguous",
       "extractionState": "manual",
@@ -10784,19 +10838,19 @@
       }
     },
     "settings.dockAnimationEnabled": {
-      "comment": "Toggle animated reel Dock icon during playback",
+      "comment": "Toggle animated reel Dock & menu bar icon during playback",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Animate Dock icon while playing"
+            "value": "Animate Dock & menu bar icon while playing"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "播放时动态显示程序坞图标"
+            "value": "播放时开启动态程序坞和菜单栏图标"
           }
         }
       }
@@ -13789,6 +13843,24 @@
         }
       }
     },
+    "shortcuts.doubleQuit": {
+      "comment": "Keyboard shortcuts sheet description for Cmd+Q / Ctrl+Q double-press quit protection",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide to Tray (Press Twice to Quit)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏至托盘（连按两次退出）"
+          }
+        }
+      }
+    },
     "shortcuts.groupAudioDSP": {
       "comment": "Shortcuts section for audio output and DSP",
       "extractionState": "manual",
@@ -13875,6 +13947,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频墙"
+          }
+        }
+      }
+    },
+    "shortcuts.hideToTray": {
+      "comment": "Keyboard shortcuts sheet description for Cmd+W / Ctrl+W",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide to Tray / Close Window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏至托盘 / 关闭窗口"
           }
         }
       }

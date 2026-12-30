@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
     private string? _pendingPodcastXmlPath;
     private bool _suppressNavSelection;
     private bool _forceQuit;
+    private readonly QuitProtectionPolicy _quitProtection = new();
     private SmtcService? _smtc;
     private TrayIconService? _trayIcon;
 
@@ -92,9 +93,11 @@ public sealed partial class MainWindow : Window
             onShowWindow: () => DispatcherQueue.TryEnqueue(RestoreWindowFromTray),
             onQuit: () => DispatcherQueue.TryEnqueue(() =>
             {
+                _ = _quitProtection.HandleMenuQuit();
                 _forceQuit = true;
                 Close();
             }),
+            animationEnabled: _services.Preferences.Current.DockAnimationEnabled,
             onSettings: () => DispatcherQueue.TryEnqueue(() => { RestoreWindowFromTray(); NavigateToSettings(0); }),
             onToggleMute: () => DispatcherQueue.TryEnqueue(() =>
             {
@@ -195,6 +198,7 @@ public sealed partial class MainWindow : Window
 
     private void RestoreWindowFromTray()
     {
+        _quitProtection.Reset();
         IntPtr hwnd = WindowNative.GetWindowHandle(this);
         ShowWindow(hwnd, 9); // SW_RESTORE
         SetForegroundWindow(hwnd);
@@ -1039,6 +1043,11 @@ public sealed partial class MainWindow : Window
         ViewModel.RefreshRatingsPills();
     }
 
+    public void OnDockAnimationChanged(bool enabled)
+    {
+        _trayIcon?.SetAnimationEnabled(enabled);
+    }
+
     private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args)
     {
         NavView.IsPaneOpen = !NavView.IsPaneOpen;
@@ -1149,6 +1158,33 @@ public sealed partial class MainWindow : Window
     private void SettingsAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         NavigateToSettings(0);
+        args.Handled = true;
+    }
+
+    private void HideToTrayAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (_trayIcon?.IsRegistered == true)
+        {
+            ShowWindow(WindowNative.GetWindowHandle(this), 0); // SW_HIDE
+        }
+        args.Handled = true;
+    }
+
+    private void QuitShortcutAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (_quitProtection.HandleKeyboardQuit() == QuitProtectionAction.QuitNow)
+        {
+            _forceQuit = true;
+            Close();
+        }
+        else if (_trayIcon?.IsRegistered == true)
+        {
+            ShowWindow(WindowNative.GetWindowHandle(this), 0); // SW_HIDE
+        }
+        else
+        {
+            ShowNotice(LocalizedStrings.Get("quitProtection_toastHint", "Press Ctrl+Q again to quit"));
+        }
         args.Handled = true;
     }
 
