@@ -502,4 +502,45 @@ struct WatchHistoryTests {
         swept.clearAllHistory()
         #expect(!FileManager.default.fileExists(atPath: swept.thumbsDirectoryURL.appendingPathComponent(thumbName2).path))
     }
+
+    @Test("Debounced async watch history save executes cleanly off MainActor without Swift 6 isolation trap")
+    @MainActor
+    func asyncDebouncedSaveOffMainActor() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("scena-wh-async-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let store = WatchHistoryStore(appSupportDir: tmp)
+        let url = "https://www.netflix.com/watch/80021955"
+        let id = WatchHistoryStore.channelEntryID(pluginID: WebChannelCatalog.netflixID, contentID: "80021955")
+        _ = store.record(
+            id: id,
+            sourcePluginID: WebChannelCatalog.netflixID,
+            sourceKind: .webChannel,
+            title: "Async Save Regression",
+            subtitle: "Netflix",
+            resumeTarget: url,
+            positionSeconds: 42,
+            durationSeconds: 300
+        )
+        // Trigger the debounced background save path on com.scenaplayer.watchhistory.io.
+        // Update progress via record(..., persistAsync: true) so watch-history.json is written by the real async path.
+        let updated = try #require(store.record(
+            id: id,
+            sourcePluginID: WebChannelCatalog.netflixID,
+            sourceKind: .webChannel,
+            title: "Async Save Regression Updated",
+            subtitle: "Netflix",
+            resumeTarget: url,
+            positionSeconds: 99,
+            durationSeconds: 300,
+            persistAsync: true
+        ))
+        #expect(updated.title == "Async Save Regression Updated")
+        try await Task.sleep(for: .milliseconds(1350))
+        #expect(store.lastSaveError == nil)
+
+        let reloaded = WatchHistoryStore(appSupportDir: tmp)
+        #expect(reloaded.entry(id: id)?.title == "Async Save Regression Updated")
+        #expect(reloaded.entry(id: id)?.positionSeconds == 99)
+    }
 }

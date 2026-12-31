@@ -27,7 +27,7 @@ public final class WatchHistoryStore {
     static let maxCanonicalPathCacheEntries = 512
     static let asyncSaveDebounceSeconds: TimeInterval = 1.0
     private let ioQueue = DispatchQueue(label: "com.scenaplayer.watchhistory.io", qos: .utility)
-    private var pendingAsyncSaveWorkItem: DispatchWorkItem?
+    private var pendingAsyncSaveTask: Task<Void, Never>?
 
     public init(
         appSupportDir: URL = WatchHistoryStore.defaultAppSupportDirectory(),
@@ -374,20 +374,42 @@ public final class WatchHistoryStore {
             entries: entries
         )
         let targetURL = fileURL
-        pendingAsyncSaveWorkItem?.cancel()
-        pendingAsyncSaveWorkItem = nil
+        pendingAsyncSaveTask?.cancel()
+        pendingAsyncSaveTask = nil
         if async {
-            let work = DispatchWorkItem { [weak self] in
-                let errMsg = Self.writeDocumentOffMain(doc, to: targetURL)
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.lastSaveError = errMsg
-                }
+            let queue = ioQueue
+            let debounce = Self.asyncSaveDebounceSeconds
+            pendingAsyncSaveTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(debounce))
+                guard !Task.isCancelled, let self else { return }
+                let errMsg = await Self.enqueueDocumentWrite(on: queue, doc: doc, to: targetURL)
+                guard !Task.isCancelled else { return }
+                self.lastSaveError = errMsg
             }
-            pendingAsyncSaveWorkItem = work
-            ioQueue.asyncAfter(deadline: .now() + Self.asyncSaveDebounceSeconds, execute: work)
         } else {
-            lastSaveError = ioQueue.sync { Self.writeDocumentOffMain(doc, to: targetURL) }
+            lastSaveError = Self.writeDocumentSync(on: ioQueue, doc: doc, to: targetURL)
+        }
+    }
+
+    nonisolated private static func enqueueDocumentWrite(
+        on queue: DispatchQueue,
+        doc: WatchHistoryDocument,
+        to targetURL: URL
+    ) async -> String? {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: writeDocumentOffMain(doc, to: targetURL))
+            }
+        }
+    }
+
+    nonisolated private static func writeDocumentSync(
+        on queue: DispatchQueue,
+        doc: WatchHistoryDocument,
+        to targetURL: URL
+    ) -> String? {
+        queue.sync {
+            writeDocumentOffMain(doc, to: targetURL)
         }
     }
 

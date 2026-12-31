@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" width="18" height="18">
-  <!-- B1 Solid Crisp: 4-Bar S (R -> L -> R -> L), exact integer @2x (36x36): y=2/11/20/29, h=5, gap=4, w=22, x=10/4/10/4 -->
-  <rect x="5.0" y="1.0" width="11.0" height="2.5" rx="1.25" fill="#000000"/>
-  <rect x="2.0" y="5.5" width="11.0" height="2.5" rx="1.25" fill="#000000"/>
-  <rect x="5.0" y="10.0" width="11.0" height="2.5" rx="1.25" fill="#000000"/>
-  <rect x="2.0" y="14.5" width="11.0" height="2.5" rx="1.25" fill="#000000"/>
+  <!-- B1 Solid Crisp (12.5pt height — matches macOS 27 Menu Bar Wi-Fi/Battery optical height) -->
+  <!-- Exact integer @2x (36x36): x=10/4/10/4, w=22, y=5/12/19/26, h=4, gap=3, rx=2 -->
+  <rect x="5.0" y="2.5" width="11.0" height="2.0" rx="1.0" fill="#000000"/>
+  <rect x="2.0" y="6.0" width="11.0" height="2.0" rx="1.0" fill="#000000"/>
+  <rect x="5.0" y="9.5" width="11.0" height="2.0" rx="1.0" fill="#000000"/>
+  <rect x="2.0" y="13.0" width="11.0" height="2.0" rx="1.0" fill="#000000"/>
 </svg>

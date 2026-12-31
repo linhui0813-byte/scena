@@ -279,13 +279,13 @@ public final class ScenaIconRenderer {
         let image = NSImage(size: size, flipped: true) { rect in
             let scaleX = rect.width / 18.0
             let scaleY = rect.height / 18.0
-            let rx = 1.25 * scaleX
-            let ry = 1.25 * scaleY
+            let rx = 1.0 * scaleX
+            let ry = 1.0 * scaleY
             let bars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-                (5.0, 1.0, 11.0, 2.5),
-                (2.0, 5.5, 11.0, 2.5),
-                (5.0, 10.0, 11.0, 2.5),
-                (2.0, 14.5, 11.0, 2.5)
+                (5.0, 2.5, 11.0, 2.0),
+                (2.0, 6.0, 11.0, 2.0),
+                (5.0, 9.5, 11.0, 2.0),
+                (2.0, 13.0, 11.0, 2.0)
             ]
             NSColor.black.setFill()
             for (x, y, w, h) in bars {
