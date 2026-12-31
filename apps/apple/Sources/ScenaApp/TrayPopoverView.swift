@@ -623,49 +623,66 @@ public struct TrayPopoverView: View {
     }
 
     private var footerRow: some View {
-        HStack(spacing: ScenaTokens.Space.md) {
-            Button(ScenaLocalized.trayShowShort) {
-                activateMainWindow()
-            }
-            .buttonStyle(.borderless)
-            .font(.system(size: ScenaTokens.FontSize.caption, weight: .medium))
-            .lineLimit(1)
-            .fixedSize()
-            .help(ScenaLocalized.trayShowWindow)
-            .accessibilityLabel(ScenaLocalized.trayShowWindow)
+        HStack(spacing: ScenaTokens.Space.xs) {
+            TrayFooterIconButton(
+                systemImage: "arrow.up.forward.app",
+                tooltip: ScenaLocalized.trayShowWindow,
+                action: activateMainWindow
+            )
 
-            Button(ScenaLocalized.trayOpenShort) {
+            TrayFooterIconButton(
+                systemImage: "folder",
+                tooltip: ScenaLocalized.trayOpenFile
+            ) {
                 activateMainWindow()
                 app.promptOpenFile()
             }
-            .buttonStyle(.borderless)
-            .font(.system(size: ScenaTokens.FontSize.caption))
-            .lineLimit(1)
-            .fixedSize()
-            .help(ScenaLocalized.trayOpenFile)
-            .accessibilityLabel(ScenaLocalized.trayOpenFile)
 
             Spacer(minLength: ScenaTokens.Space.sm)
 
-            Button(ScenaLocalized.traySettings) {
+            TrayFooterIconButton(
+                systemImage: "gearshape",
+                tooltip: ScenaLocalized.traySettings
+            ) {
                 openSettings()
                 NSApp?.activate(ignoringOtherApps: true)
             }
-            .buttonStyle(.borderless)
-            .font(.system(size: ScenaTokens.FontSize.caption))
-            .lineLimit(1)
-            .fixedSize()
 
-            Button(ScenaLocalized.trayQuitShort) {
-                ScenaAppDelegate.quitImmediately()
+            TrayFooterIconButton(
+                systemImage: "power",
+                tooltip: ScenaLocalized.trayQuit,
+                action: { ScenaAppDelegate.quitImmediately() }
+            )
+        }
+    }
+
+    private struct TrayFooterIconButton: View {
+        let systemImage: String
+        let tooltip: String
+        let action: () -> Void
+        @State private var isHovered = false
+
+        var body: some View {
+            Button(action: action) {
+                Image(systemName: systemImage)
+                    .font(.system(size: ScenaTokens.FontSize.footnote, weight: .medium))
+                    .foregroundStyle(isHovered ? Color.primary : Color.secondary)
+                    .frame(
+                        width: ScenaTokens.Space.trayControlSize,
+                        height: ScenaTokens.Space.trayControlSize
+                    )
+                    .background(
+                        isHovered
+                            ? Color.primary.opacity(ScenaTokens.Opacity.subtleFill)
+                            : Color.clear,
+                        in: Circle()
+                    )
+                    .contentShape(Circle())
             }
             .buttonStyle(.borderless)
-            .font(.system(size: ScenaTokens.FontSize.caption))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .fixedSize()
-            .help(ScenaLocalized.trayQuit)
-            .accessibilityLabel(ScenaLocalized.trayQuit)
+            .onHover { isHovered = $0 }
+            .help(tooltip)
+            .accessibilityLabel(tooltip)
         }
     }
 
