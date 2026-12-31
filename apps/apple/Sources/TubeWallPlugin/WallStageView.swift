@@ -284,6 +284,28 @@ public struct WallStageView: View {
                 .accessibilityLabel(ScenaLocalized.tubeWallNextCut)
 
                 Button {
+                    controller.seekHeroToFirstPeak()
+                } label: {
+                    Image(systemName: "flame.fill")
+                        .frame(width: ScenaTokens.Space.controlSm, height: ScenaTokens.Space.controlSm)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help(ScenaLocalized.wallStartFirstPeak)
+                .accessibilityLabel(ScenaLocalized.wallStartFirstPeak)
+
+                Button {
+                    controller.seekHeroToRandomHeatPoint()
+                } label: {
+                    Image(systemName: "dice")
+                        .frame(width: ScenaTokens.Space.controlSm, height: ScenaTokens.Space.controlSm)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help(ScenaLocalized.wallRandomHeatPoint)
+                .accessibilityLabel(ScenaLocalized.wallRandomHeatPoint)
+
+                Button {
                     controller.toggleGlobalMute()
                 } label: {
                     Image(systemName: controller.globalMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")

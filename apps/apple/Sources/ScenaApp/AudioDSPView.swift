@@ -2,7 +2,7 @@ import ScenaDesignSystem
 import ScenaEngine
 import SwiftUI
 
-/// Shared Audio Boost (`0–200%`), positive Delay (`0–5000ms`), and 10-Band Graphic EQ controls
+/// Shared Audio Boost (`0–200%`), Delay (`-5000...+5000ms`), and 10-Band Graphic EQ controls
 /// used in both the Cinema Inspector and `Settings > Playback`.
 public struct AudioDSPControlsView: View {
     @Bindable var session: PlaybackSession
@@ -222,9 +222,9 @@ public struct AudioDSPControlsView: View {
             }
             .controlSize(.small)
             .fixedSize()
-            .disabled(dspUnavailable || settings.delayMs <= 0)
+            .disabled(dspUnavailable || settings.delayMs <= AudioDSPSettings.minDelayMs)
 
-            Text("+\(settings.delayMs) ms")
+            Text(Self.formattedDelayLabel(settings.delayMs))
                 .font(.system(size: ScenaTokens.FontSize.footnote).monospacedDigit())
                 .lineLimit(1)
                 .fixedSize()
@@ -245,6 +245,13 @@ public struct AudioDSPControlsView: View {
             .fixedSize()
             .disabled(dspUnavailable || settings.delayMs == 0)
         }
+    }
+
+    private static func formattedDelayLabel(_ ms: Int) -> String {
+        if ms == 0 {
+            return "0 ms"
+        }
+        return String(format: "%+d ms", ms)
     }
 }
 

@@ -41,6 +41,7 @@ let package = Package(
         ),
         .target(
             name: "ScenaEngine",
+            dependencies: ["RatingsCore"],
             path: "Sources/ScenaEngine"
         ),
         .target(
@@ -73,7 +74,7 @@ let package = Package(
         ),
         .target(
             name: "PodcastsPlugin",
-            dependencies: ["ScenaPluginSDK", "ScenaDesignSystem"],
+            dependencies: ["ScenaPluginSDK", "ScenaDesignSystem", "RatingsCore"],
             path: "Sources/PodcastsPlugin"
         ),
         .target(

@@ -847,6 +847,68 @@ public final class WallStageController {
         applyDirectorDecision(decision)
     }
 
+    public func seekHeroToFirstPeak() {
+        guard let tile = visibleTiles.first(where: { $0.id == heroTileID }) ?? visibleTiles.first else {
+            showStatus("No active tile to seek")
+            return
+        }
+        guard let target = Self.heatmapPeakTimes(for: tile).first else {
+            showStatus("No heatmap peaks loaded for current tile")
+            return
+        }
+        tile.seek(to: target)
+        showStatus("\(ScenaLocalized.wallStartFirstPeak) · \(Self.formatTimestamp(target))")
+    }
+
+    public func seekHeroToRandomHeatPoint() {
+        guard let tile = visibleTiles.first(where: { $0.id == heroTileID }) ?? visibleTiles.first else {
+            showStatus("No active tile to seek")
+            return
+        }
+        let peaks = Self.heatmapPeakTimes(for: tile)
+        guard !peaks.isEmpty else {
+            showStatus("No heatmap peaks loaded for current tile")
+            return
+        }
+        let currentTime = tile.latestPlaybackTime()
+        let candidates = peaks.count > 1 ? peaks.filter { abs($0 - currentTime) >= 2.0 } : peaks
+        let pool = candidates.isEmpty ? peaks : candidates
+        guard let target = pool.randomElement() else { return }
+        tile.seek(to: target)
+        showStatus("\(ScenaLocalized.wallRandomHeatPoint) · \(Self.formatTimestamp(target))")
+    }
+
+    static func heatmapPeakTimes(for tile: WallTileController) -> [Double] {
+        let duration = tile.duration
+        var peaks = tile.peakTimes().filter { $0.isFinite && $0 >= 0 && (duration <= 0 || $0 <= duration) }
+        if peaks.isEmpty, let sample = tile.activitySample(), duration > 0, sample.points.count >= 2 {
+            let denom = Double(sample.points.count - 1)
+            if sample.points.count >= 3 {
+                for idx in 1..<(sample.points.count - 1) {
+                    let prev = sample.points[idx - 1]
+                    let val = sample.points[idx]
+                    let next = sample.points[idx + 1]
+                    if val >= prev && val >= next && val >= 0.70 {
+                        peaks.append((Double(idx) / denom) * duration)
+                    }
+                }
+            }
+            if peaks.isEmpty,
+               let maxIdx = sample.points.indices.max(by: { sample.points[$0] < sample.points[$1] }),
+               sample.points[maxIdx] > 0 {
+                peaks.append((Double(maxIdx) / denom) * duration)
+            }
+        }
+        return peaks.sorted()
+    }
+
+    private static func formatTimestamp(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let mins = total / 60
+        let secs = total % 60
+        return String(format: "%d:%02d", mins, secs)
+    }
+
     public func isFavorite(_ tile: WallTileController) -> Bool {
         _ = favoritesRevision
         return favoritesStore.isFavorite(url: tile.url)

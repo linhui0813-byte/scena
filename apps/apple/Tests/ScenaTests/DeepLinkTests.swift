@@ -106,6 +106,10 @@ struct DeepLinkTests {
         model.addWebChannelSheetHasDraft = false
         #expect(model.handleDeepLink(try #require(URL(string: "scena://route/settings-tab-4"))))
         #expect(model.selectedSettingsTab == .videoWall)
+        #expect(model.handleDeepLink(try #require(URL(string: "scena://route/settings-tab-6"))))
+        #expect(model.selectedSettingsTab == .ratings)
+        #expect(model.handleDeepLink(try #require(URL(string: "scena://route/settings-tab-ratings"))))
+        #expect(model.selectedSettingsTab == .ratings)
         #expect(model.handleDeepLink(try #require(URL(string: "scena://route/rename-collection-sheet"))))
         let firstRename = model.tubeWallPlugin.controller.pendingRenameCollection
         #expect(firstRename != nil)

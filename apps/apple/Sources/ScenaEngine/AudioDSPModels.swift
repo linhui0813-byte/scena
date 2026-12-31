@@ -48,7 +48,7 @@ public struct AudioDSPSettings: Codable, Equatable, Sendable {
     public static let maxGainDB = 12.0
     public static let minVolume = 0.0
     public static let maxVolume = 2.0
-    public static let minDelayMs = 0
+    public static let minDelayMs = -5000
     public static let maxDelayMs = 5000
     public static let delayStepMs = 50
 

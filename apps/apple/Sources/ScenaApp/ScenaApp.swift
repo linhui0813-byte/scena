@@ -276,6 +276,10 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
         let windows = NSApp?.windows ?? []
         let mainWindow = ScenaIconPresenceController.preferredMainWindow(in: windows)
         if keyWindow === mainWindow {
+            if boundModel?.closeToTray == false {
+                keyWindow.performClose(nil)
+                return
+            }
             let hasVisibleMiniPlayer = windows.contains { win in
                 win !== keyWindow && win.isVisible && (sharedDelegate == nil ? isStandardScenaWindow(win) : true) && isMiniPlayerWindow(win)
             }
@@ -322,7 +326,7 @@ final class ScenaAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        false
+        !(Self.boundModel?.closeToTray ?? true)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

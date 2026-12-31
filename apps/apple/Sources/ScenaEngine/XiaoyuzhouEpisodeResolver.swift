@@ -1,4 +1,5 @@
 import Foundation
+import RatingsCore
 
 public struct XiaoyuzhouEpisode: Sendable, Equatable {
     public let episodeID: String
@@ -83,6 +84,47 @@ public enum XiaoyuzhouEpisodeResolver {
     }
 
     public static func parseEpisode(html: String, pageURL: URL, episodeID: String) throws -> XiaoyuzhouEpisode {
+        if html.utf8.count > maxHTMLBytes {
+            throw XiaoyuzhouResolverError.payloadTooLarge(html.utf8.count)
+        }
+        if let bridge = ScenaCoreBridge.shared {
+            let data: [String: Any]
+            do {
+                data = try bridge.dispatch(op: "podcast.parse_xiaoyuzhou_html", payload: ["html": html])
+            } catch let err as ScenaCoreError {
+                switch err.code {
+                case "missingAudioURL":
+                    throw XiaoyuzhouResolverError.missingAudioURL
+                case "insecureAudioURL":
+                    throw XiaoyuzhouResolverError.insecureAudioURL(extractQuotedURL(from: err.message) ?? err.message)
+                case "payloadTooLarge":
+                    throw XiaoyuzhouResolverError.payloadTooLarge(html.utf8.count)
+                default:
+                    throw XiaoyuzhouResolverError.invalidResponse
+                }
+            }
+            guard let rawAudio = data["audioUrl"] as? String, !rawAudio.isEmpty else {
+                throw XiaoyuzhouResolverError.missingAudioURL
+            }
+            guard let audioURL = validatedHTTPSURL(rawAudio) else {
+                throw XiaoyuzhouResolverError.insecureAudioURL(rawAudio)
+            }
+            let title = (data["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let artworkURL = (data["imageUrl"] as? String).flatMap { validatedHTTPSURL($0) }
+            return XiaoyuzhouEpisode(episodeID: episodeID, pageURL: pageURL, audioURL: audioURL, title: title, artworkURL: artworkURL)
+        }
+        return try parseEpisodeFallback(html: html, pageURL: pageURL, episodeID: episodeID)
+    }
+
+    private static func extractQuotedURL(from message: String) -> String? {
+        guard let start = message.range(of: "('"),
+              let end = message.range(of: "')", range: start.upperBound..<message.endIndex) else {
+            return nil
+        }
+        return String(message[start.upperBound..<end.lowerBound])
+    }
+
+    private static func parseEpisodeFallback(html: String, pageURL: URL, episodeID: String) throws -> XiaoyuzhouEpisode {
         var meta: [String: String] = [:]
         let nsHTML = html as NSString
         for tagMatch in metaTagPattern.matches(in: html, range: NSRange(location: 0, length: nsHTML.length)) {

@@ -168,6 +168,9 @@ public enum ScenaLocalized {
     public static let settingsAutoPauseAudioFocus = string("settings.autoPauseAudioFocus", fallback: "Pause other sources when switching playback")
     public static let settingsSingleClickPause = string("settings.singleClickPause", fallback: "Single-click video to play or pause")
     public static let settingsShowMenuBarIcon = string("settings.showMenuBarIcon", fallback: "Show menu bar icon")
+    public static let settingsCloseToTray = string("settings.closeToTray", fallback: "Close window to system tray")
+    public static let settingsCloseToTrayDesc = string("settings.closeToTrayDesc", fallback: "Keep Scena running in the tray when closing the main window")
+    public static let settingsTabRatings = string("settings.tab.ratings", fallback: "Ratings")
     public static let settingsDockAnimationEnabled = string("settings.dockAnimationEnabled", fallback: "Animate Dock & menu bar icon while playing")
     public static let settingsTrayAnimationStyle = string("settings.trayAnimationStyle", fallback: "Tray icon animation")
     public static let settingsTrayAnimationStyleDescription = string("settings.trayAnimationStyleDescription", fallback: "Animate the tray icon while media is playing. The app icon stays static.")
@@ -300,6 +303,8 @@ public enum ScenaLocalized {
     public static let inspectorResolution = string("inspector.resolution", fallback: "Resolution")
     public static let inspectorSize = string("inspector.size", fallback: "Size")
     public static let wallShortcuts = string("wall.shortcuts", fallback: "Shortcuts")
+    public static let wallStartFirstPeak = string("wall.startFirstPeak", fallback: "Start at First Peak")
+    public static let wallRandomHeatPoint = string("wall.randomHeatPoint", fallback: "Random Heat Point")
     public static let wallCollections = string("wall.collections", fallback: "Collections")
     public static let wallNewCollection = string("wall.newCollection", fallback: "New Collection")
     public static let wallCollectionPrompt = string("wall.collectionPrompt", fallback: "e.g., Sci-Fi, Docs")
@@ -459,8 +464,6 @@ public enum ScenaLocalized {
     public static let podcastsPlaybackSpeed = string("podcasts.playbackSpeed", fallback: "Show Speed")
     public static let podcastsSpeedDefault = string("podcasts.speedDefault", fallback: "Default")
 
-    public static let trayShowShort = string("tray.showShort", fallback: "Show")
-    public static let trayOpenShort = string("tray.openShort", fallback: "Open…")
     public static let trayQuitShort = string("tray.quitShort", fallback: "Quit")
 
     public static let audioOutputDevice = string("audio.outputDevice", fallback: "Output Device")

@@ -38,6 +38,7 @@ public enum SettingsTab: Hashable, Sendable, CaseIterable {
     case channels
     case plugins
     case videoWall
+    case ratings
 
     public static func resolve(_ raw: String, pluginTabs: [PluginSettingsTab] = []) -> SettingsTab {
         let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -50,9 +51,14 @@ public enum SettingsTab: Hashable, Sendable, CaseIterable {
             return .plugins
         case "videowall", "video-wall", "video wall", "tubewall", "wall":
             return .videoWall
+        case "ratings", "imdb", "douban", "tmdb":
+            return .ratings
         default:
             if normalized.contains("tubewall") || normalized.contains("wall") {
                 return .videoWall
+            }
+            if normalized.contains("rating") || normalized.contains("imdb") || normalized.contains("douban") || normalized.contains("tmdb") {
+                return .ratings
             }
             if normalized.contains("netflix") || normalized.contains("prime") || normalized.contains("channel") {
                 return .channels
@@ -92,6 +98,7 @@ public final class AppModel {
     public static let autoPauseOnOutputDisconnectDefaultsKey = "autoPauseOnOutputDisconnect"
     public static let singleClickPauseDefaultsKey = "singleClickPause"
     public static let showMenuBarIconDefaultsKey = "showMenuBarIcon"
+    public static let closeToTrayDefaultsKey = "closeToTray"
     public static let dockAnimationEnabledDefaultsKey = "dockAnimationEnabled"
     public static let trayAnimationStyleDefaultsKey = "trayAnimationStyle"
     public static let subtitleAppearanceDefaultsKey = "subtitleAppearance"
@@ -207,6 +214,11 @@ public final class AppModel {
     public var showMenuBarIcon: Bool = ScenaTokens.Defaults.showMenuBarIcon {
         didSet {
             userDefaults.set(showMenuBarIcon, forKey: Self.showMenuBarIconDefaultsKey)
+        }
+    }
+    public var closeToTray: Bool = true {
+        didSet {
+            userDefaults.set(closeToTray, forKey: Self.closeToTrayDefaultsKey)
         }
     }
     public var dockAnimationEnabled: Bool = ScenaTokens.Defaults.dockAnimationEnabled {
@@ -700,6 +712,11 @@ public final class AppModel {
             self.showMenuBarIcon = userDefaults.bool(forKey: Self.showMenuBarIconDefaultsKey)
         } else {
             self.showMenuBarIcon = ScenaTokens.Defaults.showMenuBarIcon
+        }
+        if userDefaults.object(forKey: Self.closeToTrayDefaultsKey) != nil {
+            self.closeToTray = userDefaults.bool(forKey: Self.closeToTrayDefaultsKey)
+        } else {
+            self.closeToTray = true
         }
         if let rawStyle = userDefaults.string(forKey: Self.trayAnimationStyleDefaultsKey),
            let parsedStyle = TrayAnimationStyle(rawValue: rawStyle) {
@@ -2038,6 +2055,10 @@ public final class AppModel {
             selectedSettingsTab = .videoWall
             shouldOpenSettingsOnLaunch = true
             return true
+        case "settings-tab-ratings", "settings-tab-6":
+            selectedSettingsTab = .ratings
+            shouldOpenSettingsOnLaunch = true
+            return true
         case "rename-collection-sheet":
             guard pluginManager.isEnabled(TubeWallPlugin.pluginID),
                   tubeWallPlugin.controller.pendingRenameCollection == nil,
@@ -2640,7 +2661,7 @@ public final class AppModel {
         selectedSidebarID = PodcastsPlugin.stageSidebarID
     }
 
-    public func playPodcastEpisode(_ episode: PodcastEpisode, show: PodcastShow) {
+    public func playPodcastEpisode(_ episode: PodcastEpisode, show: PodcastShow, preserveExplicitQueue: Bool = false) {
         guard let playbackURL = episode.resolvedPlaybackURL else { return }
         cancelPendingURLResolution()
         notifySourceStartedPlaying(.cinema)
@@ -2653,8 +2674,26 @@ public final class AppModel {
         } else if let saved = prePodcastPlaybackRate {
             session.setRate(saved)
         }
+        if !preserveExplicitQueue {
+            let playable = show.episodes.compactMap { ep -> (PodcastEpisode, URL)? in
+                guard let url = ep.resolvedPlaybackURL else { return nil }
+                return (ep, url)
+            }
+            let queuePairs: [(PodcastEpisode, URL)]
+            if let startIdx = playable.firstIndex(where: { $0.0.id == episode.id }) {
+                let subsequent = Array(playable[(startIdx + 1)...])
+                let unplayedSubsequent = subsequent.filter { !$0.0.isPlayed }
+                queuePairs = [playable[startIdx]] + (unplayedSubsequent.isEmpty ? subsequent : unplayedSubsequent)
+            } else {
+                queuePairs = [(episode, playbackURL)]
+            }
+            let queueItems = queuePairs.map { ep, url in
+                PlaybackQueueItem(id: ep.id, url: url, title: ep.title, duration: ep.duration, isPrivate: false)
+            }
+            session.queue.setExplicitItems(queueItems, startAt: 0)
+        }
         let startAt = (!episode.isPlayed && episode.resumeSeconds > 2) ? episode.resumeSeconds : nil
-        session.open(url: playbackURL, autoPlay: true, startAt: startAt, displayTitle: episode.title)
+        session.open(url: playbackURL, autoPlay: true, startAt: startAt, displayTitle: episode.title, preserveExplicitQueue: true)
         if playbackURL.isFileURL {
             beginLocalPlaybackMeta(for: playbackURL, sourceKind: .local, sourcePluginID: PodcastsPlugin.pluginID)
         } else if !watchHistoryStore.isHistoryPaused {

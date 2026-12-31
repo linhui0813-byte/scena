@@ -78,6 +78,11 @@ extension AppModel {
 
     public func playQueueItem(_ item: PlaybackQueueItem) {
         cancelPendingURLResolution()
+        if let match = podcastsPlugin.store.findEpisode(byPlaybackURL: item.url) {
+            _ = session.queue.selectItem(id: item.id)
+            playPodcastEpisode(match.0, show: match.1, preserveExplicitQueue: true)
+            return
+        }
         restoreNonPodcastPlaybackRateIfNeeded()
         _ = session.queue.selectItem(id: item.id)
         if item.url.isFileURL {
