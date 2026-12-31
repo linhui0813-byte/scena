@@ -360,108 +360,6 @@ public final class WatchHistoryStore {
         loadFallback()
     }
 
-    private func loadFallback() {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: fileURL.path) else {
-            isHistoryPaused = false
-            hiddenFolderPaths = []
-            rebuildCanonicalHiddenFolders()
-            entries = []
-            didFailToLoadExistingFile = false
-            didBackupCorruptFile = false
-            lastLoadError = nil
-            return
-        }
-
-        let doc: WatchHistoryDocument
-        do {
-            let data = try Data(contentsOf: fileURL)
-            doc = try JSONDecoder.watchHistoryDecoder.decode(WatchHistoryDocument.self, from: data)
-        } catch {
-            didFailToLoadExistingFile = true
-            let backupResult = preserveCorruptHistoryFile()
-            didBackupCorruptFile = backupResult.succeeded
-            isHistoryPaused = true
-            hiddenFolderPaths = []
-            rebuildCanonicalHiddenFolders()
-            entries = []
-            if backupResult.succeeded {
-                lastLoadError = "Failed to load watch history (paused fail-closed): \(error.localizedDescription)"
-            } else {
-                lastLoadError = "Failed to load watch history (paused fail-closed; backup failed: \(backupResult.error ?? "unknown")): \(error.localizedDescription)"
-            }
-            return
-        }
-
-        didFailToLoadExistingFile = false
-        didBackupCorruptFile = false
-        lastLoadError = nil
-        isHistoryPaused = doc.isHistoryPaused
-        var canonicalFolders: [String] = []
-        for folder in doc.hiddenFolderPaths {
-            let c = Self.canonicalizePath(folder)
-            if !canonicalFolders.contains(c) {
-                canonicalFolders.append(c)
-            }
-        }
-        hiddenFolderPaths = canonicalFolders.sorted()
-        rebuildCanonicalHiddenFolders()
-
-        var keptByID: [String: WatchHistoryEntry] = [:]
-        var purged: [WatchHistoryEntry] = []
-        for var item in doc.entries {
-            if item.isLocalFile {
-                let canonical = Self.canonicalizePath(item.resumeTarget)
-                if isPathHidden(canonical) {
-                    purged.append(item)
-                    continue
-                }
-                if canonical != item.resumeTarget {
-                    item.resumeTarget = canonical
-                }
-                if item.id.hasPrefix("file:") {
-                    let canonicalID = Self.localEntryID(for: canonical)
-                    if canonicalID != item.id {
-                        item = WatchHistoryEntry(
-                            id: canonicalID,
-                            sourcePluginID: item.sourcePluginID,
-                            sourceKind: item.sourceKind,
-                            title: item.title,
-                            subtitle: item.subtitle,
-                            resumeTarget: canonical,
-                            artworkPathOrURL: item.artworkPathOrURL,
-                            coverAspect: item.coverAspect,
-                            coverProvenance: item.coverProvenance,
-                            positionSeconds: item.positionSeconds,
-                            durationSeconds: item.durationSeconds,
-                            lastWatchedAt: item.lastWatchedAt,
-                            playCount: item.playCount,
-                            isCompleted: item.isCompleted
-                        )
-                    }
-                }
-            }
-            if let existing = keptByID[item.id] {
-                if item.lastWatchedAt >= existing.lastWatchedAt {
-                    keptByID[item.id] = item
-                }
-            } else {
-                keptByID[item.id] = item
-            }
-        }
-        let hadDuplicateOrNonCanonical = keptByID.count != doc.entries.count - purged.count
-        entries = Array(keptByID.values)
-        sortAndTrimEntries()
-        if !purged.isEmpty || hadDuplicateOrNonCanonical {
-            deleteUnreferencedThumbnails(for: purged)
-            save()
-        }
-        // Startup orphan sweep strictly guarded by healthy load (never deletes on corrupt JSON).
-        if lastLoadError == nil {
-            sweepOrphanedThumbnails()
-        }
-    }
-
     func save(async: Bool = false) {
         guard lastLoadError == nil, (!didFailToLoadExistingFile || didBackupCorruptFile) else {
             return
@@ -520,7 +418,7 @@ public final class WatchHistoryStore {
         thumbnailRevision += 1
     }
 
-    private func sortAndTrimEntries() {
+    func sortAndTrimEntries() {
         entries.sort { $0.lastWatchedAt != $1.lastWatchedAt ? $0.lastWatchedAt > $1.lastWatchedAt : $0.id < $1.id }
         if entries.count > maxEntries {
             let evicted = Array(entries[maxEntries...])
@@ -538,13 +436,5 @@ public final class WatchHistoryStore {
         deleteUnreferencedThumbnails(for: matching)
         thumbnailRevision += 1
         return removedIDs
-    }
-}
-
-private extension JSONDecoder {
-    static var watchHistoryDecoder: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
     }
 }
