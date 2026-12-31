@@ -2,6 +2,7 @@ package mpv
 
 import (
 	"fmt"
+	"strings"
 	"time"
 	"unsafe"
 )
@@ -102,21 +103,44 @@ func (p *Player) PollEvents() EventOutcome {
 			out.EOF = true
 		}
 	}
-	// Detect hot-unplug of an explicitly selected audio output device while playing (~1Hz poll).
-	if out.ErrorMsg == "" && p.mediaURI != "" && p.selectedAudioDevice != "" && p.selectedAudioDevice != "auto" {
+	// Detect hot-unplug of an explicitly selected or auto-resolved audio output device while playing (~1Hz poll).
+	if out.ErrorMsg == "" && p.mediaURI != "" {
 		now := time.Now()
 		if now.Sub(p.lastAudioDevCheck) >= time.Second {
 			p.lastAudioDevCheck = now
 			devs := p.audioDevicesLocked()
 			paused := p.getFlagLocked("pause")
-			if AudioOutputDeviceDisconnected(p.selectedAudioDevice, devs, true, paused) {
-				if !p.audioDisconnectFired {
-					p.audioDisconnectFired = true
-					p.setFlagLocked("pause", true)
-					out.AudioDeviceLost = p.selectedAudioDevice
+			if p.selectedAudioDevice != "" && p.selectedAudioDevice != "auto" {
+				if AudioOutputDeviceDisconnected(p.selectedAudioDevice, devs, true, paused) {
+					if !p.audioDisconnectFired {
+						p.audioDisconnectFired = true
+						p.setFlagLocked("pause", true)
+						out.AudioDeviceLost = p.selectedAudioDevice
+					}
+				} else if len(devs) > 0 {
+					p.audioDisconnectFired = false
 				}
 			} else if len(devs) > 0 {
-				p.audioDisconnectFired = false
+				activeDev := strings.TrimSpace(p.getStringLocked("audio-device"))
+				lost, disconnected, nextResolved, nextDevs := evaluateAutoAudioDeviceDisconnect(
+					p.lastResolvedAudioDevice,
+					p.lastAudioDevices,
+					activeDev,
+					devs,
+					true,
+					paused,
+				)
+				if disconnected {
+					if !p.audioDisconnectFired {
+						p.audioDisconnectFired = true
+						p.setFlagLocked("pause", true)
+						out.AudioDeviceLost = lost
+					}
+				} else {
+					p.audioDisconnectFired = false
+				}
+				p.lastResolvedAudioDevice = nextResolved
+				p.lastAudioDevices = nextDevs
 			}
 		}
 	}
@@ -148,6 +172,9 @@ func (p *Player) Stop() {
 	p.eof.reset(false)
 	p.videoRestoreGuard.reset()
 	p.audioDisconnectFired = false
+	p.lastResolvedAudioDevice = ""
+	p.lastAudioDevices = nil
+	p.lastAudioDevCheck = time.Time{}
 	_ = p.fn.execCommand(p.ctx, "stop")
 }
 

@@ -1158,6 +1158,8 @@ public sealed class SettingsViewModel : ObservableObject
             return;
         }
         int fetched = 0;
+        int totalItems = 0;
+        string? lastFetchedAt = null;
         var errors = new List<string>();
         foreach (var feed in enabled)
         {
@@ -1173,6 +1175,15 @@ public sealed class SettingsViewModel : ObservableObject
             {
                 using (doc)
                 {
+                    int itemCount = FeedConfigStore.CountMetadataItems(doc);
+                    string fetchedAt = DateTimeOffset.UtcNow.ToString("O");
+                    if (!_services.VideoWallFeeds.MarkFeedFetched(feed.Id, fetchedAt))
+                    {
+                        errors.Add($"{feed.Name}: failed to persist LastFetchedAt");
+                        continue;
+                    }
+                    totalItems += itemCount;
+                    lastFetchedAt = fetchedAt;
                     fetched++;
                 }
             }
@@ -1181,13 +1192,18 @@ public sealed class SettingsViewModel : ObservableObject
                 errors.Add($"{feed.Name}: {err ?? "fetch failed"}");
             }
         }
+        if (fetched > 0)
+        {
+            ReloadWallFeeds();
+        }
+        string stampSuffix = lastFetchedAt is not null ? $" at {lastFetchedAt}" : string.Empty;
         if (errors.Count > 0)
         {
-            ReportError($"Fetched {fetched}/{enabled.Count} feed(s). Issues: {string.Join("; ", errors)}");
+            ReportError($"Fetched {fetched}/{enabled.Count} feed(s) ({totalItems} item(s)){stampSuffix}. Issues: {string.Join("; ", errors)}");
         }
         else
         {
-            ReportSuccess($"Fetched {fetched} feed(s) via yt-dlp.");
+            ReportSuccess($"Fetched {fetched} feed(s) ({totalItems} item(s)) via yt-dlp{stampSuffix}.");
         }
     }
 

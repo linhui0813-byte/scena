@@ -75,9 +75,11 @@ type Player struct {
 	startupWaitReleased  bool
 	startupTimer         *time.Timer
 	videoRestoreGuard    videoTrackRecoveryGuard
-	selectedAudioDevice  string
-	audioDisconnectFired bool
-	lastAudioDevCheck    time.Time
+	selectedAudioDevice     string
+	lastResolvedAudioDevice string
+	lastAudioDevices        []AudioDevice
+	audioDisconnectFired    bool
+	lastAudioDevCheck       time.Time
 }
 
 type eofEdgeTracker struct {
@@ -527,6 +529,9 @@ func (p *Player) LoadAt(uriOrPath string, startSec float64) error {
 	p.startupWaitReleased = false
 	p.videoRestoreGuard.reset()
 	p.audioDisconnectFired = false
+	p.lastResolvedAudioDevice = ""
+	p.lastAudioDevices = nil
+	p.lastAudioDevCheck = time.Time{}
 	if p.startupTimer != nil {
 		p.startupTimer.Stop()
 		p.startupTimer = nil

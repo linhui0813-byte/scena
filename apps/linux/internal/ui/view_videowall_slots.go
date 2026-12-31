@@ -289,6 +289,7 @@ func (v *VideoWallView) updateSlotChrome() {
 			s.subLbl.SetText(state.Tr("wall.onHeroDisplay", "On Hero Display"))
 		}
 	}
+	v.syncFavoriteButton()
 }
 
 func (v *VideoWallView) renderAllSlots() {

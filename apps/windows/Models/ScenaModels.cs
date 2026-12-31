@@ -849,6 +849,7 @@ public sealed class VideoWallFeedEntry
     public string DeliveryMode { get; set; } = "offlineNightly"; // offlineNightly | streamLive
     public int KeepDays { get; set; } = 7;
     public bool Enabled { get; set; } = true;
+    public string? LastFetchedAt { get; set; }
 }
 
 public sealed class VideoWallDocument

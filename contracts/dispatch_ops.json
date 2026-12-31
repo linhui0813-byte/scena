@@ -1,0 +1,512 @@
+{
+  "schema_version": 1,
+  "strict": false,
+  "ops": [
+    {
+      "op": "channels_state.effective_enabled",
+      "namespace": "channels_state",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Resolve effective enabled state for a Web Channel"
+    },
+    {
+      "op": "channels_state.load",
+      "namespace": "channels_state",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Load persisted Web Channels state document"
+    },
+    {
+      "op": "channels_state.merge_delta",
+      "namespace": "channels_state",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Merge a delta update into Web Channels state"
+    },
+    {
+      "op": "channels_state.save_atomic",
+      "namespace": "channels_state",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Atomically persist Web Channels state document"
+    },
+    {
+      "op": "channels_state.validate_descriptor",
+      "namespace": "channels_state",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Validate a Web Channel descriptor payload"
+    },
+    {
+      "op": "media.parse_filename",
+      "namespace": "media",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Parse title, year, season, and episode from media filename"
+    },
+    {
+      "op": "media.parse_nfo",
+      "namespace": "media",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Parse Kodi/Emby-style NFO metadata XML"
+    },
+    {
+      "op": "podcast.parse_feed",
+      "namespace": "podcast",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Parse RSS/Atom podcast feed XML"
+    },
+    {
+      "op": "podcast.parse_opml",
+      "namespace": "podcast",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Parse OPML podcast subscription list XML"
+    },
+    {
+      "op": "podcast.parse_xiaoyuzhou_html",
+      "namespace": "podcast",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Extract episode audio, title, and artwork from Xiaoyuzhou HTML"
+    },
+    {
+      "op": "ratings_cache.backup_corrupt_files",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Back up corrupt ratings cache SQLite files"
+    },
+    {
+      "op": "ratings_cache.clear_caches_preserving_pins",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Clear ratings lookup caches while keeping user pins"
+    },
+    {
+      "op": "ratings_cache.clear_expired",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Delete expired entries from the ratings cache"
+    },
+    {
+      "op": "ratings_cache.close",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Close an open ratings cache SQLite handle"
+    },
+    {
+      "op": "ratings_cache.delete_pin",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Delete a pinned ratings override"
+    },
+    {
+      "op": "ratings_cache.get_douban",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Look up cached Douban metadata entry"
+    },
+    {
+      "op": "ratings_cache.get_id_map",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Look up cached cross-provider media ID mapping"
+    },
+    {
+      "op": "ratings_cache.get_pin",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Look up a pinned ratings override"
+    },
+    {
+      "op": "ratings_cache.get_tmdb",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Look up cached TMDb metadata entry"
+    },
+    {
+      "op": "ratings_cache.hold_exclusive_lock",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Test/maintenance helper: hold exclusive SQLite lock on ratings cache"
+    },
+    {
+      "op": "ratings_cache.list_pins",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "List all pinned ratings overrides"
+    },
+    {
+      "op": "ratings_cache.open",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Open or initialize the ratings cache SQLite database"
+    },
+    {
+      "op": "ratings_cache.put_douban",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Store Douban metadata entry in ratings cache"
+    },
+    {
+      "op": "ratings_cache.put_id_map",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Store cross-provider media ID mapping in ratings cache"
+    },
+    {
+      "op": "ratings_cache.put_pin",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Store a pinned ratings override"
+    },
+    {
+      "op": "ratings_cache.put_tmdb",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Store TMDb metadata entry in ratings cache"
+    },
+    {
+      "op": "ratings_cache.release_lock",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Test/maintenance helper: release exclusive SQLite lock on ratings cache"
+    },
+    {
+      "op": "ratings_cache.seed_v1_schema",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Test/migration helper: seed legacy v1 ratings cache schema"
+    },
+    {
+      "op": "ratings_cache.user_version",
+      "namespace": "ratings_cache",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Inspect SQLite PRAGMA user_version of ratings cache"
+    },
+    {
+      "op": "ratings_imdb.close",
+      "namespace": "ratings_imdb",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Close an open IMDb ratings SQLite handle"
+    },
+    {
+      "op": "ratings_imdb.import_gzip",
+      "namespace": "ratings_imdb",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Import IMDb title.ratings.tsv.gz dataset into SQLite"
+    },
+    {
+      "op": "ratings_imdb.lookup",
+      "namespace": "ratings_imdb",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Look up IMDb rating and vote count by tconst ID"
+    },
+    {
+      "op": "ratings_imdb.status",
+      "namespace": "ratings_imdb",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Inspect IMDb ratings database availability and metadata"
+    },
+    {
+      "op": "ratings_imdb.update_last_checked",
+      "namespace": "ratings_imdb",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Persist IMDb ratings dataset last-checked timestamp"
+    },
+    {
+      "op": "subtitle.parse",
+      "namespace": "subtitle",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Parse SRT, WebVTT, ASS, or SSA subtitle bytes into cues"
+    },
+    {
+      "op": "watch_history.canonical_entry_id",
+      "namespace": "watch_history",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Compute canonical ID for a watch history entry"
+    },
+    {
+      "op": "watch_history.is_path_hidden",
+      "namespace": "watch_history",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Check whether a path matches hidden watch history folders"
+    },
+    {
+      "op": "watch_history.load",
+      "namespace": "watch_history",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Load persisted watch history document"
+    },
+    {
+      "op": "watch_history.merge_cover",
+      "namespace": "watch_history",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Merge cover artwork URL according to provenance rules"
+    },
+    {
+      "op": "watch_history.provenance_rank",
+      "namespace": "watch_history",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Compute provenance priority rank for watch history entries"
+    },
+    {
+      "op": "watch_history.save_atomic",
+      "namespace": "watch_history",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Atomically persist watch history document"
+    },
+    {
+      "op": "webchannel.decide_navigation",
+      "namespace": "webchannel",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Evaluate Web Channel navigation allow/block/external decision"
+    },
+    {
+      "op": "webchannel.deterministic_uuid",
+      "namespace": "webchannel",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Derive deterministic store UUID for a Web Channel ID"
+    },
+    {
+      "op": "webchannel.parse_watch_url",
+      "namespace": "webchannel",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Extract watch item metadata from a Web Channel URL"
+    },
+    {
+      "op": "webchannel.resolve_cover",
+      "namespace": "webchannel",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Resolve cover artwork URL and referer policy for a Web Channel"
+    },
+    {
+      "op": "webchannel.validate_manifest",
+      "namespace": "webchannel",
+      "owner": "core",
+      "required_platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "description": "Validate a Web Channel manifest JSON object"
+    }
+  ]
+}

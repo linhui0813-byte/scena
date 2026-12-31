@@ -500,6 +500,63 @@ func AudioOutputDeviceDisconnected(selectedDevice string, available []AudioDevic
 	return true
 }
 
+func nonAutoAudioDevices(devs []AudioDevice) []AudioDevice {
+	out := make([]AudioDevice, 0, len(devs))
+	for _, d := range devs {
+		name := strings.TrimSpace(d.Name)
+		if name == "" || name == "auto" {
+			continue
+		}
+		out = append(out, AudioDevice{Name: name, Description: d.Description})
+	}
+	return out
+}
+
+func containsAudioDevice(devs []AudioDevice, name string) bool {
+	for _, d := range devs {
+		if d.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// evaluateAutoAudioDeviceDisconnect snapshots the resolved output device and physical device list
+// when selectedAudioDevice is "" or "auto", reporting disconnect when the previously resolved
+// device disappears or a physical device drops out of audio-device-list while playing.
+func evaluateAutoAudioDeviceDisconnect(
+	prevResolved string,
+	prevNonAuto []AudioDevice,
+	currentAudioDevice string,
+	available []AudioDevice,
+	isLoaded, isPaused bool,
+) (lostDevice string, disconnected bool, nextResolved string, nextNonAuto []AudioDevice) {
+	if len(available) == 0 {
+		return "", false, prevResolved, prevNonAuto
+	}
+	currNonAuto := nonAutoAudioDevices(available)
+	active := strings.TrimSpace(currentAudioDevice)
+	if active == "auto" {
+		active = ""
+	}
+	if active == "" && len(currNonAuto) > 0 {
+		active = currNonAuto[0].Name
+	}
+	if isLoaded && !isPaused {
+		if prevResolved != "" && prevResolved != "auto" && !containsAudioDevice(available, prevResolved) {
+			return prevResolved, true, active, currNonAuto
+		}
+		if len(prevNonAuto) > 0 && len(currNonAuto) < len(prevNonAuto) {
+			for _, old := range prevNonAuto {
+				if !containsAudioDevice(currNonAuto, old.Name) {
+					return old.Name, true, active, currNonAuto
+				}
+			}
+		}
+	}
+	return "", false, active, currNonAuto
+}
+
 func (p *Player) AudioDevices() []AudioDevice {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -538,6 +595,9 @@ func (p *Player) SetAudioDevice(name string) {
 	}
 	p.selectedAudioDevice = name
 	p.audioDisconnectFired = false
+	p.lastResolvedAudioDevice = ""
+	p.lastAudioDevices = nil
+	p.lastAudioDevCheck = time.Time{}
 	p.setStringLocked("audio-device", name)
 }
 

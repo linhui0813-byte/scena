@@ -88,6 +88,7 @@ type VideoWallView struct {
 	// Dialogs & dock controls.
 	layoutDrop    *gtk.DropDown
 	heatBtn       *gtk.ToggleButton
+	favBtn        *gtk.Button
 	streamDlg     *adw.AlertDialog
 	streamEnt     *gtk.Entry
 	libDlg        *adw.Dialog
@@ -321,10 +322,12 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 
 	favBtn := gtk.NewButtonFromIconName("non-starred-symbolic")
 	favBtn.AddCssClass("flat")
-	favBtn.SetTooltipText(state.Tr("wall.sourceFavorites", "Toggle Favorite"))
-	setA11yLabel(favBtn, state.Tr("wall.sourceFavorites", "Toggle Favorite"))
+	favBtn.SetTooltipText(state.Tr("tubeWall.favorite", "Favorite"))
+	setA11yLabel(favBtn, state.Tr("tubeWall.favorite", "Favorite"))
 	v.onFavorite = func(_ gtk.Button) { v.ToggleActiveFavorite() }
 	favBtn.ConnectClicked(&v.onFavorite)
+	v.favBtn = favBtn
+	v.syncFavoriteButton()
 	dock.Append(&favBtn.Widget)
 
 	trimMenu := gio.NewMenu()

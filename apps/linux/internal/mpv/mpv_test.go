@@ -357,3 +357,54 @@ func TestAudioOutputDeviceDisconnected(t *testing.T) {
 		t.Fatal("missing selected non-auto device during playback must trigger disconnect")
 	}
 }
+
+func TestAutoAudioDeviceDisconnect(t *testing.T) {
+	initial := []AudioDevice{
+		{Name: "auto", Description: "Auto"},
+		{Name: "pipewire/usb-dac", Description: "USB DAC"},
+		{Name: "pipewire/bt-headphones", Description: "BT Headphones"},
+	}
+	// First poll snapshots active device and physical device list without false trigger.
+	lost, disc, resolved, prevDevs := evaluateAutoAudioDeviceDisconnect("", nil, "auto", initial, true, false)
+	if disc || lost != "" || resolved != "pipewire/usb-dac" || len(prevDevs) != 2 {
+		t.Fatalf("unexpected initial snapshot: lost=%q disc=%v resolved=%q len=%d", lost, disc, resolved, len(prevDevs))
+	}
+	// Hot-plugging a new device must not trigger disconnect.
+	withExtra := append(append([]AudioDevice(nil), initial...), AudioDevice{Name: "alsa/hdmi", Description: "HDMI"})
+	lost, disc, resolved, prevDevs = evaluateAutoAudioDeviceDisconnect(resolved, prevDevs, "auto", withExtra, true, false)
+	if disc || lost != "" || len(prevDevs) != 3 {
+		t.Fatalf("expected no disconnect on plug-in, got lost=%q disc=%v len=%d", lost, disc, len(prevDevs))
+	}
+	// Unplugging a physical device (count drops) while playing must trigger disconnect.
+	dropped := []AudioDevice{
+		{Name: "auto", Description: "Auto"},
+		{Name: "pipewire/usb-dac", Description: "USB DAC"},
+		{Name: "alsa/hdmi", Description: "HDMI"},
+	}
+	lost, disc, resolved, prevDevs = evaluateAutoAudioDeviceDisconnect(resolved, prevDevs, "auto", dropped, true, false)
+	if !disc || lost != "pipewire/bt-headphones" {
+		t.Fatalf("expected bt-headphones disconnect when count drops, got lost=%q disc=%v", lost, disc)
+	}
+	// Previously resolved explicit audio-device disappearing while playing must trigger disconnect.
+	_, disc2, resolved2, prevDevs2 := evaluateAutoAudioDeviceDisconnect("", nil, "pipewire/bt-headphones", initial, true, false)
+	if disc2 || resolved2 != "pipewire/bt-headphones" {
+		t.Fatalf("expected snapshot of resolved audio-device, got disc=%v resolved=%q", disc2, resolved2)
+	}
+	onlyDAC := []AudioDevice{
+		{Name: "auto", Description: "Auto"},
+		{Name: "pipewire/usb-dac", Description: "USB DAC"},
+	}
+	lost, disc, _, _ = evaluateAutoAudioDeviceDisconnect(resolved2, prevDevs2, "auto", onlyDAC, true, false)
+	if !disc || lost != "pipewire/bt-headphones" {
+		t.Fatalf("expected resolved device disconnect, got lost=%q disc=%v", lost, disc)
+	}
+	// Paused playback must not trigger auto-pause.
+	if _, disc, _, _ = evaluateAutoAudioDeviceDisconnect(resolved2, prevDevs2, "auto", onlyDAC, true, true); disc {
+		t.Fatal("paused playback must not trigger auto audio disconnect")
+	}
+	// Transient empty list must preserve prior snapshot and not false-trigger.
+	lost, disc, keptResolved, keptDevs := evaluateAutoAudioDeviceDisconnect(resolved2, prevDevs2, "auto", nil, true, false)
+	if disc || lost != "" || keptResolved != resolved2 || len(keptDevs) != len(prevDevs2) {
+		t.Fatal("empty device list must not trigger disconnect or wipe snapshot")
+	}
+}

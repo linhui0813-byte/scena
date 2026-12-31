@@ -285,28 +285,78 @@ func (v *VideoWallView) setupWallDockActions(target *gtk.Widget) {
 	target.InsertActionGroup("wall", grp)
 }
 
+func favoriteButtonAppearance(isFav, isSuper bool) (iconName, tooltip string) {
+	switch {
+	case isSuper:
+		return "emblem-favorite-symbolic", state.Tr("wall.tile.removeSuperFavorite", "Remove Super Favorite")
+	case isFav:
+		return "starred-symbolic", state.Tr("tubeWall.superFavorite", "Super Favorite")
+	default:
+		return "non-starred-symbolic", state.Tr("tubeWall.favorite", "Favorite")
+	}
+}
+
+func (v *VideoWallView) activeTileIndex() int {
+	if len(v.tiles) == 0 {
+		return -1
+	}
+	for i, t := range v.tiles {
+		if t.ID == v.activeTileID {
+			return i
+		}
+	}
+	return 0
+}
+
+func (v *VideoWallView) syncFavoriteButton() {
+	if v.favBtn == nil {
+		return
+	}
+	isFav, isSuper := false, false
+	if v.app != nil && v.app.Favorites != nil {
+		if idx := v.activeTileIndex(); idx >= 0 {
+			src := v.tiles[idx].Source
+			isSuper = v.app.Favorites.IsSuperFavorite(src)
+			isFav = v.app.Favorites.IsFavorite(src)
+		}
+	}
+	iconName, tooltip := favoriteButtonAppearance(isFav, isSuper)
+	v.favBtn.SetIconName(iconName)
+	v.favBtn.SetTooltipText(tooltip)
+	setA11yLabel(v.favBtn, tooltip)
+}
+
 func (v *VideoWallView) ToggleActiveFavorite() {
 	if v.app.Favorites == nil || len(v.tiles) == 0 {
 		return
 	}
-	idx := 0
-	for i, t := range v.tiles {
-		if t.ID == v.activeTileID {
-			idx = i
-			break
-		}
+	idx := v.activeTileIndex()
+	if idx < 0 {
+		return
 	}
-	src := v.tiles[idx].Source
-	on := !v.app.Favorites.IsFavorite(src)
-	if err := v.app.Favorites.SetFavorite(src, on); err != nil {
+	tile := v.tiles[idx]
+	isSuper := v.app.Favorites.IsSuperFavorite(tile.Source)
+	isFav := v.app.Favorites.IsFavorite(tile.Source)
+
+	var err error
+	var toast string
+	switch {
+	case !isFav && !isSuper:
+		err = v.app.Favorites.SetFavorite(tile.Source, true)
+		toast = state.Tr("tubeWall.favorite", "Favorite") + ": " + tile.Title
+	case isFav && !isSuper:
+		err = v.app.Favorites.SetSuperFavorite(tile.Source, true)
+		toast = state.Tr("tubeWall.superFavorite", "Super Favorite") + ": " + tile.Title
+	default:
+		err = v.app.Favorites.SetFavorite(tile.Source, false)
+		toast = state.Tr("wall.tile.removeSuperFavorite", "Remove Super Favorite") + ": " + tile.Title
+	}
+	if err != nil {
 		v.mw.ShowToast(err.Error())
 		return
 	}
-	if on {
-		v.mw.ShowToast(state.Tr("wall.sourceFavorites", "Favorites") + ": " + v.tiles[idx].Title)
-	} else {
-		v.mw.ShowToast(state.Tr("wall.tile.removeFavorite", "Remove Favorite") + ": " + v.tiles[idx].Title)
-	}
+	v.syncFavoriteButton()
+	v.mw.ShowToast(toast)
 }
 
 func (v *VideoWallView) TrimActiveClip(halfWindowSec float64) {

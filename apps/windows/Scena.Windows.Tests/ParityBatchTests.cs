@@ -131,6 +131,36 @@ public sealed class ParityBatchTests : IDisposable
     }
 
     [Fact]
+    public void P12_FeedConfigStore_PersistsLastFetchedAtAndCountsMetadataItems()
+    {
+        var prefs = new AppPreferencesStore(Path.Combine(_tempDir, "feed-prefs"));
+        prefs.Load();
+        var wall = new VideoWallService(prefs);
+        var feeds = new FeedConfigStore(wall);
+
+        var entry = feeds.AddOrUpdateFeed("Playlist", "https://example.org/playlist");
+        Assert.NotNull(entry);
+        string stamp = DateTimeOffset.UtcNow.ToString("O");
+        Assert.True(feeds.MarkFeedFetched(entry!.Id, stamp));
+
+        var reloadedWall = new VideoWallService(prefs);
+        Assert.True(reloadedWall.Load());
+        var reloadedFeeds = new FeedConfigStore(reloadedWall);
+        var saved = Assert.Single(reloadedFeeds.Feeds);
+        Assert.Equal(stamp, saved.LastFetchedAt);
+
+        using var arrDoc = System.Text.Json.JsonDocument.Parse("[{}, {}, {}]");
+        Assert.Equal(3, FeedConfigStore.CountMetadataItems(arrDoc));
+        using var entriesDoc = System.Text.Json.JsonDocument.Parse("{\"entries\":[{},{}]}");
+        Assert.Equal(2, FeedConfigStore.CountMetadataItems(entriesDoc));
+        using var singleDoc = System.Text.Json.JsonDocument.Parse("{\"id\":\"abc\"}");
+        Assert.Equal(1, FeedConfigStore.CountMetadataItems(singleDoc));
+        using var emptyObj = System.Text.Json.JsonDocument.Parse("{\"playlist_count\":0}");
+        Assert.Equal(0, FeedConfigStore.CountMetadataItems(emptyObj));
+        Assert.Equal(0, FeedConfigStore.CountMetadataItems(null));
+    }
+
+    [Fact]
     public void P13_TrashUndoStack_And_ClipTrimWindow()
     {
         var stack = new WallTrashUndoStack(maxDepth: 2);

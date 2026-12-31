@@ -54,6 +54,9 @@ public sealed class FeedConfigStore
                 : "offlineNightly",
             KeepDays = Math.Max(1, keepDays),
             Enabled = enabled,
+            LastFetchedAt = _videoWall.Document.Feeds
+                .FirstOrDefault(f => !string.IsNullOrWhiteSpace(existingId) && string.Equals(f.Id, existingId.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?.LastFetchedAt,
         };
         bool ok = _videoWall.Update(doc =>
         {
@@ -75,6 +78,39 @@ public sealed class FeedConfigStore
                 found.Enabled = enabled;
             }
         });
+
+    public bool MarkFeedFetched(string id, string? fetchedAtIsoUtc = null)
+    {
+        string stamp = string.IsNullOrWhiteSpace(fetchedAtIsoUtc)
+            ? DateTimeOffset.UtcNow.ToString("O")
+            : fetchedAtIsoUtc;
+        return _videoWall.Update(doc =>
+        {
+            var found = doc.Feeds.FirstOrDefault(f => string.Equals(f.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (found is not null)
+            {
+                found.LastFetchedAt = stamp;
+            }
+        });
+    }
+
+    public static int CountMetadataItems(JsonDocument? doc)
+    {
+        if (doc is null) return 0;
+        var root = doc.RootElement;
+        return root.ValueKind switch
+        {
+            JsonValueKind.Array => root.GetArrayLength(),
+            JsonValueKind.Object => root.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array
+                ? entries.GetArrayLength()
+                : root.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array
+                    ? items.GetArrayLength()
+                    : root.TryGetProperty("playlist_count", out var playlistCount) && playlistCount.TryGetInt32(out int count) && count >= 0
+                        ? count
+                        : 1,
+            _ => 0,
+        };
+    }
 }
 
 public sealed class TasteProfileDocument
