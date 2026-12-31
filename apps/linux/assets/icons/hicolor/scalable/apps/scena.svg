@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Exact 1.28x freeform geometry (862x710, 84.2% width, centered at 512,512) -->
+    <clipPath id="clipC1" clipPathUnits="userSpaceOnUse">
+      <path d="M 345 157 H 819 A 124 124 0 0 1 819 405 H 345 A 124 124 0 0 1 345 157 Z"/>
+    </clipPath>
+    <clipPath id="clipC2" clipPathUnits="userSpaceOnUse">
+      <path d="M 205 311 H 679 A 124 124 0 0 1 679 559 H 205 A 124 124 0 0 1 205 311 Z"/>
+    </clipPath>
+    <clipPath id="clipC3" clipPathUnits="userSpaceOnUse">
+      <path d="M 345 465 H 819 A 124 124 0 0 1 819 713 H 345 A 124 124 0 0 1 345 465 Z"/>
+    </clipPath>
+    <clipPath id="clipC4" clipPathUnits="userSpaceOnUse">
+      <path d="M 205 619 H 679 A 124 124 0 0 1 679 867 H 205 A 124 124 0 0 1 205 619 Z"/>
+    </clipPath>
+
+    <!-- Restrained Fluent 2 / GNOME Adwaita elevation shadow -->
+    <filter id="ambientShadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#041942" flood-opacity="0.22"/>
+    </filter>
+    <!-- Soft contact shadow cast strictly INSIDE rear capsules -->
+    <filter id="contactBlur" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <!-- Silky internal refraction bloom -->
+    <filter id="meniscusBlur" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+
+    <!-- Rear plane: rich, nearly-opaque luminous Sapphire glass -->
+    <linearGradient id="sapphireC2" x1="0" y1="311" x2="0" y2="559" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1DA9FF" stop-opacity="0.96"/>
+      <stop offset="55%" stop-color="#0D73F5" stop-opacity="0.97"/>
+      <stop offset="100%" stop-color="#0853D8" stop-opacity="0.97"/>
+    </linearGradient>
+    <linearGradient id="sapphireC4" x1="0" y1="619" x2="0" y2="867" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1491FF" stop-opacity="0.97"/>
+      <stop offset="55%" stop-color="#095DE6" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#0642BE" stop-opacity="0.98"/>
+    </linearGradient>
+
+    <!-- Front plane: translucent frosted Sky-Cyan glass -->
+    <linearGradient id="glassC1" x1="0" y1="157" x2="0" y2="405" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6CE0FF" stop-opacity="0.88"/>
+      <stop offset="48%" stop-color="#22A8FF" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#0C72F5" stop-opacity="0.86"/>
+    </linearGradient>
+    <linearGradient id="glassC3" x1="0" y1="465" x2="0" y2="713" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4BCBFF" stop-opacity="0.88"/>
+      <stop offset="50%" stop-color="#178BFF" stop-opacity="0.84"/>
+      <stop offset="100%" stop-color="#0A5EE2" stop-opacity="0.88"/>
+    </linearGradient>
+
+    <!-- Smooth silky optical overlap refraction lenses (inverted milky-ice liquid glass) -->
+    <linearGradient id="lens12" x1="0" y1="311" x2="0" y2="405" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="46%" stop-color="#CCF4FF" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#86DFFF" stop-opacity="0.34"/>
+    </linearGradient>
+    <linearGradient id="lens23" x1="0" y1="465" x2="0" y2="559" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.58"/>
+      <stop offset="48%" stop-color="#C2F0FF" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#7AD6FF" stop-opacity="0.32"/>
+    </linearGradient>
+    <linearGradient id="lens34" x1="0" y1="619" x2="0" y2="713" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAFEFF" stop-opacity="0.56"/>
+      <stop offset="48%" stop-color="#B8EBFF" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#70CDFF" stop-opacity="0.30"/>
+    </linearGradient>
+
+    <!-- Smooth sunlit liquid-glass dome highlight (no hard straight light bar) -->
+    <linearGradient id="topSheenC1" x1="0" y1="157" x2="0" y2="292" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="38%" stop-color="#EAFBFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="topSheenC2" x1="0" y1="311" x2="0" y2="438" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.40"/>
+      <stop offset="42%" stop-color="#D4F4FF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="topSheenC3" x1="0" y1="465" x2="0" y2="598" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.50"/>
+      <stop offset="40%" stop-color="#E2F8FF" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="topSheenC4" x1="0" y1="619" x2="0" y2="748" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="42%" stop-color="#CCF0FF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Soft bottom internal caustic bounce -->
+    <linearGradient id="bounceC1" x1="0" y1="322" x2="0" y2="405" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9DF0FF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#C2F6FF" stop-opacity="0.40"/>
+    </linearGradient>
+    <linearGradient id="bounceC2" x1="0" y1="482" x2="0" y2="559" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7CE2FF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#A8EEFF" stop-opacity="0.32"/>
+    </linearGradient>
+    <linearGradient id="bounceC3" x1="0" y1="632" x2="0" y2="713" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8CE8FF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#B4F2FF" stop-opacity="0.38"/>
+    </linearGradient>
+    <linearGradient id="bounceC4" x1="0" y1="788" x2="0" y2="867" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6CD8FF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#9AE8FF" stop-opacity="0.34"/>
+    </linearGradient>
+
+    <!-- Delicate optical Fresnel edge (clipped strictly inside; zero cartoon outline) -->
+    <linearGradient id="fresnelC1" x1="0" y1="157" x2="0" y2="405" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.68"/>
+      <stop offset="40%" stop-color="#DDF8FF" stop-opacity="0.16"/>
+      <stop offset="78%" stop-color="#9CE8FF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#D8F8FF" stop-opacity="0.46"/>
+    </linearGradient>
+    <linearGradient id="fresnelC2" x1="0" y1="311" x2="0" y2="559" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6F9FF" stop-opacity="0.52"/>
+      <stop offset="48%" stop-color="#8BD6FF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#9CE8FF" stop-opacity="0.38"/>
+    </linearGradient>
+    <linearGradient id="fresnelC3" x1="0" y1="465" x2="0" y2="713" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.64"/>
+      <stop offset="44%" stop-color="#D4F5FF" stop-opacity="0.15"/>
+      <stop offset="78%" stop-color="#8CE2FF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#CFF5FF" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="fresnelC4" x1="0" y1="619" x2="0" y2="867" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DEF6FF" stop-opacity="0.48"/>
+      <stop offset="50%" stop-color="#7CC8FF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#8CE0FF" stop-opacity="0.36"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Unified soft elevation shadow behind the 4-capsule physical silhouette -->
+  <g filter="url(#ambientShadow)">
+    <path d="M 345 157 H 819 A 124 124 0 0 1 819 405 H 345 A 124 124 0 0 1 345 157 Z" fill="#0B63F6" fill-opacity="0.92"/>
+    <path d="M 205 311 H 679 A 124 124 0 0 1 679 559 H 205 A 124 124 0 0 1 205 311 Z" fill="#0B63F6" fill-opacity="0.94"/>
+    <path d="M 345 465 H 819 A 124 124 0 0 1 819 713 H 345 A 124 124 0 0 1 345 465 Z" fill="#0B63F6" fill-opacity="0.94"/>
+    <path d="M 205 619 H 679 A 124 124 0 0 1 679 867 H 205 A 124 124 0 0 1 205 619 Z" fill="#084BD1" fill-opacity="0.96"/>
+  </g>
+
+  <!-- REAR PLANE: C4 (bottom-left) -->
+  <g clip-path="url(#clipC4)">
+    <path d="M 205 619 H 679 A 124 124 0 0 1 679 867 H 205 A 124 124 0 0 1 205 619 Z" fill="url(#sapphireC4)"/>
+    <g filter="url(#contactBlur)">
+      <path d="M 345 478 H 819 A 124 124 0 0 1 819 726 H 345 A 124 124 0 0 1 345 478 Z" fill="#011542" fill-opacity="0.30"/>
+    </g>
+    <rect x="81" y="619" width="722" height="129" fill="url(#topSheenC4)"/>
+    <rect x="81" y="788" width="722" height="79" fill="url(#bounceC4)"/>
+    <path d="M 205 619 H 679 A 124 124 0 0 1 679 867 H 205 A 124 124 0 0 1 205 619 Z" fill="none" stroke="url(#fresnelC4)" stroke-width="3.2"/>
+  </g>
+
+  <!-- REAR PLANE: C2 (upper-left) -->
+  <g clip-path="url(#clipC2)">
+    <path d="M 205 311 H 679 A 124 124 0 0 1 679 559 H 205 A 124 124 0 0 1 205 311 Z" fill="url(#sapphireC2)"/>
+    <g filter="url(#contactBlur)">
+      <path d="M 345 170 H 819 A 124 124 0 0 1 819 418 H 345 A 124 124 0 0 1 345 170 Z" fill="#01194A" fill-opacity="0.28"/>
+      <path d="M 345 452 H 819 A 124 124 0 0 1 819 700 H 345 A 124 124 0 0 1 345 452 Z" fill="#01194A" fill-opacity="0.26"/>
+    </g>
+    <rect x="81" y="311" width="722" height="127" fill="url(#topSheenC2)"/>
+    <rect x="81" y="482" width="722" height="77" fill="url(#bounceC2)"/>
+    <path d="M 205 311 H 679 A 124 124 0 0 1 679 559 H 205 A 124 124 0 0 1 205 311 Z" fill="none" stroke="url(#fresnelC2)" stroke-width="3.2"/>
+  </g>
+
+  <!-- FRONT PLANE: C3 (lower-right, frosted translucent glass) -->
+  <g clip-path="url(#clipC3)">
+    <path d="M 345 465 H 819 A 124 124 0 0 1 819 713 H 345 A 124 124 0 0 1 345 465 Z" fill="url(#glassC3)"/>
+    <rect x="221" y="465" width="722" height="133" fill="url(#topSheenC3)"/>
+    <rect x="221" y="632" width="722" height="81" fill="url(#bounceC3)"/>
+    <path d="M 345 465 H 819 A 124 124 0 0 1 819 713 H 345 A 124 124 0 0 1 345 465 Z" fill="none" stroke="url(#fresnelC3)" stroke-width="3.6"/>
+  </g>
+
+  <!-- FRONT PLANE: C1 (top-right, brightest frosted translucent glass) -->
+  <g clip-path="url(#clipC1)">
+    <path d="M 345 157 H 819 A 124 124 0 0 1 819 405 H 345 A 124 124 0 0 1 345 157 Z" fill="url(#glassC1)"/>
+    <rect x="221" y="157" width="722" height="135" fill="url(#topSheenC1)"/>
+    <rect x="221" y="322" width="722" height="83" fill="url(#bounceC1)"/>
+    <path d="M 345 157 H 819 A 124 124 0 0 1 819 405 H 345 A 124 124 0 0 1 345 157 Z" fill="none" stroke="url(#fresnelC1)" stroke-width="3.6"/>
+  </g>
+
+  <!-- 3 SILKY OPTICAL OVERLAP REFRACTION LENSES (no harsh wireframe stroke) -->
+  <g clip-path="url(#clipC2)">
+    <g clip-path="url(#clipC1)">
+      <rect x="221" y="311" width="582" height="94" fill="url(#lens12)"/>
+      <g filter="url(#meniscusBlur)">
+        <ellipse cx="512" cy="316" rx="280" ry="20" fill="#FFFFFF" fill-opacity="0.46"/>
+      </g>
+      <path d="M 205 311 H 679 A 124 124 0 0 1 679 559 H 205 A 124 124 0 0 1 205 311 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="2"/>
+      <path d="M 345 157 H 819 A 124 124 0 0 1 819 405 H 345 A 124 124 0 0 1 345 157 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.26" stroke-width="2"/>
+    </g>
+  </g>
+
+  <g clip-path="url(#clipC2)">
+    <g clip-path="url(#clipC3)">
+      <rect x="221" y="465" width="582" height="94" fill="url(#lens23)"/>
+      <g filter="url(#meniscusBlur)">
+        <ellipse cx="512" cy="470" rx="280" ry="20" fill="#FFFFFF" fill-opacity="0.42"/>
+      </g>
+      <path d="M 345 465 H 819 A 124 124 0 0 1 819 713 H 345 A 124 124 0 0 1 345 465 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="2"/>
+      <path d="M 205 311 H 679 A 124 124 0 0 1 679 559 H 205 A 124 124 0 0 1 205 311 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
+    </g>
+  </g>
+
+  <g clip-path="url(#clipC4)">
+    <g clip-path="url(#clipC3)">
+      <rect x="221" y="619" width="582" height="94" fill="url(#lens34)"/>
+      <g filter="url(#meniscusBlur)">
+        <ellipse cx="512" cy="624" rx="280" ry="20" fill="#FFFFFF" fill-opacity="0.40"/>
+      </g>
+      <path d="M 205 619 H 679 A 124 124 0 0 1 679 867 H 205 A 124 124 0 0 1 205 619 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.30" stroke-width="2"/>
+      <path d="M 345 465 H 819 A 124 124 0 0 1 819 713 H 345 A 124 124 0 0 1 345 465 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
+    </g>
+  </g>
+</svg>

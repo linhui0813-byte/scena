@@ -109,6 +109,7 @@ public sealed partial class MainWindow : Window
                 Close();
             }),
             animationEnabled: _services.Preferences.Current.DockAnimationEnabled,
+            animationStyle: _services.Preferences.Current.ResolveTrayAnimationStyle(),
             onSettings: () => DispatcherQueue.TryEnqueue(() => { RestoreWindowFromTray(); NavigateToSettings(0); }),
             onToggleMute: () => DispatcherQueue.TryEnqueue(() =>
             {
@@ -1236,6 +1237,11 @@ public sealed partial class MainWindow : Window
     public void OnDockAnimationChanged(bool enabled)
     {
         _trayIcon?.SetAnimationEnabled(enabled);
+    }
+
+    public void OnTrayAnimationStyleChanged(string style)
+    {
+        _trayIcon?.SetAnimationStyle(style);
     }
 
     private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args)

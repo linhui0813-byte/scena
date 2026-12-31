@@ -584,6 +584,15 @@ public sealed class AppPreferences
     public string ImdbLastAutoRefreshCheckIso { get; set; } = string.Empty;
     public bool CloseToTray { get; set; } = true;
     public bool DockAnimationEnabled { get; set; } = Spina.Generated.SpinaDefaults.DockAnimationEnabled;
+    public string? TrayAnimationStyle { get; set; }
+
+    public string ResolveTrayAnimationStyle() => TrayAnimationStyle switch
+    {
+        "build_echo" => "build_echo",
+        "depth_shimmer" => "depth_shimmer",
+        "off" => "off",
+        _ => DockAnimationEnabled ? "build_echo" : "off",
+    };
     public bool MiniPlayerAlwaysOnTop { get; set; } = Spina.Generated.SpinaDefaults.MiniPlayerAlwaysOnTop;
     public bool LegacyProfileNoticeDismissed { get; set; } = false;
     public bool AudioEQEnabled { get; set; } = Spina.Generated.SpinaDefaults.AudioEQEnabled;

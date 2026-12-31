@@ -37,11 +37,20 @@ struct SettingsConsolidationTests {
         #expect(model.currentWindowTitle == "Video Wall")
         #expect(model.showMenuBarIcon == true)
         #expect(model.dockAnimationEnabled == true)
+        #expect(model.trayAnimationStyle == .buildEcho)
 
-        // Explicit saved UserDefaults opt-out stays respected.
+        // Explicit legacy UserDefaults opt-out migrates to .off when trayAnimationStyle is absent.
         defaults.set(false, forKey: AppModel.dockAnimationEnabledDefaultsKey)
         let optedOutModel = AppModel(arguments: ["scena", "--video-wall"], appSupportDir: tmp, userDefaults: defaults)
         #expect(optedOutModel.dockAnimationEnabled == false)
+        #expect(optedOutModel.trayAnimationStyle == .off)
+
+        // Explicit trayAnimationStyle persists and overrides legacy boolean.
+        optedOutModel.trayAnimationStyle = .depthShimmer
+        #expect(optedOutModel.dockAnimationEnabled == true)
+        let shimmerModel = AppModel(arguments: ["scena", "--video-wall"], appSupportDir: tmp, userDefaults: defaults)
+        #expect(shimmerModel.trayAnimationStyle == .depthShimmer)
+        #expect(shimmerModel.dockAnimationEnabled == true)
 
         let legacyModel = AppModel(arguments: ["scena", "--tubewall"], appSupportDir: tmp, userDefaults: defaults)
         #expect(legacyModel.workspaceMode == .stage(pluginID: TubeWallPlugin.pluginID))

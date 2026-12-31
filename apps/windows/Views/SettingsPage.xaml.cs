@@ -30,7 +30,8 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             onCatalogChanged: () => WindowHelper.MainWindow?.OnCatalogChanged(),
             onRatingsChanged: () => WindowHelper.MainWindow?.OnRatingsChanged(),
             onDockAnimationChanged: enabled => WindowHelper.MainWindow?.OnDockAnimationChanged(enabled),
-            onChannelSessionInvalidated: pluginId => WindowHelper.MainWindow?.EvictChannelSession(pluginId));
+            onChannelSessionInvalidated: pluginId => WindowHelper.MainWindow?.EvictChannelSession(pluginId),
+            onTrayAnimationStyleChanged: style => WindowHelper.MainWindow?.OnTrayAnimationStyleChanged(style));
         InitializeComponent();
         ApplyLocalization();
         bool isDarkIcons = MainWindow.ResolveEffectiveIsDark(WindowHelper.MainWindow?.ActiveTheme ?? App.Services.Preferences.Current.Theme);
@@ -74,8 +75,11 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         AppearanceCard.Description = LocalizedStrings.Get("settings_winSettingspageChooseTheActiveWindows", "Choose the active Windows 11 Mica surface theme and sync WebView2 color scheme.");
         CloseToTrayCard.Header = LocalizedStrings.Get("settings_winSettingspageCloseToSystemTray", "Close to System Tray");
         CloseToTrayCard.Description = LocalizedStrings.Get("settings_winSettingspageKeepPlayingInBackground", "Keep playing in background when closing the window; quit from the tray menu to exit.");
-        DockAnimationCard.Header = LocalizedStrings.Get("settings_taskbarAnimationEnabled", "Animate taskbar & system tray icon while playing");
-        DockAnimationCard.Description = LocalizedStrings.Get("settings_taskbarAnimationEnabledDesc", "Spin the Scena reel icon on the taskbar and tray during playback, even when hidden to tray.");
+        DockAnimationCard.Header = LocalizedStrings.Get("settings_trayAnimationStyle", "Tray icon animation");
+        DockAnimationCard.Description = LocalizedStrings.Get("settings_trayAnimationStyleDescription", "Animate the tray icon while media is playing. The app icon stays static.");
+        TrayAnimBuildEchoItem.Content = LocalizedStrings.Get("settings_trayAnimation_buildEcho", "Build & Echo");
+        TrayAnimDepthShimmerItem.Content = LocalizedStrings.Get("settings_trayAnimation_depthShimmer", "Depth Shimmer");
+        TrayAnimOffItem.Content = LocalizedStrings.Get("settings_trayAnimation_off", "Off");
         HistoryPrivacyExpander.Header = LocalizedStrings.Get("settings_watchHistoryPrivacy", "Watch History & Privacy");
         HistoryPrivacyExpander.Description = LocalizedStrings.Get("settings_winSettingspagePauseRecordingClearHistory", "Pause recording, clear history, or hide private folders from Library and Recently Enjoyed.");
         PauseHistoryCard.Header = LocalizedStrings.Get("settings_pauseHistory", "Pause Watch History");
@@ -211,6 +215,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         _suppressComboEvents = true;
         try
         {
+            SelectComboTag(TrayAnimationStyleCombo, ViewModel.TrayAnimationStyle);
             SelectComboTag(AudioEqPresetCombo, ViewModel.AudioEQPreset);
             SelectComboTag(SubFontFamilyCombo, ViewModel.SubtitleFontFamily);
             SelectComboTag(SubFontWeightCombo, ViewModel.SubtitleFontWeight);
@@ -304,6 +309,12 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         PluginsPanel.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
         VideoWallSettingsPanel.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
         RatingsPanel.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void TrayAnimationStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && TrayAnimationStyleCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.TrayAnimationStyle = tag;
     }
 
     private void AudioEqPresetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

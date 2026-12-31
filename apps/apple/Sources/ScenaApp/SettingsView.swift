@@ -160,13 +160,22 @@ public struct SettingsView: View {
                         set: { app.showMenuBarIcon = $0 }
                     )
                 )
-                Toggle(
-                    ScenaLocalized.settingsDockAnimationEnabled,
-                    isOn: Binding(
-                        get: { app.dockAnimationEnabled },
-                        set: { app.dockAnimationEnabled = $0 }
-                    )
-                )
+                VStack(alignment: .leading, spacing: ScenaTokens.Space.xs) {
+                    Picker(
+                        ScenaLocalized.settingsTrayAnimationStyle,
+                        selection: Binding(
+                            get: { app.trayAnimationStyle },
+                            set: { app.trayAnimationStyle = $0 }
+                        )
+                    ) {
+                        Text(ScenaLocalized.settingsTrayAnimationBuildEcho).tag(TrayAnimationStyle.buildEcho)
+                        Text(ScenaLocalized.settingsTrayAnimationDepthShimmer).tag(TrayAnimationStyle.depthShimmer)
+                        Text(ScenaLocalized.settingsTrayAnimationOff).tag(TrayAnimationStyle.off)
+                    }
+                    Text(ScenaLocalized.settingsTrayAnimationStyleDescription)
+                        .font(.system(size: ScenaTokens.FontSize.caption))
+                        .foregroundStyle(.secondary)
+                }
             }
             Section(ScenaLocalized.settingsWatchHistory) {
                 Toggle(

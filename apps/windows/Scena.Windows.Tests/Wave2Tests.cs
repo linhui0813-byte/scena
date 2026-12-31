@@ -548,71 +548,102 @@ public sealed class Wave2Tests : IDisposable
         var store = new AppPreferencesStore(dir);
         store.Load();
         Assert.True(store.Current.DockAnimationEnabled);
+        Assert.Equal("build_echo", store.Current.ResolveTrayAnimationStyle());
 
-        Assert.True(store.Update(p => p.DockAnimationEnabled = false));
+        // Legacy opt-out (without trayAnimationStyle) migrates cleanly to "off".
+        Assert.True(store.Update(p =>
+        {
+            p.DockAnimationEnabled = false;
+            p.TrayAnimationStyle = null;
+        }));
         var reloaded = new AppPreferencesStore(dir);
         reloaded.Load();
         Assert.False(reloaded.Current.DockAnimationEnabled);
+        Assert.Equal("off", reloaded.Current.ResolveTrayAnimationStyle());
+        Assert.Equal("off", reloaded.Current.TrayAnimationStyle);
+
+        // Explicit style selection persists and keeps DockAnimationEnabled synced.
+        Assert.True(reloaded.Update(p =>
+        {
+            p.TrayAnimationStyle = "depth_shimmer";
+            p.DockAnimationEnabled = true;
+        }));
+        var shimmerStore = new AppPreferencesStore(dir);
+        shimmerStore.Load();
+        Assert.Equal("depth_shimmer", shimmerStore.Current.TrayAnimationStyle);
+        Assert.True(shimmerStore.Current.DockAnimationEnabled);
     }
 
-    [Fact]
-    public void ReelFrameDecoder_DecodesAll24DistinctFramesForTrayAndTaskbar()
+    private static string? FindIconAssetPath(string fileName)
     {
-        string? spritePath = null;
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            string candidate = Path.Combine(dir.FullName, "Assets", "Icons", "ScenaReelFrames.png");
+            string candidate = Path.Combine(dir.FullName, "Assets", "Icons", fileName);
             if (File.Exists(candidate))
             {
-                spritePath = candidate;
-                break;
+                return candidate;
             }
-            string nested = Path.Combine(dir.FullName, "apps", "windows", "Assets", "Icons", "ScenaReelFrames.png");
+            string nested = Path.Combine(dir.FullName, "apps", "windows", "Assets", "Icons", fileName);
             if (File.Exists(nested))
             {
-                spritePath = nested;
-                break;
+                return nested;
             }
             dir = dir.Parent;
         }
-        Assert.NotNull(spritePath);
+        return null;
+    }
 
-        var masks = ReelFrameDecoder.DecodeMaskFrames(File.ReadAllBytes(spritePath!), 32);
-        Assert.Equal(ReelFrameDecoder.FrameCount, masks.Count);
-        Assert.All(masks, m =>
-        {
-            Assert.Equal(32 * 32, m.Length);
-            Assert.Contains(m, b => b > 0);
-        });
+    [Fact]
+    public void ReelFrameDecoder_DecodesBothCycle1AndCycle2TrayStrips()
+    {
+        string? cycle1Path = FindIconAssetPath("ScenaReelFrames.png");
+        string? cycle2Path = FindIconAssetPath("ScenaTrayShimmerFrames.png");
+        Assert.NotNull(cycle1Path);
+        Assert.NotNull(cycle2Path);
 
-        var maskHashes = new HashSet<string>(StringComparer.Ordinal);
-        var taskbarHashes = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var mask in masks)
+        var cycle1Masks = ReelFrameDecoder.DecodeMaskFrames(File.ReadAllBytes(cycle1Path!), 32);
+        var cycle2Masks = ReelFrameDecoder.DecodeMaskFrames(File.ReadAllBytes(cycle2Path!), 32);
+        Assert.Equal(ReelFrameDecoder.FrameCount, cycle1Masks.Count);
+        Assert.Equal(ReelFrameDecoder.FrameCount, cycle2Masks.Count);
+
+        // Frame 0 of both strips must match (full B1 Solid Crisp 4-bar S).
+        Assert.Equal(cycle1Masks[0], cycle2Masks[0]);
+
+        foreach (var masks in new[] { cycle1Masks, cycle2Masks })
         {
-            maskHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(mask)));
-            byte[] task = ReelFrameDecoder.RenderTaskbarBgra(mask, 32);
-            Assert.Equal(32 * 32 * 4, task.Length);
-            Assert.Equal(0, task[3]);
-            Assert.Equal(255, task[((16 * 32) + 16) * 4 + 3]);
-            taskbarHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(task)));
+            Assert.All(masks, m =>
+            {
+                Assert.Equal(32 * 32, m.Length);
+                Assert.Contains(m, b => b > 0);
+                // Top-left outer corner must stay transparent.
+                Assert.Equal(0, m[0]);
+            });
+
+            var maskHashes = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var mask in masks)
+            {
+                maskHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(mask)));
+            }
+            // Cycle 1 holds frames 19..23 at Solid Crisp (18 unique); Cycle 2 breathes symmetrically (13 unique).
+            Assert.True(maskHashes.Count >= 8, $"Expected >= 8 distinct tray animation states, got {maskHashes.Count}");
+
+            var trayDarkHashes = new HashSet<string>(StringComparer.Ordinal);
+            var trayLightHashes = new HashSet<string>(StringComparer.Ordinal);
+            foreach (int idx in new[] { 0, 6, 12, 18 })
+            {
+                byte[] trayDark = ReelFrameDecoder.RenderTrayBgra(masks[idx], 32, isDarkTheme: true);
+                byte[] trayLight = ReelFrameDecoder.RenderTrayBgra(masks[idx], 32, isDarkTheme: false);
+                Assert.Equal(32 * 32 * 4, trayDark.Length);
+                Assert.Equal(0, trayDark[3]);
+                Assert.Equal(0, trayLight[3]);
+                Assert.False(trayDark.SequenceEqual(trayLight));
+                trayDarkHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(trayDark)));
+                trayLightHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(trayLight)));
+            }
+            Assert.True(trayDarkHashes.Count >= 2);
+            Assert.True(trayLightHashes.Count >= 2);
         }
-        Assert.Equal(ReelFrameDecoder.FrameCount, maskHashes.Count);
-        Assert.Equal(ReelFrameDecoder.FrameCount, taskbarHashes.Count);
-
-        var trayDarkHashes = new HashSet<string>(StringComparer.Ordinal);
-        var trayLightHashes = new HashSet<string>(StringComparer.Ordinal);
-        foreach (int idx in new[] { 0, 6, 12, 18 })
-        {
-            byte[] trayDark = ReelFrameDecoder.RenderTrayBgra(masks[idx], 32, isDarkTheme: true);
-            byte[] trayLight = ReelFrameDecoder.RenderTrayBgra(masks[idx], 32, isDarkTheme: false);
-            Assert.Equal(32 * 32 * 4, trayDark.Length);
-            Assert.False(trayDark.SequenceEqual(trayLight));
-            trayDarkHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(trayDark)));
-            trayLightHashes.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(trayLight)));
-        }
-        Assert.Equal(4, trayDarkHashes.Count);
-        Assert.Equal(4, trayLightHashes.Count);
     }
 
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler

@@ -246,6 +246,7 @@ public sealed class SettingsViewModel : ObservableObject
     private readonly Action _onCatalogChanged;
     private readonly Action _onRatingsChanged;
     private readonly Action<bool>? _onDockAnimationChanged;
+    private readonly Action<string>? _onTrayAnimationStyleChanged;
     private readonly Action<string>? _onChannelSessionInvalidated;
 
     private int _selectedTabIndex;
@@ -264,6 +265,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _isDoubanBreakerTripped;
     private bool _closeToTray;
     private bool _dockAnimationEnabled = Spina.Generated.SpinaDefaults.DockAnimationEnabled;
+    private string _trayAnimationStyle = Spina.Generated.SpinaDefaults.DockAnimationEnabled ? "build_echo" : "off";
     private bool _masterChannelsEnabled;
     private bool _audioEQEnabled;
     private string _audioEQPreset = Spina.Generated.SpinaDefaults.AudioEQPreset;
@@ -714,15 +716,44 @@ public sealed class SettingsViewModel : ObservableObject
         set
         {
             if (_dockAnimationEnabled == value) return;
-            if (!_services.Preferences.Update(p => p.DockAnimationEnabled = value))
+            string nextStyle = value
+                ? (_trayAnimationStyle == "off" ? "build_echo" : _trayAnimationStyle)
+                : "off";
+            TrayAnimationStyle = nextStyle;
+        }
+    }
+
+    public string TrayAnimationStyle
+    {
+        get => _trayAnimationStyle;
+        set
+        {
+            string normalized = value switch
             {
-                ReportError("Failed to save taskbar/tray icon animation preference.");
+                "build_echo" => "build_echo",
+                "depth_shimmer" => "depth_shimmer",
+                "off" => "off",
+                _ => "build_echo",
+            };
+            bool enabled = normalized != "off";
+            if (_trayAnimationStyle == normalized && _dockAnimationEnabled == enabled) return;
+            if (!_services.Preferences.Update(p =>
+                {
+                    p.TrayAnimationStyle = normalized;
+                    p.DockAnimationEnabled = enabled;
+                }))
+            {
+                ReportError("Failed to save tray icon animation preference.");
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(DockAnimationEnabled));
                 return;
             }
-            _dockAnimationEnabled = value;
-            _onDockAnimationChanged?.Invoke(value);
+            _trayAnimationStyle = normalized;
+            _dockAnimationEnabled = enabled;
+            _onTrayAnimationStyleChanged?.Invoke(normalized);
+            _onDockAnimationChanged?.Invoke(enabled);
             OnPropertyChanged();
+            OnPropertyChanged(nameof(DockAnimationEnabled));
         }
     }
 
@@ -1130,13 +1161,15 @@ public sealed class SettingsViewModel : ObservableObject
         Action onCatalogChanged,
         Action onRatingsChanged,
         Action<bool>? onDockAnimationChanged = null,
-        Action<string>? onChannelSessionInvalidated = null)
+        Action<string>? onChannelSessionInvalidated = null,
+        Action<string>? onTrayAnimationStyleChanged = null)
     {
         _services = services;
         _onThemeChanged = onThemeChanged;
         _onCatalogChanged = onCatalogChanged;
         _onRatingsChanged = onRatingsChanged;
         _onDockAnimationChanged = onDockAnimationChanged;
+        _onTrayAnimationStyleChanged = onTrayAnimationStyleChanged;
         _onChannelSessionInvalidated = onChannelSessionInvalidated;
 
         _volumePercent = Math.Round(services.Preferences.Current.Volume * 100.0);
@@ -1149,7 +1182,8 @@ public sealed class SettingsViewModel : ObservableObject
         _tmdbLanguage = services.Preferences.Current.TmdbLanguage;
         _imdbAutoRefreshWeekly = services.Preferences.Current.ImdbAutoRefreshWeekly;
         _closeToTray = services.Preferences.Current.CloseToTray;
-        _dockAnimationEnabled = services.Preferences.Current.DockAnimationEnabled;
+        _trayAnimationStyle = services.Preferences.Current.ResolveTrayAnimationStyle();
+        _dockAnimationEnabled = _trayAnimationStyle != "off";
         _masterChannelsEnabled = services.ChannelsState.MasterEnabled;
         _audioEQEnabled = services.Preferences.Current.AudioEQEnabled;
         _audioEQPreset = services.Preferences.Current.AudioEQPreset;

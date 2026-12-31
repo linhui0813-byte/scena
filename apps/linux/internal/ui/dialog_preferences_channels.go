@@ -535,8 +535,15 @@ func (h *PreferencesDialogHolder) Refresh() {
 	}
 	h.autoNextRow.SetActive(snap.AutoNextEpisode)
 	h.loopRow.SetActive(snap.LoopEnabled)
-	if h.dockAnimRow != nil {
-		h.dockAnimRow.SetActive(h.app.Prefs.DockAnimationEnabled())
+	if h.trayAnimRow != nil {
+		switch h.app.Prefs.TrayAnimationStyle() {
+		case "depth_shimmer":
+			h.trayAnimRow.SetSelected(1)
+		case "off":
+			h.trayAnimRow.SetSelected(2)
+		default:
+			h.trayAnimRow.SetSelected(0)
+		}
 	}
 	if h.closeToTrayRow != nil {
 		h.closeToTrayRow.SetActive(snap.CloseToTray)

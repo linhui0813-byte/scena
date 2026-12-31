@@ -1,8 +1,8 @@
 {
   "fill": {
     "linear-gradient": [
-      "srgb:0.11765,0.14118,0.34902,1.00000",
-      "srgb:0.04314,0.06275,0.14118,1.00000"
+      "srgb:0.10588,0.70588,1.00000,1.00000",
+      "srgb:0.04314,0.38824,0.96471,1.00000"
     ]
   },
   "fill-specializations": [
@@ -10,8 +10,8 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "srgb:0.11765,0.14118,0.34902,1.00000",
-          "srgb:0.04314,0.06275,0.14118,1.00000"
+          "srgb:0.06667,0.44314,0.92157,1.00000",
+          "srgb:0.02745,0.23529,0.68627,1.00000"
         ]
       }
     }
@@ -20,31 +20,60 @@
     {
       "layers": [
         {
-          "glass": false,
-          "image-name": "reel-3spoke-play-white.png",
-          "name": "Flange \u00b7 3-Spoke + Play"
+          "glass": true,
+          "image-name": "capsule-c1.svg",
+          "name": "Capsule 1 \u00b7 Front"
+        },
+        {
+          "glass": true,
+          "image-name": "capsule-c3.svg",
+          "name": "Capsule 3 \u00b7 Mid Lower"
         }
       ],
-      "name": "Flange \u00b7 3-Spoke + Play",
+      "name": "Right Capsules \u00b7 Front Glass",
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.12
+        "opacity": 0.14
       },
-      "specular": false,
+      "specular": true,
       "translucency": {
-        "enabled": false,
-        "value": 0.0
+        "enabled": true,
+        "value": 0.44
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "capsule-c2.svg",
+          "name": "Capsule 2 \u00b7 Mid Upper"
+        },
+        {
+          "glass": true,
+          "image-name": "capsule-c4.svg",
+          "name": "Capsule 4 \u00b7 Rear"
+        }
+      ],
+      "name": "Left Capsules \u00b7 Mid Glass",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.14
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.44
       }
     },
     {
       "layers": [
         {
           "glass": false,
-          "image-name": "bg-midnight-indigo.png",
-          "name": "Background"
+          "image-name": "bg-plate.svg",
+          "name": "Background \u00b7 Apple Blue"
         }
       ],
-      "name": "Background",
+      "name": "Background \u00b7 Apple Blue",
       "shadow": {
         "kind": "none",
         "opacity": 0.0

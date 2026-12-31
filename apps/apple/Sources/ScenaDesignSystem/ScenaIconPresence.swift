@@ -3,6 +3,13 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
+/// Selectable tray icon playback animation styles. The app/Dock icon always remains static.
+public enum TrayAnimationStyle: String, CaseIterable, Sendable, Codable {
+    case buildEcho = "build_echo"
+    case depthShimmer = "depth_shimmer"
+    case off = "off"
+}
+
 /// Active icon animation category so bounded decorative pulses never impersonate sustained playback.
 public enum IconMotionMode: String, Equatable, Sendable {
     case none
@@ -159,10 +166,11 @@ public struct IconPresenceDiagnostics: Codable, Equatable, Sendable {
     public let valid: Bool
 }
 
-/// Renders and caches the 24-frame rolling 3-spoke + Play Dock squircle tiles and monochrome tray templates.
+/// Renders and caches the 24-frame Liquid Glass Ribbon tray animation templates (and legacy Dock tiles for diagnostics).
 @MainActor
 public final class ScenaIconRenderer {
     public static let spriteFileName = "ScenaReelFrames.png"
+    public static let shimmerSpriteFileName = "ScenaTrayShimmerFrames.png"
 
     private static let dockBackingScale: CGFloat = 2
     // Exact macOS actool continuous-corner plate proportion measured from Scena.icns (100/1024 inset, 824/1024 plate).
@@ -173,8 +181,8 @@ public final class ScenaIconRenderer {
     private static let reelShadowOffsetY: CGFloat = -1.0
     private static let reelShadowAlpha: CGFloat = 0.12
     private static let trayBackingScale: CGFloat = 2
-    // Reel occupies ~68% of the 256×256 sprite frame; 1.34× fills ~91% of the 18pt menu bar box (~16.39pt diameter, ~1.61px margin per edge) matching macOS native icons.
-    private static let trayFrameDrawScale: CGFloat = 1.34
+    // 1:1 draw scale keeps the pixel-snapped 18x18 4-bar S sharp at 36x36 Retina pixels with no cropping.
+    private static let trayFrameDrawScale: CGFloat = 1.0
 
     private static let topIndigo = ScenaTokens.Palette.iconIndigoTopCG
     private static let bottomIndigo = ScenaTokens.Palette.iconIndigoBottomCG
@@ -187,17 +195,17 @@ public final class ScenaIconRenderer {
     private var lastStripHeight = 0
     private var dockFramesCache: [NSImage]?
     private var dockCGFramesCache: [CGImage]?
-    private var trayFramesCache: [NSImage]?
-    private var trayCGFramesCache: [CGImage]?
+    private var trayFramesCache: [TrayAnimationStyle: [NSImage]] = [:]
+    private var trayCGFramesCache: [TrayAnimationStyle: [CGImage]] = [:]
     private var staticTrayFallbackCache: NSImage?
     private var staticReelTrayCache: NSImage?
 
     public var hasLoadedFrames: Bool {
-        dockFramesCache != nil || trayFramesCache != nil
+        dockFramesCache != nil || !trayFramesCache.isEmpty || !trayCGFramesCache.isEmpty
     }
 
     public var hasLoadedTrayFrames: Bool {
-        trayFramesCache != nil || trayCGFramesCache != nil
+        !trayFramesCache.isEmpty || !trayCGFramesCache.isEmpty
     }
 
     public init(resourcesURL: URL? = ScenaIconRenderer.defaultResourcesURL()) {
@@ -226,7 +234,16 @@ public final class ScenaIconRenderer {
     }
 
     public var spriteStripURL: URL? {
-        resourcesURL?.appendingPathComponent(Self.spriteFileName)
+        spriteStripURL(for: .buildEcho)
+    }
+
+    public func spriteStripURL(for style: TrayAnimationStyle) -> URL? {
+        switch style {
+        case .depthShimmer:
+            return resourcesURL?.appendingPathComponent(Self.shimmerSpriteFileName)
+        case .buildEcho, .off:
+            return resourcesURL?.appendingPathComponent(Self.spriteFileName)
+        }
     }
 
     /// Slices a horizontal sprite strip into `frameCount` equal-width `CGImage` frames.
@@ -248,33 +265,55 @@ public final class ScenaIconRenderer {
     public func releaseCachedFrames() {
         dockFramesCache = nil
         dockCGFramesCache = nil
-        trayFramesCache = nil
-        trayCGFramesCache = nil
+        trayFramesCache.removeAll()
+        trayCGFramesCache.removeAll()
     }
 
-    /// Lightweight monochrome SF Symbol template used when idle or when Dock animation is disabled
-    /// so `ScenaReelFrames.png` is never eagerly decoded on cold launch. Cached so identity checks stay stable.
+    /// Lightweight monochrome B1 Solid Crisp 4-bar S vector template drawn directly on an 18×18pt canvas
+    /// so sprite strips are never eagerly decoded on cold launch. Cached so identity checks stay stable.
     public func staticTrayFallbackImage() -> NSImage {
         if let staticTrayFallbackCache {
             return staticTrayFallbackCache
         }
         let size = NSSize(width: ScenaTokens.Space.iconTrayCanvas, height: ScenaTokens.Space.iconTrayCanvas)
-        let fallback = NSImage(systemSymbolName: "play.circle", accessibilityDescription: "Scena") ?? NSImage(size: size)
-        fallback.size = size
-        fallback.isTemplate = true
-        staticTrayFallbackCache = fallback
-        return fallback
+        let image = NSImage(size: size, flipped: true) { rect in
+            let scaleX = rect.width / 18.0
+            let scaleY = rect.height / 18.0
+            let rx = 1.25 * scaleX
+            let ry = 1.25 * scaleY
+            let bars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+                (5.0, 1.0, 11.0, 2.5),
+                (2.0, 5.5, 11.0, 2.5),
+                (5.0, 10.0, 11.0, 2.5),
+                (2.0, 14.5, 11.0, 2.5)
+            ]
+            NSColor.black.setFill()
+            for (x, y, w, h) in bars {
+                let barRect = NSRect(
+                    x: x * scaleX,
+                    y: y * scaleY,
+                    width: w * scaleX,
+                    height: h * scaleY
+                )
+                NSBezierPath(roundedRect: barRect, xRadius: rx, yRadius: ry).fill()
+            }
+            return true
+        }
+        image.size = size
+        image.isTemplate = true
+        staticTrayFallbackCache = image
+        return image
     }
 
-    /// Single-frame monochrome Scena 3-spoke film-reel + Play template icon (frame 0 of `ScenaReelFrames.png`).
+    /// Single-frame monochrome Scena B1 Solid Crisp 4-bar S template icon (frame 0 of `ScenaReelFrames.png`).
     /// Decodes only frame 0 without populating `dockCGFramesCache` or `trayCGFramesCache`, keeping `hasLoadedFrames`
-    /// `false` until Dock animation starts. Cached so `MenuBarExtra` identity checks stay stable.
+    /// `false` until tray animation starts. Cached so `MenuBarExtra` identity checks stay stable.
     /// Falls back to `staticTrayFallbackImage()` only when `ScenaReelFrames.png` is missing or invalid.
     public func staticReelTrayImage() -> NSImage {
         if let staticReelTrayCache {
             return staticReelTrayCache
         }
-        if let frameZero = Self.loadFrameZeroMask(from: spriteStripURL),
+        if let frameZero = Self.loadFrameZeroMask(from: spriteStripURL(for: .buildEcho)),
            let cg = Self.renderTrayCG(mask: frameZero) {
             let image = NSImage(
                 cgImage: cg,
@@ -305,38 +344,60 @@ public final class ScenaIconRenderer {
 
     /// Decodes the sprite strip ephemerally into `CGImage` slices without retaining the full strip bitmap.
     public func slicedFrames() -> [CGImage] {
-        guard let url = spriteStripURL,
+        slicedFrames(for: .buildEcho)
+    }
+
+    public func slicedFrames(for style: TrayAnimationStyle) -> [CGImage] {
+        guard style != .off else { return [] }
+        guard let url = spriteStripURL(for: style),
               let data = try? Data(contentsOf: url),
               let rep = NSBitmapImageRep(data: data),
               let cg = rep.cgImage else {
-            lastStripFound = false
-            lastStripWidth = 0
-            lastStripHeight = 0
+            if style == .buildEcho {
+                lastStripFound = false
+                lastStripWidth = 0
+                lastStripHeight = 0
+            }
             return []
         }
-        lastStripFound = true
-        lastStripWidth = cg.width
-        lastStripHeight = cg.height
+        if style == .buildEcho {
+            lastStripFound = true
+            lastStripWidth = cg.width
+            lastStripHeight = cg.height
+        }
         return Self.sliceFrames(from: cg, frameCount: IconPresencePolicy.frameCount)
     }
 
     /// Single-pass lazy decode that slices the strip, builds only the requested Dock and/or Tray frame arrays,
     /// and immediately drops the raw sprite strip & intermediate slice references.
-    public func preloadFrames(includeDock: Bool, includeTray: Bool) {
+    public func preloadFrames(
+        includeDock: Bool,
+        includeTray: Bool,
+        style: TrayAnimationStyle = .buildEcho
+    ) {
         let needsDock = includeDock && dockCGFramesCache == nil
-        let needsTray = includeTray && trayCGFramesCache == nil
+        let needsTray = includeTray && style != .off && trayCGFramesCache[style] == nil
         guard needsDock || needsTray else { return }
-        let slices = slicedFrames()
-        guard !slices.isEmpty else {
-            if needsDock { dockCGFramesCache = [] }
-            if needsTray { trayCGFramesCache = [] }
+
+        if needsDock && needsTray && style == .buildEcho {
+            let slices = slicedFrames(for: .buildEcho)
+            guard !slices.isEmpty else {
+                dockCGFramesCache = []
+                trayCGFramesCache[.buildEcho] = []
+                return
+            }
+            dockCGFramesCache = slices.compactMap { Self.renderDockTileCG(mask: $0) }
+            trayCGFramesCache[.buildEcho] = slices.compactMap { Self.renderTrayCG(mask: $0) }
             return
         }
+
         if needsDock {
-            dockCGFramesCache = slices.compactMap { Self.renderDockTileCG(mask: $0) }
+            let slices = slicedFrames(for: .buildEcho)
+            dockCGFramesCache = slices.isEmpty ? [] : slices.compactMap { Self.renderDockTileCG(mask: $0) }
         }
         if needsTray {
-            trayCGFramesCache = slices.compactMap { Self.renderTrayCG(mask: $0) }
+            let slices = slicedFrames(for: style)
+            trayCGFramesCache[style] = slices.isEmpty ? [] : slices.compactMap { Self.renderTrayCG(mask: $0) }
         }
     }
 
@@ -363,14 +424,19 @@ public final class ScenaIconRenderer {
     }
 
     public func trayFrames() -> [NSImage] {
-        if let trayFramesCache { return trayFramesCache }
-        let cgFrames = trayCGFrames()
+        trayFrames(for: .buildEcho)
+    }
+
+    public func trayFrames(for style: TrayAnimationStyle) -> [NSImage] {
+        guard style != .off else { return [] }
+        if let cached = trayFramesCache[style] { return cached }
+        let cgFrames = trayCGFrames(for: style)
         let images = cgFrames.map { cg -> NSImage in
             let image = NSImage(cgImage: cg, size: NSSize(width: ScenaTokens.Space.iconTrayCanvas, height: ScenaTokens.Space.iconTrayCanvas))
             image.isTemplate = true
             return image
         }
-        trayFramesCache = images
+        trayFramesCache[style] = images
         return images
     }
 
@@ -382,9 +448,14 @@ public final class ScenaIconRenderer {
     }
 
     public func trayCGFrames() -> [CGImage] {
-        if let trayCGFramesCache { return trayCGFramesCache }
-        preloadFrames(includeDock: false, includeTray: true)
-        return trayCGFramesCache ?? []
+        trayCGFrames(for: .buildEcho)
+    }
+
+    public func trayCGFrames(for style: TrayAnimationStyle) -> [CGImage] {
+        guard style != .off else { return [] }
+        if let cached = trayCGFramesCache[style] { return cached }
+        preloadFrames(includeDock: false, includeTray: true, style: style)
+        return trayCGFramesCache[style] ?? []
     }
 
     public func diagnostics(

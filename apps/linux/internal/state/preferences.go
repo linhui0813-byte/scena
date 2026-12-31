@@ -28,6 +28,10 @@ type PreferencesStore struct {
 // DefaultPreferences returns safe cross-platform defaults sourced from Spina generated constants (Douban OFF by default).
 func DefaultPreferences(dataDir string) models.Preferences {
 	defaultDockAnim := generated.DefaultDockAnimationEnabled
+	defaultStyle := "build_echo"
+	if !defaultDockAnim {
+		defaultStyle = "off"
+	}
 	return models.Preferences{
 		Theme:                generated.DefaultAppearanceMode,
 		Volume:               generated.DefaultVolume,
@@ -35,6 +39,7 @@ func DefaultPreferences(dataDir string) models.Preferences {
 		AutoNextEpisode:      generated.DefaultAutoNextEpisode,
 		LoopEnabled:          generated.DefaultLoopEnabled,
 		DockAnimationEnabled: &defaultDockAnim,
+		TrayAnimationStyle:   defaultStyle,
 		DoubanEnabled:        false,
 		LibraryFolders:     []string{},
 		DisabledChannelIDs: []string{},
@@ -429,21 +434,52 @@ func (s *PreferencesStore) SetPreferDarkThemeOnWebsites(enabled bool) error {
 	})
 }
 
+func normalizeTrayAnimationStyle(style string, fallbackEnabled bool) string {
+	switch strings.ToLower(strings.TrimSpace(style)) {
+	case "build_echo":
+		return "build_echo"
+	case "depth_shimmer":
+		return "depth_shimmer"
+	case "off":
+		return "off"
+	default:
+		if fallbackEnabled {
+			return "build_echo"
+		}
+		return "off"
+	}
+}
+
 // DockAnimationEnabled defaults to Spina's generated default when unset on legacy configs.
 func (s *PreferencesStore) DockAnimationEnabled() bool {
+	return s.TrayAnimationStyle() != "off"
+}
+
+// TrayAnimationStyle returns "build_echo", "depth_shimmer", or "off", migrating legacy DockAnimationEnabled.
+func (s *PreferencesStore) TrayAnimationStyle() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.current.DockAnimationEnabled == nil {
-		return generated.DefaultDockAnimationEnabled
+	fallback := generated.DefaultDockAnimationEnabled
+	if s.current.DockAnimationEnabled != nil {
+		fallback = *s.current.DockAnimationEnabled
 	}
-	return *s.current.DockAnimationEnabled
+	return normalizeTrayAnimationStyle(s.current.TrayAnimationStyle, fallback)
+}
+
+func (s *PreferencesStore) SetTrayAnimationStyle(style string) error {
+	normalized := normalizeTrayAnimationStyle(style, true)
+	return s.Update(func(p *models.Preferences) {
+		p.TrayAnimationStyle = normalized
+		v := normalized != "off"
+		p.DockAnimationEnabled = &v
+	})
 }
 
 func (s *PreferencesStore) SetDockAnimationEnabled(enabled bool) error {
-	return s.Update(func(p *models.Preferences) {
-		v := enabled
-		p.DockAnimationEnabled = &v
-	})
+	if enabled {
+		return s.SetTrayAnimationStyle("build_echo")
+	}
+	return s.SetTrayAnimationStyle("off")
 }
 
 func (s *PreferencesStore) GetCustomUserAgent(pluginID string) string {

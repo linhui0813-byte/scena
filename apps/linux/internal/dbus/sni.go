@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,8 +60,10 @@ type SNIService struct {
 	done          chan struct{}
 	closed        bool
 	registered    bool
-	reelFrames    [][]sniPixmap
-	reelLoadTried bool
+	reelFrames     [][]sniPixmap
+	reelLoadTried  bool
+	loadedStyle    string
+	animStyle      string
 	animEnabled    bool
 	isPlaying      bool
 	suspendReasons map[string]bool
@@ -251,15 +254,47 @@ func decodeSNIPixmap(raw []byte) (sniPixmap, error) {
 	}, nil
 }
 
+func decodeSymbolicWhiteSNIPixmap(raw []byte) (sniPixmap, error) {
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return sniPixmap{}, err
+	}
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if w <= 0 || h <= 0 {
+		return sniPixmap{}, fmt.Errorf("invalid icon dimensions: %dx%d", w, h)
+	}
+	// Transparent white (#FFFFFF) symbolic mask in big-endian ARGB32 byte order.
+	pixels := make([]byte, w*h*4)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := color.NRGBAModel.Convert(img.At(bounds.Min.X+x, bounds.Min.Y+y)).(color.NRGBA)
+			if c.A == 0 {
+				continue
+			}
+			off := (y*w + x) * 4
+			pixels[off] = c.A
+			pixels[off+1] = 255
+			pixels[off+2] = 255
+			pixels[off+3] = 255
+		}
+	}
+	return sniPixmap{
+		Width:  int32(w),
+		Height: int32(h),
+		Pixels: pixels,
+	}, nil
+}
+
 func defaultSNIPixmaps() []sniPixmap {
 	sources := [][]byte{
-		assets.ScenaIcon24PNG,
-		assets.ScenaIcon32PNG,
-		assets.ScenaIcon48PNG,
+		assets.ScenaSymbolic22PNG,
+		assets.ScenaSymbolic24PNG,
+		assets.ScenaSymbolic32PNG,
 	}
 	out := make([]sniPixmap, 0, len(sources))
 	for _, raw := range sources {
-		pm, err := decodeSNIPixmap(raw)
+		pm, err := decodeSymbolicWhiteSNIPixmap(raw)
 		if err != nil {
 			continue
 		}
@@ -281,19 +316,11 @@ func sliceSNIReelFrames(raw []byte) ([][]sniPixmap, error) {
 	out := make([][]sniPixmap, sniReelFrameCount)
 	const sz = sniReelFrameSize
 	scale := float64(h) / float64(sz)
-	// Smooth rounded-square coverage + indigo gradient (#1E2459 -> #121638) + white rotating reel mask.
-	half := float64(sz) / 2.0
-	innerR := float64(sz) * 0.44
-	cornerR := float64(sz) * 0.22
+	// Clean transparent white (#FFFFFF + per-bar alpha) 4-bar S symbolic pixmaps with no background plate.
 	for f := 0; f < sniReelFrameCount; f++ {
 		srcX0 := b.Min.X + f*h
 		pixels := make([]byte, sz*sz*4)
 		for y := 0; y < sz; y++ {
-			t := float64(y) / float64(sz-1)
-			bgR := 0x1E + (0x12-0x1E)*t
-			bgG := 0x24 + (0x16-0x24)*t
-			bgB := 0x59 + (0x38-0x59)*t
-
 			sy0 := int(math.Floor(float64(y) * scale))
 			sy1 := int(math.Ceil(float64(y+1) * scale))
 			if sy1 <= sy0 {
@@ -304,15 +331,6 @@ func sliceSNIReelFrames(raw []byte) ([][]sniPixmap, error) {
 			}
 
 			for x := 0; x < sz; x++ {
-				dx := math.Abs(float64(x)+0.5-half) - (innerR - cornerR)
-				dy := math.Abs(float64(y)+0.5-half) - (innerR - cornerR)
-				qx, qy := math.Max(dx, 0), math.Max(dy, 0)
-				dist := math.Hypot(qx, qy) + math.Min(math.Max(dx, dy), 0) - cornerR
-				plateA := math.Max(0, math.Min(1, 0.5-dist))
-				if plateA <= 0.004 {
-					continue
-				}
-
 				sx0 := int(math.Floor(float64(x) * scale))
 				sx1 := int(math.Ceil(float64(x+1) * scale))
 				if sx1 <= sx0 {
@@ -331,18 +349,18 @@ func sliceSNIReelFrames(raw []byte) ([][]sniPixmap, error) {
 						count++
 					}
 				}
-				maskA := 0.0
-				if count > 0 {
-					maskA = math.Min(1, math.Max(0, (alphaSum/count)*1.15))
+				if count == 0 {
+					continue
 				}
-				r := bgR*(1-maskA) + 250.0*maskA
-				g := bgG*(1-maskA) + 251.0*maskA
-				bl := bgB*(1-maskA) + 255.0*maskA
+				a := uint8(math.Round(math.Min(1, math.Max(0, alphaSum/count)) * 255.0))
+				if a == 0 {
+					continue
+				}
 				off := (y*sz + x) * 4
-				pixels[off] = uint8(math.Round(plateA * 255.0))
-				pixels[off+1] = uint8(math.Round(math.Min(255, math.Max(0, r))))
-				pixels[off+2] = uint8(math.Round(math.Min(255, math.Max(0, g))))
-				pixels[off+3] = uint8(math.Round(math.Min(255, math.Max(0, bl))))
+				pixels[off] = a
+				pixels[off+1] = 255
+				pixels[off+2] = 255
+				pixels[off+3] = 255
 			}
 		}
 		out[f] = []sniPixmap{{Width: sz, Height: sz, Pixels: pixels}}
@@ -399,8 +417,9 @@ func StartSNI(cb SNICallbacks) (*SNIService, error) {
 		iconPixmap:    iconPixmap,
 		showingStatic: len(iconPixmap) > 0,
 		sigCh:         make(chan *dbus.Signal, 8),
-		done:        make(chan struct{}),
-		animEnabled: true,
+		done:          make(chan struct{}),
+		animStyle:     "build_echo",
+		animEnabled:   true,
 	}
 	path := dbus.ObjectPath("/StatusNotifierItem")
 	menuPath := dbus.ObjectPath("/MenuBar")
@@ -560,18 +579,89 @@ func (s *SNIService) SetStatusText(desc string) {
 	s.emitLayoutUpdated()
 }
 
+func normalizeSNIAnimStyle(style string, fallbackEnabled bool) string {
+	switch strings.ToLower(strings.TrimSpace(style)) {
+	case "build_echo":
+		return "build_echo"
+	case "depth_shimmer":
+		return "depth_shimmer"
+	case "off":
+		return "off"
+	default:
+		if fallbackEnabled {
+			return "build_echo"
+		}
+		return "off"
+	}
+}
+
+func spritePNGForStyle(style string) []byte {
+	if style == "depth_shimmer" {
+		return assets.ScenaTrayShimmerFramesPNG
+	}
+	return assets.ScenaReelFramesPNG
+}
+
 func (s *SNIService) SetAnimationEnabled(enabled bool) {
 	if s == nil {
 		return
 	}
+	if enabled {
+		s.mu.Lock()
+		next := s.animStyle
+		s.mu.Unlock()
+		if next == "" || next == "off" {
+			next = "build_echo"
+		}
+		s.SetAnimationStyle(next)
+		return
+	}
+	s.SetAnimationStyle("off")
+}
+
+// SetAnimationStyle switches the tray animation cycle ("build_echo", "depth_shimmer", or "off")
+// safely at runtime, rebuilding and restarting the animation loop if currently playing.
+func (s *SNIService) SetAnimationStyle(style string) {
+	if s == nil {
+		return
+	}
+	normalized := normalizeSNIAnimStyle(style, true)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return
 	}
-	s.animEnabled = enabled
+	styleChanged := s.animStyle != normalized
+	s.animStyle = normalized
+	s.animEnabled = normalized != "off"
+	var stop chan struct{}
+	var done chan struct{}
+	if styleChanged && normalized != "off" && s.loadedStyle != normalized {
+		s.reelLoadTried = false
+		s.reelFrames = nil
+		stop = s.animStop
+		done = s.animDone
+		s.animStop = nil
+		s.animDone = nil
+		s.animFrame = 0
+	}
 	s.mu.Unlock()
+
+	if stop != nil {
+		close(stop)
+		<-done
+	}
 	s.reconcileAnimation()
+}
+
+// AnimationStyle reports the active tray animation style.
+func (s *SNIService) AnimationStyle() string {
+	if s == nil {
+		return "off"
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return normalizeSNIAnimStyle(s.animStyle, s.animEnabled)
 }
 
 func (s *SNIService) SetPlaying(playing bool) {
@@ -673,9 +763,12 @@ func (s *SNIService) reconcileAnimation() {
 			s.mu.Unlock()
 			return
 		}
-		if !s.reelLoadTried {
+		targetStyle := normalizeSNIAnimStyle(s.animStyle, s.animEnabled)
+		if !s.reelLoadTried || s.loadedStyle != targetStyle {
 			s.reelLoadTried = true
-			if frames, err := sliceSNIReelFrames(assets.ScenaReelFramesPNG); err == nil {
+			s.loadedStyle = targetStyle
+			s.reelFrames = nil
+			if frames, err := sliceSNIReelFrames(spritePNGForStyle(targetStyle)); err == nil {
 				s.reelFrames = frames
 			}
 		}

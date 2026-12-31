@@ -66,9 +66,15 @@
                         <ctk:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE768;" />
                         </ctk:SettingsCard.HeaderIcon>
-                        <ToggleSwitch IsOn="{x:Bind ViewModel.DockAnimationEnabled, Mode=TwoWay}"
-                                      AutomationProperties.AutomationId="SettingsDockAnimationToggle"
-                                      AutomationProperties.Name="Animate taskbar and tray icon while playing" />
+                        <ComboBox x:Name="TrayAnimationStyleCombo"
+                                  MinWidth="{StaticResource ScenaDimRegionMinWidth}"
+                                  SelectionChanged="TrayAnimationStyleCombo_SelectionChanged"
+                                  AutomationProperties.AutomationId="SettingsTrayAnimationStyleCombo"
+                                  AutomationProperties.Name="Tray icon animation style">
+                            <ComboBoxItem x:Name="TrayAnimBuildEchoItem" Content="" Tag="build_echo" />
+                            <ComboBoxItem x:Name="TrayAnimDepthShimmerItem" Content="" Tag="depth_shimmer" />
+                            <ComboBoxItem x:Name="TrayAnimOffItem" Content="" Tag="off" />
+                        </ComboBox>
                     </ctk:SettingsCard>
 
                     <ctk:SettingsExpander x:Name="HistoryPrivacyExpander" Header="" Description="" IsExpanded="True">

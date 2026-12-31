@@ -3807,6 +3807,26 @@
     "value": "已触发 TMDb 限流",
     "description": "Status when TMDb returns 429"
   },
+  "settings.trayAnimation.buildEcho": {
+    "value": "逐层积累",
+    "description": "Tray icon playback animation style option: Build & Echo"
+  },
+  "settings.trayAnimation.depthShimmer": {
+    "value": "景深呼吸",
+    "description": "Tray icon playback animation style option: Depth Shimmer"
+  },
+  "settings.trayAnimation.off": {
+    "value": "关闭",
+    "description": "Tray icon playback animation style option: Off"
+  },
+  "settings.trayAnimationStyle": {
+    "value": "托盘图标动画",
+    "description": "Setting label for tray icon playback animation style picker"
+  },
+  "settings.trayAnimationStyleDescription": {
+    "value": "播放媒体时为托盘图标显示动画，应用图标保持静态。",
+    "description": "Helper description for tray icon playback animation style picker"
+  },
   "settings.tubeWall": {
     "value": "视频墙",
     "description": "Settings Video Wall tab label"

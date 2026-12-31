@@ -22,7 +22,7 @@ public final class TrayIconState {
     }
 }
 
-/// Owns Scena's animated macOS Dock icon tile and monochrome template tray icon state.
+/// Owns Scena's animated monochrome template tray icon state (strictly tray-only; Dock/app icon stays static).
 /// Driven by `AppModel.isAnyMediaPlaying` (Cinema, TubeWall, and streaming web channels) plus bounded
 /// decorative launch/window-restore pulses, gated by Reduce Motion and Low Power Mode, with pre-rendered
 /// cached frames for zero per-frame allocations during playback.
@@ -41,10 +41,9 @@ final class ScenaIconPresenceController: NSObject {
     private(set) var isAnyWindowFullScreen = false
     private var enteringFullScreenWindowID: ObjectIdentifier?
     private var fullScreenEnterTimeoutTask: Task<Void, Never>?
-    private var trayFrameTickCounter = 0
     private var activeTrayFrames: [NSImage]?
+    private(set) var activeTrayStyle: TrayAnimationStyle = .buildEcho
     private var lastMenuBarIconVisible: Bool?
-    static let trayUpdateEveryNTicks = 3
     private var isMenuBarIconVisible: Bool { appModel?.showMenuBarIcon != false }
     var hasLoadedTrayFrames: Bool { renderer.hasLoadedTrayFrames }
     private var motionState = IconPresenceMotionState()
@@ -177,12 +176,15 @@ final class ScenaIconPresenceController: NSObject {
     }
 
     func triggerDecorativePulse() {
-        // Avoid eagerly decoding ScenaReelFrames.png while idle or when Dock animation is disabled.
-        guard renderer.hasLoadedFrames,
-              (appModel?.dockAnimationEnabled ?? ScenaTokens.Defaults.dockAnimationEnabled),
+        let style = resolvedTrayAnimationStyle()
+        // Avoid eagerly decoding sprite strips while idle or when tray animation is disabled.
+        guard renderer.hasLoadedTrayFrames,
+              style != .off,
+              isMenuBarIconVisible,
               !isSuspendedBySystem else {
             return
         }
+        activeTrayStyle = style
         if motionState.triggerDecorativePulse(policy: currentPolicy) {
             startAnimationLoopIfNeeded()
         }
@@ -255,12 +257,19 @@ final class ScenaIconPresenceController: NSObject {
         syncTrayIconImage(image)
     }
 
+    private func resolvedTrayAnimationStyle() -> TrayAnimationStyle {
+        if let appModel {
+            return appModel.trayAnimationStyle
+        }
+        return ScenaTokens.Defaults.dockAnimationEnabled ? .buildEcho : .off
+    }
+
     private func resolvedTrayFramesIfVisible() -> [NSImage] {
-        guard isMenuBarIconVisible else { return [] }
+        guard isMenuBarIconVisible, activeTrayStyle != .off else { return [] }
         if let activeTrayFrames {
             return activeTrayFrames
         }
-        let frames = renderer.trayFrames()
+        let frames = renderer.trayFrames(for: activeTrayStyle)
         activeTrayFrames = frames
         return frames
     }
@@ -427,15 +436,27 @@ final class ScenaIconPresenceController: NSObject {
 
     @objc private func syncFromSystem() {
         guard isStarted || appModel != nil else { return }
-        let allowDockAnim = appModel?.dockAnimationEnabled ?? ScenaTokens.Defaults.dockAnimationEnabled
-        if !allowDockAnim && renderer.hasLoadedFrames {
+        let style = resolvedTrayAnimationStyle()
+        let allowTrayAnim = style != .off
+        if !allowTrayAnim && renderer.hasLoadedFrames {
             renderer.releaseCachedFrames()
+        }
+        let styleChanged = style != activeTrayStyle
+        activeTrayStyle = style
+        if styleChanged {
+            activeTrayFrames = nil
         }
         reconcile(
             isPlaying: appModel?.isAnyAudibleMediaPlaying ?? false,
-            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || !allowDockAnim || isSuspendedBySystem,
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || !allowTrayAnim || isSuspendedBySystem,
             lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled
         )
+        if styleChanged && allowTrayAnim && animationTask != nil && isMenuBarIconVisible {
+            let frames = resolvedTrayFramesIfVisible()
+            if frames.indices.contains(motionState.frameIndex) {
+                setCurrentTrayImageIfNeeded(frames[motionState.frameIndex])
+            }
+        }
     }
 
     private func syncAndTrack() {
@@ -457,6 +478,7 @@ final class ScenaIconPresenceController: NSObject {
             _ = appModel.isAnyAudibleMediaPlaying
             _ = appModel.showMenuBarIcon
             _ = appModel.dockAnimationEnabled
+            _ = appModel.trayAnimationStyle
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.isStarted else { return }
@@ -509,19 +531,25 @@ final class ScenaIconPresenceController: NSObject {
 
     private func startAnimationLoopIfNeeded() {
         guard animationTask == nil else { return }
-        let includeTray = isMenuBarIconVisible
-        renderer.preloadFrames(includeDock: true, includeTray: includeTray)
-        let dockFrames = renderer.dockFrames()
-        guard dockFrames.count == currentPolicy.frameCount else {
+        let style = resolvedTrayAnimationStyle()
+        activeTrayStyle = style
+        guard style != .off, isMenuBarIconVisible else {
+            publishDockImage(nil, restoreNativeDockIcon: true)
+            return
+        }
+        renderer.preloadFrames(includeDock: false, includeTray: true, style: style)
+        let trayFrames = renderer.trayFrames(for: style)
+        guard trayFrames.count == currentPolicy.frameCount else {
             stopAnimation()
             applyStatic()
             return
         }
-        activeTrayFrames = includeTray ? renderer.trayFrames() : nil
+        activeTrayFrames = trayFrames
         let interval = currentPolicy.frameIntervalMilliseconds
         let frameCount = currentPolicy.frameCount
-        trayFrameTickCounter = 0
-        applyFrame(at: motionState.frameIndex, dockFrames: dockFrames, updateTray: includeTray)
+        // Strictly tray-only: keep Dock/app icon pinned to the native Liquid Glass .icon asset.
+        publishDockImage(nil, restoreNativeDockIcon: true)
+        applyFrame(at: motionState.frameIndex)
         animationTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do {
@@ -535,9 +563,7 @@ final class ScenaIconPresenceController: NSObject {
                     self.applyStatic()
                     return
                 }
-                self.trayFrameTickCounter &+= 1
-                let updateTray = self.isMenuBarIconVisible && (self.trayFrameTickCounter % Self.trayUpdateEveryNTicks) == 0
-                self.applyFrame(at: self.motionState.frameIndex, dockFrames: dockFrames, updateTray: updateTray)
+                self.applyFrame(at: self.motionState.frameIndex)
             }
         }
     }
@@ -550,7 +576,7 @@ final class ScenaIconPresenceController: NSObject {
     }
 
     private func applyStatic() {
-        // Restore native macOS 26/27 1024px Liquid Glass .icon Dock asset when idle or animation disabled.
+        // Keep native macOS 26/27 1024px Liquid Glass .icon Dock asset untouched at all times.
         publishDockImage(nil, restoreNativeDockIcon: true)
         if isMenuBarIconVisible {
             let tray = staticTrayImage(forPlaying: currentPolicy.isPlaying)
@@ -558,10 +584,9 @@ final class ScenaIconPresenceController: NSObject {
         }
     }
 
-    private func applyFrame(at index: Int, dockFrames: [NSImage], updateTray: Bool = true) {
-        let dock = dockFrames.indices.contains(index) ? dockFrames[index] : nil
-        publishDockImage(dock, restoreNativeDockIcon: false)
-        if updateTray, isMenuBarIconVisible {
+    private func applyFrame(at index: Int) {
+        publishDockImage(nil, restoreNativeDockIcon: true)
+        if isMenuBarIconVisible {
             let trayFrames = resolvedTrayFramesIfVisible()
             if trayFrames.indices.contains(index) {
                 setCurrentTrayImageIfNeeded(trayFrames[index])

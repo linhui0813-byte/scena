@@ -17137,6 +17137,96 @@
         }
       }
     },
+    "settings.trayAnimation.buildEcho": {
+      "comment": "Tray icon playback animation style option: Build & Echo",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build & Echo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐层积累"
+          }
+        }
+      }
+    },
+    "settings.trayAnimation.depthShimmer": {
+      "comment": "Tray icon playback animation style option: Depth Shimmer",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depth Shimmer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "景深呼吸"
+          }
+        }
+      }
+    },
+    "settings.trayAnimation.off": {
+      "comment": "Tray icon playback animation style option: Off",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "settings.trayAnimationStyle": {
+      "comment": "Setting label for tray icon playback animation style picker",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tray icon animation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "托盘图标动画"
+          }
+        }
+      }
+    },
+    "settings.trayAnimationStyleDescription": {
+      "comment": "Helper description for tray icon playback animation style picker",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animate the tray icon while media is playing. The app icon stays static."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放媒体时为托盘图标显示动画，应用图标保持静态。"
+          }
+        }
+      }
+    },
     "settings.tubeWall": {
       "comment": "Settings Video Wall tab label",
       "extractionState": "manual",

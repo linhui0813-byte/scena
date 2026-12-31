@@ -15,10 +15,10 @@ import (
 func TestDefaultSNIPixmaps(t *testing.T) {
 	pixmaps := defaultSNIPixmaps()
 	if len(pixmaps) != 3 {
-		t.Fatalf("expected 3 embedded SNI pixmaps (24, 32, 48), got %d", len(pixmaps))
+		t.Fatalf("expected 3 embedded SNI symbolic pixmaps (22, 24, 32), got %d", len(pixmaps))
 	}
 
-	wantSizes := []int32{24, 32, 48}
+	wantSizes := []int32{22, 24, 32}
 	for i, pm := range pixmaps {
 		want := wantSizes[i]
 		if pm.Width != want || pm.Height != want {
@@ -28,8 +28,10 @@ func TestDefaultSNIPixmaps(t *testing.T) {
 		if len(pm.Pixels) != wantLen {
 			t.Fatalf("pixmap[%d] byte length = %d, want %d", i, len(pm.Pixels), wantLen)
 		}
+		if pm.Pixels[0] != 0 {
+			t.Fatalf("pixmap[%d] top-left corner alpha = %d, want 0", i, pm.Pixels[0])
+		}
 
-		colors := make(map[uint32]struct{})
 		var hasOpaque, hasTransparent bool
 		for off := 0; off < len(pm.Pixels); off += 4 {
 			a, r, g, b := pm.Pixels[off], pm.Pixels[off+1], pm.Pixels[off+2], pm.Pixels[off+3]
@@ -39,9 +41,8 @@ func TestDefaultSNIPixmaps(t *testing.T) {
 			if a == 0 {
 				hasTransparent = true
 			}
-			if a > 0 {
-				rgb := uint32(r)<<16 | uint32(g)<<8 | uint32(b)
-				colors[rgb] = struct{}{}
+			if a > 0 && (r != 255 || g != 255 || b != 255) {
+				t.Fatalf("pixmap[%d] visible pixel expected pure white #FFFFFF, got (%d,%d,%d)", i, r, g, b)
 			}
 		}
 		if !hasOpaque {
@@ -49,9 +50,6 @@ func TestDefaultSNIPixmaps(t *testing.T) {
 		}
 		if !hasTransparent {
 			t.Fatalf("pixmap[%d] (%dx%d) has no transparent pixels (alpha=0)", i, pm.Width, pm.Height)
-		}
-		if len(colors) < 2 {
-			t.Fatalf("pixmap[%d] (%dx%d) has uniform pixel colors (%d distinct)", i, pm.Width, pm.Height, len(colors))
 		}
 	}
 }
@@ -92,41 +90,64 @@ func TestSNIIconPayloadAndIntrospection(t *testing.T) {
 }
 
 func TestSliceSNIReelFrames(t *testing.T) {
-	frames, err := sliceSNIReelFrames(assets.ScenaReelFramesPNG)
+	cycle1, err := sliceSNIReelFrames(assets.ScenaReelFramesPNG)
 	if err != nil {
-		t.Fatalf("sliceSNIReelFrames failed: %v", err)
+		t.Fatalf("sliceSNIReelFrames(cycle1) failed: %v", err)
 	}
-	if len(frames) != sniReelFrameCount {
-		t.Fatalf("got %d frames, want %d", len(frames), sniReelFrameCount)
+	cycle2, err := sliceSNIReelFrames(assets.ScenaTrayShimmerFramesPNG)
+	if err != nil {
+		t.Fatalf("sliceSNIReelFrames(cycle2) failed: %v", err)
 	}
-	for i, group := range frames {
-		if len(group) != 1 {
-			t.Fatalf("frame[%d] expected 1 pixmap, got %d", i, len(group))
-		}
-		pm := group[0]
-		if pm.Width != sniReelFrameSize || pm.Height != sniReelFrameSize {
-			t.Fatalf("frame[%d] dims = %dx%d, want %dx%d", i, pm.Width, pm.Height, sniReelFrameSize, sniReelFrameSize)
-		}
-		if len(pm.Pixels) != sniReelFrameSize*sniReelFrameSize*4 {
-			t.Fatalf("frame[%d] byte len = %d", i, len(pm.Pixels))
-		}
-		if pm.Pixels[0] != 0 {
-			t.Fatalf("frame[%d] top-left corner alpha = %d, want 0", i, pm.Pixels[0])
-		}
-		centerAlpha := pm.Pixels[((sniReelFrameSize/2)*sniReelFrameSize+(sniReelFrameSize/2))*4]
-		if centerAlpha != 255 {
-			t.Fatalf("frame[%d] center alpha = %d, want 255", i, centerAlpha)
-		}
+	if !bytes.Equal(cycle1[0][0].Pixels, cycle2[0][0].Pixels) {
+		t.Fatal("expected frame 0 of Cycle 1 and Cycle 2 to match (B1 Solid Crisp)")
 	}
-	for _, idx := range []int{6, 12, 18} {
-		if bytes.Equal(frames[0][0].Pixels, frames[idx][0].Pixels) {
-			t.Fatalf("frame[%d] identical to frame[0]", idx)
+
+	for name, frames := range map[string][][]sniPixmap{
+		"build_echo":    cycle1,
+		"depth_shimmer": cycle2,
+	} {
+		if len(frames) != sniReelFrameCount {
+			t.Fatalf("%s: got %d frames, want %d", name, len(frames), sniReelFrameCount)
+		}
+		distinct := make(map[string]struct{})
+		for i, group := range frames {
+			if len(group) != 1 {
+				t.Fatalf("%s frame[%d] expected 1 pixmap, got %d", name, i, len(group))
+			}
+			pm := group[0]
+			if pm.Width != sniReelFrameSize || pm.Height != sniReelFrameSize {
+				t.Fatalf("%s frame[%d] dims = %dx%d, want %dx%d", name, i, pm.Width, pm.Height, sniReelFrameSize, sniReelFrameSize)
+			}
+			if len(pm.Pixels) != sniReelFrameSize*sniReelFrameSize*4 {
+				t.Fatalf("%s frame[%d] byte len = %d", name, i, len(pm.Pixels))
+			}
+			if pm.Pixels[0] != 0 {
+				t.Fatalf("%s frame[%d] top-left corner alpha = %d, want 0 (transparent background)", name, i, pm.Pixels[0])
+			}
+			hasBarAlpha := false
+			for off := 0; off < len(pm.Pixels); off += 4 {
+				a, r, g, b := pm.Pixels[off], pm.Pixels[off+1], pm.Pixels[off+2], pm.Pixels[off+3]
+				if a > 0 {
+					hasBarAlpha = true
+					if r != 255 || g != 255 || b != 255 {
+						t.Fatalf("%s frame[%d] visible pixel must be pure white #FFFFFF, got (%d,%d,%d)", name, i, r, g, b)
+					}
+				}
+			}
+			if !hasBarAlpha {
+				t.Fatalf("%s frame[%d] has no visible bar pixels", name, i)
+			}
+			distinct[string(pm.Pixels)] = struct{}{}
+		}
+		if len(distinct) < 8 {
+			t.Fatalf("%s: expected >= 8 distinct frames across 24-frame cycle, got %d", name, len(distinct))
 		}
 	}
 }
 
 func TestSNIAnimationToggleAndClose(t *testing.T) {
 	s := &SNIService{
+		animStyle:    "build_echo",
 		animEnabled:  true,
 		animInterval: 10 * time.Millisecond,
 		done:         make(chan struct{}),
@@ -145,8 +166,9 @@ func TestSNIAnimationToggleAndClose(t *testing.T) {
 		s.mu.Lock()
 		f := s.animFrame
 		pm := s.iconPixmap
+		first := s.reelFrames
 		s.mu.Unlock()
-		if f > 0 && len(pm) == 1 && !bytes.Equal(pm[0].Pixels, s.reelFrames[0][0].Pixels) {
+		if f > 0 && len(pm) == 1 && len(first) > 0 && !bytes.Equal(pm[0].Pixels, first[0][0].Pixels) {
 			advanced = true
 			break
 		}
@@ -156,9 +178,15 @@ func TestSNIAnimationToggleAndClose(t *testing.T) {
 		t.Fatal("expected SNI animation loop to advance frameIndex and IconPixmap past frame 0")
 	}
 
-	s.SetAnimationEnabled(false)
+	// Switch live to depth_shimmer while playing.
+	s.SetAnimationStyle("depth_shimmer")
+	if !s.IsAnimating() || s.AnimationStyle() != "depth_shimmer" {
+		t.Fatalf("expected depth_shimmer animating, got animating=%v style=%q", s.IsAnimating(), s.AnimationStyle())
+	}
+
+	s.SetAnimationStyle("off")
 	if s.IsAnimating() {
-		t.Fatal("expected SNI animation stopped when disabled")
+		t.Fatal("expected SNI animation stopped when style == off")
 	}
 	// Stopping must restore static defaultSNIPixmaps().
 	wantStatic := defaultSNIPixmaps()

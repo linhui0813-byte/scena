@@ -37,7 +37,7 @@ type PreferencesDialogHolder struct {
 	pagesByName    map[string]*adw.PreferencesPage
 
 	themeRow        *adw.ComboRow
-	dockAnimRow     *adw.SwitchRow
+	trayAnimRow     *adw.ComboRow
 	closeToTrayRow  *adw.SwitchRow
 	addFolderRow    *adw.ActionRow
 	folderRowsBox   *gtk.ListBox
@@ -85,7 +85,7 @@ type PreferencesDialogHolder struct {
 	addChanSecChk  *gtk.CheckButton
 
 	themeNotify         notifySlot
-	dockAnimNotify      notifySlot
+	trayAnimNotify      notifySlot
 	closeToTrayNotify   notifySlot
 	autoNextNotify      notifySlot
 	loopNotify          notifySlot
@@ -208,21 +208,34 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 	})
 	appearGrp.Add(&themeRow.Widget)
 
-	dockAnimRow := adw.NewSwitchRow()
-	dockAnimRow.SetTitle(state.Tr("settings.dockAnimationEnabled", "Animate Dock & menu bar icon while playing"))
-	setA11yLabel(dockAnimRow, state.Tr("settings.dockAnimationEnabled", "Animate Dock & menu bar icon while playing"))
-	h.dockAnimRow = dockAnimRow
-	h.dockAnimNotify.watchBool(&dockAnimRow.Object, dockAnimRow.GetActive, func(on bool) {
+	trayAnimRow := adw.NewComboRow()
+	trayAnimRow.SetTitle(state.Tr("settings.trayAnimationStyle", "Tray icon animation"))
+	trayAnimRow.SetSubtitle(state.Tr("settings.trayAnimationStyleDescription", "Animate the tray icon while media is playing. The app icon stays static."))
+	trayAnimRow.SetModel(gtk.NewStringList([]string{
+		state.Tr("settings.trayAnimation.buildEcho", "Build & Echo"),
+		state.Tr("settings.trayAnimation.depthShimmer", "Depth Shimmer"),
+		state.Tr("settings.trayAnimation.off", "Off"),
+	}))
+	setA11yLabel(trayAnimRow, state.Tr("settings.trayAnimationStyle", "Tray icon animation"))
+	h.trayAnimRow = trayAnimRow
+	h.trayAnimNotify.watchUint(&trayAnimRow.Object, trayAnimRow.GetSelected, func(sel uint32) {
 		if h.suppressEvents {
 			return
 		}
-		if err := h.app.Prefs.SetDockAnimationEnabled(on); err != nil {
+		style := "build_echo"
+		switch sel {
+		case 1:
+			style = "depth_shimmer"
+		case 2:
+			style = "off"
+		}
+		if err := h.app.Prefs.SetTrayAnimationStyle(style); err != nil {
 			h.mw.ShowToast(state.Tr("settings.saveTrayAnimFailedPrefix", "Failed to save tray icon animation setting: ") + err.Error())
 			return
 		}
-		h.app.SNI.SetAnimationEnabled(on)
+		h.app.SNI.SetAnimationStyle(style)
 	})
-	appearGrp.Add(&dockAnimRow.Widget)
+	appearGrp.Add(&trayAnimRow.Widget)
 
 	closeToTrayRow := adw.NewSwitchRow()
 	closeToTrayRow.SetTitle(state.Tr("settings.closeToTray", "Close window to system tray"))

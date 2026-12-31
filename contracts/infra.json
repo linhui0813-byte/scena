@@ -12,24 +12,44 @@
       "reason": "macOS app sandbox and runtime entitlements plist."
     },
     {
-      "path": "apps/apple/Resources/Scena.icon/Assets/bg-midnight-indigo.png",
+      "path": "apps/apple/Resources/Scena.icon/Assets/bg-plate.svg",
       "kind": "asset_bundle",
-      "reason": "macOS app icon and Dock reel animation raster asset."
+      "reason": "macOS Liquid Glass Ribbon layered app icon background plate SVG."
     },
     {
-      "path": "apps/apple/Resources/Scena.icon/Assets/reel-3spoke-play-white.png",
+      "path": "apps/apple/Resources/Scena.icon/Assets/capsule-c1.svg",
       "kind": "asset_bundle",
-      "reason": "macOS app icon and Dock reel animation raster asset."
+      "reason": "macOS Liquid Glass Ribbon layered app icon capsule 1 SVG."
+    },
+    {
+      "path": "apps/apple/Resources/Scena.icon/Assets/capsule-c2.svg",
+      "kind": "asset_bundle",
+      "reason": "macOS Liquid Glass Ribbon layered app icon capsule 2 SVG."
+    },
+    {
+      "path": "apps/apple/Resources/Scena.icon/Assets/capsule-c3.svg",
+      "kind": "asset_bundle",
+      "reason": "macOS Liquid Glass Ribbon layered app icon capsule 3 SVG."
+    },
+    {
+      "path": "apps/apple/Resources/Scena.icon/Assets/capsule-c4.svg",
+      "kind": "asset_bundle",
+      "reason": "macOS Liquid Glass Ribbon layered app icon capsule 4 SVG."
     },
     {
       "path": "apps/apple/Resources/Scena.icon/icon.json",
       "kind": "asset_bundle",
-      "reason": "macOS app icon and Dock reel animation raster asset."
+      "reason": "macOS Liquid Glass Ribbon layered app icon manifest."
     },
     {
       "path": "apps/apple/Resources/ScenaReelFrames.png",
       "kind": "asset_bundle",
-      "reason": "macOS app icon and Dock reel animation raster asset."
+      "reason": "macOS tray icon Build & Echo 24-frame playback animation sprite strip."
+    },
+    {
+      "path": "apps/apple/Resources/ScenaTrayShimmerFrames.png",
+      "kind": "asset_bundle",
+      "reason": "macOS tray icon Depth Shimmer 24-frame playback animation sprite strip."
     },
     {
       "path": "apps/apple/Sources/CSpinaKernel/include/spina_kernel_shim.h",
@@ -204,7 +224,12 @@
     {
       "path": "apps/linux/assets/ScenaReelFrames.png",
       "kind": "asset_bundle",
-      "reason": "Linux StatusNotifierItem animated tray reel sprite sheet asset."
+      "reason": "Linux StatusNotifierItem tray Build & Echo 24-frame playback animation sprite strip."
+    },
+    {
+      "path": "apps/linux/assets/ScenaTrayShimmerFrames.png",
+      "kind": "asset_bundle",
+      "reason": "Linux StatusNotifierItem tray Depth Shimmer 24-frame playback animation sprite strip."
     },
     {
       "path": "apps/linux/assets/channel-symbols/apple-music.svg",
@@ -460,6 +485,11 @@
       "path": "apps/linux/assets/icons/hicolor/64x64/apps/scena.png",
       "kind": "asset_bundle",
       "reason": "Linux Freedesktop hicolor application and status tray icon asset."
+    },
+    {
+      "path": "apps/linux/assets/icons/hicolor/scalable/apps/scena.svg",
+      "kind": "asset_bundle",
+      "reason": "Linux Freedesktop hicolor scalable Revert Sapphire application icon SVG."
     },
     {
       "path": "apps/linux/assets/icons/hicolor/scalable/status/scena-symbolic.svg",
@@ -739,7 +769,12 @@
     {
       "path": "apps/windows/Assets/Icons/ScenaReelFrames.png",
       "kind": "asset_bundle",
-      "reason": "Windows taskbar and system tray animated reel sprite sheet asset."
+      "reason": "Windows system tray Build & Echo 24-frame playback animation sprite strip."
+    },
+    {
+      "path": "apps/windows/Assets/Icons/ScenaTrayShimmerFrames.png",
+      "kind": "asset_bundle",
+      "reason": "Windows system tray Depth Shimmer 24-frame playback animation sprite strip."
     },
     {
       "path": "apps/windows/Assets/Icons/Square150x150Logo.png",

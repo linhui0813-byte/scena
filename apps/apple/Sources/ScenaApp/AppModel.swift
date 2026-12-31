@@ -93,6 +93,7 @@ public final class AppModel {
     public static let singleClickPauseDefaultsKey = "singleClickPause"
     public static let showMenuBarIconDefaultsKey = "showMenuBarIcon"
     public static let dockAnimationEnabledDefaultsKey = "dockAnimationEnabled"
+    public static let trayAnimationStyleDefaultsKey = "trayAnimationStyle"
     public static let subtitleAppearanceDefaultsKey = "subtitleAppearance"
     public static let autoNextEpisodeDefaultsKey = "autoNextEpisode"
     public static let secondarySubtitleTopAnchoredDefaultsKey = "secondarySubtitleTopAnchored"
@@ -211,6 +212,20 @@ public final class AppModel {
     public var dockAnimationEnabled: Bool = ScenaTokens.Defaults.dockAnimationEnabled {
         didSet {
             userDefaults.set(dockAnimationEnabled, forKey: Self.dockAnimationEnabledDefaultsKey)
+            if !dockAnimationEnabled && trayAnimationStyle != .off {
+                trayAnimationStyle = .off
+            } else if dockAnimationEnabled && trayAnimationStyle == .off {
+                trayAnimationStyle = .buildEcho
+            }
+        }
+    }
+    public var trayAnimationStyle: TrayAnimationStyle = .buildEcho {
+        didSet {
+            userDefaults.set(trayAnimationStyle.rawValue, forKey: Self.trayAnimationStyleDefaultsKey)
+            let enabled = trayAnimationStyle != .off
+            if dockAnimationEnabled != enabled {
+                dockAnimationEnabled = enabled
+            }
         }
     }
     public var subtitleAppearance: SubtitleAppearance = .default {
@@ -686,10 +701,18 @@ public final class AppModel {
         } else {
             self.showMenuBarIcon = ScenaTokens.Defaults.showMenuBarIcon
         }
-        if userDefaults.object(forKey: Self.dockAnimationEnabledDefaultsKey) != nil {
-            self.dockAnimationEnabled = userDefaults.bool(forKey: Self.dockAnimationEnabledDefaultsKey)
+        if let rawStyle = userDefaults.string(forKey: Self.trayAnimationStyleDefaultsKey),
+           let parsedStyle = TrayAnimationStyle(rawValue: rawStyle) {
+            self.trayAnimationStyle = parsedStyle
+            self.dockAnimationEnabled = parsedStyle != .off
+        } else if userDefaults.object(forKey: Self.dockAnimationEnabledDefaultsKey) != nil {
+            let legacyEnabled = userDefaults.bool(forKey: Self.dockAnimationEnabledDefaultsKey)
+            self.trayAnimationStyle = legacyEnabled ? .buildEcho : .off
+            self.dockAnimationEnabled = legacyEnabled
         } else {
-            self.dockAnimationEnabled = ScenaTokens.Defaults.dockAnimationEnabled
+            let defaultEnabled = ScenaTokens.Defaults.dockAnimationEnabled
+            self.trayAnimationStyle = defaultEnabled ? .buildEcho : .off
+            self.dockAnimationEnabled = defaultEnabled
         }
         self.subtitleAppearance = Self.loadSubtitleAppearance(from: userDefaults)
         if userDefaults.object(forKey: Self.secondarySubtitleTopAnchoredDefaultsKey) != nil {

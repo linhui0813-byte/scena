@@ -87,6 +87,7 @@ public sealed class TrayIconService : IDisposable
     private IntPtr _staticTaskbarIcon;
     private bool _isDarkTheme;
     private bool _animationEnabled;
+    private string _animationStyle = "build_echo";
     private bool _isFullscreenSuspended;
     private bool _isSessionLocked;
     private bool _isSystemSuspended;
@@ -94,10 +95,9 @@ public sealed class TrayIconService : IDisposable
     private bool _isBatterySaver;
     private bool _wtsRegistered;
     private bool _isPlaying;
-    private bool _framesLoadAttempted;
+    private string? _loadedSpriteFileName;
     private List<byte[]>? _maskFrames;
     private List<IntPtr> _trayAnimIcons = [];
-    private List<IntPtr> _taskbarAnimIcons = [];
     private DispatcherQueueTimer? _animTimer;
     private int _animFrame;
     private bool _isAnimating;
@@ -109,6 +109,19 @@ public sealed class TrayIconService : IDisposable
     private string? _activeIconPath;
 
     public bool IsRegistered => _added;
+
+    public static string NormalizeAnimationStyle(string? style, bool fallbackEnabled = true) => style?.Trim().ToLowerInvariant() switch
+    {
+        "build_echo" => "build_echo",
+        "depth_shimmer" => "depth_shimmer",
+        "off" => "off",
+        _ => fallbackEnabled ? "build_echo" : "off",
+    };
+
+    private static string ResolveSpriteFileName(string style) =>
+        string.Equals(style, "depth_shimmer", StringComparison.Ordinal)
+            ? "ScenaTrayShimmerFrames.png"
+            : "ScenaReelFrames.png";
 
     public TrayIconService(
         IntPtr ownerHwnd,
@@ -123,13 +136,15 @@ public sealed class TrayIconService : IDisposable
         Func<IReadOnlyList<(string PluginId, string Name)>>? getQuickChannels = null,
         Action<string>? onOpenChannel = null,
         Func<IReadOnlyList<(string Id, string Title)>>? getRecents = null,
-        Action<string>? onOpenRecent = null)
+        Action<string>? onOpenRecent = null,
+        string? animationStyle = null)
     {
         _ownerHwnd = ownerHwnd;
         _coordinator = coordinator;
         _dispatcher = dispatcher;
         _isDarkTheme = isDarkTheme;
-        _animationEnabled = animationEnabled;
+        _animationStyle = NormalizeAnimationStyle(animationStyle, animationEnabled);
+        _animationEnabled = _animationStyle != "off";
         _onShowWindow = onShowWindow;
         _onQuit = onQuit;
         _onSettings = onSettings;
@@ -250,11 +265,37 @@ public sealed class TrayIconService : IDisposable
     public void SetAnimationEnabled(bool enabled)
     {
         if (_disposed) return;
+        string nextStyle = enabled
+            ? (_animationStyle == "off" ? "build_echo" : _animationStyle)
+            : "off";
+        SetAnimationStyle(nextStyle);
+    }
+
+    public void SetAnimationStyle(string style)
+    {
+        if (_disposed) return;
+        string normalized = NormalizeAnimationStyle(style, fallbackEnabled: true);
         _dispatcher.TryEnqueue(() =>
         {
             if (_disposed) return;
-            _animationEnabled = enabled;
+            bool styleChanged = !string.Equals(_animationStyle, normalized, StringComparison.Ordinal);
+            _animationStyle = normalized;
+            _animationEnabled = normalized != "off";
+            if (styleChanged && normalized != "off")
+            {
+                string nextSprite = ResolveSpriteFileName(normalized);
+                if (!string.Equals(_loadedSpriteFileName, nextSprite, StringComparison.Ordinal))
+                {
+                    _loadedSpriteFileName = null;
+                    _maskFrames = null;
+                    DestroyIconList(_trayAnimIcons);
+                }
+            }
             ReconcileAnimation();
+            if (styleChanged && _isAnimating && _trayAnimIcons.Count > 0)
+            {
+                ApplyAnimFrame(_animFrame % _trayAnimIcons.Count);
+            }
         });
     }
 
@@ -340,7 +381,11 @@ public sealed class TrayIconService : IDisposable
         if (!_added || _disposed) return;
         if (CurrentSuspensionState.ShouldAnimate)
         {
-            if (!EnsureAnimIconsLoaded()) return;
+            if (!EnsureAnimIconsLoaded())
+            {
+                StopAnimationAndRestoreStatic();
+                return;
+            }
             if (_animTimer is null)
             {
                 _animTimer = _dispatcher.CreateTimer();
@@ -385,22 +430,16 @@ public sealed class TrayIconService : IDisposable
         {
             SetTrayIconHandle(_hIcon);
         }
-        if (_staticTaskbarIcon != IntPtr.Zero)
-        {
-            SetWindowTaskbarIcons(_staticTaskbarIcon);
-        }
+        // Strictly tray-only: keep taskbar icon pinned on static app.ico.
         _staticIconsApplied = true;
     }
 
     private void ApplyAnimFrame(int index)
     {
+        // Strictly tray-only: animate Shell_NotifyIconW only; never mutate WM_SETICON.
         if (index >= 0 && index < _trayAnimIcons.Count && _trayAnimIcons[index] != IntPtr.Zero)
         {
             SetTrayIconHandle(_trayAnimIcons[index]);
-        }
-        if (index >= 0 && index < _taskbarAnimIcons.Count && _taskbarAnimIcons[index] != IntPtr.Zero)
-        {
-            SetWindowTaskbarIcons(_taskbarAnimIcons[index]);
         }
     }
 
@@ -425,12 +464,15 @@ public sealed class TrayIconService : IDisposable
 
     private bool EnsureAnimIconsLoaded()
     {
-        if (!_framesLoadAttempted)
+        string spriteFileName = ResolveSpriteFileName(_animationStyle);
+        if (!string.Equals(_loadedSpriteFileName, spriteFileName, StringComparison.Ordinal))
         {
-            _framesLoadAttempted = true;
+            _loadedSpriteFileName = spriteFileName;
+            _maskFrames = null;
+            DestroyIconList(_trayAnimIcons);
             try
             {
-                string spritePath = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons", "ScenaReelFrames.png");
+                string spritePath = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons", spriteFileName);
                 if (File.Exists(spritePath))
                 {
                     _maskFrames = ReelFrameDecoder.DecodeMaskFrames(File.ReadAllBytes(spritePath), AnimIconSize);
@@ -451,14 +493,6 @@ public sealed class TrayIconService : IDisposable
             foreach (var mask in _maskFrames)
             {
                 _trayAnimIcons.Add(CreateIconFromBgra(ReelFrameDecoder.RenderTrayBgra(mask, AnimIconSize, _isDarkTheme), AnimIconSize));
-            }
-        }
-        if (_taskbarAnimIcons.Count != ReelFrameDecoder.FrameCount)
-        {
-            DestroyIconList(_taskbarAnimIcons);
-            foreach (var mask in _maskFrames)
-            {
-                _taskbarAnimIcons.Add(CreateIconFromBgra(ReelFrameDecoder.RenderTaskbarBgra(mask, AnimIconSize), AnimIconSize));
             }
         }
         return _trayAnimIcons.Count == ReelFrameDecoder.FrameCount;
@@ -710,7 +744,6 @@ public sealed class TrayIconService : IDisposable
             _prevWndProc = IntPtr.Zero;
         }
         DestroyIconList(_trayAnimIcons);
-        DestroyIconList(_taskbarAnimIcons);
         if (_staticTaskbarIcon != IntPtr.Zero)
         {
             DestroyIcon(_staticTaskbarIcon);

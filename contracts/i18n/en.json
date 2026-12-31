@@ -3807,6 +3807,26 @@
     "value": "Rate limited by TMDb",
     "description": "Status when TMDb returns 429"
   },
+  "settings.trayAnimation.buildEcho": {
+    "value": "Build & Echo",
+    "description": "Tray icon playback animation style option: Build & Echo"
+  },
+  "settings.trayAnimation.depthShimmer": {
+    "value": "Depth Shimmer",
+    "description": "Tray icon playback animation style option: Depth Shimmer"
+  },
+  "settings.trayAnimation.off": {
+    "value": "Off",
+    "description": "Tray icon playback animation style option: Off"
+  },
+  "settings.trayAnimationStyle": {
+    "value": "Tray icon animation",
+    "description": "Setting label for tray icon playback animation style picker"
+  },
+  "settings.trayAnimationStyleDescription": {
+    "value": "Animate the tray icon while media is playing. The app icon stays static.",
+    "description": "Helper description for tray icon playback animation style picker"
+  },
   "settings.tubeWall": {
     "value": "Video Wall",
     "description": "Settings Video Wall tab label"

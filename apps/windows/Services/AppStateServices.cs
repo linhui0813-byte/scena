@@ -150,6 +150,8 @@ public sealed class AppPreferencesStore
         bool ok = WithPreferencesMutex(() => TryReadFromDiskUnlocked(out loaded));
         if (ok)
         {
+            loaded.TrayAnimationStyle = loaded.ResolveTrayAnimationStyle();
+            loaded.DockAnimationEnabled = !string.Equals(loaded.TrayAnimationStyle, "off", StringComparison.OrdinalIgnoreCase);
             Current = loaded;
         }
         if (themeOverride is "dark" or "light" or "system")

@@ -896,7 +896,7 @@ func (a *AppController) startDBusServices() {
 		},
 	}); err == nil {
 		a.SNI = sni
-		sni.SetAnimationEnabled(a.Prefs.DockAnimationEnabled())
+		sni.SetAnimationStyle(a.Prefs.TrayAnimationStyle())
 		if a.Catalog != nil {
 			var quick []dbus.SNIChannelItem
 			for _, ch := range a.Catalog.Channels {

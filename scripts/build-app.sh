@@ -302,6 +302,12 @@ else
     echo "ERROR: Missing required rolling icon sprite strip: $APPLE_DIR/Resources/ScenaReelFrames.png" >&2
     exit 1
 fi
+if [[ -f "$APPLE_DIR/Resources/ScenaTrayShimmerFrames.png" ]]; then
+    cp "$APPLE_DIR/Resources/ScenaTrayShimmerFrames.png" "$STAGE_APP/Contents/Resources/ScenaTrayShimmerFrames.png"
+else
+    echo "ERROR: Missing required tray shimmer sprite strip: $APPLE_DIR/Resources/ScenaTrayShimmerFrames.png" >&2
+    exit 1
+fi
 
 STREAMING_CHANNELS_SRC="$MAIN_DIR/plugins/streaming/channels"
 YTDLP_SRC="$MAIN_DIR/plugins/yt-dlp"

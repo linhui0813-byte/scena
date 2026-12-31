@@ -118,7 +118,7 @@ struct IconPresenceTests {
         #expect(ScenaIconRenderer.sliceFrames(from: first, frameCount: 3).isEmpty)
     }
 
-    @Test("Dock squircle tiles match Midnight Indigo gradient, round corners, stationary Play, and rotating spokes")
+    @Test("Dock squircle tiles render valid transparent-corner Midnight Indigo plates from frame strip")
     @MainActor
     func dockTileRendering() throws {
         let renderer = ScenaIconRenderer(resourcesURL: repoResourcesURL())
@@ -131,8 +131,6 @@ struct IconPresenceTests {
 
         let f0 = rgbaBytes(of: dockCGs[0])
         let f6 = rgbaBytes(of: dockCGs[6])
-        let f12 = rgbaBytes(of: dockCGs[12])
-        let f18 = rgbaBytes(of: dockCGs[18])
         let w = dockCGs[0].width
 
         // Outer canvas corners outside the continuous-corner squircle must be completely transparent.
@@ -152,7 +150,7 @@ struct IconPresenceTests {
         #expect(abs(Int(f0[botIdx + 1]) - 16) <= 6)
         #expect(abs(Int(f0[botIdx + 2]) - 36) <= 6)
 
-        // Compare white channel variance in the center Play triangle vs the rotating spoke ring.
+        // Compare pixel variance across animation phase.
         func whiteDiff(_ a: [UInt8], _ b: [UInt8], xRange: Range<Int>, yRange: Range<Int>) -> Int {
             var count = 0
             for y in yRange {
@@ -163,42 +161,41 @@ struct IconPresenceTests {
             }
             return count
         }
-
-        // Center upright Play triangle stays stationary across all quarter-step frames.
-        #expect(whiteDiff(f0, f6, xRange: 112..<144, yRange: 112..<144) == 0)
-        #expect(whiteDiff(f0, f12, xRange: 112..<144, yRange: 112..<144) == 0)
-        #expect(whiteDiff(f0, f18, xRange: 112..<144, yRange: 112..<144) == 0)
-
-        // Outer spoke ring rotates visibly across frames 0 -> 6 -> 12 -> 18.
-        #expect(whiteDiff(f0, f6, xRange: 72..<184, yRange: 72..<184) > 500)
-        #expect(whiteDiff(f0, f12, xRange: 72..<184, yRange: 72..<184) > 500)
-        #expect(whiteDiff(f0, f18, xRange: 72..<184, yRange: 72..<184) > 500)
+        #expect(whiteDiff(f0, f6, xRange: 32..<224, yRange: 32..<224) > 200)
     }
 
-    @Test("Tray template frames are monochrome, identically sized to idle frame 0, and rotate smoothly")
+    @Test("Tray template frames for Build & Echo and Depth Shimmer are monochrome 1:1 4-bar S masks")
     @MainActor
     func trayTemplateRendering() {
         let renderer = ScenaIconRenderer(resourcesURL: repoResourcesURL())
-        let trayImages = renderer.trayFrames()
-        let trayCGs = renderer.trayCGFrames()
-        #expect(trayImages.count == 24)
-        #expect(trayCGs.count == 24)
-        #expect(trayImages.allSatisfy { $0.isTemplate && $0.size == NSSize(width: 18, height: 18) })
-        #expect(trayCGs.allSatisfy { $0.width == 36 && $0.height == 36 })
-        #expect(renderer.trayIdleImage() === trayImages[0])
+        let buildEchoFrames = renderer.trayFrames(for: .buildEcho)
+        let buildEchoCGs = renderer.trayCGFrames(for: .buildEcho)
+        let shimmerFrames = renderer.trayFrames(for: .depthShimmer)
+        let shimmerCGs = renderer.trayCGFrames(for: .depthShimmer)
+        #expect(renderer.trayFrames(for: .off).isEmpty)
+        #expect(buildEchoFrames.count == 24)
+        #expect(buildEchoCGs.count == 24)
+        #expect(shimmerFrames.count == 24)
+        #expect(shimmerCGs.count == 24)
+        #expect(renderer.trayFrames() == buildEchoFrames)
+        #expect(buildEchoFrames.allSatisfy { $0.isTemplate && $0.size == NSSize(width: 18, height: 18) })
+        #expect(shimmerFrames.allSatisfy { $0.isTemplate && $0.size == NSSize(width: 18, height: 18) })
+        #expect(buildEchoCGs.allSatisfy { $0.width == 36 && $0.height == 36 })
+        #expect(shimmerCGs.allSatisfy { $0.width == 36 && $0.height == 36 })
+        #expect(renderer.trayIdleImage() === buildEchoFrames[0])
 
-        let t0 = rgbaBytes(of: trayCGs[0])
-        let t6 = rgbaBytes(of: trayCGs[6])
-        let t12 = rgbaBytes(of: trayCGs[12])
-        let t18 = rgbaBytes(of: trayCGs[18])
+        let b0 = rgbaBytes(of: buildEchoCGs[0])
+        let s0 = rgbaBytes(of: shimmerCGs[0])
+        // Frame 0 of both styles is identical full B1 Solid Crisp 4-bar S.
+        #expect(b0 == s0)
 
         // Monochrome black mask: every visible pixel carries zero RGB color tint.
-        for i in stride(from: 0, to: t0.count, by: 4) where t0[i + 3] > 0 {
-            #expect(t0[i] == 0 && t0[i + 1] == 0 && t0[i + 2] == 0)
+        for i in stride(from: 0, to: b0.count, by: 4) where b0[i + 3] > 0 {
+            #expect(b0[i] == 0 && b0[i + 1] == 0 && b0[i + 2] == 0)
         }
 
-        // Outer border pixels remain transparent so the enlarged ring never clips.
-        for sample in [t0, t6, t12, t18] {
+        // Outer border pixels remain transparent at 1:1 36x36 Retina draw scale.
+        for sample in [b0, rgbaBytes(of: buildEchoCGs[6]), rgbaBytes(of: shimmerCGs[6])] {
             for i in 0..<36 {
                 #expect(sample[i * 4 + 3] == 0)
                 #expect(sample[(35 * 36 + i) * 4 + 3] == 0)
@@ -207,10 +204,13 @@ struct IconPresenceTests {
             }
         }
 
-        // Spokes visibly advance across the tray frames.
-        #expect(regionAlphaDiff(t0, t6, width: 36, xRange: 0..<36, yRange: 0..<36) > 40)
-        #expect(regionAlphaDiff(t0, t12, width: 36, xRange: 0..<36, yRange: 0..<36) > 40)
-        #expect(regionAlphaDiff(t0, t18, width: 36, xRange: 0..<36, yRange: 0..<36) > 40)
+        // Both styles visibly animate with multiple distinct alpha states across the 24-frame cycle.
+        let buildEchoUnique = Set(buildEchoCGs.map { rgbaBytes(of: $0) })
+        let shimmerUnique = Set(shimmerCGs.map { rgbaBytes(of: $0) })
+        #expect(buildEchoUnique.count >= 8)
+        #expect(shimmerUnique.count >= 8)
+        #expect(regionAlphaDiff(b0, rgbaBytes(of: buildEchoCGs[6]), width: 36, xRange: 0..<36, yRange: 0..<36) > 20)
+        #expect(regionAlphaDiff(s0, rgbaBytes(of: shimmerCGs[6]), width: 36, xRange: 0..<36, yRange: 0..<36) > 20)
     }
 
     @Test("Diagnostics report healthy bundle state and missing resources fail gracefully")
@@ -451,7 +451,7 @@ struct IconPresenceTests {
         #expect(ScenaIconPresenceController.preferredMainWindow(in: [preview, main]) === main)
     }
 
-    @Test("Playing animates both Dock and Tray template frames, stays unsuspended when hidden, and settles to frame 0 on stop")
+    @Test("Playing animates strictly tray-only, switches styles live, stops on .off, and keeps Dock icon nil")
     @MainActor
     func trayImageStaticAcrossDockAnimationTicks() async throws {
         let resourcesURL = repoResourcesURL()
@@ -484,7 +484,7 @@ struct IconPresenceTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let app = AppModel(arguments: ["scena"], appSupportDir: tmp, userDefaults: defaults)
-        app.dockAnimationEnabled = true
+        app.trayAnimationStyle = .buildEcho
         let desc = WebChannelCatalog.netflix
         let _ = app.webChannelPool.webView(for: desc, pluginDirectoryURL: nil)
         defer { app.webChannelPool.releaseAllSessions() }
@@ -521,17 +521,11 @@ struct IconPresenceTests {
             controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
         }
 
-        var seenDockIDs: Set<ObjectIdentifier> = []
-        var seenTrayIDs: Set<ObjectIdentifier> = []
-        if let initialDock = controller.currentDockImage {
-            seenDockIDs.insert(ObjectIdentifier(initialDock))
-        }
-        seenTrayIDs.insert(ObjectIdentifier(controller.trayIconState.trayImage))
+        var seenTrayIDs: Set<ObjectIdentifier> = [ObjectIdentifier(controller.trayIconState.trayImage)]
         var duplicateReconciled = false
         for _ in 0..<80 {
-            if let dock = controller.currentDockImage {
-                seenDockIDs.insert(ObjectIdentifier(dock))
-            }
+            // Strictly tray-only: Dock icon override MUST remain nil on every tick.
+            #expect(controller.currentDockImage == nil)
             let tray = controller.trayIconState.trayImage
             #expect(tray.isTemplate)
             #expect(tray.size == NSSize(width: 18, height: 18))
@@ -546,24 +540,38 @@ struct IconPresenceTests {
                 #expect(controller.trayIconState.trayImage === beforeDup)
                 duplicateReconciled = true
             }
-            if seenDockIDs.count >= 4 && seenTrayIDs.count >= 4 && duplicateReconciled {
+            if seenTrayIDs.count >= 4 && duplicateReconciled {
                 break
             }
             try? await Task.sleep(for: .milliseconds(25))
         }
 
-        #expect(seenDockIDs.count >= 4)
         #expect(seenTrayIDs.count >= 4)
         #expect(duplicateReconciled)
         #expect(trayImageDidMutate.withLock { $0 })
+        #expect(controller.currentDockImage == nil)
 
-        // Verify another didHideNotification + queued task execution still keeps animation advancing.
-        let frameBeforeHide = controller.currentFrameIndex
-        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
-        try? await Task.sleep(for: .milliseconds(220))
+        // Live switch to Depth Shimmer swaps active style without overriding the Dock icon.
+        app.trayAnimationStyle = .depthShimmer
+        try? await Task.sleep(for: .milliseconds(120))
+        #expect(controller.activeTrayStyle == .depthShimmer)
+        #expect(controller.currentDockImage == nil)
         if !systemSuppressed {
             #expect(controller.isAnimating)
-            #expect(controller.currentFrameIndex != frameBeforeHide)
+        }
+
+        // Switching to .off stops animation immediately and restores static B1 Solid Crisp frame 0.
+        app.trayAnimationStyle = .off
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(!controller.isAnimating)
+        #expect(controller.currentDockImage == nil)
+        #expect(controller.trayIconState.trayImage === idleTray)
+
+        // Restore .buildEcho and pause playback cleanly.
+        app.trayAnimationStyle = .buildEcho
+        try? await Task.sleep(for: .milliseconds(80))
+        if !systemSuppressed {
+            #expect(controller.isAnimating)
         }
 
         // Pause playback and transition back to idle restores static reel frame 0 and clears Dock override.
@@ -592,7 +600,7 @@ struct IconPresenceTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let app = AppModel(arguments: ["scena"], appSupportDir: tmp, userDefaults: defaults)
-        app.dockAnimationEnabled = true
+        app.trayAnimationStyle = .buildEcho
         let desc = WebChannelCatalog.netflix
         let _ = app.webChannelPool.webView(for: desc, pluginDirectoryURL: nil)
         defer { app.webChannelPool.releaseAllSessions() }
@@ -657,7 +665,7 @@ struct IconPresenceTests {
         #expect(controller.currentPolicy.motionSuppressed == systemSuppressed)
     }
 
-    @Test("B-06: Hiding menu bar icon skips tray frame rendering and trayIconState writes while Dock keeps animating")
+    @Test("B-06: Hiding menu bar icon skips tray frame rendering and keeps Dock icon static nil")
     @MainActor
     func zeroTrayUpdatesWhenMenuBarIconHidden() async throws {
         let tmp = FileManager.default.temporaryDirectory
@@ -670,7 +678,7 @@ struct IconPresenceTests {
 
         let app = AppModel(arguments: ["scena"], appSupportDir: tmp, userDefaults: defaults)
         app.showMenuBarIcon = false
-        app.dockAnimationEnabled = true
+        app.trayAnimationStyle = .buildEcho
         let desc = WebChannelCatalog.netflix
         let _ = app.webChannelPool.webView(for: desc, pluginDirectoryURL: nil)
         defer { app.webChannelPool.releaseAllSessions() }
@@ -703,22 +711,9 @@ struct IconPresenceTests {
         let _ = NSApplication.shared
         controller.start(appModel: app)
         controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
+        try await Task.sleep(for: .milliseconds(120))
 
-        var seenDockIDs: Set<ObjectIdentifier> = []
-        if let initialDock = controller.currentDockImage {
-            seenDockIDs.insert(ObjectIdentifier(initialDock))
-        }
-        for _ in 0..<40 {
-            if let dock = controller.currentDockImage {
-                seenDockIDs.insert(ObjectIdentifier(dock))
-            }
-            if seenDockIDs.count >= 4 {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(25))
-        }
-
-        #expect(seenDockIDs.count >= 4)
+        #expect(controller.currentDockImage == nil)
         #expect(!controller.hasLoadedTrayFrames)
         #expect(controller.currentTrayImage == nil)
         #expect(!trayImageDidMutate.withLock { $0 })
@@ -729,11 +724,12 @@ struct IconPresenceTests {
         controller.reconcile(isPlaying: true, reduceMotion: false, lowPowerMode: false)
         #expect(controller.hasLoadedTrayFrames)
         #expect(controller.currentTrayImage != nil)
+        #expect(controller.currentDockImage == nil)
         #expect(controller.trayIconState.isPlaying)
         #expect(controller.trayIconState.statusText == ScenaLocalized.statusPlaying)
 
-        // Static/idle ticks with Dock animation disabled produce zero redundant trayImage writes.
-        app.dockAnimationEnabled = false
+        // Static/idle ticks with tray animation disabled produce zero redundant trayImage writes.
+        app.trayAnimationStyle = .off
         controller.reconcile(isPlaying: false, reduceMotion: true, lowPowerMode: false)
         let staticWriteFlag = OSAllocatedUnfairLock(initialState: false)
         withObservationTracking {
@@ -744,5 +740,6 @@ struct IconPresenceTests {
         controller.reconcile(isPlaying: false, reduceMotion: true, lowPowerMode: false)
         controller.reconcile(isPlaying: true, reduceMotion: true, lowPowerMode: false)
         #expect(!staticWriteFlag.withLock { $0 })
+        #expect(controller.currentDockImage == nil)
     }
 }

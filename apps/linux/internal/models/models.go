@@ -92,6 +92,7 @@ type Preferences struct {
 	WallCollections                 []WallCollection    `json:"wallCollections,omitempty"`
 	PreferDarkThemeOnWebsites       *bool               `json:"preferDarkThemeOnWebsites,omitempty"`
 	DockAnimationEnabled            *bool               `json:"dockAnimationEnabled,omitempty"`
+	TrayAnimationStyle              string              `json:"trayAnimationStyle,omitempty"`
 	CloseToTray                     bool                `json:"closeToTray,omitempty"`
 	WindowWidth                     int                 `json:"windowWidth,omitempty"`
 	WindowHeight                    int                 `json:"windowHeight,omitempty"`
