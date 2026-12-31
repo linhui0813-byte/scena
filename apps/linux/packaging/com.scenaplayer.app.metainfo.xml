@@ -43,6 +43,17 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.2.0" date="2026-12-31">
+      <description>
+        <p>Liquid Glass Ribbon icons, full 3-platform parity, and live UI language switcher:</p>
+        <ul>
+          <li>Added live in-app UI language switcher (System Default, English, Simplified Chinese)</li>
+          <li>Integrated Liquid Glass Ribbon icon suite and tightened 4-bar S tray icon with playback animation picker</li>
+          <li>Closed 3-platform feature and Rust core dispatch-op parity (42/42 ops across macOS, Windows, and Linux)</li>
+          <li>Committed 3-OS verified ABI index with static-CRT Windows core DLL</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.5" date="2026-12-31">
       <description>
         <p>Linux GNOME parity release:</p>
