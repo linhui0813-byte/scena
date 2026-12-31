@@ -94,6 +94,7 @@ public struct TrayPopoverView: View {
     }
 
     public var body: some View {
+        let _ = app.languageRevision
         Group {
             if isPopoverVisible {
                 popoverContent

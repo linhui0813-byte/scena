@@ -14581,6 +14581,114 @@
         }
       }
     },
+    "settings.language": {
+      "comment": "Interface language picker label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语言"
+          }
+        }
+      }
+    },
+    "settings.languageChineseSimplified": {
+      "comment": "Simplified Chinese language option (native autonym)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简体中文"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简体中文"
+          }
+        }
+      }
+    },
+    "settings.languageDesc": {
+      "comment": "Interface language picker description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the interface language. Changes apply immediately."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择界面显示语言，更改会立即生效。"
+          }
+        }
+      }
+    },
+    "settings.languageEnglish": {
+      "comment": "English language option (native autonym)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        }
+      }
+    },
+    "settings.languageRestartHint": {
+      "comment": "Caption noting that some OS-managed menus update after relaunch",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some system menus update after relaunching Scena."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分系统菜单将在重启 Scena 后更新。"
+          }
+        }
+      }
+    },
+    "settings.languageSystem": {
+      "comment": "Follow the operating system interface language",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随系统"
+          }
+        }
+      }
+    },
     "settings.legacyProfilesNotice": {
       "comment": "One-time non-blocking notice informing users of shared SSO profile consolidation",
       "extractionState": "manual",
@@ -16017,6 +16125,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存 %@ 失败。"
+          }
+        }
+      }
+    },
+    "settings.saveLanguageFailedPrefix": {
+      "comment": "Toast prefix when saving interface language fails",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to save language: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存语言设置失败："
           }
         }
       }

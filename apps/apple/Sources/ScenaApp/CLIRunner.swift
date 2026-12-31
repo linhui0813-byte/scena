@@ -672,6 +672,7 @@ public enum CLIRunner {
           --open-settings <tab>     Open Settings ("general", "playback", "channels", "plugins", "videowall", or plugin tab)
           --settings-tab <tab>      Alias for --open-settings (order-independent)
           --appearance <mode>       Override appearance (dark, system, light)
+          --language <code|system>  Override interface language (system, en, zh-Hans)
           --tubewall                Open directly into the TubeWall stage
           --tubewall-layout <mode>  Set TubeWall layout (grid, stageRail, dualHero, spotlight)
           --tubewall-director <m>   Set Director mode (off, smartHeat, randomCruise)

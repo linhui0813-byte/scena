@@ -9,13 +9,45 @@ import (
 )
 
 var (
-	i18nMu   sync.RWMutex
-	i18nLoad bool
-	i18nMap  map[string]string
+	i18nMu       sync.RWMutex
+	i18nLoad     bool
+	i18nMap      map[string]string
+	i18nOverride string
 )
 
+// NormalizeUILanguage maps persisted or CLI language identifiers to "en", "zh-Hans", or "" (system default).
+func NormalizeUILanguage(lang string) string {
+	norm := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(lang), "_", "-"))
+	switch {
+	case norm == "en", strings.HasPrefix(norm, "en-"):
+		return "en"
+	case norm == "zh", norm == "zh-hans", norm == "zh-cn",
+		strings.HasPrefix(norm, "zh-hans-"), strings.HasPrefix(norm, "zh-cn-"):
+		return "zh-Hans"
+	default:
+		return ""
+	}
+}
+
+// SetLanguageOverride overrides the active interface language and clears the catalog cache.
+func SetLanguageOverride(lang string) {
+	norm := NormalizeUILanguage(lang)
+	i18nMu.Lock()
+	i18nOverride = norm
+	i18nLoad = false
+	i18nMap = nil
+	i18nMu.Unlock()
+}
+
+// LanguageOverride returns the active interface language override ("en", "zh-Hans", or "" for system).
+func LanguageOverride() string {
+	i18nMu.RLock()
+	defer i18nMu.RUnlock()
+	return i18nOverride
+}
+
 // Tr returns the localized string from embedded Spina-generated gettext catalogs honoring
-// LANGUAGE -> LC_ALL -> LC_MESSAGES -> LANG, otherwise returns fallback verbatim.
+// an explicit override or LANGUAGE -> LC_ALL -> LC_MESSAGES -> LANG, otherwise returns fallback verbatim.
 func Tr(key, fallback string) string {
 	i18nMu.RLock()
 	loaded := i18nLoad
@@ -24,7 +56,11 @@ func Tr(key, fallback string) string {
 	if !loaded {
 		i18nMu.Lock()
 		if !i18nLoad {
-			i18nMap = loadEmbeddedCatalog(ResolveLocalePreference())
+			locale := i18nOverride
+			if locale == "" {
+				locale = ResolveLocalePreference()
+			}
+			i18nMap = loadEmbeddedCatalog(locale)
 			i18nLoad = true
 		}
 		m = i18nMap

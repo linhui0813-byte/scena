@@ -33,6 +33,7 @@ public struct MainShellView: View {
     }
 
     public var body: some View {
+        let _ = app.languageRevision
         let chrome = app.theaterChromeOutput
 
         let base = Group {

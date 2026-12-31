@@ -48,6 +48,7 @@ public struct SettingsView: View {
     }
 
     public var body: some View {
+        let _ = app.languageRevision
         TabView(selection: $app.selectedSettingsTab) {
             generalTab
                 .tabItem {
@@ -116,6 +117,20 @@ public struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                Picker(
+                    ScenaLocalized.settingsLanguage,
+                    selection: Binding(
+                        get: { app.uiLanguage },
+                        set: { app.uiLanguage = $0 }
+                    )
+                ) {
+                    ForEach(UILanguageOption.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                }
+                Text(ScenaLocalized.settingsLanguageRestartHint)
+                    .font(.system(size: ScenaTokens.FontSize.caption))
+                    .foregroundStyle(.secondary)
             }
             Section(ScenaLocalized.settingsApplication) {
                 LabeledContent(ScenaLocalized.settingsName, value: ScenaLocalized.appName)

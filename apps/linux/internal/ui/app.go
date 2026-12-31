@@ -159,6 +159,7 @@ type AppController struct {
 func NewAppController(opts LaunchOptions) *AppController {
 	cfgDir, dataDir := state.XDGDirs()
 	prefs := state.NewPreferencesStore(cfgDir, dataDir)
+	state.SetLanguageOverride(prefs.Snapshot().UILanguage)
 	if opts.Theme == "light" || opts.Theme == "dark" || opts.Theme == "system" {
 		_ = prefs.Update(func(p *models.Preferences) { p.Theme = opts.Theme })
 	}
@@ -284,6 +285,30 @@ func (a *AppController) ApplyTheme(mode string) {
 	}
 	if a.Window != nil && a.Window.WebChannel != nil {
 		a.Window.WebChannel.SyncColorScheme(a.Prefs.PreferDarkThemeOnWebsites() && a.IsDarkMode())
+	}
+}
+
+// ApplyLanguage switches the active UI language immediately across tray, window, and open dialogs.
+func (a *AppController) ApplyLanguage(lang string) {
+	state.SetLanguageOverride(lang)
+	if a.SNI != nil {
+		a.SNI.RefreshMenu()
+	}
+	if a.Window == nil {
+		return
+	}
+	a.Window.RefreshLanguage()
+	if a.Window.prefsDlg != nil && a.Window.prefsDlg.IsOpen() {
+		a.dispatchUI(func() {
+			if a.Window == nil || a.Window.prefsDlg == nil || !a.Window.prefsDlg.IsOpen() {
+				return
+			}
+			a.Window.prefsDlg.Dialog.ForceClose()
+			a.Window.prefsDlg = nil
+			a.Window.OpenPreferences()
+			a.Window.prefsDlg.ShowPage("general")
+			a.Window.ShowToast(state.Tr("settings.languageRestartHint", "Some system menus update after relaunching Scena."))
+		})
 	}
 }
 

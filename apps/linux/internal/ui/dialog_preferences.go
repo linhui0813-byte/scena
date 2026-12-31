@@ -53,6 +53,7 @@ type PreferencesDialogHolder struct {
 	pagesByName    map[string]*adw.PreferencesPage
 
 	themeRow            *adw.ComboRow
+	langRow             *adw.ComboRow
 	trayAnimRow         *adw.ComboRow
 	closeToTrayRow      *adw.SwitchRow
 	autoCheckUpdatesRow *adw.SwitchRow
@@ -142,6 +143,7 @@ type PreferencesDialogHolder struct {
 	addChanSecChk  *gtk.CheckButton
 
 	themeNotify         notifySlot
+	langNotify          notifySlot
 	trayAnimNotify      notifySlot
 	closeToTrayNotify   notifySlot
 	autoCheckNotify     notifySlot
@@ -293,6 +295,38 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 		h.app.ApplyTheme(mode)
 	})
 	appearGrp.Add(&themeRow.Widget)
+
+	langRow := adw.NewComboRow()
+	langRow.SetTitle(state.Tr("settings.language", "Language"))
+	langRow.SetSubtitle(state.Tr("settings.languageDesc", "Choose the interface language. Changes apply immediately."))
+	langRow.SetModel(gtk.NewStringList([]string{
+		state.Tr("settings.languageSystem", "System Default"),
+		state.Tr("settings.languageEnglish", "English"),
+		state.Tr("settings.languageChineseSimplified", "简体中文"),
+	}))
+	setA11yLabel(langRow, state.Tr("settings.language", "Language"))
+	h.langRow = langRow
+	h.langNotify.watchUint(&langRow.Object, langRow.GetSelected, func(sel uint32) {
+		if h.suppressEvents {
+			return
+		}
+		lang := ""
+		switch sel {
+		case 1:
+			lang = "en"
+		case 2:
+			lang = "zh-Hans"
+		}
+		if state.NormalizeUILanguage(h.app.Prefs.Snapshot().UILanguage) == lang {
+			return
+		}
+		if err := h.app.Prefs.Update(func(p *models.Preferences) { p.UILanguage = lang }); err != nil {
+			h.mw.ShowToast(state.Tr("settings.saveLanguageFailedPrefix", "Failed to save language: ") + err.Error())
+			return
+		}
+		h.app.ApplyLanguage(lang)
+	})
+	appearGrp.Add(&langRow.Widget)
 
 	trayAnimRow := adw.NewComboRow()
 	trayAnimRow.SetTitle(state.Tr("settings.trayAnimationStyle", "Tray icon animation"))

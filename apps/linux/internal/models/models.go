@@ -36,6 +36,7 @@ func (c ChannelInfo) Name() string     { return c.Descriptor.Name }
 // Preferences persists user settings atomically under XDG_CONFIG_HOME/scena/preferences.json.
 type Preferences struct {
 	Theme                           string              `json:"theme"`
+	UILanguage                      string              `json:"ui_language,omitempty"`
 	Volume                          float64             `json:"volume"`
 	PlaybackSpeed                   float64             `json:"playbackSpeed"`
 	AutoNextEpisode                 bool                `json:"autoNextEpisode"`

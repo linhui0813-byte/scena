@@ -54,6 +54,28 @@
                         </RadioButtons>
                     </ctk:SettingsCard>
 
+                    <ctk:SettingsCard x:Name="LanguageCard" Header="" Description="">
+                        <ctk:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE775;" />
+                        </ctk:SettingsCard.HeaderIcon>
+                        <StackPanel Orientation="Vertical" Spacing="{StaticResource ScenaDimTwo}" HorizontalAlignment="Right">
+                            <ComboBox x:Name="UiLanguageCombo"
+                                      MinWidth="{StaticResource ScenaDimRegionMinWidth}"
+                                      SelectionChanged="UiLanguageCombo_SelectionChanged"
+                                      AutomationProperties.AutomationId="SettingsUiLanguageCombo"
+                                      AutomationProperties.Name="Interface language">
+                                <ComboBoxItem x:Name="LangSystemItem" Content="" Tag="system" />
+                                <ComboBoxItem x:Name="LangEnglishItem" Content="English" Tag="en" />
+                                <ComboBoxItem x:Name="LangZhHansItem" Content="简体中文" Tag="zh-Hans" />
+                            </ComboBox>
+                            <TextBlock x:Name="LanguageRestartHintText"
+                                       Text=""
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ctk:SettingsCard>
+
                     <ctk:SettingsCard x:Name="CloseToTrayCard" Header="" Description="">
                         <ctk:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE737;" />

@@ -28,6 +28,11 @@ type MainWindow struct {
 	imdbPillLbl   *gtk.Label
 	doubanPillBtn *gtk.Button
 	doubanPillLbl *gtk.Label
+	menuBtn       *gtk.MenuButton
+	sidebarToggle *gtk.Button
+	openFileBtn   *gtk.Button
+	prefsBtn      *gtk.Button
+	sidebarPage   *adw.NavigationPage
 	activeRatings *state.TitleRatingsResult
 	onIMDbPill    func(gtk.Button)
 	onDoubanPill  func(gtk.Button)
@@ -154,6 +159,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	setA11yLabel(menuBtn, state.Tr("a11y.mainMenu", "Main menu"))
 	menuBtn.SetMenuModel(&menu.MenuModel)
 	menuBtn.SetPrimary(true)
+	mw.menuBtn = menuBtn
 	sidebarHeader.PackEnd(&menuBtn.Widget)
 	sidebarTV.AddTopBar(&sidebarHeader.Widget)
 
@@ -171,6 +177,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	mw.RebuildSidebar()
 	sidebarTV.SetContent(&mw.Sidebar.Root.Widget)
 	sidebarPage := adw.NewNavigationPage(&sidebarTV.Widget, state.Tr("app.name", "Scena"))
+	mw.sidebarPage = sidebarPage
 	split.SetSidebar(sidebarPage)
 
 	// Content pane.
@@ -182,6 +189,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	sidebarToggle := gtk.NewButtonFromIconName("sidebar-show-symbolic")
 	sidebarToggle.SetTooltipText(state.Tr("a11y.toggleSidebar", "Toggle navigation sidebar"))
 	setA11yLabel(sidebarToggle, state.Tr("a11y.toggleSidebar", "Toggle navigation sidebar"))
+	mw.sidebarToggle = sidebarToggle
 	mw.onSidebarToggle = func(_ gtk.Button) {
 		nextCollapsed, nextShow := NextSidebarState(mw.narrowMode, mw.SplitView.GetCollapsed(), mw.SplitView.GetShowContent())
 		if !mw.narrowMode {
@@ -213,6 +221,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	openFileBtn := gtk.NewButtonFromIconName("document-open-symbolic")
 	openFileBtn.SetTooltipText(state.Tr("action.openFile", "Open local media file"))
 	setA11yLabel(openFileBtn, state.Tr("action.openFile", "Open local media file"))
+	mw.openFileBtn = openFileBtn
 	mw.onOpenFile = func(_ gtk.Button) {
 		mw.PromptOpenMediaFile()
 	}
@@ -222,6 +231,7 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 	prefsBtn := gtk.NewButtonFromIconName("emblem-system-symbolic")
 	prefsBtn.SetTooltipText(state.Tr("nav.settings", "Preferences") + " (Ctrl+,)")
 	setA11yLabel(prefsBtn, state.Tr("nav.settings", "Preferences"))
+	mw.prefsBtn = prefsBtn
 	mw.onOpenPrefs = func(_ gtk.Button) {
 		mw.OpenPreferences()
 	}
@@ -517,6 +527,58 @@ func (mw *MainWindow) OpenPreferences() {
 	mw.prefsDlg.Refresh()
 	mw.prefsDlg.isOpen = true
 	mw.prefsDlg.Dialog.Present(&mw.Win.Widget)
+}
+
+// RefreshLanguage updates localized main-window chrome, sidebar, and header labels immediately.
+func (mw *MainWindow) RefreshLanguage() {
+	if mw.menuBtn != nil {
+		menu := gio.NewMenu()
+		menu.Append(state.Tr("action.openFile", "Open Media File…"), "win.open-file")
+		menu.Append(state.Tr("action.openURL", "Open Stream URL…"), "win.open-url")
+		menu.Append(state.Tr("action.closeMedia", "Close Media"), "win.close-media")
+		menu.Append(state.Tr("nav.revealSecretPlugins", "Toggle Secret Channels"), "app.toggle-secret")
+		menu.Append(state.Tr("updates.checkForUpdates", "Check for Updates…"), "app.check-updates")
+		menu.Append(state.Tr("nav.settings", "Preferences"), "app.preferences")
+		menu.Append(state.Tr("tray.quit", "Quit Scena"), "app.quit")
+		mw.menuBtn.SetMenuModel(&menu.MenuModel)
+		mw.menuBtn.SetTooltipText(state.Tr("a11y.mainMenu", "Main menu"))
+		setA11yLabel(mw.menuBtn, state.Tr("a11y.mainMenu", "Main menu"))
+	}
+	if mw.sidebarToggle != nil {
+		mw.sidebarToggle.SetTooltipText(state.Tr("a11y.toggleSidebar", "Toggle navigation sidebar"))
+		setA11yLabel(mw.sidebarToggle, state.Tr("a11y.toggleSidebar", "Toggle navigation sidebar"))
+	}
+	if mw.openFileBtn != nil {
+		mw.openFileBtn.SetTooltipText(state.Tr("action.openFile", "Open local media file"))
+		setA11yLabel(mw.openFileBtn, state.Tr("action.openFile", "Open local media file"))
+	}
+	if mw.prefsBtn != nil {
+		mw.prefsBtn.SetTooltipText(state.Tr("nav.settings", "Preferences") + " (Ctrl+,)")
+		setA11yLabel(mw.prefsBtn, state.Tr("nav.settings", "Preferences"))
+	}
+	if mw.sidebarPage != nil {
+		mw.sidebarPage.SetTitle(state.Tr("app.name", "Scena"))
+	}
+	if mw.MigBanner != nil {
+		mw.MigBanner.SetTitle(state.Tr("settings.unifiedSharedProfile", "Unified Shared Profile"))
+		mw.MigBanner.SetButtonLabel(state.Tr("action.dismiss", "Dismiss"))
+	}
+	if mw.ContentTitle != nil {
+		switch mw.activeRoute.Kind {
+		case "recently-enjoyed":
+			mw.ContentTitle.SetTitle(state.Tr("nav.recentlyWatched", "Recently Enjoyed"))
+		case "cinema":
+			mw.ContentTitle.SetTitle(state.Tr("nav.nowPlaying", "Cinema Player"))
+		case "library":
+			mw.ContentTitle.SetTitle(state.Tr("nav.localMedia", "Local Media"))
+		case "podcasts":
+			mw.ContentTitle.SetTitle(state.Tr("nav.podcasts", "Podcasts"))
+		case "videowall":
+			mw.ContentTitle.SetTitle(state.Tr("nav.tubeWall", "Video Wall"))
+		}
+	}
+	mw.RebuildSidebar()
+	mw.RefreshHeaderRatingsVisibility()
 }
 
 func (mw *MainWindow) handleSidebarContextAction(action string, it sidebarItem) {

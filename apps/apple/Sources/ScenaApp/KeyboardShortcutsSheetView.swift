@@ -16,9 +16,12 @@ private struct ShortcutGroup: Identifiable {
 
 /// Pure-SwiftUI keyboard shortcut reference grouped by Playback, Subtitles, Navigation, Video Wall, and Audio/DSP.
 public struct KeyboardShortcutsSheetView: View {
+    let languageRevision: Int
     @Environment(\.dismiss) private var dismiss
 
-    public init() {}
+    public init(languageRevision: Int = 0) {
+        self.languageRevision = languageRevision
+    }
 
     private var groups: [ShortcutGroup] {
         [
@@ -95,6 +98,7 @@ public struct KeyboardShortcutsSheetView: View {
     }
 
     public var body: some View {
+        let _ = languageRevision
         VStack(spacing: ScenaTokens.Space.none) {
             HStack {
                 Label(ScenaLocalized.shortcutsTitle, systemImage: "keyboard")

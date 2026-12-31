@@ -378,6 +378,29 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    public void ApplyLanguage()
+    {
+        AppTitleBar.Title = LocalizedStrings.Get("app_name", "Scena");
+        StartupInfoBar.Title = LocalizedStrings.Get("settings_tab_diagnostics", "Diagnostics");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+            DoubanPillButton,
+            LocalizedStrings.Get("inspector_ratingDouban", "Douban"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+            ImdbPillButton,
+            LocalizedStrings.Get("inspector_ratingIMDb", "IMDb"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+            NavView,
+            LocalizedStrings.Get("nav_toggleSidebar", "Main Navigation"));
+        string openFileLabel = LocalizedStrings.Get("toolbar_openFile", "Open File…");
+        ToolTipService.SetToolTip(TitleBarOpenFileButton, openFileLabel);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TitleBarOpenFileButton, openFileLabel);
+        PopulateNavigationItems();
+        if (ContentFrame.Content is SettingsPage settingsPage)
+        {
+            UpdateSettingsSubtitle(settingsPage.ViewModel.SelectedTabIndex);
+        }
+    }
+
     public void ApplyTheme(string theme)
     {
         string normalized = theme?.Trim().ToLowerInvariant() switch

@@ -3239,6 +3239,30 @@
     "value": "迷你播放器始终置顶",
     "description": "Mini-player floating level toggle"
   },
+  "settings.language": {
+    "value": "语言",
+    "description": "Interface language picker label"
+  },
+  "settings.languageChineseSimplified": {
+    "value": "简体中文",
+    "description": "Simplified Chinese language option (native autonym)"
+  },
+  "settings.languageDesc": {
+    "value": "选择界面显示语言，更改会立即生效。",
+    "description": "Interface language picker description"
+  },
+  "settings.languageEnglish": {
+    "value": "English",
+    "description": "English language option (native autonym)"
+  },
+  "settings.languageRestartHint": {
+    "value": "部分系统菜单将在重启 Scena 后更新。",
+    "description": "Caption noting that some OS-managed menus update after relaunch"
+  },
+  "settings.languageSystem": {
+    "value": "跟随系统",
+    "description": "Follow the operating system interface language"
+  },
   "settings.legacyProfilesNotice": {
     "value": "检测到旧版分频道配置文件。默认频道现已共享同一个单点登录配置文件，可能需要重新登录一次。",
     "description": "One-time non-blocking notice informing users of shared SSO profile consolidation"
@@ -3558,6 +3582,10 @@
   "settings.saveFailedFormat": {
     "value": "保存 %@ 失败。",
     "description": "Generic save failure message"
+  },
+  "settings.saveLanguageFailedPrefix": {
+    "value": "保存语言设置失败：",
+    "description": "Toast prefix when saving interface language fails"
   },
   "settings.saveLibraryFolderFailedPrefix": {
     "value": "保存媒体库文件夹失败：",

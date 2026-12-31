@@ -28,6 +28,7 @@ public struct MiniPlayerView: View {
     }
 
     public var body: some View {
+        let _ = app.languageRevision
         let session = app.session
         let showControls = isHovering || session.currentURL == nil
         let subtitleLift: CGFloat = showControls && session.currentURL != nil && controlBarHeight > 0

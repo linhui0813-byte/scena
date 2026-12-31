@@ -94,6 +94,7 @@ public final class AppModel {
     public static let continueWatchingSidebarID = recentlyWatchedSidebarID
     public static let nowPlayingSidebarID = "core.cinema"
     public static let appearanceDefaultsKey = "appearanceMode"
+    public static let uiLanguageDefaultsKey = "scena.uiLanguage"
     public static let autoPauseAudioFocusDefaultsKey = "autoPauseAudioFocus"
     public static let autoPauseOnOutputDisconnectDefaultsKey = "autoPauseOnOutputDisconnect"
     public static let singleClickPauseDefaultsKey = "singleClickPause"
@@ -196,6 +197,19 @@ public final class AppModel {
             applyAppAppearance()
         }
     }
+    public var uiLanguage: UILanguageOption = .system {
+        didSet {
+            userDefaults.set(uiLanguage.rawValue, forKey: Self.uiLanguageDefaultsKey)
+            if uiLanguage == .system {
+                userDefaults.removeObject(forKey: "AppleLanguages")
+            } else {
+                userDefaults.set([uiLanguage.rawValue], forKey: "AppleLanguages")
+            }
+            ScenaLocalized.setLanguageOverride(uiLanguage)
+            languageRevision &+= 1
+        }
+    }
+    public var languageRevision: Int = 0
     public var autoPauseAudioFocus: Bool = ScenaTokens.Defaults.autoPauseAudioFocus {
         didSet {
             userDefaults.set(autoPauseAudioFocus, forKey: Self.autoPauseAudioFocusDefaultsKey)
@@ -691,6 +705,9 @@ public final class AppModel {
         userDefaults: UserDefaults = .standard
     ) {
         self.userDefaults = userDefaults
+        let savedLanguage = UILanguageOption.parse(userDefaults.string(forKey: Self.uiLanguageDefaultsKey))
+        self.uiLanguage = savedLanguage
+        ScenaLocalized.setLanguageOverride(savedLanguage)
         let savedAppearance = userDefaults.string(forKey: Self.appearanceDefaultsKey)
         self.appearanceMode = ScenaAppearanceMode.parse(savedAppearance ?? ScenaTokens.Defaults.appearanceMode)
         if userDefaults.object(forKey: Self.autoPauseAudioFocusDefaultsKey) != nil {
@@ -3532,6 +3549,12 @@ public final class AppModel {
             case "--appearance":
                 if idx + 1 < args.count {
                     appearanceMode = ScenaAppearanceMode.parse(args[idx + 1])
+                    idx += 2
+                    continue
+                }
+            case "--language":
+                if idx + 1 < args.count {
+                    uiLanguage = UILanguageOption.parse(args[idx + 1])
                     idx += 2
                     continue
                 }

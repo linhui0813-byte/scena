@@ -571,6 +571,23 @@ public sealed class LocalMediaItem
 public sealed class AppPreferences
 {
     public string Theme { get; set; } = Spina.Generated.SpinaDefaults.AppearanceMode;
+    public string UiLanguage { get; set; } = "system";
+
+    public static string NormalizeUiLanguage(string? value)
+    {
+        string norm = (value ?? string.Empty).Trim().Replace('_', '-').ToLowerInvariant();
+        if (norm == "en" || norm.StartsWith("en-", StringComparison.Ordinal))
+        {
+            return "en";
+        }
+        if (norm is "zh" or "zh-hans" or "zh-cn"
+            || norm.StartsWith("zh-hans-", StringComparison.Ordinal)
+            || norm.StartsWith("zh-cn-", StringComparison.Ordinal))
+        {
+            return "zh-Hans";
+        }
+        return "system";
+    }
     public double Volume { get; set; } = Spina.Generated.SpinaDefaults.Volume;
     public double PlaybackSpeed { get; set; } = Spina.Generated.SpinaDefaults.PlaybackSpeed;
     public bool AutoNextEpisode { get; set; } = Spina.Generated.SpinaDefaults.AutoNextEpisode;

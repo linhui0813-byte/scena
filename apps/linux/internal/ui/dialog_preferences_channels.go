@@ -534,6 +534,16 @@ func (h *PreferencesDialogHolder) Refresh() {
 	default:
 		h.themeRow.SetSelected(0)
 	}
+	if h.langRow != nil {
+		switch state.NormalizeUILanguage(snap.UILanguage) {
+		case "en":
+			h.langRow.SetSelected(1)
+		case "zh-Hans":
+			h.langRow.SetSelected(2)
+		default:
+			h.langRow.SetSelected(0)
+		}
+	}
 	h.autoNextRow.SetActive(snap.AutoNextEpisode)
 	h.loopRow.SetActive(snap.LoopEnabled)
 	if h.trayAnimRow != nil {

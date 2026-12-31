@@ -325,6 +325,34 @@ public sealed class ParityBatchTests : IDisposable
         Assert.False(reloaded.Current.AutoCheckUpdates);
     }
 
+    [Fact]
+    public void P22_LocalizedStrings_LanguageOverrideSwitchesLiveAndRestoresSystem()
+    {
+        try
+        {
+            LocalizedStrings.SetLanguageOverride("zh-Hans");
+            Assert.Equal("zh-Hans", LocalizedStrings.LanguageOverride);
+            Assert.True(LocalizedStrings.IsChinese);
+            Assert.Equal("语言", LocalizedStrings.Get("settings_language", "Language"));
+
+            LocalizedStrings.SetLanguageOverride("en");
+            Assert.Equal("en", LocalizedStrings.LanguageOverride);
+            Assert.False(LocalizedStrings.IsChinese);
+            Assert.Equal("Language", LocalizedStrings.Get("settings_language", "Language"));
+            Assert.Equal("English", LocalizedStrings.Get("settings_languageEnglish", "English"));
+            Assert.Equal("简体中文", LocalizedStrings.Get("settings_languageChineseSimplified", "简体中文"));
+
+            Assert.Equal("zh-Hans", AppPreferences.NormalizeUiLanguage("zh_CN"));
+            Assert.Equal("en", AppPreferences.NormalizeUiLanguage("en-US"));
+            Assert.Equal("system", AppPreferences.NormalizeUiLanguage("zh-Hant"));
+        }
+        finally
+        {
+            LocalizedStrings.SetLanguageOverride("system");
+            Assert.Equal("system", LocalizedStrings.LanguageOverride);
+        }
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

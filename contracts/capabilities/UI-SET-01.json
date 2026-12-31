@@ -20,7 +20,8 @@
   "files": {
     "macos": [
       "apps/apple/Sources/ScenaApp/LibraryRatingsSettingsSection.swift",
-      "apps/apple/Sources/ScenaApp/SettingsView.swift"
+      "apps/apple/Sources/ScenaApp/SettingsView.swift",
+      "apps/apple/Sources/ScenaDesignSystem/UILanguageOption.swift"
     ],
     "windows": [
       "apps/windows/ViewModels/SettingsViewModel.cs",

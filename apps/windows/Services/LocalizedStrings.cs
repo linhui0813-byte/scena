@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Xml.Linq;
+using Scena.Windows.Models;
 
 namespace Scena.Windows.Services;
 
@@ -13,16 +14,50 @@ public static class LocalizedStrings
 {
     private sealed record MrtHandle(object Loader, MethodInfo GetStringMethod);
 
+    private static readonly CultureInfo _originalUiCulture = CultureInfo.CurrentUICulture;
     private static readonly Lazy<MrtHandle?> CachedMrt = new(CreateMrtHandle);
     private static readonly Lazy<Dictionary<string, string>> ReswFallback = new(LoadReswTable);
+    private static string _languageOverride = "system";
 
-    public static bool IsChinese =>
-        CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+    public static string LanguageOverride => _languageOverride;
+    public static event Action? LanguageChanged;
+
+    public static void SetLanguageOverride(string? value)
+    {
+        string normalized = AppPreferences.NormalizeUiLanguage(value);
+        _languageOverride = normalized;
+        var culture = normalized switch
+        {
+            "zh-Hans" => CultureInfo.GetCultureInfo("zh-Hans"),
+            "en" => CultureInfo.GetCultureInfo("en-US"),
+            _ => _originalUiCulture,
+        };
+        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        CultureInfo.CurrentUICulture = culture;
+        LanguageChanged?.Invoke();
+    }
+
+    public static bool IsChinese => _languageOverride switch
+    {
+        "zh-Hans" => true,
+        "en" => false,
+        _ => CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase),
+    };
 
     public static string SettingsTitle => Get("nav_settings", "Settings");
 
     public static string Get(string key, string fallback)
     {
+        if (_languageOverride != "system")
+        {
+            var overrideTable = _languageOverride == "zh-Hans" ? ReswZh.Value : ReswEn.Value;
+            if (overrideTable.TryGetValue(key, out string? overrideValue) && !string.IsNullOrWhiteSpace(overrideValue))
+            {
+                return overrideValue;
+            }
+            return fallback;
+        }
+
         if (OperatingSystem.IsWindows())
         {
             var mrt = CachedMrt.Value;

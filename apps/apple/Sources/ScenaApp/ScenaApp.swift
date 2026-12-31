@@ -363,6 +363,7 @@ struct ScenaSwiftUIApp: App {
     var body: some Scene {
         Window(ScenaLocalized.appName, id: "main") {
             MainShellView(app: appModel)
+                .environment(\.locale, appModel.uiLanguage.locale)
                 .frame(
                     minWidth: ScenaTokens.Space.windowMinWidth,
                     minHeight: ScenaTokens.Space.windowMinHeight
@@ -380,6 +381,7 @@ struct ScenaSwiftUIApp: App {
 
         Window(ScenaLocalized.navMiniPlayer, id: "mini-player") {
             MiniPlayerView(app: appModel)
+                .environment(\.locale, appModel.uiLanguage.locale)
                 .preferredColorScheme(appModel.appearanceMode.colorScheme)
         }
         .windowToolbarStyle(.unifiedCompact)
@@ -393,16 +395,19 @@ struct ScenaSwiftUIApp: App {
 
         Settings {
             SettingsView(app: appModel, updater: appDelegate.updater)
+                .environment(\.locale, appModel.uiLanguage.locale)
         }
 
         Window(ScenaLocalized.windowTrayPreview, id: "tray-popover-preview") {
             TrayPopoverView(app: appModel, updater: appDelegate.updater)
+                .environment(\.locale, appModel.uiLanguage.locale)
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
 
         Window(ScenaLocalized.shortcutsTitle, id: "keyboard-shortcuts") {
-            KeyboardShortcutsSheetView()
+            KeyboardShortcutsSheetView(languageRevision: appModel.languageRevision)
+                .environment(\.locale, appModel.uiLanguage.locale)
                 .preferredColorScheme(appModel.appearanceMode.colorScheme)
         }
         .windowResizability(.contentSize)
@@ -431,6 +436,7 @@ struct ScenaSwiftUIApp: App {
 
         MenuBarExtra(isInserted: $appModel.showMenuBarIcon) {
             TrayPopoverView(app: appModel, updater: appDelegate.updater)
+                .environment(\.locale, appModel.uiLanguage.locale)
         } label: {
             TrayMenuBarLabel(trayIconState: appDelegate.trayIconState)
         }
@@ -455,6 +461,7 @@ private struct TheaterCommands: Commands {
     @Environment(\.openSettings) private var openSettings
 
     var body: some Commands {
+        let _ = appModel.languageRevision
         CommandGroup(after: .appInfo) {
             Button(
                 updater.availableUpdateVersion.map { ScenaLocalized.updatesAvailable($0) }

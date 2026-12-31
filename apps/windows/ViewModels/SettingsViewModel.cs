@@ -247,9 +247,11 @@ public sealed class SettingsViewModel : ObservableObject
     private readonly Action _onRatingsChanged;
     private readonly Action<bool>? _onDockAnimationChanged;
     private readonly Action<string>? _onTrayAnimationStyleChanged;
+    private readonly Action<string>? _onLanguageChanged;
     private readonly Action<string>? _onChannelSessionInvalidated;
 
     private int _selectedTabIndex;
+    private string _uiLanguage = "system";
     private double _volumePercent;
     private double _playbackSpeed;
     private bool _autoNextEpisode;
@@ -405,6 +407,29 @@ public sealed class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDarkTheme));
         OnPropertyChanged(nameof(IsLightTheme));
         OnPropertyChanged(nameof(IsSystemTheme));
+    }
+
+    public string UiLanguage
+    {
+        get => _uiLanguage;
+        set
+        {
+            string normalized = AppPreferences.NormalizeUiLanguage(value);
+            if (string.Equals(_uiLanguage, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            if (!_services.Preferences.Update(p => p.UiLanguage = normalized))
+            {
+                ReportError(LocalizedStrings.Get("settings_saveLanguageFailedPrefix", "Failed to save language: ") + "Preferences file may be locked or corrupt.");
+                OnPropertyChanged();
+                return;
+            }
+            _uiLanguage = normalized;
+            LocalizedStrings.SetLanguageOverride(normalized);
+            OnPropertyChanged();
+            _onLanguageChanged?.Invoke(normalized);
+        }
     }
 
     public double VolumePercent
@@ -1302,7 +1327,8 @@ public sealed class SettingsViewModel : ObservableObject
         Action onRatingsChanged,
         Action<bool>? onDockAnimationChanged = null,
         Action<string>? onChannelSessionInvalidated = null,
-        Action<string>? onTrayAnimationStyleChanged = null)
+        Action<string>? onTrayAnimationStyleChanged = null,
+        Action<string>? onLanguageChanged = null)
     {
         _services = services;
         _onThemeChanged = onThemeChanged;
@@ -1310,7 +1336,10 @@ public sealed class SettingsViewModel : ObservableObject
         _onRatingsChanged = onRatingsChanged;
         _onDockAnimationChanged = onDockAnimationChanged;
         _onTrayAnimationStyleChanged = onTrayAnimationStyleChanged;
+        _onLanguageChanged = onLanguageChanged;
         _onChannelSessionInvalidated = onChannelSessionInvalidated;
+
+        _uiLanguage = AppPreferences.NormalizeUiLanguage(services.Preferences.Current.UiLanguage);
 
         _volumePercent = Math.Round(services.Preferences.Current.Volume * 100.0);
         _playbackSpeed = services.Preferences.Current.PlaybackSpeed;

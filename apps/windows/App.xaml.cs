@@ -252,6 +252,7 @@ public sealed class AppServices : IDisposable
     {
         Preferences = new AppPreferencesStore(launchOptions.SupportDir);
         Preferences.Load(launchOptions.Theme);
+        LocalizedStrings.SetLanguageOverride(Preferences.Current.UiLanguage);
 
         Kernel = new CoreKernelService();
         ChannelsState = new ChannelsStateService(Kernel, Preferences);

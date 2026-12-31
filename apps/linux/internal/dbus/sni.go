@@ -653,6 +653,21 @@ func (s *SNIService) emitLayoutUpdated() {
 	_ = conn.Emit(dbus.ObjectPath("/MenuBar"), "com.canonical.dbusmenu.LayoutUpdated", rev, int32(0))
 }
 
+// RefreshMenu bumps the dbusmenu layout revision so tray hosts re-query localized labels.
+func (s *SNIService) RefreshMenu() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.menuRevision++
+	s.mu.Unlock()
+	s.emitLayoutUpdated()
+}
+
 func (s *SNIService) SetStatusText(desc string) {
 	if s == nil {
 		return

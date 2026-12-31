@@ -35,7 +35,13 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             onRatingsChanged: () => WindowHelper.MainWindow?.OnRatingsChanged(),
             onDockAnimationChanged: enabled => WindowHelper.MainWindow?.OnDockAnimationChanged(enabled),
             onChannelSessionInvalidated: pluginId => WindowHelper.MainWindow?.EvictChannelSession(pluginId),
-            onTrayAnimationStyleChanged: style => WindowHelper.MainWindow?.OnTrayAnimationStyleChanged(style));
+            onTrayAnimationStyleChanged: style => WindowHelper.MainWindow?.OnTrayAnimationStyleChanged(style),
+            onLanguageChanged: _ =>
+            {
+                ApplyLocalization();
+                SyncCombosFromViewModel();
+                WindowHelper.MainWindow?.ApplyLanguage();
+            });
         InitializeComponent();
         ApplyLocalization();
         bool isDarkIcons = MainWindow.ResolveEffectiveIsDark(WindowHelper.MainWindow?.ActiveTheme ?? App.Services.Preferences.Current.Theme);
@@ -77,6 +83,13 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         ThemeLightRadio.Content = LocalizedStrings.Get("settings_appearanceLight", "Light");
         AppearanceCard.Header = LocalizedStrings.Get("settings_appearance", "Appearance");
         AppearanceCard.Description = LocalizedStrings.Get("settings_winSettingspageChooseTheActiveWindows", "Choose the active Windows 11 Mica surface theme and sync WebView2 color scheme.");
+        LanguageCard.Header = LocalizedStrings.Get("settings_language", "Language");
+        LanguageCard.Description = LocalizedStrings.Get("settings_languageDesc", "Choose the interface language. Changes apply immediately.");
+        LangSystemItem.Content = LocalizedStrings.Get("settings_languageSystem", "System Default");
+        LangEnglishItem.Content = LocalizedStrings.Get("settings_languageEnglish", "English");
+        LangZhHansItem.Content = LocalizedStrings.Get("settings_languageChineseSimplified", "简体中文");
+        LanguageRestartHintText.Text = LocalizedStrings.Get("settings_languageRestartHint", "Some system menus update after relaunching Scena.");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(UiLanguageCombo, LocalizedStrings.Get("settings_language", "Language"));
         CloseToTrayCard.Header = LocalizedStrings.Get("settings_winSettingspageCloseToSystemTray", "Close to System Tray");
         CloseToTrayCard.Description = LocalizedStrings.Get("settings_winSettingspageKeepPlayingInBackground", "Keep playing in background when closing the window; quit from the tray menu to exit.");
         DockAnimationCard.Header = LocalizedStrings.Get("settings_trayAnimationStyle", "Tray icon animation");
@@ -230,6 +243,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         try
         {
             SelectComboTag(TrayAnimationStyleCombo, ViewModel.TrayAnimationStyle);
+            SelectComboTag(UiLanguageCombo, ViewModel.UiLanguage);
             SelectComboTag(AudioEqPresetCombo, ViewModel.AudioEQPreset);
             SelectComboTag(SubFontFamilyCombo, ViewModel.SubtitleFontFamily);
             SelectComboTag(SubFontWeightCombo, ViewModel.SubtitleFontWeight);
@@ -330,6 +344,12 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     {
         if (!_suppressComboEvents && TrayAnimationStyleCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
             ViewModel.TrayAnimationStyle = tag;
+    }
+
+    private void UiLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && UiLanguageCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.UiLanguage = tag;
     }
 
     private void AudioEqPresetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
