@@ -304,3 +304,56 @@ func TestStreamStartupPolicyAndBandwidthMemory(t *testing.T) {
 		t.Fatalf("expected retry Flush on failed WriteFile to stay 0, got %d", failStore.PersistWriteCount())
 	}
 }
+
+func TestVideoTrackRecoveryGuardBoundedRetries(t *testing.T) {
+	g := newVideoTrackRecoveryGuard(2)
+	if g.shouldRestore(false, true, 0, false) {
+		t.Fatal("should not restore without loaded media")
+	}
+	if g.shouldRestore(true, false, 0, false) {
+		t.Fatal("should not restore without active render context")
+	}
+	if g.shouldRestore(true, true, 1, true) {
+		t.Fatal("should not restore when vid>0 and vo-configured=true")
+	}
+	if !g.shouldRestore(true, true, 0, false) {
+		t.Fatal("expected restore needed when vid<=0")
+	}
+	g.recordAttempt()
+	if !g.shouldRestore(true, true, 1, false) {
+		t.Fatal("expected second restore allowed when vo-configured=false")
+	}
+	g.recordAttempt()
+	if g.shouldRestore(true, true, 0, false) {
+		t.Fatal("expected restore blocked after 2 retries per load")
+	}
+	g.reset()
+	if !g.shouldRestore(true, true, 0, false) {
+		t.Fatal("expected reset() to re-arm retry budget for new load")
+	}
+}
+
+func TestAudioOutputDeviceDisconnected(t *testing.T) {
+	devs := []AudioDevice{
+		{Name: "auto", Description: "Auto"},
+		{Name: "pipewire/usb-dac", Description: "USB DAC"},
+	}
+	if AudioOutputDeviceDisconnected("", devs, true, false) {
+		t.Fatal("empty device should not trigger disconnect")
+	}
+	if AudioOutputDeviceDisconnected("auto", devs, true, false) {
+		t.Fatal("auto device should never trigger disconnect")
+	}
+	if AudioOutputDeviceDisconnected("pipewire/usb-dac", devs, true, false) {
+		t.Fatal("present selected device should not trigger disconnect")
+	}
+	if AudioOutputDeviceDisconnected("pipewire/bt-headphones", devs, true, true) {
+		t.Fatal("paused playback should not trigger disconnect auto-pause")
+	}
+	if AudioOutputDeviceDisconnected("pipewire/bt-headphones", nil, true, false) {
+		t.Fatal("empty device list should not trigger false disconnect")
+	}
+	if !AudioOutputDeviceDisconnected("pipewire/bt-headphones", devs, true, false) {
+		t.Fatal("missing selected non-auto device during playback must trigger disconnect")
+	}
+}

@@ -38,41 +38,46 @@ type StateSnapshot struct {
 	HasRenderedFrame bool
 }
 
-// EventOutcome reports end-of-file or load errors observed from mpv_wait_event.
+// EventOutcome reports end-of-file, load errors, or audio device disconnects observed from mpv_wait_event.
 type EventOutcome struct {
-	EOF      bool
-	ErrorMsg string
+	EOF             bool
+	ErrorMsg        string
+	AudioDeviceLost string
 }
 
 // Player wraps libmpv.so.2 with OpenGL (MPV_RENDER_API_TYPE_OPENGL) and automatic SW fallback (CGO_ENABLED=0).
 type Player struct {
-	mu             sync.Mutex
-	fn             *apiFuncs
-	lib            uintptr
-	ctx            uintptr
-	renderCtx      uintptr
-	updateToken    uint64
-	updateSlot     *renderUpdateSlot
-	onRenderUpdate func()
-	useGL          bool
-	glVendor       string
-	glRenderer     string
-	glVersion      string
-	framesRendered      atomic.Uint64
-	framesAtLoad        uint64
-	width               int
-	height              int
-	frameBuf            []byte
-	closed              bool
-	mediaURI            string
-	lastErr             string
-	eof                 eofEdgeTracker
-	bandwidth           *BandwidthMemoryStore
-	privateSession      bool
-	lastSpeedBps        float64
-	loadGen             uint64
-	startupWaitReleased bool
-	startupTimer        *time.Timer
+	mu                   sync.Mutex
+	fn                   *apiFuncs
+	lib                  uintptr
+	ctx                  uintptr
+	renderCtx            uintptr
+	updateToken          uint64
+	updateSlot           *renderUpdateSlot
+	onRenderUpdate       func()
+	useGL                bool
+	glVendor             string
+	glRenderer           string
+	glVersion            string
+	framesRendered       atomic.Uint64
+	framesAtLoad         uint64
+	width                int
+	height               int
+	frameBuf             []byte
+	closed               bool
+	mediaURI             string
+	lastErr              string
+	eof                  eofEdgeTracker
+	bandwidth            *BandwidthMemoryStore
+	privateSession       bool
+	lastSpeedBps         float64
+	loadGen              uint64
+	startupWaitReleased  bool
+	startupTimer         *time.Timer
+	videoRestoreGuard    videoTrackRecoveryGuard
+	selectedAudioDevice  string
+	audioDisconnectFired bool
+	lastAudioDevCheck    time.Time
 }
 
 type eofEdgeTracker struct {
@@ -153,13 +158,14 @@ func NewCore(width, height int) (*Player, error) {
 	}
 
 	return &Player{
-		fn:        fn,
-		lib:       lib,
-		ctx:       ctx,
-		width:     width,
-		height:    height,
-		frameBuf:  make([]byte, width*height*4),
-		bandwidth: NewBandwidthMemoryStore(""),
+		fn:                fn,
+		lib:               lib,
+		ctx:               ctx,
+		width:             width,
+		height:            height,
+		frameBuf:          make([]byte, width*height*4),
+		bandwidth:         NewBandwidthMemoryStore(""),
+		videoRestoreGuard: newVideoTrackRecoveryGuard(maxVideoTrackRestoreRetries),
 	}, nil
 }
 
@@ -519,6 +525,8 @@ func (p *Player) LoadAt(uriOrPath string, startSec float64) error {
 	p.loadGen++
 	gen := p.loadGen
 	p.startupWaitReleased = false
+	p.videoRestoreGuard.reset()
+	p.audioDisconnectFired = false
 	if p.startupTimer != nil {
 		p.startupTimer.Stop()
 		p.startupTimer = nil
@@ -567,20 +575,30 @@ func (p *Player) releaseStartupBufferWait(gen uint64) {
 	}
 }
 
-// RestoreVideoTrack re-attaches video output after mpv_render_context_free + create (e.g. GtkGLArea reparenting).
-// libmpv disables the active VO when the render context is freed (render.h).
+// RestoreVideoTrack re-attaches video output after mpv_render_context_free + create (e.g. GtkGLArea reparenting)
+// or pause/resume black-frame / lost-VO detection. Bounded to 2 retries per load (matching macOS LibMPVBackend).
 func (p *Player) RestoreVideoTrack() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed || p.ctx == 0 || p.renderCtx == 0 || p.mediaURI == "" {
+	return p.restoreVideoTrackLocked()
+}
+
+func (p *Player) restoreVideoTrackLocked() error {
+	if p.closed || p.ctx == 0 {
 		return nil
 	}
+	vid := p.getInt64Locked("vid")
+	voConfigured := p.getFlagLocked("vo-configured")
+	if !p.videoRestoreGuard.shouldRestore(p.mediaURI != "", p.renderCtx != 0, vid, voConfigured) {
+		return nil
+	}
+	p.videoRestoreGuard.recordAttempt()
 	paused := p.getFlagLocked("pause")
 	pos := p.getDoubleLocked("time-pos")
 	// Re-cycle vid track first; if VO stays detached on this libmpv build, reload at saved timestamp.
 	p.setStringLocked("vid", "no")
 	p.setStringLocked("vid", "auto")
-	if p.getInt64Locked("vid") > 0 {
+	if p.getInt64Locked("vid") > 0 && p.getFlagLocked("vo-configured") {
 		return nil
 	}
 	args := loadFileCommandArgs(p.fn.clientAPIVersion(), p.mediaURI, pos)
@@ -635,6 +653,24 @@ func (p *Player) PollEvents() EventOutcome {
 			out.EOF = true
 		}
 	}
+	// Detect hot-unplug of an explicitly selected audio output device while playing (~1Hz poll).
+	if out.ErrorMsg == "" && p.mediaURI != "" && p.selectedAudioDevice != "" && p.selectedAudioDevice != "auto" {
+		now := time.Now()
+		if now.Sub(p.lastAudioDevCheck) >= time.Second {
+			p.lastAudioDevCheck = now
+			devs := p.audioDevicesLocked()
+			paused := p.getFlagLocked("pause")
+			if AudioOutputDeviceDisconnected(p.selectedAudioDevice, devs, true, paused) {
+				if !p.audioDisconnectFired {
+					p.audioDisconnectFired = true
+					p.setFlagLocked("pause", true)
+					out.AudioDeviceLost = p.selectedAudioDevice
+				}
+			} else if len(devs) > 0 {
+				p.audioDisconnectFired = false
+			}
+		}
+	}
 	if (out.EOF || out.ErrorMsg != "") && p.startupTimer != nil {
 		p.startupTimer.Stop()
 		p.startupTimer = nil
@@ -661,6 +697,8 @@ func (p *Player) Stop() {
 	}
 	p.mediaURI = ""
 	p.eof.reset(false)
+	p.videoRestoreGuard.reset()
+	p.audioDisconnectFired = false
 	_ = p.fn.execCommand(p.ctx, "stop")
 }
 
@@ -673,14 +711,22 @@ func (p *Player) TogglePause() bool {
 	paused := p.getFlagLocked("pause")
 	next := !paused
 	p.setFlagLocked("pause", next)
+	if paused && !next {
+		_ = p.restoreVideoTrackLocked()
+	}
 	return next
 }
 
 func (p *Player) SetPaused(paused bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.closed {
-		p.setFlagLocked("pause", paused)
+	if p.closed {
+		return
+	}
+	wasPaused := p.getFlagLocked("pause")
+	p.setFlagLocked("pause", paused)
+	if wasPaused && !paused {
+		_ = p.restoreVideoTrackLocked()
 	}
 }
 

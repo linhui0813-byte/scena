@@ -14,6 +14,7 @@ import (
 	"codeberg.org/puregotk/puregotk/v4/gtk"
 	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
+	"github.com/xiaolai/scena/apps/linux/internal/mpv"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
 
@@ -211,7 +212,7 @@ func newChannelConfigDialog(h *PreferencesDialogHolder) *channelConfigDialog {
 	d.onUAApply = func(r adw.EntryRow) {
 		_ = d.h.app.Prefs.SetCustomUserAgent(d.target.PluginID(), r.GetText())
 		d.h.mw.WebChannel.RebindActiveIfMatches(d.target.PluginID())
-		d.h.mw.ShowToast(state.Tr("plugins.configure", "Saved"))
+		d.h.mw.ShowToast(state.Tr("common.saved", "Saved"))
 	}
 	uaRow.ConnectApply(&d.onUAApply)
 	cfgGrp.Add(&uaRow.Widget)
@@ -247,7 +248,7 @@ func newChannelConfigDialog(h *PreferencesDialogHolder) *channelConfigDialog {
 
 	orderGrp := adw.NewPreferencesGroup()
 	moveRow := adw.NewActionRow()
-	moveRow.SetTitle(escMarkup(state.Tr("wall.directorAndLayoutSection", "Order")))
+	moveRow.SetTitle(escMarkup(state.Tr("channels.order", "Order")))
 	moveBtns := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 	moveBtns.SetValign(gtk.AlignCenterValue)
 
@@ -548,26 +549,121 @@ func (h *PreferencesDialogHolder) Refresh() {
 	if h.closeToTrayRow != nil {
 		h.closeToTrayRow.SetActive(snap.CloseToTray)
 	}
+	if h.autoCheckUpdatesRow != nil {
+		h.autoCheckUpdatesRow.SetActive(snap.AutoCheckUpdates == nil || *snap.AutoCheckUpdates)
+	}
+	if h.pauseHistoryRow != nil && h.app.History != nil {
+		h.pauseHistoryRow.SetActive(h.app.History.IsPaused())
+	}
+	if h.hiddenFolderRowsBox != nil && h.app.History != nil {
+		clearListBoxChildren(h.hiddenFolderRowsBox)
+		h.hiddenFolderPaths = slices.Clone(h.app.History.HiddenFolderPaths())
+		h.hiddenFolderRowsBox.SetVisible(len(h.hiddenFolderPaths) > 0)
+		for _, f := range h.hiddenFolderPaths {
+			row := adw.NewActionRow()
+			row.SetActivatable(true)
+			row.SetTitle(baseNameOrFull(f))
+			row.SetSubtitle(f)
+			rm := gtk.NewImageFromIconName("user-trash-symbolic")
+			row.AddSuffix(&rm.Widget)
+			h.hiddenFolderRowsBox.Append(&row.Widget)
+		}
+		if h.addHiddenFolderRow != nil {
+			h.addHiddenFolderRow.SetSubtitle(escMarkup(fmt.Sprintf("%d", len(h.hiddenFolderPaths))))
+		}
+	}
 	h.clearSecExitRow.SetActive(snap.ClearSecretOnExit)
 	h.preferDarkWebRow.SetActive(h.app.Prefs.PreferDarkThemeOnWebsites())
 	h.eqEnableRow.SetActive(snap.AudioEQEnabled)
-	h.heatDirectorRow.SetActive(snap.HeatDirectorEnabled)
 	h.doubanRow.SetActive(snap.DoubanEnabled)
 
-	eqPresets := []string{"flat", "dialogue", "cinema", "music", "bassBoost", "trebleLift", "lateNight"}
-	for i, p := range eqPresets {
+	for i, p := range eqPresetIDs {
 		if p == snap.AudioEQPreset {
 			h.eqPresetRow.SetSelected(uint32(i))
 			break
 		}
 	}
-	layouts := []string{"1x2", "2x2", "2x3", "stageRail"}
-	for i, l := range layouts {
-		if l == snap.WallLayout {
-			h.wallLayoutRow.SetSelected(uint32(i))
-			break
+	bands := snap.AudioEQBands
+	if snap.AudioEQPreset != "custom" && snap.AudioEQPreset != "" {
+		bands = mpv.EQPresetBands(snap.AudioEQPreset)
+	}
+	h.syncPrefEQSliders(bands)
+	if h.audioBoostScale != nil {
+		boost := snap.AudioBoostPct
+		if boost <= 0 {
+			boost = 100
+		}
+		h.audioBoostScale.SetValue(boost)
+		h.audioBoostLbl.SetText(fmt.Sprintf("%.0f%%", boost))
+	}
+	if h.audioDelayLbl != nil {
+		h.audioDelayLbl.SetText(formatAudioDelayLabel(snap.AudioDelayMS))
+	}
+	if h.audioDevRow != nil && h.mw.Cinema != nil && h.mw.Cinema.player != nil {
+		devs := h.mw.Cinema.player.AudioDevices()
+		if len(devs) > 0 {
+			labels := make([]string, 0, len(devs))
+			names := make([]string, 0, len(devs))
+			sel := uint32(0)
+			for i, d := range devs {
+				labels = append(labels, d.Description)
+				names = append(names, d.Name)
+				if d.Name == snap.AudioDevice {
+					sel = uint32(i)
+				}
+			}
+			h.audioDevNames = names
+			h.audioDevRow.SetModel(gtk.NewStringList(labels))
+			h.audioDevRow.SetSelected(sel)
 		}
 	}
+	if h.subFontRow != nil {
+		if idx := slices.Index(subFontFamilies, snap.SubtitleFontFamily); idx >= 0 {
+			h.subFontRow.SetSelected(uint32(idx))
+		} else {
+			h.subFontRow.SetSelected(0)
+		}
+	}
+	if h.subWeightRow != nil {
+		if idx := slices.Index(subWeights, snap.SubtitleWeight); idx >= 0 {
+			h.subWeightRow.SetSelected(uint32(idx))
+		} else {
+			h.subWeightRow.SetSelected(1)
+		}
+	}
+	if h.subColorRow != nil {
+		if idx := slices.Index(subColors, snap.SubtitleColor); idx >= 0 {
+			h.subColorRow.SetSelected(uint32(idx))
+		} else {
+			h.subColorRow.SetSelected(0)
+		}
+	}
+	if h.subBackdropRow != nil {
+		if idx := slices.Index(subBackdrops, snap.SubtitleBackdrop); idx >= 0 {
+			h.subBackdropRow.SetSelected(uint32(idx))
+		} else {
+			h.subBackdropRow.SetSelected(0)
+		}
+	}
+	if h.subPosScale != nil {
+		h.subPosScale.SetValue(snap.SubtitlePosPercent)
+		h.subPosLbl.SetText(fmt.Sprintf("%.0f%%", snap.SubtitlePosPercent))
+	}
+	if h.subMarginScale != nil {
+		m := snap.SubtitleMarginPx
+		if m <= 0 {
+			m = 18
+		}
+		h.subMarginScale.SetValue(float64(m))
+		h.subMarginLbl.SetText(fmt.Sprintf("%dpx", m))
+	}
+	if h.sub2TopRow != nil {
+		h.sub2TopRow.SetActive(snap.SecondarySubtitleTopAnchored)
+	}
+	if h.screenshotSubsRow != nil {
+		h.screenshotSubsRow.SetActive(snap.ScreenshotIncludeSubtitles)
+	}
+	h.refreshVideoWallFields(snap)
 	speeds := []float64{0.75, 1.0, 1.25, 1.5, 2.0}
 	selSpeed := uint32(1)
 	for i, sp := range speeds {

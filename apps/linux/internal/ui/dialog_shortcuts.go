@@ -51,6 +51,7 @@ func (mw *MainWindow) ShowShortcutsDialog() {
 					{"Ctrl+6–9", state.Tr("shortcuts.pinnedChannels", "Pinned Channels")},
 					{"Alt+← / Alt+→", state.Tr("a11y.goBack", "Go back") + " / " + state.Tr("a11y.goForward", "Go forward")},
 					{"Ctrl+O", state.Tr("shortcuts.openLocalFile", "Open Local Media File…")},
+					{"Ctrl+U", state.Tr("action.openURL", "Open Stream URL…")},
 					{"Ctrl+,", state.Tr("nav.settings", "Preferences")},
 					{"Ctrl+/", state.Tr("shortcuts.showDialog", "Show Keyboard Shortcuts")},
 					{"Ctrl+Alt+Shift+H", state.Tr("shortcuts.toggleSecretChannels", "Reveal / Hide Secret Channels")},

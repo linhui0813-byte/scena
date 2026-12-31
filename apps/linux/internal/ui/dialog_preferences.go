@@ -12,8 +12,25 @@ import (
 	"github.com/xiaolai/scena/apps/linux/internal/cefclient"
 	"github.com/xiaolai/scena/apps/linux/internal/extplugin"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
+	"github.com/xiaolai/scena/apps/linux/internal/mpv"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
 )
+
+var (
+	eqPresetIDs         = []string{"flat", "dialogue", "cinema", "music", "bassBoost", "trebleLift", "lateNight", "custom"}
+	wallLayoutIDs       = []string{"1x2", "2x2", "2x3", "stageRail", "spotlight"}
+	wallPacingPresetIDs = []string{"calm", "balanced", "energetic"}
+	subFontFamilies     = []string{"Sans", "Serif", "Monospace", "Noto Sans CJK SC"}
+	subWeights          = []int{400, 500, 700}
+	subColors           = []string{"white", "yellow", "cyan", "amber"}
+	subBackdrops        = []string{"pill", "soft", "outline", "none"}
+)
+
+type prefEQBandSlot struct {
+	scale     *gtk.Scale
+	dbLbl     *gtk.Label
+	onChanged func(gtk.Range)
+}
 
 type channelPrefRow struct {
 	pluginID      string
@@ -36,38 +53,79 @@ type PreferencesDialogHolder struct {
 	suppressEvents bool
 	pagesByName    map[string]*adw.PreferencesPage
 
-	themeRow        *adw.ComboRow
-	trayAnimRow     *adw.ComboRow
-	closeToTrayRow  *adw.SwitchRow
-	addFolderRow    *adw.ActionRow
-	folderRowsBox   *gtk.ListBox
-	folderPaths     []string
-	wvSummaryRow    *adw.ActionRow
-	wvRow           *adw.ActionRow
-	autoNextRow     *adw.SwitchRow
-	loopRow         *adw.SwitchRow
-	speedRow        *adw.ComboRow
-	eqEnableRow     *adw.SwitchRow
-	eqPresetRow     *adw.ComboRow
-	subScaleRow     *adw.ComboRow
-	masterChanRow   *adw.SwitchRow
-	masterBanner    *adw.ActionRow
-	chanSearch      *gtk.SearchEntry
-	chanCatDrop     *gtk.DropDown
-	chanFilterCat   string
-	chanFilterQuery string
-	clearSecExitRow  *adw.SwitchRow
-	preferDarkWebRow *adw.SwitchRow
-	extraHostsBox    *gtk.ListBox
-	extraHostItems   [][2]string
-	chanFilterGrp    *adw.PreferencesGroup
-	chanListBox      *gtk.ListBox
-	channelRowCache  map[string]*channelPrefRow
-	channelRows      []*channelPrefRow
-	chanCfgDlg       *channelConfigDialog
-	wallLayoutRow      *adw.ComboRow
-	heatDirectorRow    *adw.SwitchRow
-	doubanRow          *adw.SwitchRow
+	themeRow            *adw.ComboRow
+	trayAnimRow         *adw.ComboRow
+	closeToTrayRow      *adw.SwitchRow
+	autoCheckUpdatesRow *adw.SwitchRow
+	pauseHistoryRow     *adw.SwitchRow
+	clearHistoryRow     *adw.ActionRow
+	addHiddenFolderRow  *adw.ActionRow
+	hiddenFolderRowsBox *gtk.ListBox
+	hiddenFolderPaths   []string
+	addFolderRow        *adw.ActionRow
+	folderRowsBox       *gtk.ListBox
+	folderPaths         []string
+	wvSummaryRow        *adw.ActionRow
+	wvRow               *adw.ActionRow
+	autoNextRow         *adw.SwitchRow
+	loopRow             *adw.SwitchRow
+	speedRow            *adw.ComboRow
+	eqEnableRow         *adw.SwitchRow
+	eqPresetRow         *adw.ComboRow
+	eqBands             [10]prefEQBandSlot
+	audioDevRow         *adw.ComboRow
+	audioDevNames       []string
+	audioBoostScale     *gtk.Scale
+	audioBoostLbl       *gtk.Label
+	audioDelayLbl       *gtk.Label
+	subFontRow          *adw.ComboRow
+	subWeightRow        *adw.ComboRow
+	subColorRow         *adw.ComboRow
+	subBackdropRow      *adw.ComboRow
+	subScaleRow         *adw.ComboRow
+	subPosScale         *gtk.Scale
+	subPosLbl           *gtk.Label
+	subMarginScale      *gtk.Scale
+	subMarginLbl        *gtk.Label
+	sub2TopRow          *adw.SwitchRow
+	screenshotSubsRow   *adw.SwitchRow
+	masterChanRow       *adw.SwitchRow
+	masterBanner        *adw.ActionRow
+	chanSearch          *gtk.SearchEntry
+	chanCatDrop         *gtk.DropDown
+	chanFilterCat       string
+	chanFilterQuery     string
+	clearSecExitRow     *adw.SwitchRow
+	preferDarkWebRow    *adw.SwitchRow
+	extraHostsBox       *gtk.ListBox
+	extraHostItems      [][2]string
+	chanFilterGrp       *adw.PreferencesGroup
+	chanListBox         *gtk.ListBox
+	channelRowCache     map[string]*channelPrefRow
+	channelRows         []*channelPrefRow
+	chanCfgDlg          *channelConfigDialog
+	wallLayoutRow       *adw.ComboRow
+	heatDirectorRow     *adw.SwitchRow
+	wallPacingRow       *adw.ComboRow
+	wallMinHoldScale    *gtk.Scale
+	wallMinHoldLbl      *gtk.Label
+	wallMaxHoldScale    *gtk.Scale
+	wallMaxHoldLbl      *gtk.Label
+	wallCooldownScale   *gtk.Scale
+	wallCooldownLbl     *gtk.Label
+	wallPreCueRow       *adw.SwitchRow
+	wallCrossfadeRow    *adw.SwitchRow
+	wallFavDirRow       *adw.ActionRow
+	wallFavSummaryRow   *adw.ActionRow
+	wallTasteRow        *adw.ActionRow
+	wallFeedsBox        *gtk.ListBox
+	wallFeedIDs         []string
+	addFeedDlg          *adw.AlertDialog
+	addFeedNameEnt      *gtk.Entry
+	addFeedQueryEnt     *gtk.Entry
+	addFeedModeDrop     *gtk.DropDown
+	addFeedSchedEnt     *gtk.Entry
+	doubanRow           *adw.SwitchRow
 	showDoubanBarRow   *adw.SwitchRow
 	imdbAutoRow        *adw.SwitchRow
 	tmdbKeyRow         *adw.PasswordEntryRow
@@ -87,18 +145,30 @@ type PreferencesDialogHolder struct {
 	themeNotify         notifySlot
 	trayAnimNotify      notifySlot
 	closeToTrayNotify   notifySlot
+	autoCheckNotify     notifySlot
+	pauseHistoryNotify  notifySlot
 	autoNextNotify      notifySlot
 	loopNotify          notifySlot
 	speedNotify         notifySlot
 	eqEnableNotify      notifySlot
 	eqPresetNotify      notifySlot
+	audioDevNotify      notifySlot
+	subFontNotify       notifySlot
+	subWeightNotify     notifySlot
+	subColorNotify      notifySlot
+	subBackdropNotify   notifySlot
 	subScaleNotify      notifySlot
+	sub2TopNotify       notifySlot
+	screenshotSubNotify notifySlot
 	masterChanNotify    notifySlot
 	chanCatNotify       notifySlot
 	clearSecExitNotify  notifySlot
 	preferDarkWebNotify notifySlot
 	wallLayoutNotify    notifySlot
 	heatDirectorNotify  notifySlot
+	wallPacingNotify    notifySlot
+	wallPreCueNotify    notifySlot
+	wallCrossfadeNotify notifySlot
 	doubanNotify        notifySlot
 	showDoubanNotify    notifySlot
 	imdbAutoNotify      notifySlot
@@ -111,6 +181,23 @@ type PreferencesDialogHolder struct {
 	onDownloadIMDb      func(gtk.Button)
 	onResetBreaker      func(gtk.Button)
 	onAddFolder         func(gtk.Button)
+	onClearHistory      func(gtk.Button)
+	onAddHiddenFolder   func(gtk.Button)
+	onHiddenFolderRem   func(gtk.ListBox, uintptr)
+	onAudioBoost        func(gtk.Range)
+	onAudioDelayMinus   func(gtk.Button)
+	onAudioDelayPlus    func(gtk.Button)
+	onSubPos            func(gtk.Range)
+	onSubMargin         func(gtk.Range)
+	onWallMinHold       func(gtk.Range)
+	onWallMaxHold       func(gtk.Range)
+	onWallCooldown      func(gtk.Range)
+	onChooseFavDir      func(gtk.Button)
+	onResetTaste        func(gtk.Button)
+	onAddFeed           func(gtk.Button)
+	onAddFeedResp       func(adw.AlertDialog, string)
+	onFetchFeedsNow     func(gtk.Button)
+	onFeedRowAct        func(gtk.ListBox, uintptr)
 	onChooseWV         func(gtk.Button)
 	onResetShared      func(gtk.Button)
 	onAddChannel       func(gtk.Button)
@@ -328,6 +415,124 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 	h.folderRowsBox = folderRowsBox
 	page.Add(libGrp)
 
+	// Watch History & Privacy group (P20).
+	privacyGrp := adw.NewPreferencesGroup()
+	privacyGrp.SetTitle(state.Tr("settings.historyPrivacy", "Watch History & Privacy"))
+
+	pauseHistRow := adw.NewSwitchRow()
+	pauseHistRow.SetTitle(state.Tr("settings.pauseHistory", "Pause Watch History"))
+	setA11yLabel(pauseHistRow, state.Tr("settings.pauseHistory", "Pause Watch History"))
+	h.pauseHistoryRow = pauseHistRow
+	h.pauseHistoryNotify.watchBool(&pauseHistRow.Object, pauseHistRow.GetActive, func(on bool) {
+		if h.suppressEvents || h.app.History == nil {
+			return
+		}
+		if err := h.app.History.SetPaused(on); err != nil {
+			h.mw.ShowToast(state.Tr("settings.saveFailed", "Failed to save setting: ") + err.Error())
+		}
+	})
+	privacyGrp.Add(&pauseHistRow.Widget)
+
+	clearHistRow := adw.NewActionRow()
+	clearHistRow.SetTitle(state.Tr("settings.clearHistory", "Clear Recently Watched…"))
+	clearHistBtn := gtk.NewButtonWithLabel(state.Tr("settings.clearHistoryAction", "Clear History"))
+	clearHistBtn.AddCssClass("destructive-action")
+	clearHistBtn.SetValign(gtk.AlignCenterValue)
+	setA11yLabel(clearHistBtn, state.Tr("settings.clearHistoryAction", "Clear History"))
+	h.onClearHistory = func(_ gtk.Button) {
+		if h.app.History == nil {
+			return
+		}
+		h.mw.ConfirmDestructive(
+			state.Tr("settings.clearHistoryConfirmTitle", "Clear Watch History?"),
+			state.Tr("settings.clearHistoryConfirmMessage", "This removes all recently watched entries from local history."),
+			state.Tr("settings.clearHistoryAction", "Clear History"),
+			func() {
+				if err := h.app.History.Clear(); err != nil {
+					h.mw.ShowToast(err.Error())
+					return
+				}
+				h.mw.RecentlyEnjoyed.Refresh()
+				h.app.SyncSNIRecents()
+				h.Refresh()
+			},
+		)
+	}
+	clearHistBtn.ConnectClicked(&h.onClearHistory)
+	clearHistRow.AddSuffix(&clearHistBtn.Widget)
+	h.clearHistoryRow = clearHistRow
+	privacyGrp.Add(&clearHistRow.Widget)
+
+	addHiddenRow := adw.NewActionRow()
+	addHiddenRow.SetTitle(state.Tr("settings.hiddenFolders", "Hidden Folders"))
+	addHiddenBtn := gtk.NewButtonWithLabel(state.Tr("action.addFolder", "Add Folder…"))
+	addHiddenBtn.SetValign(gtk.AlignCenterValue)
+	setA11yLabel(addHiddenBtn, state.Tr("settings.hiddenFolders", "Hidden Folders"))
+	h.onAddHiddenFolder = func(_ gtk.Button) {
+		if h.app.History == nil {
+			return
+		}
+		fd := gtk.NewFileDialog()
+		fd.SetTitle(state.Tr("settings.hiddenFolders", "Select Hidden Folder"))
+		cb, token := registerAsyncCallback(func(resPtr uintptr) {
+			f, err := fd.SelectFolderFinish(wrapAsyncResult(resPtr))
+			if err != nil || f == nil {
+				return
+			}
+			folder := f.GetPath()
+			if folder == "" {
+				return
+			}
+			if err := h.app.History.AddHiddenFolder(folder); err != nil {
+				h.mw.ShowToast(err.Error())
+				return
+			}
+			h.Refresh()
+			h.mw.RecentlyEnjoyed.Refresh()
+		})
+		fd.SelectFolder(&h.mw.Win.Window, nil, cb, token)
+	}
+	addHiddenBtn.ConnectClicked(&h.onAddHiddenFolder)
+	addHiddenRow.AddSuffix(&addHiddenBtn.Widget)
+	privacyGrp.Add(&addHiddenRow.Widget)
+	h.addHiddenFolderRow = addHiddenRow
+
+	hiddenBox := gtk.NewListBox()
+	hiddenBox.AddCssClass("boxed-list")
+	hiddenBox.SetSelectionMode(gtk.SelectionNoneValue)
+	hiddenBox.SetActivateOnSingleClick(true)
+	h.onHiddenFolderRem = func(_ gtk.ListBox, rowPtr uintptr) {
+		if rowPtr == 0 || h.app.History == nil {
+			return
+		}
+		row := gtk.ListBoxRowNewFromInternalPtr(rowPtr)
+		if row == nil {
+			return
+		}
+		idx := int(row.GetIndex())
+		if idx < 0 || idx >= len(h.hiddenFolderPaths) {
+			return
+		}
+		target := h.hiddenFolderPaths[idx]
+		h.mw.ConfirmDestructive(
+			state.Tr("library.removeSource", "Remove Hidden Folder?"),
+			target,
+			state.Tr("library.removeSource", "Remove"),
+			func() {
+				if err := h.app.History.RemoveHiddenFolder(target); err != nil {
+					h.mw.ShowToast(err.Error())
+					return
+				}
+				h.Refresh()
+				h.mw.RecentlyEnjoyed.Refresh()
+			},
+		)
+	}
+	hiddenBox.ConnectRowActivated(&h.onHiddenFolderRem)
+	privacyGrp.Add(&hiddenBox.Widget)
+	h.hiddenFolderRowsBox = hiddenBox
+	page.Add(privacyGrp)
+
 	wvSummaryGrp := adw.NewPreferencesGroup()
 	wvSummaryGrp.SetTitle(state.Tr("settings.drmRuntimeStatus", "DRM Runtime Status"))
 	wvSummaryRow := adw.NewActionRow()
@@ -337,6 +542,24 @@ func (h *PreferencesDialogHolder) buildGeneralPage(dlg *adw.PreferencesDialog) {
 
 	updatesGrp := adw.NewPreferencesGroup()
 	updatesGrp.SetTitle(state.Tr("updates.sectionTitle", "Software Updates"))
+	autoUpdatesRow := adw.NewSwitchRow()
+	autoUpdatesRow.SetTitle(state.Tr("settings.autoCheckUpdates", "Automatically check for updates"))
+	autoUpdatesRow.SetSubtitle(state.Tr("settings.autoCheckUpdatesDesc", "Check GitHub Releases once a day in the background."))
+	setA11yLabel(autoUpdatesRow, state.Tr("settings.autoCheckUpdates", "Automatically check for updates"))
+	h.autoCheckUpdatesRow = autoUpdatesRow
+	h.autoCheckNotify.watchBool(&autoUpdatesRow.Object, autoUpdatesRow.GetActive, func(on bool) {
+		if h.suppressEvents {
+			return
+		}
+		if err := h.app.Prefs.Update(func(p *models.Preferences) {
+			v := on
+			p.AutoCheckUpdates = &v
+		}); err != nil {
+			h.mw.ShowToast(state.Tr("settings.saveFailed", "Failed to save setting: ") + err.Error())
+		}
+	})
+	updatesGrp.Add(&autoUpdatesRow.Widget)
+
 	updatesRow := adw.NewActionRow()
 	updatesRow.SetTitle(state.Tr("app.name", "Scena"))
 	updatesRow.SetSubtitle(AppVersion)
@@ -419,6 +642,77 @@ func (h *PreferencesDialogHolder) buildPlaybackPage(dlg *adw.PreferencesDialog) 
 
 	dspGrp := adw.NewPreferencesGroup()
 	dspGrp.SetTitle(escMarkup(state.Tr("audio.dspSection", "Audio DSP & 10-Band EQ")))
+
+	audioDevRow := adw.NewComboRow()
+	audioDevRow.SetTitle(state.Tr("audio.outputDevice", "Output Device"))
+	audioDevRow.SetModel(gtk.NewStringList([]string{state.Tr("audio.outputSystemDefault", "Auto (System Default)")}))
+	setA11yLabel(audioDevRow, state.Tr("audio.outputDevice", "Output Device"))
+	h.audioDevRow = audioDevRow
+	h.audioDevNames = []string{"auto"}
+	h.audioDevNotify.watchUint(&audioDevRow.Object, audioDevRow.GetSelected, func(sel uint32) {
+		if h.suppressEvents || int(sel) >= len(h.audioDevNames) {
+			return
+		}
+		name := h.audioDevNames[sel]
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.AudioDevice = name })
+		if h.mw.Cinema != nil && h.mw.Cinema.player != nil {
+			h.mw.Cinema.player.SetAudioDevice(name)
+		}
+	})
+	dspGrp.Add(&audioDevRow.Widget)
+
+	boostRow := adw.NewActionRow()
+	boostRow.SetTitle(state.Tr("audio.boostLabel", "Audio Boost"))
+	boostBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	boostBox.SetValign(gtk.AlignCenterValue)
+	boostScale := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 100, 200, 5)
+	boostScale.SetDrawValue(false)
+	boostScale.SetSizeRequest(160, -1)
+	boostScale.SetValue(100)
+	boostLbl := gtk.NewLabel("100%")
+	boostLbl.AddCssClass("numeric")
+	boostLbl.AddCssClass("caption")
+	boostLbl.SetWidthChars(5)
+	h.audioBoostScale = boostScale
+	h.audioBoostLbl = boostLbl
+	h.onAudioBoost = func(r gtk.Range) {
+		val := r.GetValue()
+		h.audioBoostLbl.SetText(fmt.Sprintf("%.0f%%", val))
+		if h.suppressEvents {
+			return
+		}
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.AudioBoostPct = val })
+		h.mw.Cinema.ApplyAudioDSP()
+	}
+	boostScale.ConnectValueChanged(&h.onAudioBoost)
+	boostBox.Append(&boostScale.Widget)
+	boostBox.Append(&boostLbl.Widget)
+	boostRow.AddSuffix(&boostBox.Widget)
+	dspGrp.Add(&boostRow.Widget)
+
+	delayRow := adw.NewActionRow()
+	delayRow.SetTitle(state.Tr("audio.delay", "Audio Delay"))
+	delayBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	delayBox.SetValign(gtk.AlignCenterValue)
+	dMinus := gtk.NewButtonWithLabel("−50ms")
+	dMinus.AddCssClass("flat")
+	dLbl := gtk.NewLabel("0ms")
+	dLbl.AddCssClass("numeric")
+	dLbl.AddCssClass("caption")
+	dLbl.SetWidthChars(7)
+	dPlus := gtk.NewButtonWithLabel("+50ms")
+	dPlus.AddCssClass("flat")
+	h.audioDelayLbl = dLbl
+	h.onAudioDelayMinus = func(_ gtk.Button) { h.adjustPrefAudioDelay(-50) }
+	h.onAudioDelayPlus = func(_ gtk.Button) { h.adjustPrefAudioDelay(50) }
+	dMinus.ConnectClicked(&h.onAudioDelayMinus)
+	dPlus.ConnectClicked(&h.onAudioDelayPlus)
+	delayBox.Append(&dMinus.Widget)
+	delayBox.Append(&dLbl.Widget)
+	delayBox.Append(&dPlus.Widget)
+	delayRow.AddSuffix(&delayBox.Widget)
+	dspGrp.Add(&delayRow.Widget)
+
 	eqEnableRow := adw.NewSwitchRow()
 	eqEnableRow.SetTitle(state.Tr("audio.eqEnable", "Enable Equalizer"))
 	setA11yLabel(eqEnableRow, state.Tr("audio.eqEnable", "Enable Equalizer"))
@@ -432,7 +726,6 @@ func (h *PreferencesDialogHolder) buildPlaybackPage(dlg *adw.PreferencesDialog) 
 	})
 	dspGrp.Add(&eqEnableRow.Widget)
 
-	eqPresets := []string{"flat", "dialogue", "cinema", "music", "bassBoost", "trebleLift", "lateNight"}
 	eqPresetRow := adw.NewComboRow()
 	eqPresetRow.SetTitle(state.Tr("audio.eqPreset", "EQ Preset"))
 	eqPresetRow.SetModel(gtk.NewStringList([]string{
@@ -443,18 +736,131 @@ func (h *PreferencesDialogHolder) buildPlaybackPage(dlg *adw.PreferencesDialog) 
 		state.Tr("audio.eqPreset.bassBoost", "Bass Boost"),
 		state.Tr("audio.eqPreset.trebleLift", "Treble Lift"),
 		state.Tr("audio.eqPreset.lateNight", "Late Night"),
+		state.Tr("audio.eqPreset.custom", "Custom"),
 	}))
 	setA11yLabel(eqPresetRow, state.Tr("audio.eqPreset", "EQ Preset"))
 	h.eqPresetRow = eqPresetRow
 	h.eqPresetNotify.watchUint(&eqPresetRow.Object, eqPresetRow.GetSelected, func(sel uint32) {
-		if h.suppressEvents || int(sel) >= len(eqPresets) {
+		if h.suppressEvents || int(sel) >= len(eqPresetIDs) {
 			return
 		}
-		preset := eqPresets[sel]
-		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.AudioEQPreset = preset })
+		preset := eqPresetIDs[sel]
+		if preset == "custom" {
+			_ = h.app.Prefs.Update(func(p *models.Preferences) {
+				p.AudioEQPreset = "custom"
+				p.AudioEQEnabled = true
+			})
+			h.mw.Cinema.ApplyAudioDSP()
+			return
+		}
+		bands := mpv.EQPresetBands(preset)
+		_ = h.app.Prefs.Update(func(p *models.Preferences) {
+			p.AudioEQEnabled = preset != "flat"
+			p.AudioEQPreset = preset
+			p.AudioEQBands = bands
+		})
+		h.syncPrefEQSliders(bands)
 		h.mw.Cinema.ApplyAudioDSP()
 	})
 	dspGrp.Add(&eqPresetRow.Widget)
+
+	eqGrid := gtk.NewGrid()
+	eqGrid.SetColumnHomogeneous(true)
+	eqGrid.SetColumnSpacing(2)
+	eqGrid.SetMarginTop(SpaceXS)
+	eqGrid.SetMarginBottom(SpaceXS)
+	eqGrid.SetMarginStart(SpaceXS)
+	eqGrid.SetMarginEnd(SpaceXS)
+	eqGrid.SetHexpand(true)
+	h.buildPrefEQBand(0, eqGrid)
+	h.buildPrefEQBand(1, eqGrid)
+	h.buildPrefEQBand(2, eqGrid)
+	h.buildPrefEQBand(3, eqGrid)
+	h.buildPrefEQBand(4, eqGrid)
+	h.buildPrefEQBand(5, eqGrid)
+	h.buildPrefEQBand(6, eqGrid)
+	h.buildPrefEQBand(7, eqGrid)
+	h.buildPrefEQBand(8, eqGrid)
+	h.buildPrefEQBand(9, eqGrid)
+	dspGrp.Add(&eqGrid.Widget)
+	page.Add(dspGrp)
+
+	subGrp := adw.NewPreferencesGroup()
+	subGrp.SetTitle(state.Tr("subtitle.settingsSection", "Subtitle Studio"))
+
+	subFontRow := adw.NewComboRow()
+	subFontRow.SetTitle(state.Tr("subtitle.fontFamily", "Font Family"))
+	subFontRow.SetModel(gtk.NewStringList(subFontFamilies))
+	setA11yLabel(subFontRow, state.Tr("subtitle.fontFamily", "Font Family"))
+	h.subFontRow = subFontRow
+	h.subFontNotify.watchUint(&subFontRow.Object, subFontRow.GetSelected, func(sel uint32) {
+		if h.suppressEvents || int(sel) >= len(subFontFamilies) {
+			return
+		}
+		f := subFontFamilies[sel]
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.SubtitleFontFamily = f })
+		h.mw.Cinema.ApplySubtitleStyle()
+	})
+	subGrp.Add(&subFontRow.Widget)
+
+	subWeightRow := adw.NewComboRow()
+	subWeightRow.SetTitle(state.Tr("subtitle.fontWeight", "Font Weight"))
+	subWeightRow.SetModel(gtk.NewStringList([]string{
+		state.Tr("subtitle.weightRegular", "Regular"),
+		state.Tr("subtitle.weightMedium", "Medium"),
+		state.Tr("subtitle.weightBold", "Bold"),
+	}))
+	setA11yLabel(subWeightRow, state.Tr("subtitle.fontWeight", "Font Weight"))
+	h.subWeightRow = subWeightRow
+	h.subWeightNotify.watchUint(&subWeightRow.Object, subWeightRow.GetSelected, func(sel uint32) {
+		if h.suppressEvents || int(sel) >= len(subWeights) {
+			return
+		}
+		w := subWeights[sel]
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.SubtitleWeight = w })
+		h.mw.Cinema.ApplySubtitleStyle()
+	})
+	subGrp.Add(&subWeightRow.Widget)
+
+	subColorRow := adw.NewComboRow()
+	subColorRow.SetTitle(state.Tr("subtitle.colorLabel", "Text Color"))
+	subColorRow.SetModel(gtk.NewStringList([]string{
+		state.Tr("subtitle.colorWhite", "White"),
+		state.Tr("subtitle.colorYellow", "Yellow"),
+		state.Tr("subtitle.colorCyan", "Cyan"),
+		state.Tr("subtitle.colorAmber", "Amber"),
+	}))
+	setA11yLabel(subColorRow, state.Tr("subtitle.colorLabel", "Text Color"))
+	h.subColorRow = subColorRow
+	h.subColorNotify.watchUint(&subColorRow.Object, subColorRow.GetSelected, func(sel uint32) {
+		if h.suppressEvents || int(sel) >= len(subColors) {
+			return
+		}
+		col := subColors[sel]
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.SubtitleColor = col })
+		h.mw.Cinema.ApplySubtitleStyle()
+	})
+	subGrp.Add(&subColorRow.Widget)
+
+	subBackdropRow := adw.NewComboRow()
+	subBackdropRow.SetTitle(state.Tr("subtitle.backdrop", "Backdrop Style"))
+	subBackdropRow.SetModel(gtk.NewStringList([]string{
+		state.Tr("subtitle.bgDarkPill", "Dark Pill"),
+		state.Tr("subtitle.bgSoftBox", "Soft Box"),
+		state.Tr("subtitle.bgOutline", "Outline"),
+		state.Tr("subtitle.bgNone", "None"),
+	}))
+	setA11yLabel(subBackdropRow, state.Tr("subtitle.backdrop", "Backdrop Style"))
+	h.subBackdropRow = subBackdropRow
+	h.subBackdropNotify.watchUint(&subBackdropRow.Object, subBackdropRow.GetSelected, func(sel uint32) {
+		if h.suppressEvents || int(sel) >= len(subBackdrops) {
+			return
+		}
+		bg := subBackdrops[sel]
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.SubtitleBackdrop = bg })
+		h.mw.Cinema.ApplySubtitleStyle()
+	})
+	subGrp.Add(&subBackdropRow.Widget)
 
 	subScales := []float64{0.85, 1.0, 1.2, 1.4}
 	subScaleRow := adw.NewComboRow()
@@ -470,10 +876,172 @@ func (h *PreferencesDialogHolder) buildPlaybackPage(dlg *adw.PreferencesDialog) 
 		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.SubtitleFontScale = sc })
 		h.mw.Cinema.ApplySubtitleStyle()
 	})
-	dspGrp.Add(&subScaleRow.Widget)
-	page.Add(dspGrp)
+	subGrp.Add(&subScaleRow.Widget)
+
+	posRow := adw.NewActionRow()
+	posRow.SetTitle(state.Tr("subtitle.verticalPosition", "Vertical Position"))
+	posBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	posBox.SetValign(gtk.AlignCenterValue)
+	posScale := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 0, 40, 2)
+	posScale.SetDrawValue(false)
+	posScale.SetSizeRequest(160, -1)
+	posLbl := gtk.NewLabel("0%")
+	posLbl.AddCssClass("numeric")
+	posLbl.AddCssClass("caption")
+	posLbl.SetWidthChars(4)
+	h.subPosScale = posScale
+	h.subPosLbl = posLbl
+	h.onSubPos = func(r gtk.Range) {
+		val := r.GetValue()
+		h.subPosLbl.SetText(fmt.Sprintf("%.0f%%", val))
+		if h.suppressEvents {
+			return
+		}
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.SubtitlePosPercent = val })
+		h.mw.Cinema.ApplySubtitleStyle()
+	}
+	posScale.ConnectValueChanged(&h.onSubPos)
+	posBox.Append(&posScale.Widget)
+	posBox.Append(&posLbl.Widget)
+	posRow.AddSuffix(&posBox.Widget)
+	subGrp.Add(&posRow.Widget)
+
+	margRow := adw.NewActionRow()
+	margRow.SetTitle(state.Tr("subtitle.verticalMargin", "Vertical Margin"))
+	margBox := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
+	margBox.SetValign(gtk.AlignCenterValue)
+	margScale := gtk.NewScaleWithRange(gtk.OrientationHorizontalValue, 4, 96, 2)
+	margScale.SetDrawValue(false)
+	margScale.SetSizeRequest(160, -1)
+	margScale.SetValue(18)
+	margLbl := gtk.NewLabel("18px")
+	margLbl.AddCssClass("numeric")
+	margLbl.AddCssClass("caption")
+	margLbl.SetWidthChars(5)
+	h.subMarginScale = margScale
+	h.subMarginLbl = margLbl
+	h.onSubMargin = func(r gtk.Range) {
+		val := int(r.GetValue())
+		h.subMarginLbl.SetText(fmt.Sprintf("%dpx", val))
+		if h.suppressEvents {
+			return
+		}
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.SubtitleMarginPx = val })
+		h.mw.Cinema.ApplySubtitleStyle()
+	}
+	margScale.ConnectValueChanged(&h.onSubMargin)
+	margBox.Append(&margScale.Widget)
+	margBox.Append(&margLbl.Widget)
+	margRow.AddSuffix(&margBox.Widget)
+	subGrp.Add(&margRow.Widget)
+
+	sub2TopRow := adw.NewSwitchRow()
+	sub2TopRow.SetTitle(state.Tr("subtitle.secondaryTopAnchored", "Anchor secondary subtitles at top"))
+	setA11yLabel(sub2TopRow, state.Tr("subtitle.secondaryTopAnchored", "Anchor secondary subtitles at top"))
+	h.sub2TopRow = sub2TopRow
+	h.sub2TopNotify.watchBool(&sub2TopRow.Object, sub2TopRow.GetActive, func(on bool) {
+		if h.suppressEvents {
+			return
+		}
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.SecondarySubtitleTopAnchored = on })
+		h.mw.Cinema.ApplySubtitleStyle()
+	})
+	subGrp.Add(&sub2TopRow.Widget)
+
+	shotSubsRow := adw.NewSwitchRow()
+	shotSubsRow.SetTitle(state.Tr("screenshot.includeSubtitles", "Include subtitles in screenshots"))
+	setA11yLabel(shotSubsRow, state.Tr("screenshot.includeSubtitles", "Include subtitles in screenshots"))
+	h.screenshotSubsRow = shotSubsRow
+	h.screenshotSubNotify.watchBool(&shotSubsRow.Object, shotSubsRow.GetActive, func(on bool) {
+		if h.suppressEvents {
+			return
+		}
+		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.ScreenshotIncludeSubtitles = on })
+	})
+	subGrp.Add(&shotSubsRow.Widget)
+
+	page.Add(subGrp)
 
 	dlg.Add(page)
+}
+
+func (h *PreferencesDialogHolder) buildPrefEQBand(idx int, grid *gtk.Grid) {
+	col := gtk.NewBox(gtk.OrientationVerticalValue, 2)
+	col.SetHexpand(true)
+	col.SetHalign(gtk.AlignCenterValue)
+	dbLbl := gtk.NewLabel("0")
+	dbLbl.AddCssClass("scena-eq-label")
+	dbLbl.AddCssClass("numeric")
+	scl := gtk.NewScaleWithRange(gtk.OrientationVerticalValue, -12, 12, 0.5)
+	scl.SetInverted(true)
+	scl.SetDrawValue(false)
+	scl.SetValue(0)
+	scl.AddCssClass("scena-eq-slider")
+	setA11yLabel(scl, trFmt("a11y.eqBandFormat", "EQ %@ Hz", mpv.EQBandLabels[idx]))
+	hzLbl := gtk.NewLabel(mpv.EQBandLabels[idx])
+	hzLbl.AddCssClass("scena-eq-label")
+	hzLbl.AddCssClass("numeric")
+
+	bandIdx := idx
+	h.eqBands[bandIdx].scale = scl
+	h.eqBands[bandIdx].dbLbl = dbLbl
+	h.eqBands[bandIdx].onChanged = func(r gtk.Range) {
+		val := r.GetValue()
+		h.eqBands[bandIdx].dbLbl.SetText(fmt.Sprintf("%+.0f", val))
+		if h.suppressEvents {
+			return
+		}
+		_ = h.app.Prefs.Update(func(p *models.Preferences) {
+			p.AudioEQEnabled = true
+			p.AudioEQPreset = "custom"
+			p.AudioEQBands[bandIdx] = val
+		})
+		if h.eqPresetRow != nil {
+			if ci := slices.Index(eqPresetIDs, "custom"); ci >= 0 {
+				h.suppressEvents = true
+				h.eqPresetRow.SetSelected(uint32(ci))
+				h.suppressEvents = false
+			}
+		}
+		h.mw.Cinema.ApplyAudioDSP()
+	}
+	scl.ConnectValueChanged(&h.eqBands[bandIdx].onChanged)
+	col.Append(&dbLbl.Widget)
+	col.Append(&scl.Widget)
+	col.Append(&hzLbl.Widget)
+	grid.Attach(&col.Widget, int32(idx), 0, 1, 1)
+}
+
+func (h *PreferencesDialogHolder) syncPrefEQSliders(bands [10]float64) {
+	prev := h.suppressEvents
+	h.suppressEvents = true
+	for i := 0; i < 10; i++ {
+		if h.eqBands[i].scale != nil {
+			h.eqBands[i].scale.SetValue(bands[i])
+			h.eqBands[i].dbLbl.SetText(fmt.Sprintf("%+.0f", bands[i]))
+		}
+	}
+	h.suppressEvents = prev
+}
+
+func (h *PreferencesDialogHolder) adjustPrefAudioDelay(deltaMS int) {
+	next := 0
+	_ = h.app.Prefs.Update(func(p *models.Preferences) {
+		p.AudioDelayMS += deltaMS
+		if p.AudioDelayMS < -5000 {
+			p.AudioDelayMS = -5000
+		}
+		if p.AudioDelayMS > 5000 {
+			p.AudioDelayMS = 5000
+		}
+		next = p.AudioDelayMS
+	})
+	if h.mw.Cinema != nil && h.mw.Cinema.player != nil {
+		h.mw.Cinema.player.SetAudioDelay(float64(next) / 1000.0)
+	}
+	if h.audioDelayLbl != nil {
+		h.audioDelayLbl.SetText(formatAudioDelayLabel(next))
+	}
 }
 
 func (h *PreferencesDialogHolder) buildChannelsPage(dlg *adw.PreferencesDialog) {
@@ -764,44 +1332,4 @@ func (h *PreferencesDialogHolder) buildPluginsPage(dlg *adw.PreferencesDialog) {
 	dlg.Add(page)
 }
 
-func (h *PreferencesDialogHolder) buildVideoWallPage(dlg *adw.PreferencesDialog) {
-	page := adw.NewPreferencesPage()
-	page.SetTitle(state.Tr("settings.tab.videoWall", "Video Wall"))
-	page.SetIconName("view-grid-symbolic")
-	h.pagesByName["videowall"] = page
 
-	grp := adw.NewPreferencesGroup()
-	grp.SetTitle(state.Tr("settings.tubeWall", "Video Wall"))
-
-	layouts := []string{"1x2", "2x2", "2x3", "stageRail"}
-	layoutRow := adw.NewComboRow()
-	layoutRow.SetTitle(state.Tr("wall.layout", "Grid Layout"))
-	layoutRow.SetModel(gtk.NewStringList([]string{"1×2", "2×2", "2×3", state.Tr("wall.layout.stageRail", "Stage + Rail")}))
-	setA11yLabel(layoutRow, state.Tr("wall.layout", "Video Wall layout"))
-	h.wallLayoutRow = layoutRow
-	h.wallLayoutNotify.watchUint(&layoutRow.Object, layoutRow.GetSelected, func(sel uint32) {
-		if h.suppressEvents || int(sel) >= len(layouts) {
-			return
-		}
-		lay := layouts[sel]
-		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.WallLayout = lay })
-		h.mw.VideoWall.SetLayout(lay)
-	})
-	grp.Add(&layoutRow.Widget)
-
-	heatRow := adw.NewSwitchRow()
-	heatRow.SetTitle(state.Tr("wall.heatDirector", "Heat Director"))
-	heatRow.SetSubtitle(escMarkup(state.Tr("wall.directorAndLayoutSection", "Director & Layout")))
-	setA11yLabel(heatRow, state.Tr("wall.heatDirector", "Heat Director"))
-	h.heatDirectorRow = heatRow
-	h.heatDirectorNotify.watchBool(&heatRow.Object, heatRow.GetActive, func(on bool) {
-		if h.suppressEvents {
-			return
-		}
-		_ = h.app.Prefs.Update(func(p *models.Preferences) { p.HeatDirectorEnabled = on })
-		h.mw.VideoWall.SetHeatDirector(on)
-	})
-	grp.Add(&heatRow.Widget)
-	page.Add(grp)
-	dlg.Add(page)
-}

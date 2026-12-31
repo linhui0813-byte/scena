@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.scenaplayer.app</id>
+
+  <name>Scena</name>
+  <summary>Cinema-first modular media theater with isolated streaming channels</summary>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <recommends>
+    <display_length compare="ge">760</display_length>
+  </recommends>
+
+  <description>
+    <p>
+      Scena is a native GTK 4 and Libadwaita media theater built around a
+      shared Rust core. It unifies local video playback via libmpv, podcast
+      subscriptions with offline playback, a multi-stream Video Wall with
+      director pacing, and isolated web streaming channels.
+    </p>
+    <ul>
+      <li>Hardware-accelerated libmpv Cinema Player with 10-band EQ and dual Subtitle Studio</li>
+      <li>Adaptive 74/26 Stage+Rail, grid, and Spotlight Video Wall layouts with clip trim and undoable trash</li>
+      <li>Watch history privacy controls, hidden folders, and local-only ratings cache</li>
+      <li>Isolated streaming channel profiles with runtime-only Widevine CDM discovery</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">com.scenaplayer.app.desktop</launchable>
+
+  <url type="homepage">https://github.com/xiaolai/scena</url>
+
+  <developer id="com.scenaplayer">
+    <name>Scena Contributors</name>
+  </developer>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="0.1.5" date="2026-12-31">
+      <description>
+        <p>Linux GNOME parity release:</p>
+        <ul>
+          <li>Added Watch History privacy controls, automatic update checks, and synced Audio DSP and Subtitle Studio preferences</li>
+          <li>Added Spotlight Video Wall layout, director pacing controls, JSON-backed Favorites/Taste/Feeds stores, highlight clip trim, and undoable trash</li>
+          <li>Added Xiaoyuzhou episode resolution, pause/resume video output recovery, and audio disconnect auto-pause</li>
+          <li>Added Open File and Recently Played submenu to the StatusNotifierItem tray menu</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+</component>

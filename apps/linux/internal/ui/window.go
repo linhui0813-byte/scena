@@ -345,6 +345,10 @@ func NewMainWindow(appCtrl *AppController) *MainWindow {
 					mw.WebChannel.ResetZoom()
 					return true
 				}
+			case 'z', 'Z':
+				if mw.activeRoute.Kind == "videowall" && mw.VideoWall != nil {
+					return mw.VideoWall.UndoTrash()
+				}
 			case '1':
 				mw.Navigate(models.Route{Kind: "recently-enjoyed"})
 				return true
@@ -707,7 +711,34 @@ func (mw *MainWindow) PromptOpenMediaFile() {
 	dlg.Open(&mw.Win.Window, nil, cb, token)
 }
 
-// PromptOpenStreamURL opens an HTTPS stream URL dialog resolved via extplugin.ResolveURL (yt-dlp) when available.
+// ResolveAndPlayXiaoyuzhou resolves an HTTPS Xiaoyuzhou (小宇宙) episode page via Rust core and plays audio in Cinema.
+func (mw *MainWindow) ResolveAndPlayXiaoyuzhou(rawURL string) {
+	if mw == nil || mw.App == nil || mw.App.Podcasts == nil {
+		return
+	}
+	mw.ShowToast(state.Tr("inspector.channelLoading", "Resolving Xiaoyuzhou episode…"))
+	go func() {
+		meta, err := mw.App.Podcasts.ResolveXiaoyuzhouEpisode(rawURL)
+		mw.App.dispatchUI(func() {
+			if err != nil {
+				mw.ShowToast(state.Tr("podcasts.subscribeFailedPrefix", "Resolve failed: ") + err.Error())
+				return
+			}
+			title := ""
+			if meta.Title != nil {
+				title = *meta.Title
+			}
+			art := ""
+			if meta.ImageURL != nil {
+				art = *meta.ImageURL
+			}
+			mw.Navigate(models.Route{Kind: "cinema"})
+			mw.Cinema.OpenMediaWithArtwork(meta.AudioURL, title, "", art, 0)
+		})
+	}()
+}
+
+// PromptOpenStreamURL opens an HTTPS stream URL dialog resolved via Xiaoyuzhou parser or extplugin.ResolveURL (yt-dlp).
 func (mw *MainWindow) PromptOpenStreamURL() {
 	if mw.streamURLDlg == nil {
 		dlg := adw.NewAlertDialog(state.Tr("action.openURL", "Open Stream URL…"), state.Tr("cinema.openURLHint", "Enter an https:// stream or video page URL:"))
@@ -727,6 +758,10 @@ func (mw *MainWindow) PromptOpenStreamURL() {
 			raw := strings.TrimSpace(mw.streamURLEnt.GetText())
 			if !strings.HasPrefix(strings.ToLower(raw), "https://") {
 				mw.ShowToast(state.Tr("cinema.openURLHTTPSOnly", "Only https:// stream URLs are allowed."))
+				return
+			}
+			if state.IsXiaoyuzhouEpisodeURL(raw) {
+				mw.ResolveAndPlayXiaoyuzhou(raw)
 				return
 			}
 			exe := extplugin.LocateYtDlpExecutable()

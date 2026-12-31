@@ -221,6 +221,7 @@ func (v *CinemaView) recordInitialHistory(posSec float64) {
 		CoverProvenance:  provPtr,
 		PositionSeconds:  posPtr,
 	})
+	v.app.SyncSNIRecents()
 }
 
 func (v *CinemaView) LoadSubtitleFile(path string, secondary, notify bool) {
@@ -513,7 +514,20 @@ func (v *CinemaView) tick() {
 		v.mw.ShowToast(state.Tr("sleepTimer.triggered", "Sleep timer paused playback."))
 		return
 	}
-	if ev := v.player.PollEvents(); ev.ErrorMsg != "" {
+	if ev := v.player.PollEvents(); ev.AudioDeviceLost != "" {
+		v.isPlaying = false
+		v.playBtn.SetIconName("media-playback-start-symbolic")
+		if v.audioStage != nil {
+			v.audioStage.SetPlaying(false)
+		}
+		snapLost := v.player.Snapshot()
+		v.publishMPRIS("Paused", snapLost.Position, snapLost.Duration)
+		v.app.SNI.SetStatusText(state.Tr("status.paused", "Paused") + " · " + v.activeTitle)
+		v.app.SyncSNIPlayback()
+		v.syncMiniPlayer()
+		v.mw.ShowToast(state.Tr("audio.deviceRemovedToast", "Audio device disconnected") + " · " + state.Tr("status.paused", "Paused"))
+		return
+	} else if ev.ErrorMsg != "" {
 		v.isPlaying = false
 		v.activeURI = ""
 		v.activeTitle = ""

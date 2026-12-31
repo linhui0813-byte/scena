@@ -455,12 +455,61 @@ func (p *Player) AudioDelay() float64 {
 	return p.getDoubleLocked("audio-delay")
 }
 
+const maxVideoTrackRestoreRetries = 2
+
+// videoTrackRecoveryGuard bounds pause/resume & render-context VO restoration attempts per media load.
+type videoTrackRecoveryGuard struct {
+	attempts int
+	max      int
+}
+
+func newVideoTrackRecoveryGuard(maxRetries int) videoTrackRecoveryGuard {
+	if maxRetries <= 0 {
+		maxRetries = maxVideoTrackRestoreRetries
+	}
+	return videoTrackRecoveryGuard{max: maxRetries}
+}
+
+func (g *videoTrackRecoveryGuard) reset() {
+	g.attempts = 0
+}
+
+func (g *videoTrackRecoveryGuard) shouldRestore(hasMedia, hasRenderCtx bool, vid int64, voConfigured bool) bool {
+	if !hasMedia || !hasRenderCtx || g.attempts >= g.max {
+		return false
+	}
+	return vid <= 0 || !voConfigured
+}
+
+func (g *videoTrackRecoveryGuard) recordAttempt() {
+	g.attempts++
+}
+
+// AudioOutputDeviceDisconnected reports whether an explicitly chosen (non-"auto") audio device vanished
+// from libmpv's reported device list while media is actively playing.
+func AudioOutputDeviceDisconnected(selectedDevice string, available []AudioDevice, isLoaded, isPaused bool) bool {
+	sel := strings.TrimSpace(selectedDevice)
+	if sel == "" || sel == "auto" || !isLoaded || isPaused || len(available) == 0 {
+		return false
+	}
+	for _, d := range available {
+		if d.Name == sel {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *Player) AudioDevices() []AudioDevice {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
 		return nil
 	}
+	return p.audioDevicesLocked()
+}
+
+func (p *Player) audioDevicesLocked() []AudioDevice {
 	n := p.getInt64Locked("audio-device-list/count")
 	out := make([]AudioDevice, 0, n)
 	for i := int64(0); i < n && i < 32; i++ {
@@ -483,9 +532,12 @@ func (p *Player) SetAudioDevice(name string) {
 	if p.closed {
 		return
 	}
+	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "auto"
 	}
+	p.selectedAudioDevice = name
+	p.audioDisconnectFired = false
 	p.setStringLocked("audio-device", name)
 }
 
@@ -553,6 +605,10 @@ func (p *Player) SetVideoFilter(vf string) {
 }
 
 func (p *Player) ScreenshotToFile(destPath string) error {
+	return p.ScreenshotToFileWithSubtitles(destPath, false)
+}
+
+func (p *Player) ScreenshotToFileWithSubtitles(destPath string, includeSubtitles bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed || p.ctx == 0 {
@@ -561,7 +617,11 @@ func (p *Player) ScreenshotToFile(destPath string) error {
 	if destPath == "" {
 		return errors.New("empty screenshot path")
 	}
-	return p.fn.execCommand(p.ctx, "screenshot-to-file", destPath, "video")
+	mode := "video"
+	if includeSubtitles {
+		mode = "subtitles"
+	}
+	return p.fn.execCommand(p.ctx, "screenshot-to-file", destPath, mode)
 }
 
 func (p *Player) VideoDimensions() (w, h int64, codec string) {

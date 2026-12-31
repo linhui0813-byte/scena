@@ -193,6 +193,13 @@ type OPMLSubscription struct {
 	WebsiteURL *string `json:"websiteURL,omitempty"`
 }
 
+// XiaoyuzhouMeta mirrors Rust core podcast_xiaoyuzhou::XiaoyuzhouMeta.
+type XiaoyuzhouMeta struct {
+	AudioURL string  `json:"audioUrl"`
+	Title    *string `json:"title,omitempty"`
+	ImageURL *string `json:"imageUrl,omitempty"`
+}
+
 // WatchHistoryEntry mirrors Rust core watch_history::WatchHistoryEntry.
 type WatchHistoryEntry struct {
 	ID               string   `json:"id"`

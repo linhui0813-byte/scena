@@ -68,6 +68,7 @@ func TestLinuxUIAllStringsLocalized(t *testing.T) {
 		"Sans": true, "Serif": true, "Monospace": true, "Noto Sans CJK SC": true,
 		" (Ctrl+,)": true, " (Ctrl+I)": true, " (Ctrl+Alt+Shift+H)": true, " (?)": true, " (Alt+←)": true, " (Alt+→)": true,
 		"%d": true, "%.1f": true, "%.0f%%": true, "%+.0f": true, "%+.1fs": true, "%+dms": true,
+		"%.0fs": true, "%dpx": true, "18px": true,
 		"%dm": true, "%s · %s": true, "%s · %s · %s": true, "%s / %s": true, "%s %d%%": true,
 		"%s %.1f": true, "%dx%d · %s · %s": true, "%s → %s": true, "@ %s · %s": true,
 		"libmpv · opengl · hwdec=vaapi/nvdec":  true,

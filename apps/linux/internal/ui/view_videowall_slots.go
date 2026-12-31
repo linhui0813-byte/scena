@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -330,7 +331,39 @@ func (v *VideoWallView) renderAllSlots() {
 }
 
 
-func (v *VideoWallView) HandleKey(keyval uint32, _ gdk.ModifierType) bool {
+// LocateFFmpegExecutable locates ffmpeg on PATH for Video Wall highlight clip trimming.
+func LocateFFmpegExecutable() string {
+	p, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+// BuildTrimClipArgs constructs lossless stream-copy ffmpeg arguments for ±window clip trimming.
+func BuildTrimClipArgs(src, dst string, startSec, durationSec float64) []string {
+	if startSec < 0 {
+		startSec = 0
+	}
+	if durationSec <= 0 {
+		durationSec = 60
+	}
+	return []string{
+		"-y",
+		"-ss", fmt.Sprintf("%.2f", startSec),
+		"-i", src,
+		"-t", fmt.Sprintf("%.2f", durationSec),
+		"-c", "copy",
+		"-avoid_negative_ts", "make_zero",
+		dst,
+	}
+}
+
+func (v *VideoWallView) HandleKey(keyval uint32, mods gdk.ModifierType) bool {
+	ctrl := (mods & gdk.ControlMaskValue) != 0
+	if ctrl && (keyval == 'z' || keyval == 'Z') {
+		return v.UndoTrash()
+	}
 	switch keyval {
 	case uint32(gdk.KEY_space):
 		v.TogglePlayPause()
@@ -339,14 +372,15 @@ func (v *VideoWallView) HandleKey(keyval uint32, _ gdk.ModifierType) bool {
 		v.PromoteNextToStage()
 		return true
 	case 'l', 'L':
-		order := []string{"1x2", "2x2", "2x3", "stageRail"}
-		for i, l := range order {
+		for i, l := range wallLayoutIDs {
 			if l == v.layout {
-				next := order[(i+1)%len(order)]
+				next := wallLayoutIDs[(i+1)%len(wallLayoutIDs)]
 				v.SetLayout(next)
 				label := strings.ReplaceAll(next, "x", "×")
 				if next == "stageRail" {
 					label = state.Tr("wall.layout.stageRail", "Stage + Rail")
+				} else if next == "spotlight" {
+					label = state.Tr("wall.layout.spotlight", "Spotlight")
 				}
 				v.mw.ShowToast(state.Tr("wall.layoutToastPrefix", "Wall Layout: ") + label)
 				return true
