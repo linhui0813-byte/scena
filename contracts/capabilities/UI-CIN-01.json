@@ -85,6 +85,7 @@
       "apps/linux/internal/mpv/mpv.go",
       "apps/linux/internal/mpv/player.go",
       "apps/linux/internal/mpv/player_controls.go",
+      "apps/linux/internal/mpv/player_recovery.go",
       "apps/linux/internal/ui/video_surface.go",
       "apps/linux/internal/ui/view_cinema.go",
       "apps/linux/internal/ui/view_cinema_inspector.go",

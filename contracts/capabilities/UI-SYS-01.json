@@ -12,6 +12,7 @@
   ],
   "token_groups": [],
   "i18n_prefixes": [
+    "common.",
     "plugin.",
     "plugins.",
     "quitProtection.",
@@ -76,13 +77,15 @@
       "apps/linux/internal/state/deeplink.go",
       "apps/linux/internal/state/profile.go",
       "apps/linux/internal/ui/app.go",
+      "apps/linux/internal/ui/app_tray.go",
       "apps/linux/internal/ui/cli.go",
       "apps/linux/internal/ui/compat.go",
       "apps/linux/internal/ui/dialog_shortcuts.go",
       "apps/linux/internal/ui/keymap.go",
       "apps/linux/internal/ui/policy.go",
       "apps/linux/internal/ui/sidebar.go",
-      "apps/linux/internal/ui/window.go"
+      "apps/linux/internal/ui/window.go",
+      "apps/linux/internal/ui/window_dialogs.go"
     ]
   }
 }

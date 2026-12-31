@@ -31,6 +31,7 @@
     ],
     "windows": [
       "apps/windows/Services/PodcastService.cs",
+      "apps/windows/Services/XiaoyuzhouEpisodeResolver.cs",
       "apps/windows/ViewModels/PodcastsViewModel.cs",
       "apps/windows/Views/PodcastsPage.xaml",
       "apps/windows/Views/PodcastsPage.xaml.cs"

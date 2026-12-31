@@ -1,10 +1,7 @@
 package ui
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,7 +10,6 @@ import (
 	"codeberg.org/puregotk/puregotk/v4/gio"
 	"codeberg.org/puregotk/puregotk/v4/glib"
 	"codeberg.org/puregotk/puregotk/v4/gtk"
-	"github.com/xiaolai/scena/apps/linux/internal/extplugin"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
 	"github.com/xiaolai/scena/apps/linux/internal/mpv"
 	"github.com/xiaolai/scena/apps/linux/internal/state"
@@ -77,58 +73,58 @@ type VideoWallView struct {
 	freezeRender     bool
 
 	// 400ms smooth audio crossfade state.
-	fadeFromIdx  int
-	fadeToIdx    int
-	fadeStartAt  time.Time
-	fadeActive   bool
+	fadeFromIdx int
+	fadeToIdx   int
+	fadeStartAt time.Time
+	fadeActive  bool
 
 	// Real video Hero Window state.
-	heroWin        *adw.Window
-	heroSurface    *VideoSurface
-	heroTitleLbl   *gtk.Label
-	heroTileIdx    int
-	onHeroClose    func(gtk.Window) bool
+	heroWin      *adw.Window
+	heroSurface  *VideoSurface
+	heroTitleLbl *gtk.Label
+	heroTileIdx  int
+	onHeroClose  func(gtk.Window) bool
 
 	// Dialogs & dock controls.
-	layoutDrop   *gtk.DropDown
-	heatBtn      *gtk.ToggleButton
-	streamDlg    *adw.AlertDialog
-	streamEnt    *gtk.Entry
-	libDlg       *adw.Dialog
-	bmList       *gtk.ListBox
-	collList     *gtk.ListBox
-	renameDlg    *adw.AlertDialog
-	renameEnt    *gtk.Entry
+	layoutDrop    *gtk.DropDown
+	heatBtn       *gtk.ToggleButton
+	streamDlg     *adw.AlertDialog
+	streamEnt     *gtk.Entry
+	libDlg        *adw.Dialog
+	bmList        *gtk.ListBox
+	collList      *gtk.ListBox
+	renameDlg     *adw.AlertDialog
+	renameEnt     *gtk.Entry
 	renameCollIdx int
-	timerID      uint32
-	lastPanedW   int32
+	timerID       uint32
+	lastPanedW    int32
 
-	layoutNotify  notifySlot
-	onTick        glib.SourceFunc
-	onAdd         func(gtk.Button)
-	onStream      func(gtk.Button)
-	onFolder      func(gtk.Button)
-	onStreamResp  func(adw.AlertDialog, string)
-	onRenameResp  func(adw.AlertDialog, string)
-	onPreCueNext  func(gtk.Button)
-	onPeakJump    func(gtk.Button)
-	onRandPeak    func(gtk.Button)
-	onBookmark    func(gtk.Button)
-	onFavorite    func(gtk.Button)
-	onSaveColl    func(gtk.Button)
-	onOpenLib     func(gtk.Button)
-	onHero        func(gtk.Button)
-	onHeatToggle  func(gtk.ToggleButton)
-	onMuteAll     func(gtk.Button)
-	onHelp        func(gtk.Button)
-	onTrim30      func(gio.SimpleAction, uintptr)
-	onTrim60      func(gio.SimpleAction, uintptr)
-	onUndoTrash   func(gio.SimpleAction, uintptr)
-	onBmSeek      func(gio.SimpleAction, uintptr)
-	onBmDel       func(gio.SimpleAction, uintptr)
-	onCollLoad    func(gio.SimpleAction, uintptr)
-	onCollRename  func(gio.SimpleAction, uintptr)
-	onCollDel     func(gio.SimpleAction, uintptr)
+	layoutNotify notifySlot
+	onTick       glib.SourceFunc
+	onAdd        func(gtk.Button)
+	onStream     func(gtk.Button)
+	onFolder     func(gtk.Button)
+	onStreamResp func(adw.AlertDialog, string)
+	onRenameResp func(adw.AlertDialog, string)
+	onPreCueNext func(gtk.Button)
+	onPeakJump   func(gtk.Button)
+	onRandPeak   func(gtk.Button)
+	onBookmark   func(gtk.Button)
+	onFavorite   func(gtk.Button)
+	onSaveColl   func(gtk.Button)
+	onOpenLib    func(gtk.Button)
+	onHero       func(gtk.Button)
+	onHeatToggle func(gtk.ToggleButton)
+	onMuteAll    func(gtk.Button)
+	onHelp       func(gtk.Button)
+	onTrim30     func(gio.SimpleAction, uintptr)
+	onTrim60     func(gio.SimpleAction, uintptr)
+	onUndoTrash  func(gio.SimpleAction, uintptr)
+	onBmSeek     func(gio.SimpleAction, uintptr)
+	onBmDel      func(gio.SimpleAction, uintptr)
+	onCollLoad   func(gio.SimpleAction, uintptr)
+	onCollRename func(gio.SimpleAction, uintptr)
+	onCollDel    func(gio.SimpleAction, uintptr)
 }
 
 func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
@@ -533,190 +529,6 @@ func (v *VideoWallView) SetHeatDirector(on bool) {
 	_ = v.app.Prefs.Update(func(p *models.Preferences) { p.HeatDirectorEnabled = on })
 }
 
-func nextStageTileID(tiles []models.TubeWallTile, activeID, preCueID string) string {
-	if len(tiles) < 2 {
-		return ""
-	}
-	if preCueID != "" && preCueID != activeID {
-		for _, t := range tiles {
-			if t.ID == preCueID {
-				return t.ID
-			}
-		}
-	}
-	cur := 0
-	for i, t := range tiles {
-		if t.ID == activeID {
-			cur = i
-			break
-		}
-	}
-	return tiles[(cur+1)%len(tiles)].ID
-}
-
-func (v *VideoWallView) PromoteNextToStage() {
-	nextID := nextStageTileID(v.tiles, v.activeTileID, v.preCueTileID)
-	if nextID == "" {
-		return
-	}
-	v.SelectAudioTile(nextID)
-}
-
-func (v *VideoWallView) JumpActiveToPeak(random bool) {
-	if len(v.tiles) == 0 {
-		return
-	}
-	idx := 0
-	for i, t := range v.tiles {
-		if t.ID == v.activeTileID {
-			idx = i
-			break
-		}
-	}
-	s := v.slots[idx]
-	if s.player == nil {
-		return
-	}
-	dur := s.player.Snapshot().Duration
-	if dur <= 0 {
-		return
-	}
-	var frac float64
-	if random {
-		frac = PickRandomHeatPoint(s.heatCurve, time.Now().UnixNano())
-	} else {
-		frac = FindFirstHeatPeak(s.heatCurve, 0.72)
-	}
-	if frac <= 0 {
-		frac = 0.25
-	}
-	s.player.SeekAbsolute(frac * dur)
-	v.mw.ShowToast(fmt.Sprintf(state.Tr("wall.jumpedToFormat", "Jumped to %s"), formatClock(frac*dur)))
-}
-
-func (v *VideoWallView) runHeatDirector() {
-	if !v.heatDirector || len(v.tiles) < 2 || time.Since(v.lastDirectorTick) < 2*time.Second {
-		return
-	}
-	snapPrefs := v.app.Prefs.Snapshot()
-	minHold := snapPrefs.WallMinHoldSec
-	cooldown := snapPrefs.WallCooldownSec
-	if minHold <= 0 {
-		minHold, _, cooldown = state.WallPacingDefaults(snapPrefs.WallDirectorPacingPreset)
-	}
-	waitSec := minHold
-	if cooldown > waitSec {
-		waitSec = cooldown
-	}
-	if !v.lastSwitchAt.IsZero() && time.Since(v.lastSwitchAt) < time.Duration(waitSec*float64(time.Second)) {
-		return
-	}
-	v.lastDirectorTick = time.Now()
-	bestIdx := -1
-	bestHeat := 0.0
-	for i := 0; i < len(v.tiles) && i < maxWallSlots; i++ {
-		s := v.slots[i]
-		if s.player == nil || len(s.heatCurve) == 0 {
-			continue
-		}
-		snap := s.player.Snapshot()
-		if snap.Duration <= 0 {
-			continue
-		}
-		pos := int((snap.Position / snap.Duration) * float64(len(s.heatCurve)-1))
-		if pos < 0 {
-			pos = 0
-		} else if pos >= len(s.heatCurve) {
-			pos = len(s.heatCurve) - 1
-		}
-		if s.heatCurve[pos] > bestHeat {
-			bestHeat = s.heatCurve[pos]
-			bestIdx = i
-		}
-	}
-	if bestIdx >= 0 && v.tiles[bestIdx].ID != v.activeTileID {
-		if v.app.Prefs.WallPreCueEnabled() {
-			v.preCueTileID = v.tiles[bestIdx].ID
-		}
-		v.SelectAudioTile(v.tiles[bestIdx].ID)
-	}
-}
-
-func (v *VideoWallView) loadHeatCurveAsync(idx int, source string) {
-	if !v.app.Prefs.IsPluginEnabled("com.scenaplayer.plugin.ytdlp") {
-		return
-	}
-	exe := extplugin.LocateYtDlpExecutable()
-	if exe == "" || strings.HasPrefix(strings.ToLower(source), "http") || strings.HasPrefix(strings.ToLower(source), "web:") {
-		return
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		res, err := extplugin.InspectSidecar(ctx, exe, source, 0)
-		if err != nil || res == nil || res.Overlay == nil || len(res.Overlay.Curve) == 0 {
-			return
-		}
-		curve := res.Overlay.Curve
-		v.app.dispatchUI(func() {
-			if idx >= 0 && idx < maxWallSlots && v.slots[idx] != nil {
-				v.slots[idx].heatCurve = curve
-				v.slots[idx].lastHeatKey = ""
-			}
-		})
-	}()
-}
-
-func (v *VideoWallView) BookmarkActiveTile() {
-	if len(v.tiles) == 0 {
-		v.mw.ShowToast(state.Tr("wall.noTilesToBookmark", "No Video Wall tiles to bookmark"))
-		return
-	}
-	idx := 0
-	for i, t := range v.tiles {
-		if t.ID == v.activeTileID {
-			idx = i
-			break
-		}
-	}
-	pos := 0.0
-	if idx < maxWallSlots && v.slots[idx].player != nil {
-		pos = v.slots[idx].player.Snapshot().Position
-	}
-	bm := models.WallBookmark{
-		ID:       fmt.Sprintf("bm-%d", time.Now().UnixNano()),
-		TileID:   v.tiles[idx].ID,
-		Source:   v.tiles[idx].Source,
-		Title:    v.tiles[idx].Title,
-		Position: pos,
-	}
-	_ = v.app.Prefs.Update(func(p *models.Preferences) {
-		p.WallBookmarks = append(p.WallBookmarks, bm)
-	})
-	v.slots[idx].lastHeatKey = ""
-	v.mw.ShowToast(fmt.Sprintf(state.Tr("wall.bookmarkedFormat", "Bookmarked %s @ %s"), bm.Title, formatClock(bm.Position)))
-}
-
-func (v *VideoWallView) SaveCollection() {
-	if len(v.tiles) == 0 {
-		v.mw.ShowToast(state.Tr("wall.noTilesForCollection", "No tiles to save in collection"))
-		return
-	}
-	srcs := make([]string, len(v.tiles))
-	for i, t := range v.tiles {
-		srcs[i] = t.Source
-	}
-	coll := models.WallCollection{
-		ID:      fmt.Sprintf("coll-%d", time.Now().UnixNano()),
-		Name:    fmt.Sprintf(state.Tr("wall.defaultCollectionNameFormat", "Wall %s"), time.Now().Format("15:04")),
-		Sources: srcs,
-	}
-	_ = v.app.Prefs.Update(func(p *models.Preferences) {
-		p.WallCollections = append(p.WallCollections, coll)
-	})
-	v.mw.ShowToast(fmt.Sprintf(state.Tr("wall.savedCollectionFormat", "Saved collection %q (%d tiles)"), coll.Name, len(srcs)))
-}
-
 // OpenHeroWindow transfers the active tile's live *mpv.Player to a real VideoSurface
 // (strictly respecting libmpv's single render-context invariant) and returns it cleanly on close.
 func isUnsupportedWebTile(source string) bool {
@@ -837,172 +649,6 @@ func (v *VideoWallView) AddTile(source, title string) {
 		v.activeTileID = tile.ID
 	}
 	v.Refresh()
-}
-
-func (v *VideoWallView) RemoveTile(idx int) {
-	if idx < 0 || idx >= len(v.tiles) {
-		return
-	}
-	removed := v.tiles[idx]
-	v.restoreHeroPlayerToWall()
-	next := append([]models.TubeWallTile(nil), v.tiles[:idx]...)
-	next = append(next, v.tiles[idx+1:]...)
-	if err := v.app.Prefs.Update(func(p *models.Preferences) { p.VideoWallTiles = next }); err != nil {
-		v.mw.ShowToast(state.Tr("wall.removeTileFailedPrefix", "Failed to remove tile: ") + err.Error())
-		return
-	}
-	v.trashedTiles = append(v.trashedTiles, trashedTileEntry{tile: removed, index: idx})
-	if len(v.trashedTiles) > 10 {
-		v.trashedTiles = v.trashedTiles[len(v.trashedTiles)-10:]
-	}
-	for i := 0; i < maxWallSlots; i++ {
-		if v.slots[i].player != nil {
-			if v.slots[i].surface != nil {
-				v.slots[i].surface.SetPlayer(nil)
-			}
-			v.slots[i].player.Close()
-			v.slots[i].player = nil
-		}
-	}
-	v.fadeActive = false
-	v.fadeFromIdx = -1
-	v.fadeToIdx = -1
-	v.tiles = next
-	v.Refresh()
-	t := adw.NewToast(removed.Title)
-	t.SetTimeout(6)
-	t.SetButtonLabel(state.Tr("wall.undoTrash", "Undo Trash"))
-	t.SetActionName("wall.undo-trash")
-	v.mw.ToastOverlay.AddToast(t)
-}
-
-func (v *VideoWallView) UndoTrash() bool {
-	if len(v.trashedTiles) == 0 || len(v.tiles) >= maxWallSlots {
-		return false
-	}
-	last := v.trashedTiles[len(v.trashedTiles)-1]
-	v.trashedTiles = v.trashedTiles[:len(v.trashedTiles)-1]
-	idx := last.index
-	if idx < 0 {
-		idx = 0
-	}
-	if idx > len(v.tiles) {
-		idx = len(v.tiles)
-	}
-	next := make([]models.TubeWallTile, 0, len(v.tiles)+1)
-	next = append(next, v.tiles[:idx]...)
-	next = append(next, last.tile)
-	next = append(next, v.tiles[idx:]...)
-	if err := v.app.Prefs.Update(func(p *models.Preferences) { p.VideoWallTiles = next }); err != nil {
-		v.mw.ShowToast(err.Error())
-		return false
-	}
-	v.tiles = next
-	v.activeTileID = last.tile.ID
-	v.Refresh()
-	v.mw.ShowToast(state.Tr("wall.undoTrash", "Undo Trash") + ": " + last.tile.Title)
-	return true
-}
-
-func (v *VideoWallView) setupWallDockActions(target *gtk.Widget) {
-	grp := gio.NewSimpleActionGroup()
-	a30 := gio.NewSimpleAction("trim-30", nil)
-	v.onTrim30 = func(_ gio.SimpleAction, _ uintptr) { v.TrimActiveClip(30) }
-	a30.ConnectActivate(&v.onTrim30)
-	grp.AddAction(a30)
-
-	a60 := gio.NewSimpleAction("trim-60", nil)
-	v.onTrim60 = func(_ gio.SimpleAction, _ uintptr) { v.TrimActiveClip(60) }
-	a60.ConnectActivate(&v.onTrim60)
-	grp.AddAction(a60)
-
-	aUndo := gio.NewSimpleAction("undo-trash", nil)
-	v.onUndoTrash = func(_ gio.SimpleAction, _ uintptr) { v.UndoTrash() }
-	aUndo.ConnectActivate(&v.onUndoTrash)
-	grp.AddAction(aUndo)
-	target.InsertActionGroup("wall", grp)
-}
-
-func (v *VideoWallView) ToggleActiveFavorite() {
-	if v.app.Favorites == nil || len(v.tiles) == 0 {
-		return
-	}
-	idx := 0
-	for i, t := range v.tiles {
-		if t.ID == v.activeTileID {
-			idx = i
-			break
-		}
-	}
-	src := v.tiles[idx].Source
-	on := !v.app.Favorites.IsFavorite(src)
-	if err := v.app.Favorites.SetFavorite(src, on); err != nil {
-		v.mw.ShowToast(err.Error())
-		return
-	}
-	if on {
-		v.mw.ShowToast(state.Tr("wall.sourceFavorites", "Favorites") + ": " + v.tiles[idx].Title)
-	} else {
-		v.mw.ShowToast(state.Tr("wall.tile.removeFavorite", "Remove Favorite") + ": " + v.tiles[idx].Title)
-	}
-}
-
-func (v *VideoWallView) TrimActiveClip(halfWindowSec float64) {
-	if len(v.tiles) == 0 {
-		v.mw.ShowToast(state.Tr("wall.noTilesToBookmark", "No active Video Wall tile"))
-		return
-	}
-	ffmpegBin := LocateFFmpegExecutable()
-	if ffmpegBin == "" {
-		v.mw.ShowToast(state.Tr("wall.trimFFmpegMissing", "ffmpeg is not installed — cannot trim clip"))
-		return
-	}
-	idx := 0
-	for i, t := range v.tiles {
-		if t.ID == v.activeTileID {
-			idx = i
-			break
-		}
-	}
-	tile := v.tiles[idx]
-	if isUnsupportedWebTile(tile.Source) {
-		v.mw.ShowToast(state.Tr("wall.webTileNotice", "Web tiles cannot be trimmed directly."))
-		return
-	}
-	pos := 0.0
-	if idx < maxWallSlots && v.slots[idx].player != nil {
-		pos = v.slots[idx].player.Snapshot().Position
-	}
-	startSec := pos - halfWindowSec
-	if startSec < 0 {
-		startSec = 0
-	}
-	durSec := halfWindowSec * 2
-	favDir := v.app.Prefs.ResolvedWallFavoritesDir()
-	_ = os.MkdirAll(favDir, 0o700)
-	ext := filepath.Ext(tile.Source)
-	if ext == "" || len(ext) > 6 {
-		ext = ".mp4"
-	}
-	base := strings.TrimSuffix(filepath.Base(tile.Title), filepath.Ext(tile.Title))
-	if base == "" || base == "." {
-		base = "clip"
-	}
-	dest := filepath.Join(favDir, fmt.Sprintf("%s-%s%s", base, time.Now().Format("20060102-150405"), ext))
-	args := BuildTrimClipArgs(tile.Source, dest, startSec, durSec)
-	v.mw.ShowToast(state.Tr("wall.trimClip", "Trim Clip") + "…")
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		err := exec.CommandContext(ctx, ffmpegBin, args...).Run()
-		v.app.dispatchUI(func() {
-			if err != nil {
-				v.mw.ShowToast(state.Tr("wall.trimClip", "Trim Clip") + ": " + err.Error())
-				return
-			}
-			v.mw.ShowToast(state.Tr("screenshot.savedPrefix", "Saved ") + filepath.Base(dest))
-		})
-	}()
 }
 
 func (v *VideoWallView) MuteAll() {

@@ -407,17 +407,7 @@
       "reason": "Linux Freedesktop hicolor application and status tray icon asset."
     },
     {
-      "path": "apps/linux/assets/icons/hicolor/16x16/status/scena-attention-symbolic.png",
-      "kind": "asset_bundle",
-      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
-    },
-    {
       "path": "apps/linux/assets/icons/hicolor/16x16/status/scena-symbolic.png",
-      "kind": "asset_bundle",
-      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
-    },
-    {
-      "path": "apps/linux/assets/icons/hicolor/22x22/status/scena-attention-symbolic.png",
       "kind": "asset_bundle",
       "reason": "Linux Freedesktop hicolor application and status tray icon asset."
     },
@@ -428,11 +418,6 @@
     },
     {
       "path": "apps/linux/assets/icons/hicolor/24x24/apps/scena.png",
-      "kind": "asset_bundle",
-      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
-    },
-    {
-      "path": "apps/linux/assets/icons/hicolor/24x24/status/scena-attention-symbolic.png",
       "kind": "asset_bundle",
       "reason": "Linux Freedesktop hicolor application and status tray icon asset."
     },
@@ -452,17 +437,7 @@
       "reason": "Linux Freedesktop hicolor application and status tray icon asset."
     },
     {
-      "path": "apps/linux/assets/icons/hicolor/32x32/status/scena-attention-symbolic.png",
-      "kind": "asset_bundle",
-      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
-    },
-    {
       "path": "apps/linux/assets/icons/hicolor/32x32/status/scena-symbolic.png",
-      "kind": "asset_bundle",
-      "reason": "Linux Freedesktop hicolor application and status tray icon asset."
-    },
-    {
-      "path": "apps/linux/assets/icons/hicolor/44x44/status/scena-attention-symbolic.png",
       "kind": "asset_bundle",
       "reason": "Linux Freedesktop hicolor application and status tray icon asset."
     },
@@ -580,6 +555,11 @@
       "path": "apps/linux/packaging/com.scenaplayer.app.desktop",
       "kind": "config",
       "reason": "Freedesktop desktop entry manifest for Linux packaging."
+    },
+    {
+      "path": "apps/linux/packaging/com.scenaplayer.app.metainfo.xml",
+      "kind": "config",
+      "reason": "AppStream metainfo manifest for Linux packaging."
     },
     {
       "path": "apps/windows/Assets/ChannelSymbols/apple-music.svg",
