@@ -1,4 +1,5 @@
 import Foundation
+import RatingsCore
 
 public enum MediaItemKind: String, Codable, Sendable, Equatable {
     case movie
@@ -66,6 +67,38 @@ public enum MediaFilenameParser {
     public static func parse(
         fileURL: URL,
         currentYear: Int = Calendar(identifier: .gregorian).component(.year, from: Date())
+    ) -> ParsedMediaFilename {
+        if let bridge = ScenaCoreBridge.shared,
+           let res = try? bridge.dispatch(
+               op: "media.parse_filename",
+               payload: ["path": fileURL.path, "currentYear": currentYear]
+           ),
+           let rawKind = res["kind"] as? String,
+           let kind = MediaItemKind(rawValue: rawKind),
+           let title = res["title"] as? String {
+            let year = (res["year"] as? NSNumber)?.intValue
+            let season = (res["season"] as? NSNumber)?.intValue
+            let episode = (res["episode"] as? NSNumber)?.intValue
+            let episodeEnd = (res["episodeEnd"] as? NSNumber)?.intValue
+            let episodeTitle = res["episodeTitle"] as? String
+            let sourceTags = (res["sourceTags"] as? [String]) ?? []
+            return ParsedMediaFilename(
+                kind: kind,
+                title: title,
+                year: year,
+                season: season,
+                episode: episode,
+                episodeEnd: episodeEnd,
+                episodeTitle: episodeTitle,
+                sourceTags: sourceTags
+            )
+        }
+        return parseFallback(fileURL: fileURL, currentYear: currentYear)
+    }
+
+    private static func parseFallback(
+        fileURL: URL,
+        currentYear: Int
     ) -> ParsedMediaFilename {
         let ext = fileURL.pathExtension.lowercased()
         let rawStem = fileURL.deletingPathExtension().lastPathComponent

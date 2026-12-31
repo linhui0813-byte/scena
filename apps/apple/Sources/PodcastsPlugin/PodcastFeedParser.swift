@@ -1,4 +1,5 @@
 import Foundation
+import RatingsCore
 
 public enum PodcastFeedError: Error, LocalizedError, Equatable, Sendable {
     case invalidFeedURL(String)
@@ -51,6 +52,86 @@ public enum PodcastFeedParser {
         data: Data,
         feedURL: String,
         allowLocalFileURLs: Bool = false
+    ) throws -> PodcastShow {
+        guard data.count <= maxFeedBytes else {
+            throw PodcastFeedError.payloadTooLarge(data.count)
+        }
+        if let bridge = ScenaCoreBridge.shared {
+            let res: [String: Any]
+            do {
+                res = try bridge.dispatch(
+                    op: "podcast.parse_feed",
+                    payload: [
+                        "dataBase64": data.base64EncodedString(),
+                        "feedURL": feedURL,
+                        "allowLocalFileURLs": allowLocalFileURLs
+                    ]
+                )
+            } catch let err as ScenaCoreError {
+                switch err.code {
+                case "payloadTooLarge":
+                    throw PodcastFeedError.payloadTooLarge(data.count)
+                case "invalidFeedURL":
+                    throw PodcastFeedError.invalidFeedURL(feedURL)
+                case "insecureScheme":
+                    throw PodcastFeedError.insecureScheme(feedURL)
+                case "forbiddenXMLDirective":
+                    throw PodcastFeedError.forbiddenXMLDirective
+                case "missingChannel":
+                    throw PodcastFeedError.missingChannel
+                default:
+                    throw PodcastFeedError.malformedXML(err.message)
+                }
+            }
+            guard let id = res["id"] as? String,
+                  let resolvedFeedURL = res["feedURL"] as? String,
+                  let title = res["title"] as? String,
+                  let rawEpisodes = res["episodes"] as? [[String: Any]] else {
+                throw PodcastFeedError.malformedXML("Core returned invalid podcast show JSON.")
+            }
+            let episodes: [PodcastEpisode] = rawEpisodes.compactMap { ep in
+                guard let epID = ep["id"] as? String,
+                      let showID = ep["showID"] as? String,
+                      let guid = ep["guid"] as? String,
+                      let epTitle = ep["title"] as? String,
+                      let audioURL = ep["audioURL"] as? String else {
+                    return nil
+                }
+                let pubDate = (ep["pubDateEpoch"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+                let duration = (ep["duration"] as? NSNumber)?.doubleValue
+                return PodcastEpisode(
+                    id: epID,
+                    showID: showID,
+                    guid: guid,
+                    title: epTitle,
+                    summary: (ep["summary"] as? String) ?? "",
+                    pubDate: pubDate,
+                    duration: duration,
+                    audioURL: audioURL,
+                    artworkURL: ep["artworkURL"] as? String,
+                    showNotes: ep["showNotes"] as? String,
+                    linkURL: ep["linkURL"] as? String
+                )
+            }
+            return PodcastShow(
+                id: id,
+                feedURL: resolvedFeedURL,
+                title: title,
+                author: (res["author"] as? String) ?? "",
+                summary: (res["summary"] as? String) ?? "",
+                artworkURL: res["artworkURL"] as? String,
+                websiteURL: res["websiteURL"] as? String,
+                lastRefreshedAt: Date(),
+                episodes: episodes
+            )
+        }
+        return try parseFallback(data: data, feedURL: feedURL, allowLocalFileURLs: allowLocalFileURLs)
+    }
+
+    private static func parseFallback(
+        data: Data,
+        feedURL: String,
+        allowLocalFileURLs: Bool
     ) throws -> PodcastShow {
         guard data.count <= maxFeedBytes else {
             throw PodcastFeedError.payloadTooLarge(data.count)

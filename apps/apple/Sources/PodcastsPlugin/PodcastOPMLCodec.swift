@@ -1,4 +1,5 @@
 import Foundation
+import RatingsCore
 
 public struct OPMLSubscription: Sendable, Equatable {
     public let title: String
@@ -16,6 +17,45 @@ public enum PodcastOPMLCodec {
     public static let maxOPMLBytes = 5 * 1024 * 1024
 
     public static func importSubscriptions(from data: Data) throws -> [OPMLSubscription] {
+        guard data.count <= maxOPMLBytes else {
+            throw PodcastFeedError.payloadTooLarge(data.count)
+        }
+        if let bridge = ScenaCoreBridge.shared {
+            let res: [String: Any]
+            do {
+                res = try bridge.dispatch(
+                    op: "podcast.parse_opml",
+                    payload: ["dataBase64": data.base64EncodedString()]
+                )
+            } catch let err as ScenaCoreError {
+                switch err.code {
+                case "payloadTooLarge":
+                    throw PodcastFeedError.payloadTooLarge(data.count)
+                case "forbiddenXMLDirective":
+                    throw PodcastFeedError.forbiddenXMLDirective
+                default:
+                    throw PodcastFeedError.malformedXML(err.message)
+                }
+            }
+            guard let rawSubs = res["subscriptions"] as? [[String: Any]] else {
+                throw PodcastFeedError.malformedXML("Core returned invalid OPML JSON.")
+            }
+            return rawSubs.compactMap { entry in
+                guard let title = entry["title"] as? String,
+                      let feedURL = entry["feedURL"] as? String else {
+                    return nil
+                }
+                return OPMLSubscription(
+                    title: title,
+                    feedURL: feedURL,
+                    websiteURL: entry["websiteURL"] as? String
+                )
+            }
+        }
+        return try importSubscriptionsFallback(from: data)
+    }
+
+    private static func importSubscriptionsFallback(from data: Data) throws -> [OPMLSubscription] {
         guard data.count <= maxOPMLBytes else {
             throw PodcastFeedError.payloadTooLarge(data.count)
         }

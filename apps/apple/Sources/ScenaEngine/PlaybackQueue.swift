@@ -427,24 +427,28 @@ public final class PlaybackQueue {
 
     /// Replaces the queue with an explicit multi-file open/drop batch without auto-scanning sibling folders.
     public func setExplicitItems(_ urls: [URL], startAt: Int = 0, hiddenFolderPaths: [String] = []) {
+        let canonicalFolders = hiddenFolderPaths.map {
+            URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path
+        }
+        let built = urls.map(\.standardizedFileURL).map { url in
+            let isHidden = url.isFileURL && Self.matchesHiddenFolder(url.path, canonicalHiddenFolders: canonicalFolders)
+            return PlaybackQueueItem(url: url, isPrivate: isHidden)
+        }
+        setExplicitItems(built, startAt: startAt)
+    }
+
+    /// Replaces the queue with explicit pre-built items (e.g. podcast show episodes with titles and durations).
+    public func setExplicitItems(_ explicitItems: [PlaybackQueueItem], startAt: Int = 0) {
         discoveryTask?.cancel()
         discoveryTask = nil
         generation += 1
         shuffleEnabled = false
         originalOrder = []
-        let canonicalFolders = hiddenFolderPaths.map {
-            URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path
-        }
-        let cleaned = urls.map(\.standardizedFileURL)
-        let built = cleaned.map { url in
-            let isHidden = url.isFileURL && Self.matchesHiddenFolder(url.path, canonicalHiddenFolders: canonicalFolders)
-            return PlaybackQueueItem(url: url, isPrivate: isHidden)
-        }
-        items = built
-        if built.indices.contains(startAt) {
+        items = explicitItems
+        if explicitItems.indices.contains(startAt) {
             currentIndex = startAt
         } else {
-            currentIndex = built.isEmpty ? nil : 0
+            currentIndex = explicitItems.isEmpty ? nil : 0
         }
         isCurrentSessionPrivate = currentItem?.isPrivate ?? false
     }

@@ -1,6 +1,7 @@
 import Foundation
 @testable import LibraryPlugin
 @testable import PodcastsPlugin
+import RatingsCore
 @testable import ScenaEngine
 import Testing
 @testable import WebChannelCore
@@ -134,9 +135,18 @@ struct CoreParityVectorTests {
         let atom = try #require(json["atomFeed"] as? [String: Any])
         let atomXML = try #require(atom["xml"] as? String)
         let atomURL = try #require(atom["feedURL"] as? String)
-        #expect((atom["swiftExpected"] as? String) == "error:missingChannel")
-        #expect(throws: PodcastFeedError.missingChannel) {
-            try PodcastFeedParser.parse(data: Data(atomXML.utf8), feedURL: atomURL)
+        if ScenaCoreBridge.shared != nil {
+            let atomShow = try PodcastFeedParser.parse(data: Data(atomXML.utf8), feedURL: atomURL)
+            #expect(atomShow.id == (atom["expectedShowID"] as? String))
+            #expect(atomShow.title == (atom["expectedTitle"] as? String))
+            #expect(atomShow.author == (atom["expectedAuthor"] as? String))
+            #expect(atomShow.episodes.count == (atom["expectedEpisodeCount"] as? Int))
+            #expect(atomShow.episodes.first?.audioURL == (atom["expectedFirstAudioURL"] as? String))
+        } else {
+            #expect((atom["swiftExpected"] as? String) == "error:missingChannel")
+            #expect(throws: PodcastFeedError.missingChannel) {
+                try PodcastFeedParser.parse(data: Data(atomXML.utf8), feedURL: atomURL)
+            }
         }
 
         let opml = try #require(json["opml"] as? [String: Any])

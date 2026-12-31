@@ -9,9 +9,9 @@ import WebChannelCore
 
 @Suite("5-Tab Settings Split & Web Channel Async/Allow-Host Tests")
 struct SettingsConsolidationTests {
-    @Test("SettingsTab has exactly 5 tabs with Channels separated from Plugins and resolves legacy CLI queries")
+    @Test("SettingsTab has exactly 6 tabs with Channels and Ratings separated and resolves legacy CLI queries")
     func settingsTabsAndLegacyMapping() {
-        #expect(SettingsTab.allCases == [.general, .playback, .channels, .plugins, .videoWall])
+        #expect(SettingsTab.allCases == [.general, .playback, .channels, .plugins, .videoWall, .ratings])
         #expect(SettingsTab.resolve("general") == .general)
         #expect(SettingsTab.resolve("playback") == .playback)
         #expect(SettingsTab.resolve("channels") == .channels)
@@ -21,6 +21,10 @@ struct SettingsConsolidationTests {
         #expect(SettingsTab.resolve("tubewall") == .videoWall)
         #expect(SettingsTab.resolve("video-wall") == .videoWall)
         #expect(SettingsTab.resolve("videowall") == .videoWall)
+        #expect(SettingsTab.resolve("ratings") == .ratings)
+        #expect(SettingsTab.resolve("imdb") == .ratings)
+        #expect(SettingsTab.resolve("douban") == .ratings)
+        #expect(SettingsTab.resolve("tmdb") == .ratings)
     }
 
     @Test("AppModel supports --video-wall primary CLI flag, --tubewall alias, and live pageTitle")
@@ -36,8 +40,14 @@ struct SettingsConsolidationTests {
         #expect(model.workspaceMode == .stage(pluginID: TubeWallPlugin.pluginID))
         #expect(model.currentWindowTitle == "Video Wall")
         #expect(model.showMenuBarIcon == true)
+        #expect(model.closeToTray == true)
         #expect(model.dockAnimationEnabled == true)
         #expect(model.trayAnimationStyle == .buildEcho)
+
+        model.closeToTray = false
+        let reloadedClosePref = AppModel(arguments: ["scena", "--settings-tab", "ratings"], appSupportDir: tmp, userDefaults: defaults)
+        #expect(reloadedClosePref.closeToTray == false)
+        #expect(reloadedClosePref.selectedSettingsTab == .ratings)
 
         // Explicit legacy UserDefaults opt-out migrates to .off when trayAnimationStyle is absent.
         defaults.set(false, forKey: AppModel.dockAnimationEnabledDefaultsKey)

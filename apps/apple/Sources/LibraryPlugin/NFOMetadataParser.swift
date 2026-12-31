@@ -102,6 +102,47 @@ public enum NFOMetadataParser {
         guard data.count <= maxNFOBytes else {
             throw NFOParserError.payloadTooLarge(data.count)
         }
+        if let bridge = ScenaCoreBridge.shared {
+            let res: [String: Any]
+            do {
+                res = try bridge.dispatch(
+                    op: "media.parse_nfo",
+                    payload: ["dataBase64": data.base64EncodedString()]
+                )
+            } catch let err as ScenaCoreError {
+                switch err.code {
+                case "payloadTooLarge":
+                    throw NFOParserError.payloadTooLarge(data.count)
+                case "forbiddenXMLDirective":
+                    throw NFOParserError.forbiddenXMLDirective
+                case "unsupportedRoot":
+                    throw NFOParserError.unsupportedRoot(extractTagName(from: err.message) ?? "none")
+                default:
+                    throw NFOParserError.malformedXML(err.message)
+                }
+            }
+            let jsonData = try JSONSerialization.data(withJSONObject: res, options: [])
+            do {
+                return try JSONDecoder().decode(NFOMetadata.self, from: jsonData)
+            } catch {
+                throw NFOParserError.malformedXML(error.localizedDescription)
+            }
+        }
+        return try parseFallback(data: data)
+    }
+
+    private static func extractTagName(from message: String) -> String? {
+        guard let open = message.firstIndex(of: "<"),
+              let close = message[message.index(after: open)...].firstIndex(of: ">") else {
+            return nil
+        }
+        return String(message[message.index(after: open)..<close])
+    }
+
+    private static func parseFallback(data: Data) throws -> NFOMetadata {
+        guard data.count <= maxNFOBytes else {
+            throw NFOParserError.payloadTooLarge(data.count)
+        }
         try rejectForbiddenXMLDirectives(in: data)
 
         let delegate = NFOXMLDelegate()

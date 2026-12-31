@@ -1,5 +1,6 @@
 import CoreFoundation
 import Foundation
+import RatingsCore
 
 public enum SubtitleParserError: Error, LocalizedError, Equatable, Sendable {
     case unreadableFile
@@ -60,8 +61,7 @@ public enum SubtitleParser {
         guard data.count <= maxSubtitleBytes else {
             throw SubtitleParserError.fileTooLarge(Int64(data.count), maxSubtitleBytes)
         }
-        let text = try decodeText(from: data)
-        let cues = try parse(text: text, format: format)
+        let cues = try parse(data: data, format: format)
         guard !cues.isEmpty else {
             throw SubtitleParserError.noCuesFound
         }
@@ -76,11 +76,80 @@ public enum SubtitleParser {
     }
 
     public static func parse(data: Data, format: SubtitleFormat) throws -> [SubtitleCue] {
+        guard !data.isEmpty else {
+            throw SubtitleParserError.noCuesFound
+        }
+        guard data.count <= maxSubtitleBytes else {
+            throw SubtitleParserError.fileTooLarge(Int64(data.count), maxSubtitleBytes)
+        }
+        if let bridge = ScenaCoreBridge.shared {
+            return try parseViaCore(
+                bridge: bridge,
+                payload: ["dataBase64": data.base64EncodedString(), "format": format.rawValue],
+                format: format,
+                byteCount: data.count
+            )
+        }
         let text = try decodeText(from: data)
-        return try parse(text: text, format: format)
+        return try parseFallback(text: text, format: format)
     }
 
     public static func parse(text rawText: String, format: SubtitleFormat) throws -> [SubtitleCue] {
+        guard !rawText.isEmpty else {
+            return []
+        }
+        guard rawText.utf8.count <= maxSubtitleBytes else {
+            throw SubtitleParserError.fileTooLarge(Int64(rawText.utf8.count), maxSubtitleBytes)
+        }
+        if let bridge = ScenaCoreBridge.shared {
+            return try parseViaCore(
+                bridge: bridge,
+                payload: ["text": rawText, "format": format.rawValue],
+                format: format,
+                byteCount: rawText.utf8.count
+            )
+        }
+        return try parseFallback(text: rawText, format: format)
+    }
+
+    private static func parseViaCore(
+        bridge: ScenaCoreBridge,
+        payload: [String: Any],
+        format: SubtitleFormat,
+        byteCount: Int
+    ) throws -> [SubtitleCue] {
+        let res: [String: Any]
+        do {
+            res = try bridge.dispatch(op: "subtitle.parse", payload: payload)
+        } catch let err as ScenaCoreError {
+            switch err.code {
+            case "noCuesFound":
+                throw SubtitleParserError.noCuesFound
+            case "fileTooLarge", "payloadTooLarge":
+                throw SubtitleParserError.fileTooLarge(Int64(byteCount), maxSubtitleBytes)
+            case "unsupportedFormat":
+                throw SubtitleParserError.unsupportedFormat(format.rawValue)
+            case "unsupportedEncoding":
+                throw SubtitleParserError.unsupportedEncoding
+            default:
+                throw SubtitleParserError.binaryOrCorruptData
+            }
+        }
+        guard let rawCues = res["cues"] as? [[String: Any]] else {
+            throw SubtitleParserError.binaryOrCorruptData
+        }
+        return rawCues.enumerated().compactMap { fallbackID, entry in
+            guard let start = (entry["startTime"] as? NSNumber)?.doubleValue,
+                  let end = (entry["endTime"] as? NSNumber)?.doubleValue,
+                  let text = entry["text"] as? String else {
+                return nil
+            }
+            let id = (entry["id"] as? NSNumber)?.intValue ?? fallbackID
+            return SubtitleCue(id: id, startTime: start, endTime: end, text: text)
+        }
+    }
+
+    private static func parseFallback(text rawText: String, format: SubtitleFormat) throws -> [SubtitleCue] {
         let normalized = normalizeLineEndings(rawText)
         let rawCues: [SubtitleCue]
         switch format {

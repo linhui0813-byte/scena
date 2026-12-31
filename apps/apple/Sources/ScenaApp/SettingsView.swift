@@ -78,6 +78,12 @@ public struct SettingsView: View {
                     Label(ScenaLocalized.settingsTubeWall, systemImage: "square.grid.3x3.fill")
                 }
                 .tag(SettingsTab.videoWall)
+
+            ratingsTab
+                .tabItem {
+                    Label(ScenaLocalized.settingsTabRatings, systemImage: "star.circle")
+                }
+                .tag(SettingsTab.ratings)
         }
         .frame(
             minWidth: ScenaTokens.Space.settingsMinWidth,
@@ -160,6 +166,20 @@ public struct SettingsView: View {
                         set: { app.showMenuBarIcon = $0 }
                     )
                 )
+                Toggle(
+                    isOn: Binding(
+                        get: { app.closeToTray },
+                        set: { app.closeToTray = $0 }
+                    )
+                ) {
+                    VStack(alignment: .leading, spacing: ScenaTokens.Space.badgePadV) {
+                        Text(ScenaLocalized.settingsCloseToTray)
+                        Text(ScenaLocalized.settingsCloseToTrayDesc)
+                            .font(.system(size: ScenaTokens.FontSize.caption))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 VStack(alignment: .leading, spacing: ScenaTokens.Space.xs) {
                     Picker(
                         ScenaLocalized.settingsTrayAnimationStyle,
@@ -246,7 +266,6 @@ public struct SettingsView: View {
                     Spacer()
                 }
             }
-            LibraryRatingsSettingsSection(app: app, store: app.libraryPlugin.store)
         }
         .formStyle(.grouped)
         .contentMargins(.bottom, ScenaTokens.Space.lg, for: .scrollContent)
@@ -523,6 +542,14 @@ public struct SettingsView: View {
                 .controlSize(.small)
             }
         }
+    }
+
+    private var ratingsTab: some View {
+        Form {
+            LibraryRatingsSettingsSection(app: app, store: app.libraryPlugin.store)
+        }
+        .formStyle(.grouped)
+        .contentMargins(.bottom, ScenaTokens.Space.lg, for: .scrollContent)
     }
 
     @ViewBuilder
