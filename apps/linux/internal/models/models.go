@@ -75,6 +75,8 @@ type Preferences struct {
 	SubtitleBackdrop                string              `json:"subtitleBackdrop,omitempty"`
 	SubtitlePosPercent              float64             `json:"subtitlePosPercent,omitempty"`
 	SubtitleMarginPx                int                 `json:"subtitleMarginPx,omitempty"`
+	SecondarySubtitleTopAnchored    bool                `json:"secondarySubtitleTopAnchored,omitempty"`
+	ScreenshotIncludeSubtitles      bool                `json:"screenshotIncludeSubtitles,omitempty"`
 	AudioEQEnabled                  bool                `json:"audioEQEnabled,omitempty"`
 	AudioEQPreset                   string              `json:"audioEQPreset,omitempty"`
 	AudioEQBands                    [10]float64         `json:"audioEQBands,omitempty"`
@@ -83,6 +85,13 @@ type Preferences struct {
 	AudioDevice                     string              `json:"audioDevice,omitempty"`
 	WallLayout                      string              `json:"wallLayout,omitempty"`
 	HeatDirectorEnabled             bool                `json:"heatDirectorEnabled,omitempty"`
+	WallDirectorPacingPreset        string              `json:"wallDirectorPacingPreset,omitempty"`
+	WallMinHoldSec                  float64             `json:"wallMinHoldSec,omitempty"`
+	WallMaxHoldSec                  float64             `json:"wallMaxHoldSec,omitempty"`
+	WallCooldownSec                 float64             `json:"wallCooldownSec,omitempty"`
+	WallPreCueEnabled               *bool               `json:"wallPreCueEnabled,omitempty"`
+	WallAudioCrossfade              *bool               `json:"wallAudioCrossfade,omitempty"`
+	WallFavoritesDir                string              `json:"wallFavoritesDir,omitempty"`
 	VideoWallTiles                  []TubeWallTile      `json:"videoWallTiles,omitempty"`
 	PodcastSpeedByShow              map[string]float64  `json:"podcastSpeedByShow,omitempty"`
 	PodcastVoiceClarity             bool                `json:"podcastVoiceClarity,omitempty"`

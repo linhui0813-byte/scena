@@ -104,6 +104,9 @@ type AppController struct {
 	Catalog            *state.ChannelCatalog
 	History            *state.WatchHistoryStore
 	Podcasts           *state.PodcastStore
+	Favorites          *state.WallFavoritesStore
+	TasteProfile       *state.WallTasteProfileStore
+	WallFeeds          *state.WallFeedConfigStore
 	Secrets            *state.SecretStore
 	Ratings            *state.RatingsService
 	RatingsCacheHandle string
@@ -177,6 +180,9 @@ func NewAppController(opts LaunchOptions) *AppController {
 		history.SeedDemoIfEmpty()
 	}
 	podcasts := state.NewPodcastStore(k, prefs.PodcastsPath())
+	favorites := state.NewWallFavoritesStore(prefs.WallFavoritesPath())
+	taste := state.NewWallTasteProfileStore(prefs.WallTastePath())
+	wallFeeds := state.NewWallFeedConfigStore(prefs.WallFeedsPath())
 	var ratingsHandle string
 	if k != nil {
 		cacheDB := filepath.Join(dataDir, "ratings-cache.sqlite")
@@ -215,6 +221,9 @@ func NewAppController(opts LaunchOptions) *AppController {
 		Catalog:            catalog,
 		History:            history,
 		Podcasts:           podcasts,
+		Favorites:          favorites,
+		TasteProfile:       taste,
+		WallFeeds:          wallFeeds,
 		Secrets:            secrets,
 		Ratings:            ratingsSvc,
 		RatingsCacheHandle: ratingsHandle,
@@ -402,6 +411,10 @@ func (a *AppController) handleOpenTargetWithCwd(target, cwd string) {
 		return
 	}
 	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
+		if state.IsXiaoyuzhouEpisodeURL(target) && a.Podcasts != nil {
+			a.Window.ResolveAndPlayXiaoyuzhou(target)
+			return
+		}
 		a.Window.PlayInCinema(target, "", "", 0)
 		return
 	}
@@ -870,6 +883,19 @@ func (a *AppController) startDBusServices() {
 				}
 			})
 		},
+		OnOpenFile: func() {
+			a.dispatchUI(func() {
+				if a.Window != nil {
+					a.Window.PresentMain()
+					a.Window.PromptOpenMediaFile()
+				}
+			})
+		},
+		OnOpenRecent: func(id string) {
+			a.dispatchUI(func() {
+				a.openRecentByID(id)
+			})
+		},
 		OnPreferences: func() {
 			a.dispatchUI(func() {
 				if a.Window != nil {
@@ -909,10 +935,60 @@ func (a *AppController) startDBusServices() {
 			}
 			sni.SetQuickChannels(quick)
 		}
+		a.SyncSNIRecents()
 	}
 	if !a.isSnapshotMode {
 		a.Inhibitor = dbus.NewSleepInhibitor()
 		a.startSystemMonitors()
+	}
+}
+
+// SyncSNIRecents pushes up to 5 latest watch history items into the tray Recents submenu.
+func (a *AppController) SyncSNIRecents() {
+	if a == nil || a.SNI == nil || a.History == nil {
+		return
+	}
+	entries := a.History.Entries()
+	limit := len(entries)
+	if limit > 5 {
+		limit = 5
+	}
+	items := make([]dbus.SNIRecentItem, 0, limit)
+	for i := 0; i < limit; i++ {
+		e := entries[i]
+		sub := ""
+		if e.Subtitle != nil {
+			sub = *e.Subtitle
+		}
+		items = append(items, dbus.SNIRecentItem{
+			ID:           e.ID,
+			Title:        e.Title,
+			Subtitle:     sub,
+			ResumeTarget: e.ResumeTarget,
+		})
+	}
+	a.SNI.SetRecents(items)
+}
+
+func (a *AppController) openRecentByID(id string) {
+	if a == nil || a.Window == nil || a.History == nil || id == "" {
+		return
+	}
+	a.Window.PresentMain()
+	for _, e := range a.History.Entries() {
+		if e.ID != id {
+			continue
+		}
+		if e.SourceKind == "webChannel" {
+			a.Window.OpenChannelAtURL(e.SourcePluginID, e.ResumeTarget)
+			return
+		}
+		pos := 0.0
+		if e.PositionSeconds != nil {
+			pos = *e.PositionSeconds
+		}
+		a.Window.PlayInCinema(e.ResumeTarget, e.Title, "", pos)
+		return
 	}
 }
 

@@ -19,7 +19,80 @@ import (
 	"github.com/xiaolai/scena/apps/linux/internal/models"
 )
 
-const MaxPodcastFeedBytes = 5 * 1024 * 1024
+const (
+	MaxPodcastFeedBytes    = 5 * 1024 * 1024
+	MaxXiaoyuzhouHTMLBytes = coreabi.MaxXiaoyuzhouHTMLBytes
+)
+
+// IsXiaoyuzhouEpisodeURL reports whether raw points to an HTTPS Xiaoyuzhou (小宇宙) episode page.
+func IsXiaoyuzhouEpisodeURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "xiaoyuzhoufm.com" && host != "www.xiaoyuzhoufm.com" {
+		return false
+	}
+	return strings.HasPrefix(parsed.Path, "/episode/")
+}
+
+// ResolveXiaoyuzhouEpisode fetches an HTTPS Xiaoyuzhou episode page (<= 1 MB, HTTPS-only redirects)
+// and parses og:audio/title/image metadata via Rust core op podcast.parse_xiaoyuzhou_html.
+func (s *PodcastStore) ResolveXiaoyuzhouEpisode(rawURL string) (coreabi.XiaoyuzhouMeta, error) {
+	if s == nil || s.kernel == nil {
+		return coreabi.XiaoyuzhouMeta{}, fmt.Errorf("Rust core kernel unavailable")
+	}
+	return resolveXiaoyuzhouEpisodeWith(rawURL, nil, s.kernel.ParseXiaoyuzhouHTML)
+}
+
+func resolveXiaoyuzhouEpisodeWith(rawURL string, client *http.Client, parseFn func(string) (coreabi.XiaoyuzhouMeta, error)) (coreabi.XiaoyuzhouMeta, error) {
+	clean := strings.TrimSpace(rawURL)
+	if !IsXiaoyuzhouEpisodeURL(clean) {
+		return coreabi.XiaoyuzhouMeta{}, fmt.Errorf("not a valid https://www.xiaoyuzhoufm.com/episode/ URL")
+	}
+	if parseFn == nil {
+		return coreabi.XiaoyuzhouMeta{}, fmt.Errorf("HTML parser unavailable")
+	}
+	httpClient := client
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 15 * time.Second}
+	} else {
+		cp := *httpClient
+		httpClient = &cp
+	}
+	// Always enforce HTTPS-only redirects (max 5 hops), even when caller supplies a custom client.
+	httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return fmt.Errorf("too many redirects")
+		}
+		if !strings.EqualFold(req.URL.Scheme, "https") {
+			return fmt.Errorf("refusing redirect to non-HTTPS URL")
+		}
+		return nil
+	}
+	req, err := http.NewRequest(http.MethodGet, clean, nil)
+	if err != nil {
+		return coreabi.XiaoyuzhouMeta{}, err
+	}
+	req.Header.Set("User-Agent", "Scena/1.0 (Linux)")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return coreabi.XiaoyuzhouMeta{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return coreabi.XiaoyuzhouMeta{}, fmt.Errorf("HTTP %d fetching Xiaoyuzhou episode", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxXiaoyuzhouHTMLBytes+1))
+	if err != nil {
+		return coreabi.XiaoyuzhouMeta{}, err
+	}
+	if len(raw) > MaxXiaoyuzhouHTMLBytes {
+		return coreabi.XiaoyuzhouMeta{}, fmt.Errorf("Xiaoyuzhou page exceeds 1 MB limit")
+	}
+	return parseFn(string(raw))
+}
 
 // PodcastStore provides mutex-guarded, fail-closed atomic persistence for Podcast subscriptions.
 type PodcastStore struct {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/godbus/dbus/v5"
 	"github.com/xiaolai/scena/apps/linux/assets"
 )
 
@@ -209,5 +210,73 @@ func TestSNIAnimationToggleAndClose(t *testing.T) {
 	s.Close()
 	if s.IsAnimating() {
 		t.Fatal("expected SNI animation stopped after Close()")
+	}
+}
+
+func TestSNIMenuOpenFileAndRecentsSubmenu(t *testing.T) {
+	var openedFile bool
+	var openedRecent string
+	s := &SNIService{
+		done: make(chan struct{}),
+		cb: SNICallbacks{
+			OnOpenFile:   func() { openedFile = true },
+			OnOpenRecent: func(id string) { openedRecent = id },
+		},
+	}
+	s.SetRecents([]SNIRecentItem{
+		{ID: "r1", Title: "First Film", ResumeTarget: "/a.mp4"},
+		{ID: "r2", Title: "Second Film", ResumeTarget: "/b.mp4"},
+		{ID: "r3", Title: "Third Film", ResumeTarget: "/c.mp4"},
+		{ID: "r4", Title: "Fourth Film", ResumeTarget: "/d.mp4"},
+		{ID: "r5", Title: "Fifth Film", ResumeTarget: "/e.mp4"},
+		{ID: "r6", Title: "Sixth Overflow", ResumeTarget: "/f.mp4"},
+	})
+	m := dbusMenu{s: s}
+	_, root, err := m.GetLayout(0, -1, nil)
+	if err != nil {
+		t.Fatalf("GetLayout(0): %v", err)
+	}
+	var foundOpenFile, foundRecents bool
+	for _, ch := range root.Children {
+		item, ok := ch.Value().(menuLayout)
+		if !ok {
+			continue
+		}
+		if item.ID == sniMenuIDOpenFile {
+			foundOpenFile = true
+		}
+		if item.ID == sniMenuIDRecentsMenu {
+			foundRecents = true
+			if len(item.Children) != 5 {
+				t.Fatalf("expected Recents submenu capped to 5 inline items, got %d", len(item.Children))
+			}
+		}
+	}
+	if !foundOpenFile {
+		t.Fatal("expected Open File menu item in root dbusmenu layout")
+	}
+	if !foundRecents {
+		t.Fatal("expected Recents submenu in root dbusmenu layout")
+	}
+
+	_, sub, err := m.GetLayout(sniMenuIDRecentsMenu, -1, nil)
+	if err != nil {
+		t.Fatalf("GetLayout(recents): %v", err)
+	}
+	if len(sub.Children) != 5 {
+		t.Fatalf("expected 5 Recents children, got %d", len(sub.Children))
+	}
+	first := sub.Children[0].Value().(menuLayout)
+	if first.ID != sniMenuIDRecentsBase || first.Props["label"].Value().(string) != "First Film" {
+		t.Fatalf("unexpected first recent item: %+v", first)
+	}
+
+	_ = m.Event(sniMenuIDOpenFile, "clicked", dbus.MakeVariant(""), 0)
+	if !openedFile {
+		t.Fatal("expected OnOpenFile callback invoked")
+	}
+	_ = m.Event(sniMenuIDRecentsBase+1, "clicked", dbus.MakeVariant(""), 0)
+	if openedRecent != "r2" {
+		t.Fatalf("expected OnOpenRecent(r2), got %q", openedRecent)
 	}
 }

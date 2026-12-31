@@ -28,31 +28,42 @@ type PreferencesStore struct {
 // DefaultPreferences returns safe cross-platform defaults sourced from Spina generated constants (Douban OFF by default).
 func DefaultPreferences(dataDir string) models.Preferences {
 	defaultDockAnim := generated.DefaultDockAnimationEnabled
+	defaultPreCue := generated.DefaultTubeWallPreCueEnabled
+	defaultCrossfade := generated.DefaultTubeWallAudioCrossfade
 	defaultStyle := "build_echo"
 	if !defaultDockAnim {
 		defaultStyle = "off"
 	}
 	return models.Preferences{
-		Theme:                generated.DefaultAppearanceMode,
-		Volume:               generated.DefaultVolume,
-		PlaybackSpeed:        generated.DefaultPlaybackSpeed,
-		AutoNextEpisode:      generated.DefaultAutoNextEpisode,
-		LoopEnabled:          generated.DefaultLoopEnabled,
-		DockAnimationEnabled: &defaultDockAnim,
-		TrayAnimationStyle:   defaultStyle,
-		DoubanEnabled:        false,
-		LibraryFolders:     []string{},
-		DisabledChannelIDs: []string{},
-		IsolatedChannelIDs: []string{},
-		SecretChannelIDs:   []string{},
-		SelectedRegionByID: map[string]string{},
-		ExtraAllowedHosts:  map[string][]string{},
-		WidevineCDMPath:    "",
-		ImdbDatabasePath:   filepath.Join(dataDir, "imdb-ratings.sqlite"),
-		LastRoute:          "recently-enjoyed",
-		WallLayout:         generated.DefaultTubeWallLayoutStyle,
-		AudioEQPreset:      generated.DefaultAudioEQPreset,
-		AudioEQEnabled:     generated.DefaultAudioEQEnabled,
+		Theme:                        generated.DefaultAppearanceMode,
+		Volume:                       generated.DefaultVolume,
+		PlaybackSpeed:                generated.DefaultPlaybackSpeed,
+		AutoNextEpisode:              generated.DefaultAutoNextEpisode,
+		LoopEnabled:                  generated.DefaultLoopEnabled,
+		DockAnimationEnabled:         &defaultDockAnim,
+		TrayAnimationStyle:           defaultStyle,
+		DoubanEnabled:                false,
+		LibraryFolders:               []string{},
+		DisabledChannelIDs:           []string{},
+		IsolatedChannelIDs:           []string{},
+		SecretChannelIDs:             []string{},
+		SelectedRegionByID:           map[string]string{},
+		ExtraAllowedHosts:            map[string][]string{},
+		WidevineCDMPath:              "",
+		ImdbDatabasePath:             filepath.Join(dataDir, "imdb-ratings.sqlite"),
+		LastRoute:                    "recently-enjoyed",
+		SecondarySubtitleTopAnchored: generated.DefaultSecondarySubtitleTopAnchored,
+		ScreenshotIncludeSubtitles:   generated.DefaultScreenshotIncludeSubtitles,
+		WallLayout:                   generated.DefaultTubeWallLayoutStyle,
+		WallDirectorPacingPreset:     "balanced",
+		WallMinHoldSec:               generated.DefaultTubeWallMinHoldSec,
+		WallMaxHoldSec:               generated.DefaultTubeWallMaxHoldSec,
+		WallCooldownSec:              generated.DefaultTubeWallCooldownSec,
+		WallPreCueEnabled:            &defaultPreCue,
+		WallAudioCrossfade:           &defaultCrossfade,
+		WallFavoritesDir:             generated.DefaultTubeWallFavoritesDir,
+		AudioEQPreset:                generated.DefaultAudioEQPreset,
+		AudioEQEnabled:               generated.DefaultAudioEQEnabled,
 	}
 }
 
@@ -153,7 +164,58 @@ func (s *PreferencesStore) Path() string               { return s.path }
 func (s *PreferencesStore) WebChannelsRoot() string    { return filepath.Join(s.dataDir, "webchannels") }
 func (s *PreferencesStore) WatchHistoryPath() string   { return filepath.Join(s.dataDir, "watch-history.json") }
 func (s *PreferencesStore) PodcastsPath() string       { return filepath.Join(s.dataDir, "podcasts.json") }
+func (s *PreferencesStore) WallFavoritesPath() string  { return filepath.Join(s.dataDir, "wall-favorites.json") }
+func (s *PreferencesStore) WallTastePath() string      { return filepath.Join(s.dataDir, "wall-taste-profile.json") }
+func (s *PreferencesStore) WallFeedsPath() string      { return filepath.Join(s.dataDir, "wall-feeds.json") }
 func (s *PreferencesStore) WidevineDefaultDir() string { return filepath.Join(s.dataDir, "widevine") }
+
+// WallPacingDefaults returns (minHoldSec, maxHoldSec, cooldownSec) for calm, balanced, or energetic presets.
+func WallPacingDefaults(preset string) (minHold, maxHold, cooldown float64) {
+	switch strings.ToLower(strings.TrimSpace(preset)) {
+	case "calm":
+		return 25, 60, 60
+	case "energetic":
+		return 6, 18, 12
+	default:
+		return generated.DefaultTubeWallMinHoldSec, generated.DefaultTubeWallMaxHoldSec, generated.DefaultTubeWallCooldownSec
+	}
+}
+
+// ResolvedWallFavoritesDir returns the configured favorites output directory with leading "~/" expanded.
+func (s *PreferencesStore) ResolvedWallFavoritesDir() string {
+	s.mu.RLock()
+	raw := strings.TrimSpace(s.current.WallFavoritesDir)
+	s.mu.RUnlock()
+	if raw == "" {
+		raw = generated.DefaultTubeWallFavoritesDir
+	}
+	if strings.HasPrefix(raw, "~/") {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			return filepath.Join(home, raw[2:])
+		}
+	}
+	return raw
+}
+
+// WallPreCueEnabled returns whether Heat Director pre-cueing is enabled (defaults to Spina default).
+func (s *PreferencesStore) WallPreCueEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current.WallPreCueEnabled == nil {
+		return generated.DefaultTubeWallPreCueEnabled
+	}
+	return *s.current.WallPreCueEnabled
+}
+
+// WallAudioCrossfadeEnabled returns whether 400ms equal-power audio crossfade is enabled.
+func (s *PreferencesStore) WallAudioCrossfadeEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current.WallAudioCrossfade == nil {
+		return generated.DefaultTubeWallAudioCrossfade
+	}
+	return *s.current.WallAudioCrossfade
+}
 
 func (s *PreferencesStore) CorruptError() string {
 	s.mu.RLock()
@@ -274,6 +336,14 @@ func clonePrefs(src models.Preferences) models.Preferences {
 	if src.AutoCheckUpdates != nil {
 		b := *src.AutoCheckUpdates
 		cp.AutoCheckUpdates = &b
+	}
+	if src.WallPreCueEnabled != nil {
+		b := *src.WallPreCueEnabled
+		cp.WallPreCueEnabled = &b
+	}
+	if src.WallAudioCrossfade != nil {
+		b := *src.WallAudioCrossfade
+		cp.WallAudioCrossfade = &b
 	}
 	return cp
 }

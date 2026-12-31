@@ -31,6 +31,14 @@ type SNIChannelItem struct {
 	Name string
 }
 
+// SNIRecentItem describes a recently played entry surfaced in the tray Recents submenu.
+type SNIRecentItem struct {
+	ID           string
+	Title        string
+	Subtitle     string
+	ResumeTarget string
+}
+
 // SNICallbacks connects StatusNotifierItem tray actions to the shell window.
 type SNICallbacks struct {
 	OnActivate    func()
@@ -38,6 +46,8 @@ type SNICallbacks struct {
 	OnPlayPause   func()
 	OnNext        func()
 	OnMute        func()
+	OnOpenFile    func()
+	OnOpenRecent  func(id string)
 	OnPreferences func()
 	OnOpenChannel func(slug string)
 	OnQuit        func()
@@ -55,6 +65,7 @@ type SNIService struct {
 	iconPixmap    []sniPixmap
 	statusText    string
 	quickChannels []SNIChannelItem
+	recents       []SNIRecentItem
 	menuRevision  uint32
 	sigCh         chan *dbus.Signal
 	done          chan struct{}
@@ -119,14 +130,51 @@ type menuLayout struct {
 	Children []dbus.Variant
 }
 
+const (
+	sniMenuIDOpenFile    int32 = 6
+	sniMenuIDRecentsMenu int32 = 40
+	sniMenuIDRecentsBase int32 = 200
+	sniMaxRecents              = 5
+)
+
+func buildRecentMenuChildren(recents []SNIRecentItem) []dbus.Variant {
+	limit := len(recents)
+	if limit > sniMaxRecents {
+		limit = sniMaxRecents
+	}
+	out := make([]dbus.Variant, 0, limit)
+	for i := 0; i < limit; i++ {
+		label := strings.TrimSpace(recents[i].Title)
+		if label == "" {
+			label = recents[i].ResumeTarget
+		}
+		out = append(out, dbus.MakeVariant(menuLayout{
+			ID:    sniMenuIDRecentsBase + int32(i),
+			Props: map[string]dbus.Variant{"label": dbus.MakeVariant(label)},
+		}))
+	}
+	return out
+}
+
 func (m dbusMenu) GetLayout(parentID, _ int32, _ []string) (uint32, menuLayout, *dbus.Error) {
 	m.s.mu.Lock()
 	rev := m.s.menuRevision
 	status := m.s.statusText
 	chs := append([]SNIChannelItem(nil), m.s.quickChannels...)
+	recents := append([]SNIRecentItem(nil), m.s.recents...)
 	m.s.mu.Unlock()
 	if rev == 0 {
 		rev = 1
+	}
+	if parentID == sniMenuIDRecentsMenu {
+		return rev, menuLayout{
+			ID: sniMenuIDRecentsMenu,
+			Props: map[string]dbus.Variant{
+				"label":            dbus.MakeVariant(state.Tr("tray.recents", "Recently Played")),
+				"children-display": dbus.MakeVariant("submenu"),
+			},
+			Children: buildRecentMenuChildren(recents),
+		}, nil
 	}
 	if parentID != 0 {
 		return rev, menuLayout{ID: parentID, Props: map[string]dbus.Variant{}}, nil
@@ -144,6 +192,18 @@ func (m dbusMenu) GetLayout(parentID, _ int32, _ []string) (uint32, menuLayout, 
 		dbus.MakeVariant(menuLayout{ID: 2, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.playPause", "Play / Pause"))}}),
 		dbus.MakeVariant(menuLayout{ID: 21, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("a11y.nextItem", "Next"))}}),
 		dbus.MakeVariant(menuLayout{ID: 22, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("action.mute", "Mute / Unmute"))}}),
+		dbus.MakeVariant(menuLayout{ID: 23, Props: map[string]dbus.Variant{"type": dbus.MakeVariant("separator")}}),
+		dbus.MakeVariant(menuLayout{ID: sniMenuIDOpenFile, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(state.Tr("tray.openFile", "Open File…"))}}),
+	}
+	if len(recents) > 0 {
+		children = append(children, dbus.MakeVariant(menuLayout{
+			ID: sniMenuIDRecentsMenu,
+			Props: map[string]dbus.Variant{
+				"label":            dbus.MakeVariant(state.Tr("tray.recents", "Recently Played")),
+				"children-display": dbus.MakeVariant("submenu"),
+			},
+			Children: buildRecentMenuChildren(recents),
+		}))
 	}
 	if len(chs) > 0 {
 		children = append(children, dbus.MakeVariant(menuLayout{ID: 30, Props: map[string]dbus.Variant{"type": dbus.MakeVariant("separator")}}))
@@ -177,6 +237,19 @@ func (m dbusMenu) Event(id int32, eventID string, _ dbus.Variant, _ uint32) *dbu
 	if eventID != "clicked" {
 		return nil
 	}
+	if id >= sniMenuIDRecentsBase && id < sniMenuIDRecentsBase+sniMaxRecents {
+		m.s.mu.Lock()
+		idx := int(id - sniMenuIDRecentsBase)
+		var recID string
+		if idx >= 0 && idx < len(m.s.recents) {
+			recID = m.s.recents[idx].ID
+		}
+		m.s.mu.Unlock()
+		if recID != "" && m.s.cb.OnOpenRecent != nil {
+			m.s.cb.OnOpenRecent(recID)
+		}
+		return nil
+	}
 	if id >= 100 && id < 105 {
 		m.s.mu.Lock()
 		idx := int(id - 100)
@@ -198,6 +271,10 @@ func (m dbusMenu) Event(id int32, eventID string, _ dbus.Variant, _ uint32) *dbu
 	case 2:
 		if m.s.cb.OnPlayPause != nil {
 			m.s.cb.OnPlayPause()
+		}
+	case sniMenuIDOpenFile:
+		if m.s.cb.OnOpenFile != nil {
+			m.s.cb.OnOpenFile()
 		}
 	case 20:
 		if m.s.cb.OnPrev != nil {
@@ -540,6 +617,25 @@ func (s *SNIService) SetQuickChannels(items []SNIChannelItem) {
 		items = items[:5]
 	}
 	s.quickChannels = append([]SNIChannelItem(nil), items...)
+	s.menuRevision++
+	s.mu.Unlock()
+	s.emitLayoutUpdated()
+}
+
+// SetRecents updates the tray Recents submenu (capped to 5 entries) and notifies dbusmenu hosts.
+func (s *SNIService) SetRecents(items []SNIRecentItem) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	if len(items) > sniMaxRecents {
+		items = items[:sniMaxRecents]
+	}
+	s.recents = append([]SNIRecentItem(nil), items...)
 	s.menuRevision++
 	s.mu.Unlock()
 	s.emitLayoutUpdated()

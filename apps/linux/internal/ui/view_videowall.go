@@ -3,6 +3,8 @@ package ui
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -46,6 +48,11 @@ type wallSlot struct {
 	onClear     func(gtk.Button)
 }
 
+type trashedTileEntry struct {
+	tile  models.TubeWallTile
+	index int
+}
+
 type VideoWallView struct {
 	Root             *gtk.Box
 	app              *AppController
@@ -57,9 +64,11 @@ type VideoWallView struct {
 	railBox          *gtk.Box
 	slots            [maxWallSlots]*wallSlot
 	tiles            []models.TubeWallTile
+	trashedTiles     []trashedTileEntry
 	layout           string
 	heatDirector     bool
 	lastDirectorTick time.Time
+	lastSwitchAt     time.Time
 	activeTileID     string
 	preCueTileID     string
 	lastActiveTileID string
@@ -105,12 +114,16 @@ type VideoWallView struct {
 	onPeakJump    func(gtk.Button)
 	onRandPeak    func(gtk.Button)
 	onBookmark    func(gtk.Button)
+	onFavorite    func(gtk.Button)
 	onSaveColl    func(gtk.Button)
 	onOpenLib     func(gtk.Button)
 	onHero        func(gtk.Button)
 	onHeatToggle  func(gtk.ToggleButton)
 	onMuteAll     func(gtk.Button)
 	onHelp        func(gtk.Button)
+	onTrim30      func(gio.SimpleAction, uintptr)
+	onTrim60      func(gio.SimpleAction, uintptr)
+	onUndoTrash   func(gio.SimpleAction, uintptr)
 	onBmSeek      func(gio.SimpleAction, uintptr)
 	onBmDel       func(gio.SimpleAction, uintptr)
 	onCollLoad    func(gio.SimpleAction, uintptr)
@@ -252,9 +265,14 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 	dock := gtk.NewBox(gtk.OrientationHorizontalValue, SpaceXS)
 	dock.AddCssClass("scena-hud-glass")
 
-	layouts := []string{"1x2", "2x2", "2x3", "stageRail"}
-	layoutDrop := gtk.NewDropDown(gtk.NewStringList([]string{"1×2", "2×2", "2×3", state.Tr("wall.layout.stageRail", "Stage+Rail")}), nil)
-	for i, l := range layouts {
+	layoutDrop := gtk.NewDropDown(gtk.NewStringList([]string{
+		"1×2",
+		"2×2",
+		"2×3",
+		state.Tr("wall.layout.stageRail", "Stage+Rail"),
+		state.Tr("wall.layout.spotlight", "Spotlight"),
+	}), nil)
+	for i, l := range wallLayoutIDs {
 		if l == lay {
 			layoutDrop.SetSelected(uint32(i))
 			break
@@ -262,8 +280,8 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 	}
 	v.layoutDrop = layoutDrop
 	v.layoutNotify.watchUint(&layoutDrop.Object, layoutDrop.GetSelected, func(sel uint32) {
-		if int(sel) < len(layouts) {
-			v.SetLayout(layouts[sel])
+		if int(sel) < len(wallLayoutIDs) {
+			v.SetLayout(wallLayoutIDs[sel])
 		}
 	})
 	dock.Append(&layoutDrop.Widget)
@@ -304,6 +322,26 @@ func NewVideoWallView(app *AppController, mw *MainWindow) *VideoWallView {
 	v.onBookmark = func(_ gtk.Button) { v.BookmarkActiveTile() }
 	bmBtn.ConnectClicked(&v.onBookmark)
 	dock.Append(&bmBtn.Widget)
+
+	favBtn := gtk.NewButtonFromIconName("non-starred-symbolic")
+	favBtn.AddCssClass("flat")
+	favBtn.SetTooltipText(state.Tr("wall.sourceFavorites", "Toggle Favorite"))
+	setA11yLabel(favBtn, state.Tr("wall.sourceFavorites", "Toggle Favorite"))
+	v.onFavorite = func(_ gtk.Button) { v.ToggleActiveFavorite() }
+	favBtn.ConnectClicked(&v.onFavorite)
+	dock.Append(&favBtn.Widget)
+
+	trimMenu := gio.NewMenu()
+	trimMenu.Append(state.Tr("wall.trimClip", "Trim Clip")+" (±30s)", "wall.trim-30")
+	trimMenu.Append(state.Tr("wall.trimClip", "Trim Clip")+" (±60s)", "wall.trim-60")
+	trimBtn := gtk.NewMenuButton()
+	trimBtn.SetIconName("edit-cut-symbolic")
+	trimBtn.AddCssClass("flat")
+	trimBtn.SetTooltipText(state.Tr("wall.trimClip", "Trim Clip"))
+	setA11yLabel(trimBtn, state.Tr("wall.trimClip", "Trim Clip"))
+	trimBtn.SetMenuModel(&trimMenu.MenuModel)
+	dock.Append(&trimBtn.Widget)
+	v.setupWallDockActions(&root.Widget)
 
 	saveBtn := gtk.NewButtonFromIconName("document-save-symbolic")
 	saveBtn.AddCssClass("flat")
@@ -413,22 +451,12 @@ func (v *VideoWallView) SetLayout(layout string) {
 func (v *VideoWallView) applyLayout(layout string) {
 	for i := 0; i < maxWallSlots; i++ {
 		if parent := v.slots[i].card.GetParent(); parent != nil {
-			if layout == "stageRail" {
-				if parent.GoPointer() == v.grid.GoPointer() {
-					v.grid.Remove(&v.slots[i].card.Widget)
-				} else if parent.GoPointer() == v.heroBox.GoPointer() {
-					v.heroBox.Remove(&v.slots[i].card.Widget)
-				} else if parent.GoPointer() == v.railBox.GoPointer() {
-					v.railBox.Remove(&v.slots[i].card.Widget)
-				}
-			} else {
-				if parent.GoPointer() == v.grid.GoPointer() {
-					v.grid.Remove(&v.slots[i].card.Widget)
-				} else if parent.GoPointer() == v.heroBox.GoPointer() {
-					v.heroBox.Remove(&v.slots[i].card.Widget)
-				} else if parent.GoPointer() == v.railBox.GoPointer() {
-					v.railBox.Remove(&v.slots[i].card.Widget)
-				}
+			if parent.GoPointer() == v.grid.GoPointer() {
+				v.grid.Remove(&v.slots[i].card.Widget)
+			} else if parent.GoPointer() == v.heroBox.GoPointer() {
+				v.heroBox.Remove(&v.slots[i].card.Widget)
+			} else if parent.GoPointer() == v.railBox.GoPointer() {
+				v.railBox.Remove(&v.slots[i].card.Widget)
 			}
 		}
 		v.slots[i].card.SetVisible(false)
@@ -442,6 +470,17 @@ func (v *VideoWallView) applyLayout(layout string) {
 		n = maxWallSlots
 	}
 	switch layout {
+	case "spotlight":
+		heroIdx := 0
+		for i := 0; i < n; i++ {
+			if v.tiles[i].ID == v.activeTileID {
+				heroIdx = i
+				break
+			}
+		}
+		v.grid.Attach(&v.slots[heroIdx].card.Widget, 0, 0, 1, 1)
+		v.slots[heroIdx].card.SetVisible(true)
+		v.stageStack.SetVisibleChildName("grid")
 	case "stageRail":
 		heroIdx := 0
 		for i := 0; i < n; i++ {
@@ -556,7 +595,20 @@ func (v *VideoWallView) JumpActiveToPeak(random bool) {
 }
 
 func (v *VideoWallView) runHeatDirector() {
-	if !v.heatDirector || len(v.tiles) < 2 || time.Since(v.lastDirectorTick) < 5*time.Second {
+	if !v.heatDirector || len(v.tiles) < 2 || time.Since(v.lastDirectorTick) < 2*time.Second {
+		return
+	}
+	snapPrefs := v.app.Prefs.Snapshot()
+	minHold := snapPrefs.WallMinHoldSec
+	cooldown := snapPrefs.WallCooldownSec
+	if minHold <= 0 {
+		minHold, _, cooldown = state.WallPacingDefaults(snapPrefs.WallDirectorPacingPreset)
+	}
+	waitSec := minHold
+	if cooldown > waitSec {
+		waitSec = cooldown
+	}
+	if !v.lastSwitchAt.IsZero() && time.Since(v.lastSwitchAt) < time.Duration(waitSec*float64(time.Second)) {
 		return
 	}
 	v.lastDirectorTick = time.Now()
@@ -583,7 +635,9 @@ func (v *VideoWallView) runHeatDirector() {
 		}
 	}
 	if bestIdx >= 0 && v.tiles[bestIdx].ID != v.activeTileID {
-		v.preCueTileID = v.tiles[bestIdx].ID
+		if v.app.Prefs.WallPreCueEnabled() {
+			v.preCueTileID = v.tiles[bestIdx].ID
+		}
 		v.SelectAudioTile(v.tiles[bestIdx].ID)
 	}
 }
@@ -789,12 +843,17 @@ func (v *VideoWallView) RemoveTile(idx int) {
 	if idx < 0 || idx >= len(v.tiles) {
 		return
 	}
+	removed := v.tiles[idx]
 	v.restoreHeroPlayerToWall()
 	next := append([]models.TubeWallTile(nil), v.tiles[:idx]...)
 	next = append(next, v.tiles[idx+1:]...)
 	if err := v.app.Prefs.Update(func(p *models.Preferences) { p.VideoWallTiles = next }); err != nil {
 		v.mw.ShowToast(state.Tr("wall.removeTileFailedPrefix", "Failed to remove tile: ") + err.Error())
 		return
+	}
+	v.trashedTiles = append(v.trashedTiles, trashedTileEntry{tile: removed, index: idx})
+	if len(v.trashedTiles) > 10 {
+		v.trashedTiles = v.trashedTiles[len(v.trashedTiles)-10:]
 	}
 	for i := 0; i < maxWallSlots; i++ {
 		if v.slots[i].player != nil {
@@ -810,6 +869,140 @@ func (v *VideoWallView) RemoveTile(idx int) {
 	v.fadeToIdx = -1
 	v.tiles = next
 	v.Refresh()
+	t := adw.NewToast(removed.Title)
+	t.SetTimeout(6)
+	t.SetButtonLabel(state.Tr("wall.undoTrash", "Undo Trash"))
+	t.SetActionName("wall.undo-trash")
+	v.mw.ToastOverlay.AddToast(t)
+}
+
+func (v *VideoWallView) UndoTrash() bool {
+	if len(v.trashedTiles) == 0 || len(v.tiles) >= maxWallSlots {
+		return false
+	}
+	last := v.trashedTiles[len(v.trashedTiles)-1]
+	v.trashedTiles = v.trashedTiles[:len(v.trashedTiles)-1]
+	idx := last.index
+	if idx < 0 {
+		idx = 0
+	}
+	if idx > len(v.tiles) {
+		idx = len(v.tiles)
+	}
+	next := make([]models.TubeWallTile, 0, len(v.tiles)+1)
+	next = append(next, v.tiles[:idx]...)
+	next = append(next, last.tile)
+	next = append(next, v.tiles[idx:]...)
+	if err := v.app.Prefs.Update(func(p *models.Preferences) { p.VideoWallTiles = next }); err != nil {
+		v.mw.ShowToast(err.Error())
+		return false
+	}
+	v.tiles = next
+	v.activeTileID = last.tile.ID
+	v.Refresh()
+	v.mw.ShowToast(state.Tr("wall.undoTrash", "Undo Trash") + ": " + last.tile.Title)
+	return true
+}
+
+func (v *VideoWallView) setupWallDockActions(target *gtk.Widget) {
+	grp := gio.NewSimpleActionGroup()
+	a30 := gio.NewSimpleAction("trim-30", nil)
+	v.onTrim30 = func(_ gio.SimpleAction, _ uintptr) { v.TrimActiveClip(30) }
+	a30.ConnectActivate(&v.onTrim30)
+	grp.AddAction(a30)
+
+	a60 := gio.NewSimpleAction("trim-60", nil)
+	v.onTrim60 = func(_ gio.SimpleAction, _ uintptr) { v.TrimActiveClip(60) }
+	a60.ConnectActivate(&v.onTrim60)
+	grp.AddAction(a60)
+
+	aUndo := gio.NewSimpleAction("undo-trash", nil)
+	v.onUndoTrash = func(_ gio.SimpleAction, _ uintptr) { v.UndoTrash() }
+	aUndo.ConnectActivate(&v.onUndoTrash)
+	grp.AddAction(aUndo)
+	target.InsertActionGroup("wall", grp)
+}
+
+func (v *VideoWallView) ToggleActiveFavorite() {
+	if v.app.Favorites == nil || len(v.tiles) == 0 {
+		return
+	}
+	idx := 0
+	for i, t := range v.tiles {
+		if t.ID == v.activeTileID {
+			idx = i
+			break
+		}
+	}
+	src := v.tiles[idx].Source
+	on := !v.app.Favorites.IsFavorite(src)
+	if err := v.app.Favorites.SetFavorite(src, on); err != nil {
+		v.mw.ShowToast(err.Error())
+		return
+	}
+	if on {
+		v.mw.ShowToast(state.Tr("wall.sourceFavorites", "Favorites") + ": " + v.tiles[idx].Title)
+	} else {
+		v.mw.ShowToast(state.Tr("wall.tile.removeFavorite", "Remove Favorite") + ": " + v.tiles[idx].Title)
+	}
+}
+
+func (v *VideoWallView) TrimActiveClip(halfWindowSec float64) {
+	if len(v.tiles) == 0 {
+		v.mw.ShowToast(state.Tr("wall.noTilesToBookmark", "No active Video Wall tile"))
+		return
+	}
+	ffmpegBin := LocateFFmpegExecutable()
+	if ffmpegBin == "" {
+		v.mw.ShowToast(state.Tr("wall.trimFFmpegMissing", "ffmpeg is not installed — cannot trim clip"))
+		return
+	}
+	idx := 0
+	for i, t := range v.tiles {
+		if t.ID == v.activeTileID {
+			idx = i
+			break
+		}
+	}
+	tile := v.tiles[idx]
+	if isUnsupportedWebTile(tile.Source) {
+		v.mw.ShowToast(state.Tr("wall.webTileNotice", "Web tiles cannot be trimmed directly."))
+		return
+	}
+	pos := 0.0
+	if idx < maxWallSlots && v.slots[idx].player != nil {
+		pos = v.slots[idx].player.Snapshot().Position
+	}
+	startSec := pos - halfWindowSec
+	if startSec < 0 {
+		startSec = 0
+	}
+	durSec := halfWindowSec * 2
+	favDir := v.app.Prefs.ResolvedWallFavoritesDir()
+	_ = os.MkdirAll(favDir, 0o700)
+	ext := filepath.Ext(tile.Source)
+	if ext == "" || len(ext) > 6 {
+		ext = ".mp4"
+	}
+	base := strings.TrimSuffix(filepath.Base(tile.Title), filepath.Ext(tile.Title))
+	if base == "" || base == "." {
+		base = "clip"
+	}
+	dest := filepath.Join(favDir, fmt.Sprintf("%s-%s%s", base, time.Now().Format("20060102-150405"), ext))
+	args := BuildTrimClipArgs(tile.Source, dest, startSec, durSec)
+	v.mw.ShowToast(state.Tr("wall.trimClip", "Trim Clip") + "…")
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		err := exec.CommandContext(ctx, ffmpegBin, args...).Run()
+		v.app.dispatchUI(func() {
+			if err != nil {
+				v.mw.ShowToast(state.Tr("wall.trimClip", "Trim Clip") + ": " + err.Error())
+				return
+			}
+			v.mw.ShowToast(state.Tr("screenshot.savedPrefix", "Saved ") + filepath.Base(dest))
+		})
+	}()
 }
 
 func (v *VideoWallView) MuteAll() {
@@ -873,6 +1066,7 @@ func (v *VideoWallView) SelectAudioTile(id string) {
 	v.wallPaused = false
 	v.activeTileID = id
 	v.lastActiveTileID = id
+	v.lastSwitchAt = time.Now()
 	if v.preCueTileID == id {
 		v.preCueTileID = ""
 	}
@@ -882,8 +1076,8 @@ func (v *VideoWallView) SelectAudioTile(id string) {
 			v.slots[i].player.SetPaused(false)
 		}
 	}
-	// Trigger smooth 400ms audio crossfade between old & new active tiles.
-	if nextIdx >= 0 && prevIdx >= 0 && prevIdx != nextIdx {
+	// Trigger smooth 400ms audio crossfade between old & new active tiles when enabled.
+	if v.app.Prefs.WallAudioCrossfadeEnabled() && nextIdx >= 0 && prevIdx >= 0 && prevIdx != nextIdx {
 		v.fadeFromIdx = prevIdx
 		v.fadeToIdx = nextIdx
 		v.fadeStartAt = time.Now()
@@ -896,7 +1090,7 @@ func (v *VideoWallView) SelectAudioTile(id string) {
 			}
 		}
 	}
-	if v.layout == "stageRail" {
+	if v.layout == "stageRail" || v.layout == "spotlight" {
 		v.applyLayout(v.layout)
 	}
 	if v.heroWin != nil && v.heroWin.IsVisible() {

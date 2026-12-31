@@ -121,7 +121,6 @@ func NewCinemaInspector(c *CinemaView) *CinemaInspector {
 
 	// Segmented tabs.
 	tabRow := gtk.NewBox(gtk.OrientationHorizontalValue, 2)
-	tabNames := []string{"audio", "video", "subs", "queue", "info"}
 	tabLabels := []string{
 		state.Tr("inspector.tabAudio", "Audio"),
 		state.Tr("inspector.tabVideo", "Video"),
@@ -151,7 +150,6 @@ func NewCinemaInspector(c *CinemaView) *CinemaInspector {
 	ins.tabBtns[3].ConnectToggled(&ins.onTabQueue)
 	ins.tabBtns[4].ConnectToggled(&ins.onTabInfo)
 	root.Append(&tabRow.Widget)
-	_ = tabNames
 
 	stack := gtk.NewStack()
 	stack.SetVexpand(true)
@@ -519,7 +517,8 @@ func (ins *CinemaInspector) captureScreenshot() {
 	dir := filepath.Join(ins.cinema.app.Prefs.DataDir(), "screenshots")
 	_ = os.MkdirAll(dir, 0o700)
 	dest := filepath.Join(dir, fmt.Sprintf("scena-%s.png", time.Now().Format("20060102-150405")))
-	if err := ins.cinema.player.ScreenshotToFile(dest); err != nil {
+	includeSubs := ins.cinema.app.Prefs.Snapshot().ScreenshotIncludeSubtitles
+	if err := ins.cinema.player.ScreenshotToFileWithSubtitles(dest, includeSubs); err != nil {
 		ins.cinema.mw.ShowToast(state.Tr("screenshot.failedPrefix", "Screenshot failed: ") + err.Error())
 		return
 	}

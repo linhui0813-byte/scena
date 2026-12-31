@@ -476,6 +476,21 @@ func (k *Kernel) ParseOPMLBytes(raw []byte) ([]OPMLSubscription, error) {
 	return resp.Subscriptions, err
 }
 
+// MaxXiaoyuzhouHTMLBytes matches Rust core's 1 MB HTML payload cap for Xiaoyuzhou episode parsing.
+const MaxXiaoyuzhouHTMLBytes = 1_048_576
+
+// ParseXiaoyuzhouHTML delegates Xiaoyuzhou episode metadata extraction to Rust op podcast.parse_xiaoyuzhou_html.
+func (k *Kernel) ParseXiaoyuzhouHTML(html string) (XiaoyuzhouMeta, error) {
+	if len(html) > MaxXiaoyuzhouHTMLBytes {
+		return XiaoyuzhouMeta{}, fmt.Errorf("Xiaoyuzhou page exceeds %d byte limit (%d bytes)", MaxXiaoyuzhouHTMLBytes, len(html))
+	}
+	var resp XiaoyuzhouMeta
+	err := k.Dispatch("podcast.parse_xiaoyuzhou_html", map[string]any{
+		"html": html,
+	}, &resp)
+	return resp, err
+}
+
 func (k *Kernel) LoadWatchHistory(filePath string, maxEntries int) (WatchHistoryLoadResult, error) {
 	if maxEntries <= 0 {
 		maxEntries = 200

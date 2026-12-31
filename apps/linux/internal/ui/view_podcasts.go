@@ -830,6 +830,10 @@ func (v *PodcastsView) PromptSubscribeURL() {
 				v.mw.ShowToast(state.Tr("podcasts.urlMustStartHTTPS", "Feed URL must start with https://"))
 				return
 			}
+			if state.IsXiaoyuzhouEpisodeURL(feedURL) {
+				v.mw.ResolveAndPlayXiaoyuzhou(feedURL)
+				return
+			}
 			go func() {
 				show, err := v.app.Podcasts.FetchAndSubscribeHTTPS(feedURL)
 				v.app.dispatchUI(func() {

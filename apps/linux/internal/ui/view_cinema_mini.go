@@ -82,8 +82,20 @@ func (v *CinemaView) ApplySubtitleStyle() {
 	applySubtitleClasses(v.subLabel, snap)
 	applySubtitleClasses(v.sub2Label, snap)
 	if v.sub2Label != nil {
-		v.sub2Label.SetMarginBottom(0)
-		v.sub2Label.SetMarginTop(72)
+		if snap.SecondarySubtitleTopAnchored {
+			v.sub2Label.SetValign(gtk.AlignStartValue)
+			v.sub2Label.SetMarginBottom(0)
+			v.sub2Label.SetMarginTop(72)
+		} else {
+			margin := snap.SubtitleMarginPx
+			if margin <= 0 {
+				margin = 18
+			}
+			posExtra := int(snap.SubtitlePosPercent * 4.0)
+			v.sub2Label.SetValign(gtk.AlignEndValue)
+			v.sub2Label.SetMarginTop(0)
+			v.sub2Label.SetMarginBottom(int32(margin + posExtra + 44))
+		}
 	}
 }
 
