@@ -82,6 +82,56 @@
       "contract_key": "distribution.windowsPackaging",
       "reason": "Windows releases do not require an EV code-signing certificate or developer store account; builds support self-contained packaging (-SelfContained) distributed outside Microsoft Store.",
       "permanent": true
+    },
+    {
+      "id": "linux-wayland-miniplayer-no-keep-above",
+      "platform": "linux",
+      "files": [
+        "apps/linux/internal/ui/view_cinema_mini.go"
+      ],
+      "contract_key": "playback.miniPlayer.keepAbove",
+      "reason": "Wayland protocol prohibits client-side always-on-top window placement; mini-player offers a compositor shortcut hint instead.",
+      "permanent": true
+    },
+    {
+      "id": "linux-cef-only-webchannels",
+      "platform": "linux",
+      "files": [
+        "apps/linux/internal/ui/view_webchannel_session.go"
+      ],
+      "contract_key": "channels.webEngine",
+      "reason": "Linux uses CEF+Widevine via scena-install-cef with no dual WebKitGTK runtime.",
+      "permanent": true
+    },
+    {
+      "id": "windows-github-release-updater",
+      "platform": "windows",
+      "files": [
+        "apps/windows/Services/AppStateServices.cs"
+      ],
+      "contract_key": "updates.installer",
+      "reason": "Sparkle Ed25519 is macOS-only; Windows uses an ETag-cached GitHub Releases checker with a browser download link.",
+      "permanent": true
+    },
+    {
+      "id": "linux-github-release-updater",
+      "platform": "linux",
+      "files": [
+        "apps/linux/internal/ui/policy.go"
+      ],
+      "contract_key": "updates.installer",
+      "reason": "Sparkle Ed25519 is macOS-only; Linux uses an ETag-cached GitHub Releases checker with a browser download link.",
+      "permanent": true
+    },
+    {
+      "id": "macos-tubewall-avqueueplayer",
+      "platform": "macos",
+      "files": [
+        "apps/apple/Sources/TubeWallPlugin/WallTileController.swift"
+      ],
+      "contract_key": "playback.videoWall.backend",
+      "reason": "macOS TubeWall uses multi-player AVQueuePlayer hardware decoding for Apple-native smoothness; Windows and Linux use libmpv.",
+      "permanent": true
     }
   ]
 }

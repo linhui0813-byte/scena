@@ -2593,6 +2593,24 @@
         }
       }
     },
+    "channels.order": {
+      "comment": "Label for channel order controls",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排序"
+          }
+        }
+      }
+    },
     "channels.pin": {
       "comment": "Pin streaming channel to top of sidebar",
       "extractionState": "manual",
@@ -3471,6 +3489,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "A–B 循环已启用：{0}"
+          }
+        }
+      }
+    },
+    "common.saved": {
+      "comment": "Confirmation label for saved state",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存"
           }
         }
       }
@@ -12925,6 +12961,42 @@
         }
       }
     },
+    "settings.autoCheckUpdates": {
+      "comment": "Toggle to automatically check GitHub Releases for updates",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically check for updates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动检查更新"
+          }
+        }
+      }
+    },
+    "settings.autoCheckUpdatesDesc": {
+      "comment": "Description for automatic update check toggle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check GitHub Releases once a day in the background."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天在后台检查一次 GitHub Releases 更新。"
+          }
+        }
+      }
+    },
     "settings.autoNextEpisode": {
       "comment": "Auto-next episode short toggle label",
       "extractionState": "manual",
@@ -22105,6 +22177,24 @@
         }
       }
     },
+    "tray.recents": {
+      "comment": "Tray popover section heading for recently played items",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently Played"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近播放"
+          }
+        }
+      }
+    },
     "tray.refreshFeedsShortcut": {
       "comment": "Podcast refresh tooltip with shortcut",
       "extractionState": "manual",
@@ -23095,6 +23185,24 @@
         }
       }
     },
+    "wall.chooseFolder": {
+      "comment": "Button to choose a folder for TubeWall",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Folder…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择文件夹…"
+          }
+        }
+      }
+    },
     "wall.collectionNamePlaceholder": {
       "comment": "Rename collection text field placeholder",
       "extractionState": "manual",
@@ -23707,6 +23815,42 @@
         }
       }
     },
+    "wall.feedsSchedule": {
+      "comment": "Section title for TubeWall feeds and download schedule",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feeds & Schedule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅与定时下载"
+          }
+        }
+      }
+    },
+    "wall.fetchNow": {
+      "comment": "Action to fetch TubeWall feeds immediately",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即获取"
+          }
+        }
+      }
+    },
     "wall.folder.hiddenFormat": {
       "comment": "Status message when an opened folder is hidden by privacy settings",
       "extractionState": "manual",
@@ -23865,6 +24009,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "热度导演自动切换"
+          }
+        }
+      }
+    },
+    "wall.heatDirectorDesc": {
+      "comment": "Description for TubeWall smart heat director mode",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically focus tiles at high-activity moments."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在高热度片段自动切换焦点画面。"
           }
         }
       }
@@ -24643,6 +24805,24 @@
         }
       }
     },
+    "wall.pacingPreset": {
+      "comment": "Label for TubeWall director pacing preset picker",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pacing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "节奏"
+          }
+        }
+      }
+    },
     "wall.pin.statePinned": {
       "comment": "Accessibility value when Video Wall controls are pinned visible",
       "extractionState": "manual",
@@ -25345,6 +25525,24 @@
         }
       }
     },
+    "wall.startFirstPeak": {
+      "comment": "Toggle to start TubeWall playback at the first heat peak",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start at First Peak"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从首个高潮开始"
+          }
+        }
+      }
+    },
     "wall.storesSummaryFormat": {
       "comment": "Summary of Video Wall stores in Settings",
       "extractionState": "manual",
@@ -25899,6 +26097,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换该画面的音频"
+          }
+        }
+      }
+    },
+    "wall.trimClip": {
+      "comment": "Action to trim a TubeWall video clip",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trim Clip"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剪辑片段"
+          }
+        }
+      }
+    },
+    "wall.undoTrash": {
+      "comment": "Action to undo moving a TubeWall video to Trash",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Trash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销删除"
           }
         }
       }

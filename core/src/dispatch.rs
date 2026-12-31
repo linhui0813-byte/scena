@@ -79,6 +79,7 @@ fn handle_op(
         "media.parse_nfo" => handle_media_parse_nfo(payload),
         "podcast.parse_feed" => handle_podcast_parse_feed(payload),
         "podcast.parse_opml" => handle_podcast_parse_opml(payload),
+        "podcast.parse_xiaoyuzhou_html" => handle_podcast_parse_xiaoyuzhou_html(payload),
         "webchannel.validate_manifest" => handle_webchannel_validate_manifest(payload),
         "webchannel.deterministic_uuid" => handle_webchannel_deterministic_uuid(payload),
         "webchannel.decide_navigation" => handle_webchannel_decide_navigation(payload),
@@ -216,6 +217,38 @@ fn handle_podcast_parse_opml(payload: Value) -> Result<Value, CoreError> {
     })?;
     let subscriptions = podcast::parse_opml(&bytes)?;
     Ok(json!({ "subscriptions": subscriptions }))
+}
+
+fn handle_podcast_parse_xiaoyuzhou_html(payload: Value) -> Result<Value, CoreError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Req {
+        html: Option<String>,
+        text: Option<String>,
+        data_base64: Option<String>,
+    }
+    let req: Req = serde_json::from_value(payload).map_err(|e| {
+        CoreError::new(
+            "invalidPayload",
+            format!("podcast.parse_xiaoyuzhou_html: {e}"),
+        )
+    })?;
+    let bytes = decode_base64_or_text(
+        req.html.as_deref().or(req.text.as_deref()),
+        req.data_base64.as_deref(),
+        podcast::MAX_XIAOYUZHOU_HTML_BYTES,
+    )
+    .map_err(|(code, msg)| {
+        let static_code = match code.as_str() {
+            "payloadTooLarge" => "payloadTooLarge",
+            "invalidBase64" => "invalidBase64",
+            _ => "missingPayload",
+        };
+        CoreError::new(static_code, msg)
+    })?;
+    let meta = podcast::parse_xiaoyuzhou_html_bytes(&bytes)?;
+    serde_json::to_value(meta)
+        .map_err(|e| CoreError::new("serializeError", format!("serialize failed: {e}")))
 }
 
 fn handle_webchannel_validate_manifest(payload: Value) -> Result<Value, CoreError> {

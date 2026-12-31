@@ -575,6 +575,10 @@
     "value": "上移",
     "description": "Move channel earlier in sidebar order"
   },
+  "channels.order": {
+    "value": "排序",
+    "description": "Label for channel order controls"
+  },
   "channels.pin": {
     "value": "置顶频道",
     "description": "Pin streaming channel to top of sidebar"
@@ -770,6 +774,10 @@
   "cinema.winCinemastageviewmodelABLoopActive": {
     "value": "A–B 循环已启用：{0}",
     "description": "Windows UI string from ViewModels/CinemaStageViewModel.cs"
+  },
+  "common.saved": {
+    "value": "已保存",
+    "description": "Confirmation label for saved state"
   },
   "empty.librarySubtitle": {
     "value": "添加本地文件夹以浏览视频并接续播放。",
@@ -2871,6 +2879,14 @@
     "value": "应用程序",
     "description": "General tab application section title"
   },
+  "settings.autoCheckUpdates": {
+    "value": "自动检查更新",
+    "description": "Toggle to automatically check GitHub Releases for updates"
+  },
+  "settings.autoCheckUpdatesDesc": {
+    "value": "每天在后台检查一次 GitHub Releases 更新。",
+    "description": "Description for automatic update check toggle"
+  },
   "settings.autoNextEpisode": {
     "value": "自动连播",
     "description": "Auto-next episode short toggle label"
@@ -4911,6 +4927,10 @@
     "value": "最近畅享",
     "description": "Menu bar tray recent history submenu"
   },
+  "tray.recents": {
+    "value": "最近播放",
+    "description": "Tray popover section heading for recently played items"
+  },
   "tray.refreshFeedsShortcut": {
     "value": "刷新订阅（F5）",
     "description": "Podcast refresh tooltip with shortcut"
@@ -5131,6 +5151,10 @@
     "value": "选择…",
     "description": "Choose folder button"
   },
+  "wall.chooseFolder": {
+    "value": "选择文件夹…",
+    "description": "Button to choose a folder for TubeWall"
+  },
   "wall.collectionNamePlaceholder": {
     "value": "合集名称",
     "description": "Rename collection text field placeholder"
@@ -5267,6 +5291,14 @@
     "value": "保存在 %@。外部模板从 FeedProviders/*.json 加载。",
     "description": "Feeds settings footer"
   },
+  "wall.feedsSchedule": {
+    "value": "订阅与定时下载",
+    "description": "Section title for TubeWall feeds and download schedule"
+  },
+  "wall.fetchNow": {
+    "value": "立即获取",
+    "description": "Action to fetch TubeWall feeds immediately"
+  },
   "wall.folder.hiddenFormat": {
     "value": "“%@”已在“设置 → 隐藏的文件夹”中隐藏",
     "description": "Status message when an opened folder is hidden by privacy settings"
@@ -5302,6 +5334,10 @@
   "wall.heatDirectorAutoSwitch": {
     "value": "热度导演自动切换",
     "description": "Accessibility and descriptive label for Heat Director auto-switching"
+  },
+  "wall.heatDirectorDesc": {
+    "value": "在高热度片段自动切换焦点画面。",
+    "description": "Description for TubeWall smart heat director mode"
   },
   "wall.heatDirectorTooltip": {
     "value": "热度导播（自动切换高能画面）",
@@ -5475,6 +5511,10 @@
     "value": "通过网页频道打开",
     "description": "Button label for web tiles in Video Wall"
   },
+  "wall.pacingPreset": {
+    "value": "节奏",
+    "description": "Label for TubeWall director pacing preset picker"
+  },
   "wall.pin.statePinned": {
     "value": "已固定",
     "description": "Accessibility value when Video Wall controls are pinned visible"
@@ -5631,6 +5671,10 @@
     "value": "从首个高潮开始",
     "description": "Toggle to begin playback at the first detected heat peak"
   },
+  "wall.startFirstPeak": {
+    "value": "从首个高潮开始",
+    "description": "Toggle to start TubeWall playback at the first heat peak"
+  },
   "wall.storesSummaryFormat": {
     "value": "{0} 个订阅源 · {1} 条偏好信号 · {2} 个收藏",
     "description": "Summary of Video Wall stores in Settings"
@@ -5754,6 +5798,14 @@
   "wall.toggleTileAudio": {
     "value": "切换该画面的音频",
     "description": "Tooltip for wall tile audio button"
+  },
+  "wall.trimClip": {
+    "value": "剪辑片段",
+    "description": "Action to trim a TubeWall video clip"
+  },
+  "wall.undoTrash": {
+    "value": "撤销删除",
+    "description": "Action to undo moving a TubeWall video to Trash"
   },
   "wall.unpinControls": {
     "value": "取消固定控制栏",

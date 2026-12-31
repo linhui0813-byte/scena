@@ -14,6 +14,7 @@ mod media_nfo;
 pub mod podcast;
 mod podcast_opml;
 mod podcast_text;
+mod podcast_xiaoyuzhou;
 pub mod ratings_cache;
 mod ratings_cache_maintenance;
 mod ratings_cache_ops;

@@ -8,6 +8,10 @@ pub use crate::podcast_opml::{parse_opml, OPMLSubscription, MAX_OPML_BYTES};
 pub use crate::podcast_text::{
     decode_html_entities, parse_date, parse_duration, strip_html, strip_html_preserving_paragraphs,
 };
+pub use crate::podcast_xiaoyuzhou::{
+    parse_xiaoyuzhou_html, XiaoyuzhouMeta, MAX_XIAOYUZHOU_HTML_BYTES,
+};
+pub(crate) use crate::podcast_xiaoyuzhou::parse_xiaoyuzhou_html_bytes;
 use crate::podcast_text::allowed_media_url;
 use crate::{reject_forbidden_xml_directives, validated_https_url, CoreError};
 

@@ -575,6 +575,10 @@
     "value": "Move Up",
     "description": "Move channel earlier in sidebar order"
   },
+  "channels.order": {
+    "value": "Order",
+    "description": "Label for channel order controls"
+  },
   "channels.pin": {
     "value": "Pin Channel",
     "description": "Pin streaming channel to top of sidebar"
@@ -770,6 +774,10 @@
   "cinema.winCinemastageviewmodelABLoopActive": {
     "value": "A–B Loop active: {0}",
     "description": "Windows UI string from ViewModels/CinemaStageViewModel.cs"
+  },
+  "common.saved": {
+    "value": "Saved",
+    "description": "Confirmation label for saved state"
   },
   "empty.librarySubtitle": {
     "value": "Add a local folder to browse videos and resume playback.",
@@ -2871,6 +2879,14 @@
     "value": "Application",
     "description": "General tab application section title"
   },
+  "settings.autoCheckUpdates": {
+    "value": "Automatically check for updates",
+    "description": "Toggle to automatically check GitHub Releases for updates"
+  },
+  "settings.autoCheckUpdatesDesc": {
+    "value": "Check GitHub Releases once a day in the background.",
+    "description": "Description for automatic update check toggle"
+  },
   "settings.autoNextEpisode": {
     "value": "Auto-Next",
     "description": "Auto-next episode short toggle label"
@@ -4911,6 +4927,10 @@
     "value": "Recently Enjoyed",
     "description": "Menu bar tray recent history submenu"
   },
+  "tray.recents": {
+    "value": "Recently Played",
+    "description": "Tray popover section heading for recently played items"
+  },
   "tray.refreshFeedsShortcut": {
     "value": "Refresh feeds (F5)",
     "description": "Podcast refresh tooltip with shortcut"
@@ -5131,6 +5151,10 @@
     "value": "Choose…",
     "description": "Choose folder button"
   },
+  "wall.chooseFolder": {
+    "value": "Choose Folder…",
+    "description": "Button to choose a folder for TubeWall"
+  },
   "wall.collectionNamePlaceholder": {
     "value": "Collection Name",
     "description": "Rename collection text field placeholder"
@@ -5267,6 +5291,14 @@
     "value": "Stored in %@. External templates load from FeedProviders/*.json.",
     "description": "Feeds settings footer"
   },
+  "wall.feedsSchedule": {
+    "value": "Feeds & Schedule",
+    "description": "Section title for TubeWall feeds and download schedule"
+  },
+  "wall.fetchNow": {
+    "value": "Fetch Now",
+    "description": "Action to fetch TubeWall feeds immediately"
+  },
   "wall.folder.hiddenFormat": {
     "value": "%@ is hidden in Settings → Hidden Folders",
     "description": "Status message when an opened folder is hidden by privacy settings"
@@ -5302,6 +5334,10 @@
   "wall.heatDirectorAutoSwitch": {
     "value": "Heat Director auto-switching",
     "description": "Accessibility and descriptive label for Heat Director auto-switching"
+  },
+  "wall.heatDirectorDesc": {
+    "value": "Automatically focus tiles at high-activity moments.",
+    "description": "Description for TubeWall smart heat director mode"
   },
   "wall.heatDirectorTooltip": {
     "value": "Heat Director (auto-focus peak moments)",
@@ -5475,6 +5511,10 @@
     "value": "Open via WebChannel",
     "description": "Button label for web tiles in Video Wall"
   },
+  "wall.pacingPreset": {
+    "value": "Pacing",
+    "description": "Label for TubeWall director pacing preset picker"
+  },
   "wall.pin.statePinned": {
     "value": "Pinned",
     "description": "Accessibility value when Video Wall controls are pinned visible"
@@ -5631,6 +5671,10 @@
     "value": "Start at First Peak",
     "description": "Toggle to begin playback at the first detected heat peak"
   },
+  "wall.startFirstPeak": {
+    "value": "Start at First Peak",
+    "description": "Toggle to start TubeWall playback at the first heat peak"
+  },
   "wall.storesSummaryFormat": {
     "value": "{0} feeds · {1} taste signals · {2} favorites",
     "description": "Summary of Video Wall stores in Settings"
@@ -5754,6 +5798,14 @@
   "wall.toggleTileAudio": {
     "value": "Toggle active audio for this tile",
     "description": "Tooltip for wall tile audio button"
+  },
+  "wall.trimClip": {
+    "value": "Trim Clip",
+    "description": "Action to trim a TubeWall video clip"
+  },
+  "wall.undoTrash": {
+    "value": "Undo Trash",
+    "description": "Action to undo moving a TubeWall video to Trash"
   },
   "wall.unpinControls": {
     "value": "Unpin Controls",
