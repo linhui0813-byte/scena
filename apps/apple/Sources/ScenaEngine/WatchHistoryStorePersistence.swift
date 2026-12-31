@@ -159,7 +159,7 @@ extension WatchHistoryStore {
     }
 }
 
-private extension JSONDecoder {
+extension JSONDecoder {
     static var watchHistoryDecoder: JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
