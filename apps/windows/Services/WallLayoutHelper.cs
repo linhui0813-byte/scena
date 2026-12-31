@@ -20,6 +20,34 @@ public enum WallDirectorDecision
     SwitchNow,
 }
 
+public static class WallDirectorPacing
+{
+    public static (double MinHoldSec, double MaxHoldSec, double CooldownSec) GetTimings(string? preset) =>
+        preset?.Trim().ToLowerInvariant() switch
+        {
+            "calm" => (25.0, 60.0, 60.0),
+            "energetic" => (6.0, 18.0, 15.0),
+            _ => (12.0, 35.0, 35.0),
+        };
+
+    public static string? InferPreset(double minHoldSec, double maxHoldSec, double cooldownSec)
+    {
+        if (Math.Abs(minHoldSec - 25.0) < 0.5 && Math.Abs(maxHoldSec - 60.0) < 0.5 && Math.Abs(cooldownSec - 60.0) < 0.5)
+        {
+            return "calm";
+        }
+        if (Math.Abs(minHoldSec - 12.0) < 0.5 && Math.Abs(maxHoldSec - 35.0) < 0.5 && Math.Abs(cooldownSec - 35.0) < 0.5)
+        {
+            return "balanced";
+        }
+        if (Math.Abs(minHoldSec - 6.0) < 0.5 && Math.Abs(maxHoldSec - 18.0) < 0.5 && Math.Abs(cooldownSec - 15.0) < 0.5)
+        {
+            return "energetic";
+        }
+        return null;
+    }
+}
+
 /// <summary>
 /// Pure WinUI-free geometry, heatmap sampling, pre-cue selection, and 400ms audio crossfade math
 /// ported from macOS <c>WallGeometry.swift</c> for unit-tested Broadcast Video Wall parity.
@@ -84,6 +112,11 @@ public static class WallLayoutHelper
         if (style == "stagerail")
         {
             return ComputeStageRailFrames(count, canvasWidth, canvasHeight, safeHero, safeGutter, tileRadius, heroRadius, heroWidthRatio);
+        }
+
+        if (style == "spotlight")
+        {
+            return ComputeSpotlightFrames(count, canvasWidth, canvasHeight, safeHero, safeGutter, tileRadius, heroRadius);
         }
 
         int cols = style switch
@@ -157,6 +190,31 @@ public static class WallLayoutHelper
                 double y = gutter + pos * (railTileH + gutter);
                 frames.Add(new WallTileFrame(idx, new WallRect(railX, y, railW, railTileH), 1, tileRadius, false));
             }
+        }
+        return frames;
+    }
+
+    private static List<WallTileFrame> ComputeSpotlightFrames(
+        int count,
+        double canvasWidth,
+        double canvasHeight,
+        int heroIndex,
+        double gutter,
+        double tileRadius,
+        double heroRadius)
+    {
+        double innerW = Math.Max(1, canvasWidth - gutter * 2);
+        double innerH = Math.Max(1, canvasHeight - gutter * 2);
+        var frames = new List<WallTileFrame>(count);
+        for (int idx = 0; idx < count; idx++)
+        {
+            bool isHero = idx == heroIndex;
+            frames.Add(new WallTileFrame(
+                idx,
+                new WallRect(gutter, gutter, innerW, innerH),
+                isHero ? 5 : 0,
+                isHero ? heroRadius : tileRadius,
+                isHero));
         }
         return frames;
     }

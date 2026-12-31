@@ -259,6 +259,7 @@ public sealed class SettingsViewModel : ObservableObject
     private string _doubanCustomEndpoint = string.Empty;
     private string _tmdbLanguage = "auto";
     private bool _imdbAutoRefreshWeekly = true;
+    private bool _autoCheckUpdates = true;
     private double _imdbDownloadProgress;
     private string _tmdbStatusSummary = string.Empty;
     private string _doubanBreakerSummary = string.Empty;
@@ -302,6 +303,8 @@ public sealed class SettingsViewModel : ObservableObject
     public ObservableCollection<ChannelToggleRow> ChannelRows { get; } = [];
     public ObservableCollection<BuiltInPluginRow> BuiltInPluginRows { get; } = [];
     public ObservableCollection<HiddenFolderRow> HiddenFolders { get; } = [];
+    public ObservableCollection<VideoWallFeedEntry> WallFeeds { get; } = [];
+    public bool HasWallFeeds => WallFeeds.Count > 0;
 
     public int SelectedTabIndex
     {
@@ -439,9 +442,7 @@ public sealed class SettingsViewModel : ObservableObject
         get => _playbackSpeed;
         set
         {
-            double normalized = double.IsFinite(value)
-                ? Math.Clamp(value, 0.5, 3.0)
-                : 1.0;
+            double normalized = MpvPlayerService.ClampSpeed(value);
             if (Math.Abs(_playbackSpeed - normalized) < 0.001)
             {
                 if (!double.IsFinite(value))
@@ -568,6 +569,23 @@ public sealed class SettingsViewModel : ObservableObject
             if (_imdbAutoRefreshWeekly == value) return;
             if (!_services.Preferences.Update(p => p.ImdbAutoRefreshWeekly = value)) return;
             _imdbAutoRefreshWeekly = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool AutoCheckUpdates
+    {
+        get => _autoCheckUpdates;
+        set
+        {
+            if (_autoCheckUpdates == value) return;
+            if (!_services.Preferences.Update(p => p.AutoCheckUpdates = value))
+            {
+                ReportError("Failed to save automatic update check preference.");
+                OnPropertyChanged();
+                return;
+            }
+            _autoCheckUpdates = value;
             OnPropertyChanged();
         }
     }
@@ -821,7 +839,7 @@ public sealed class SettingsViewModel : ObservableObject
         get => _audioDelayMs;
         set
         {
-            double clamped = double.IsFinite(value) ? Math.Clamp(value, -2000, 2000) : 0;
+            double clamped = MpvPlayerService.ClampAudioDelayMs(value);
             if (Math.Abs(_audioDelayMs - clamped) < 0.5) return;
             if (!_services.Preferences.Update(p => p.AudioDelayMs = (long)Math.Round(clamped))) return;
             _audioDelayMs = clamped;
@@ -986,6 +1004,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (!_services.Preferences.Update(p => p.TubeWallMinHoldSec = clamped)) return;
             _wallMinHoldSec = clamped;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(WallPacingPreset));
         }
     }
 
@@ -999,6 +1018,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (!_services.Preferences.Update(p => p.TubeWallMaxHoldSec = clamped)) return;
             _wallMaxHoldSec = clamped;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(WallPacingPreset));
         }
     }
 
@@ -1012,7 +1032,33 @@ public sealed class SettingsViewModel : ObservableObject
             if (!_services.Preferences.Update(p => p.TubeWallCooldownSec = clamped)) return;
             _wallCooldownSec = clamped;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(WallPacingPreset));
         }
+    }
+
+    public string WallPacingPreset =>
+        WallDirectorPacing.InferPreset(_wallMinHoldSec, _wallMaxHoldSec, _wallCooldownSec) ?? "balanced";
+
+    public void ApplyWallPacingPreset(string preset)
+    {
+        var (minHold, maxHold, cooldown) = WallDirectorPacing.GetTimings(preset);
+        if (!_services.Preferences.Update(p =>
+            {
+                p.TubeWallMinHoldSec = minHold;
+                p.TubeWallMaxHoldSec = maxHold;
+                p.TubeWallCooldownSec = cooldown;
+            }))
+        {
+            ReportError("Failed to save Director pacing preset.");
+            return;
+        }
+        _wallMinHoldSec = minHold;
+        _wallMaxHoldSec = maxHold;
+        _wallCooldownSec = cooldown;
+        OnPropertyChanged(nameof(WallMinHoldSec));
+        OnPropertyChanged(nameof(WallMaxHoldSec));
+        OnPropertyChanged(nameof(WallCooldownSec));
+        OnPropertyChanged(nameof(WallPacingPreset));
     }
 
     public bool WallPreCueEnabled
@@ -1039,31 +1085,109 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
-    public static string ResolveDisplayFavoritesDir(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw) || raw.TrimStart().StartsWith("~/", StringComparison.Ordinal))
-        {
-            string videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-            return Path.Combine(
-                string.IsNullOrWhiteSpace(videos)
-                    ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
-                    : videos,
-                "Scena",
-                "Favorites");
-        }
-        return raw.Trim();
-    }
+    public static string ResolveDisplayFavoritesDir(string? raw) =>
+        FavoritesStore.ResolveConfiguredDirectory(raw);
 
     public string WallFavoritesDir
     {
         get => ResolveDisplayFavoritesDir(_wallFavoritesDir);
         set
         {
-            if (_wallFavoritesDir == value) return;
-            if (!_services.Preferences.Update(p => p.TubeWallFavoritesDir = value)) return;
-            _wallFavoritesDir = value;
+            string resolved = FavoritesStore.ResolveConfiguredDirectory(value);
+            if (string.Equals(_wallFavoritesDir, resolved, StringComparison.Ordinal)) return;
+            if (!_services.Preferences.Update(p => p.TubeWallFavoritesDir = resolved)) return;
+            _wallFavoritesDir = resolved;
+            _services.RebuildFavoritesStore();
             OnPropertyChanged();
             OnPropertyChanged(nameof(WallStoresSummary));
+        }
+    }
+
+    public void ReloadWallFeeds()
+    {
+        WallFeeds.Clear();
+        foreach (var f in _services.VideoWallFeeds.Feeds)
+        {
+            WallFeeds.Add(f);
+        }
+        OnPropertyChanged(nameof(HasWallFeeds));
+        OnPropertyChanged(nameof(WallStoresSummary));
+    }
+
+    public bool AddWallFeed(string name, string queryOrUrl, int dailyCount = 9, int maxHeight = 1080)
+    {
+        var added = _services.VideoWallFeeds.AddOrUpdateFeed(name, queryOrUrl, dailyCount: dailyCount, maxHeight: maxHeight);
+        if (added is null)
+        {
+            ReportError("Enter both a feed name and a valid query or URL.");
+            return false;
+        }
+        ReloadWallFeeds();
+        ReportSuccess(LocalizedStrings.Get("common_saved", "Saved"));
+        return true;
+    }
+
+    public void RemoveWallFeed(string id)
+    {
+        if (_services.VideoWallFeeds.RemoveFeed(id))
+        {
+            ReloadWallFeeds();
+        }
+    }
+
+    public void SetWallFeedEnabled(string id, bool enabled)
+    {
+        if (_services.VideoWallFeeds.SetFeedEnabled(id, enabled))
+        {
+            ReloadWallFeeds();
+        }
+    }
+
+    public async Task FetchWallFeedsNowAsync(CancellationToken ct = default)
+    {
+        var enabled = _services.VideoWallFeeds.Feeds.Where(f => f.Enabled).ToList();
+        if (enabled.Count == 0)
+        {
+            ReportError("No enabled Video Wall feeds configured.");
+            return;
+        }
+        var probe = await ExternalStdioPluginService.ProbeYtDlpAsync(ct);
+        if (!probe.Available)
+        {
+            ReportError("yt-dlp is not installed on PATH. Install yt-dlp to fetch Video Wall feeds.");
+            return;
+        }
+        int fetched = 0;
+        var errors = new List<string>();
+        foreach (var feed in enabled)
+        {
+            if (ct.IsCancellationRequested) break;
+            if (!Uri.TryCreate(feed.QueryOrUrl.Trim(), UriKind.Absolute, out var uri)
+                || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add($"{feed.Name}: requires https:// URL");
+                continue;
+            }
+            var (ok, doc, err) = await ExternalStdioPluginService.FetchMetadataJsonAsync(uri.AbsoluteUri, TimeSpan.FromSeconds(25), ct);
+            if (ok && doc is not null)
+            {
+                using (doc)
+                {
+                    fetched++;
+                }
+            }
+            else
+            {
+                errors.Add($"{feed.Name}: {err ?? "fetch failed"}");
+            }
+        }
+        if (errors.Count > 0)
+        {
+            ReportError($"Fetched {fetched}/{enabled.Count} feed(s). Issues: {string.Join("; ", errors)}");
+        }
+        else
+        {
+            ReportSuccess($"Fetched {fetched} feed(s) via yt-dlp.");
         }
     }
 
@@ -1181,6 +1305,7 @@ public sealed class SettingsViewModel : ObservableObject
         _doubanCustomEndpoint = services.Preferences.Current.DoubanCustomEndpoint;
         _tmdbLanguage = services.Preferences.Current.TmdbLanguage;
         _imdbAutoRefreshWeekly = services.Preferences.Current.ImdbAutoRefreshWeekly;
+        _autoCheckUpdates = services.Preferences.Current.AutoCheckUpdates;
         _closeToTray = services.Preferences.Current.CloseToTray;
         _trayAnimationStyle = services.Preferences.Current.ResolveTrayAnimationStyle();
         _dockAnimationEnabled = _trayAnimationStyle != "off";
@@ -1213,6 +1338,7 @@ public sealed class SettingsViewModel : ObservableObject
         PopulateBuiltInPlugins();
         PopulateChannels();
         ReloadHiddenFolders();
+        ReloadWallFeeds();
     }
 
     public void RefreshStatus()

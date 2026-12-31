@@ -12,7 +12,6 @@ namespace Scena.Windows.Services;
 public sealed class TrayIconService : IDisposable
 {
     private const uint WmNull = 0x0000;
-    private const uint WmSetIcon = 0x0080;
     private const uint WmAppTrayCallback = 0x8000 + 0x41;
     private const uint WmCommand = 0x0111;
     private const uint WmSettingChange = 0x001A;
@@ -30,8 +29,6 @@ public sealed class TrayIconService : IDisposable
     private const int PbtApmResumeAutomatic = 0x12;
     private const int PbtPowerSettingChange = 0x8013;
     private const uint SpiGetClientAreaAnimation = 0x1042;
-    private const int IconSmall = 0;
-    private const int IconBig = 1;
     private const int AnimIconSize = 32;
 
     private const uint NimAdd = 0x00000000;
@@ -60,6 +57,7 @@ public sealed class TrayIconService : IDisposable
     private const uint CmdNext = 1005;
     private const uint CmdMute = 1006;
     private const uint CmdSettings = 1007;
+    private const uint CmdOpenFile = 1008;
     private const uint CmdChannelBase = 2000;
     private const uint CmdRecentBase = 3000;
 
@@ -70,6 +68,7 @@ public sealed class TrayIconService : IDisposable
     private readonly DispatcherQueue _dispatcher;
     private readonly Action _onShowWindow;
     private readonly Action _onQuit;
+    private readonly Action? _onOpenFile;
     private readonly Action? _onSettings;
     private readonly Action? _onToggleMute;
     private readonly Func<IReadOnlyList<(string PluginId, string Name)>>? _getQuickChannels;
@@ -84,7 +83,6 @@ public sealed class TrayIconService : IDisposable
 
     private IntPtr _prevWndProc;
     private IntPtr _hIcon;
-    private IntPtr _staticTaskbarIcon;
     private bool _isDarkTheme;
     private bool _animationEnabled;
     private string _animationStyle = "build_echo";
@@ -137,7 +135,8 @@ public sealed class TrayIconService : IDisposable
         Action<string>? onOpenChannel = null,
         Func<IReadOnlyList<(string Id, string Title)>>? getRecents = null,
         Action<string>? onOpenRecent = null,
-        string? animationStyle = null)
+        string? animationStyle = null,
+        Action? onOpenFile = null)
     {
         _ownerHwnd = ownerHwnd;
         _coordinator = coordinator;
@@ -147,6 +146,7 @@ public sealed class TrayIconService : IDisposable
         _animationEnabled = _animationStyle != "off";
         _onShowWindow = onShowWindow;
         _onQuit = onQuit;
+        _onOpenFile = onOpenFile;
         _onSettings = onSettings;
         _onToggleMute = onToggleMute;
         _getQuickChannels = getQuickChannels;
@@ -163,11 +163,6 @@ public sealed class TrayIconService : IDisposable
             {
                 _hIcon = LoadImageW(IntPtr.Zero, iconPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
                 _activeIconPath = iconPath;
-            }
-            string appIcoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons", "app.ico");
-            if (File.Exists(appIcoPath))
-            {
-                _staticTaskbarIcon = LoadImageW(IntPtr.Zero, appIcoPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
             }
 
             _prevWndProc = SetWindowLongPtrW(_ownerHwnd, GwlpWndProc, Marshal.GetFunctionPointerForDelegate(_wndProc));
@@ -456,12 +451,6 @@ public sealed class TrayIconService : IDisposable
         _ = Shell_NotifyIconW(NimModify, ref nid);
     }
 
-    private void SetWindowTaskbarIcons(IntPtr icon)
-    {
-        _ = SendMessageW(_ownerHwnd, WmSetIcon, IconBig, icon);
-        _ = SendMessageW(_ownerHwnd, WmSetIcon, IconSmall, icon);
-    }
-
     private bool EnsureAnimIconsLoaded()
     {
         string spriteFileName = ResolveSpriteFileName(_animationStyle);
@@ -672,6 +661,7 @@ public sealed class TrayIconService : IDisposable
             }
 
             AppendMenuW(menu, MfSeparator, 0, null);
+            AppendMenuW(menu, MfString, CmdOpenFile, LocalizedStrings.Get("tray_openFile", "Open File…"));
             AppendMenuW(menu, MfString, CmdSettings, LocalizedStrings.SettingsTitle);
             AppendMenuW(menu, MfString, CmdShowWindow, LocalizedStrings.Get("tray_showWindow", "Show Scena"));
             AppendMenuW(menu, MfSeparator, 0, null);
@@ -709,6 +699,7 @@ public sealed class TrayIconService : IDisposable
             case CmdPrev: _coordinator.Previous(); return true;
             case CmdNext: _coordinator.Next(); return true;
             case CmdMute: _onToggleMute?.Invoke(); return true;
+            case CmdOpenFile: _onOpenFile?.Invoke(); return true;
             case CmdSettings: _onSettings?.Invoke(); return true;
             case CmdShowWindow: _onShowWindow(); return true;
             case CmdQuit: _onQuit(); return true;
@@ -744,11 +735,6 @@ public sealed class TrayIconService : IDisposable
             _prevWndProc = IntPtr.Zero;
         }
         DestroyIconList(_trayAnimIcons);
-        if (_staticTaskbarIcon != IntPtr.Zero)
-        {
-            DestroyIcon(_staticTaskbarIcon);
-            _staticTaskbarIcon = IntPtr.Zero;
-        }
         if (_hIcon != IntPtr.Zero)
         {
             DestroyIcon(_hIcon);
@@ -845,8 +831,6 @@ public sealed class TrayIconService : IDisposable
     private static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
     [DllImport("user32.dll", EntryPoint = "CallWindowProcW")]
     private static extern IntPtr CallWindowProcW(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll")]
-    private static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, int wParam, IntPtr lParam);
     [DllImport("user32.dll")]
     private static extern IntPtr CreateIconIndirect(ref IconInfo piconinfo);
     [DllImport("gdi32.dll")]

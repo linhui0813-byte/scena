@@ -300,7 +300,7 @@ public sealed class PodcastsViewModel : ObservableObject
         get => _speed;
         set
         {
-            double clamped = double.IsFinite(value) ? Math.Clamp(value, 0.5, 3.0) : 1.0;
+            double clamped = MpvPlayerService.ClampSpeed(value);
             if (SetProperty(ref _speed, clamped))
             {
                 _services.PodcastPlayer.SetSpeed(clamped);
@@ -373,7 +373,7 @@ public sealed class PodcastsViewModel : ObservableObject
     public PodcastsViewModel(AppServices services)
     {
         _services = services;
-        _speed = Math.Clamp(services.Preferences.Current.PlaybackSpeed, 0.5, 3.0);
+        _speed = MpvPlayerService.ClampSpeed(services.Preferences.Current.PlaybackSpeed);
         if (services.Podcasts.ActiveEpisode is { } active)
         {
             _activeEpisode = active;
@@ -385,7 +385,7 @@ public sealed class PodcastsViewModel : ObservableObject
             _lastKnownDuration = services.Podcasts.ActiveLastKnownDuration > 0 ? services.Podcasts.ActiveLastKnownDuration : (active.Duration ?? 0);
             _isPlaying = services.PodcastPlayer.State.IsPlaying;
             _positionSeconds = services.PodcastPlayer.State.PositionSeconds;
-            _speed = Math.Clamp(services.PodcastPlayer.State.Speed, 0.5, 3.0);
+            _speed = MpvPlayerService.ClampSpeed(services.PodcastPlayer.State.Speed);
             _durationSeconds = services.PodcastPlayer.State.DurationSeconds > 0 ? services.PodcastPlayer.State.DurationSeconds : (active.Duration ?? 0);
         }
         ReloadShows();
@@ -547,10 +547,11 @@ public sealed class PodcastsViewModel : ObservableObject
         PositionSeconds = _pendingResumePositionSeconds ?? 0;
         DurationSeconds = episode.Duration ?? 0;
         _services.Podcasts.SetActivePlayback(episode, showTitle);
+        _services.Podcasts.SetEpisodeQueue(showObj?.Episodes ?? [episode], episode, showTitle);
 
         if (showObj?.PlaybackSpeedOverride is > 0)
         {
-            _speed = Math.Clamp(showObj.PlaybackSpeedOverride.Value, 0.5, 3.0);
+            _speed = MpvPlayerService.ClampSpeed(showObj.PlaybackSpeedOverride.Value);
             OnPropertyChanged(nameof(Speed));
         }
         _services.PodcastPlayer.SetVolume(Math.Round(_services.Preferences.Current.Volume * 100.0));
@@ -576,6 +577,21 @@ public sealed class PodcastsViewModel : ObservableObject
         _lastRecordedPosition = _services.Podcasts.ActiveLastRecordedPos;
         _pendingResumePositionSeconds = _services.Podcasts.PendingResumePositionSeconds;
         if (_lastRecordedPosition > 0) PositionSeconds = _lastRecordedPosition;
+    }
+
+    public void SyncActiveEpisodeFromService()
+    {
+        if (_services.Podcasts.ActiveEpisode is not { } ep) return;
+        ActiveEpisode = ep;
+        ActiveShowTitle = _services.Podcasts.ActiveShowTitle;
+        var showObj = Shows.FirstOrDefault(s => string.Equals(s.Id, ep.ShowId, StringComparison.OrdinalIgnoreCase))?.Show;
+        ActiveEpisodeArtwork = !string.IsNullOrWhiteSpace(ep.ArtworkUrl) ? ep.ArtworkUrl : showObj?.ArtworkUrl;
+        _activeNavKey = _services.Podcasts.ActiveNavKey ?? string.Empty;
+        _visitRecorded = _services.Podcasts.ActiveRecorded;
+        _lastRecordedPosition = _services.Podcasts.ActiveLastRecordedPos;
+        _lastKnownDuration = _services.Podcasts.ActiveLastKnownDuration > 0 ? _services.Podcasts.ActiveLastKnownDuration : (ep.Duration ?? 0);
+        DurationSeconds = _lastKnownDuration;
+        UpdateShowUnplayedCounts();
     }
 
     public void OnEndOfFile(string finishedSource)
@@ -614,7 +630,7 @@ public sealed class PodcastsViewModel : ObservableObject
         }
         if (snapshot.IsLoaded && double.IsFinite(snapshot.Speed) && snapshot.Speed > 0)
         {
-            double clampedSpeed = Math.Clamp(snapshot.Speed, 0.5, 3.0);
+            double clampedSpeed = MpvPlayerService.ClampSpeed(snapshot.Speed);
             if (Math.Abs(_speed - clampedSpeed) >= 0.001) { _speed = clampedSpeed; OnPropertyChanged(nameof(Speed)); }
         }
         _services.Playback.UpdateState(PlaybackSourceKind.Podcast, isPlaying: snapshot.IsPlaying, positionSeconds: snapshot.PositionSeconds, durationSeconds: DurationSeconds, speed: Speed);
@@ -637,7 +653,7 @@ public sealed class PodcastsViewModel : ObservableObject
         if (SelectedShow is null) return;
         if (SelectedShow.PlaybackSpeedOverride is > 0)
         {
-            _speed = Math.Clamp(SelectedShow.PlaybackSpeedOverride.Value, 0.5, 3.0);
+            _speed = MpvPlayerService.ClampSpeed(SelectedShow.PlaybackSpeedOverride.Value);
             OnPropertyChanged(nameof(Speed));
         }
 

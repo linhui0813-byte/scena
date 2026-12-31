@@ -246,7 +246,7 @@ public sealed class PlaybackCoordinator
                     ? Math.Clamp(volumePercent.Value, 0, 200)
                     : _snapshot.VolumePercent,
                 Speed: speed.HasValue && double.IsFinite(speed.Value)
-                    ? Math.Clamp(speed.Value, 0.5, 3.0)
+                    ? Math.Clamp(speed.Value, MpvPlayerService.MinSpeed, MpvPlayerService.MaxSpeed)
                     : _snapshot.Speed);
             nextSnapshot = _snapshot;
         }
@@ -293,7 +293,7 @@ public sealed class PlaybackCoordinator
                     ? Math.Clamp(volumePercent.Value, 0, 200)
                     : _snapshot.VolumePercent,
                 Speed = speed.HasValue && double.IsFinite(speed.Value)
-                    ? Math.Clamp(speed.Value, 0.5, 3.0)
+                    ? Math.Clamp(speed.Value, MpvPlayerService.MinSpeed, MpvPlayerService.MaxSpeed)
                     : _snapshot.Speed,
             };
             updated = _snapshot;

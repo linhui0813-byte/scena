@@ -22,6 +22,31 @@ public sealed record StreamStartupPlan(
     string MpvHlsBitrate,
     double? WarmStartBitrateBps);
 
+public static class VideoOutputRecoveryPolicy
+{
+    public const int MaxRecoveryAttemptsPerLoad = 2;
+
+    public static bool ShouldRecover(
+        bool isVideoMode,
+        bool isLoaded,
+        bool isPaused,
+        bool hasRenderContext,
+        long currentVid,
+        bool voConfigured,
+        int attemptsUsed)
+    {
+        if (!isVideoMode || !isLoaded || isPaused || !hasRenderContext)
+        {
+            return false;
+        }
+        if (attemptsUsed >= MaxRecoveryAttemptsPerLoad)
+        {
+            return false;
+        }
+        return currentVid <= 0 || !voConfigured;
+    }
+}
+
 public static class StreamStartupPolicy
 {
     public const double StartupWaitCapSeconds = 1.2;
@@ -490,8 +515,29 @@ public sealed unsafe class MpvPlayerService : IDisposable
     private bool _hasObservedBufferState;
     private bool _startupWaitReleased;
     private int _hasRenderedFrameForLoad;
+    private int _videoRestoreAttempts;
+    private bool _isRestoringVideoOutput;
     private long _loadGeneration;
     private CancellationTokenSource? _startupDeadlineCts;
+    private string _activeAudioDevice = "auto";
+
+    public const double MinSpeed = 0.25;
+    public const double MaxSpeed = 4.0;
+    public const long MinAudioDelayMs = -5000;
+    public const long MaxAudioDelayMs = 5000;
+    public const double MinAudioDelaySeconds = -5.0;
+    public const double MaxAudioDelaySeconds = 5.0;
+
+    public static double ClampSpeed(double speed) =>
+        double.IsFinite(speed) ? Math.Clamp(speed, MinSpeed, MaxSpeed) : 1.0;
+
+    public static long ClampAudioDelayMs(long delayMs) =>
+        Math.Clamp(delayMs, MinAudioDelayMs, MaxAudioDelayMs);
+
+    public static double ClampAudioDelayMs(double delayMs) =>
+        double.IsFinite(delayMs) ? Math.Clamp(delayMs, MinAudioDelayMs, MaxAudioDelayMs) : 0.0;
+
+    public string ActiveAudioDevice => _activeAudioDevice;
 
     private MpvStateSnapshot _state = new();
 
@@ -941,6 +987,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
                 _hasObservedBufferState = false;
                 _startupWaitReleased = false;
                 Volatile.Write(ref _hasRenderedFrameForLoad, 0);
+                _videoRestoreAttempts = 0;
                 CancelStartupDeadline();
                 long gen = Interlocked.Increment(ref _loadGeneration);
                 double? estBps = isRemote
@@ -1009,6 +1056,59 @@ public sealed unsafe class MpvPlayerService : IDisposable
             MpvNative.SetPropertyFlag(_mpv, "pause", paused);
         }
         UpdateState(s => CloneWith(s, isPaused: paused, isPlaying: s.IsLoaded && !paused));
+        if (!paused)
+        {
+            RestoreVideoTrackIfNeeded(forceRedrawOnResume: true);
+        }
+    }
+
+    private void RestoreVideoTrackIfNeeded(bool forceRedrawOnResume = false)
+    {
+        if (_mode != MpvRenderMode.Video || _disposed)
+        {
+            return;
+        }
+        if (forceRedrawOnResume && _renderCtx != IntPtr.Zero)
+        {
+            Interlocked.Exchange(ref _forceGpuRedraw, 1);
+            SafeSetRenderSignal();
+        }
+
+        MpvStateSnapshot snap = State;
+        lock (_handleLock)
+        {
+            if (_mpv == IntPtr.Zero || _disposed || _renderCtx == IntPtr.Zero || _isRestoringVideoOutput)
+            {
+                return;
+            }
+            long currentVid = MpvNative.TryGetPropertyInt64(_mpv, "vid", out long vid) ? vid : 0;
+            bool voConfigured = MpvNative.TryGetPropertyFlag(_mpv, "vo-configured", out bool vo) && vo;
+            if (!VideoOutputRecoveryPolicy.ShouldRecover(
+                isVideoMode: _mode == MpvRenderMode.Video,
+                isLoaded: snap.IsLoaded,
+                isPaused: snap.IsPaused,
+                hasRenderContext: _renderCtx != IntPtr.Zero,
+                currentVid: currentVid,
+                voConfigured: voConfigured,
+                attemptsUsed: _videoRestoreAttempts))
+            {
+                return;
+            }
+
+            _videoRestoreAttempts++;
+            _isRestoringVideoOutput = true;
+            try
+            {
+                Interlocked.Exchange(ref _forceGpuRedraw, 1);
+                _ = MpvNative.SetPropertyString(_mpv, "vid", "no");
+                _ = MpvNative.SetPropertyString(_mpv, "vid", "auto");
+                SafeSetRenderSignal();
+            }
+            finally
+            {
+                _isRestoringVideoOutput = false;
+            }
+        }
     }
 
     public void Stop()
@@ -1161,7 +1261,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
 
     public void SetSpeed(double speed)
     {
-        double clamped = double.IsFinite(speed) ? Math.Clamp(speed, 0.5, 3.0) : 1.0;
+        double clamped = ClampSpeed(speed);
         lock (_handleLock)
         {
             if (_mpv != IntPtr.Zero && !_disposed)
@@ -1248,7 +1348,7 @@ public sealed unsafe class MpvPlayerService : IDisposable
     public void SetAudioDelay(double seconds)
     {
         if (!double.IsFinite(seconds)) return;
-        double clamped = Math.Clamp(seconds, -2.0, 2.0);
+        double clamped = Math.Clamp(seconds, MinAudioDelaySeconds, MaxAudioDelaySeconds);
         lock (_handleLock)
         {
             if (_mpv == IntPtr.Zero || _disposed) return;
@@ -1325,10 +1425,12 @@ public sealed unsafe class MpvPlayerService : IDisposable
 
     public void SetAudioDevice(string deviceName)
     {
+        string normalized = string.IsNullOrWhiteSpace(deviceName) ? "auto" : deviceName.Trim();
+        _activeAudioDevice = normalized;
         lock (_handleLock)
         {
             if (_mpv == IntPtr.Zero || _disposed) return;
-            MpvNative.SetPropertyString(_mpv, "audio-device", string.IsNullOrWhiteSpace(deviceName) ? "auto" : deviceName);
+            MpvNative.SetPropertyString(_mpv, "audio-device", normalized);
         }
     }
 
@@ -1781,7 +1883,12 @@ public sealed unsafe class MpvPlayerService : IDisposable
         {
             case ObsPause when prop.Format == MpvNative.MpvFormatFlag:
                 bool paused = Marshal.ReadInt32(prop.Data) != 0;
+                bool wasPaused = State.IsPaused;
                 UpdateState(s => CloneWith(s, isPaused: paused, isPlaying: s.IsLoaded && !paused));
+                if (wasPaused && !paused)
+                {
+                    RestoreVideoTrackIfNeeded(forceRedrawOnResume: true);
+                }
                 break;
             case ObsTimePos when prop.Format == MpvNative.MpvFormatDouble:
                 double pos = *(double*)prop.Data;

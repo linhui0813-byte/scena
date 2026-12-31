@@ -1105,13 +1105,13 @@ public sealed partial class CinemaStagePage : Page, IStagePageActions
                 e.Handled = true;
                 break;
             case (VirtualKey)219: // [
-                ViewModel.PlaybackSpeed = Math.Max(0.5, ViewModel.PlaybackSpeed - 0.25);
+                ViewModel.PlaybackSpeed = Math.Max(MpvPlayerService.MinSpeed, ViewModel.PlaybackSpeed - 0.25);
                 SyncSpeedSelector(ViewModel.PlaybackSpeed);
                 ShowOsd($"{ViewModel.PlaybackSpeed:0.00}×");
                 e.Handled = true;
                 break;
             case (VirtualKey)221: // ]
-                ViewModel.PlaybackSpeed = Math.Min(3.0, ViewModel.PlaybackSpeed + 0.25);
+                ViewModel.PlaybackSpeed = Math.Min(MpvPlayerService.MaxSpeed, ViewModel.PlaybackSpeed + 0.25);
                 SyncSpeedSelector(ViewModel.PlaybackSpeed);
                 ShowOsd($"{ViewModel.PlaybackSpeed:0.00}×");
                 e.Handled = true;

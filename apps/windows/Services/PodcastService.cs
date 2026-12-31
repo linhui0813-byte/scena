@@ -40,6 +40,9 @@ public sealed class PodcastService
     public bool IsCorruptStore { get; private set; }
     public PodcastEpisode? ActiveEpisode { get; private set; }
     public string ActiveShowTitle { get; private set; } = string.Empty;
+    public List<PodcastEpisode> EpisodeQueue { get; } = [];
+    public int EpisodeQueueIndex { get; private set; } = -1;
+    public string EpisodeQueueShowTitle { get; private set; } = string.Empty;
     public string? ActiveNavKey { get; set; }
     public bool ActiveRecorded { get; set; }
     public bool AwaitingFileLoaded { get; set; }
@@ -63,10 +66,64 @@ public sealed class PodcastService
         ActiveShowTitle = showTitle;
     }
 
+    public void SetEpisodeQueue(IReadOnlyList<PodcastEpisode> showEpisodes, PodcastEpisode currentEpisode, string showTitle)
+    {
+        EpisodeQueue.Clear();
+        EpisodeQueueShowTitle = showTitle;
+        if (showEpisodes.Count == 0)
+        {
+            EpisodeQueue.Add(currentEpisode);
+            EpisodeQueueIndex = 0;
+            return;
+        }
+        EpisodeQueue.AddRange(showEpisodes);
+        int idx = EpisodeQueue.FindIndex(e =>
+            (!string.IsNullOrWhiteSpace(e.Id) && string.Equals(e.Id, currentEpisode.Id, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(e.AudioUrl, currentEpisode.AudioUrl, StringComparison.OrdinalIgnoreCase));
+        if (idx < 0)
+        {
+            EpisodeQueue.Insert(0, currentEpisode);
+            idx = 0;
+        }
+        EpisodeQueueIndex = idx;
+    }
+
+    public bool TryPeekNextEpisode(out PodcastEpisode? nextEpisode)
+    {
+        if (EpisodeQueueIndex >= 0 && EpisodeQueueIndex + 1 < EpisodeQueue.Count)
+        {
+            nextEpisode = EpisodeQueue[EpisodeQueueIndex + 1];
+            return true;
+        }
+        nextEpisode = null;
+        return false;
+    }
+
+    public PodcastEpisode? AdvanceToNextEpisode()
+    {
+        if (!TryPeekNextEpisode(out var next) || next is null)
+        {
+            return null;
+        }
+        EpisodeQueueIndex++;
+        ActiveEpisode = next;
+        ActiveShowTitle = EpisodeQueueShowTitle;
+        ActiveNavKey = $"podcast-{Guid.NewGuid():N}";
+        ActiveRecorded = false;
+        AwaitingFileLoaded = true;
+        PendingResumePositionSeconds = null;
+        ActiveLastRecordedPos = -1;
+        ActiveLastKnownDuration = next.Duration ?? 0;
+        return next;
+    }
+
     public void ClearActivePlayback()
     {
         ActiveEpisode = null;
         ActiveShowTitle = string.Empty;
+        EpisodeQueue.Clear();
+        EpisodeQueueIndex = -1;
+        EpisodeQueueShowTitle = string.Empty;
         ActiveNavKey = null;
         ActiveRecorded = false;
         AwaitingFileLoaded = false;
@@ -210,7 +267,7 @@ public sealed class PodcastService
 
     public bool SetShowSpeed(string showId, double speed)
     {
-        double clamped = double.IsFinite(speed) ? Math.Clamp(speed, 0.5, 3.0) : 1.0;
+        double clamped = MpvPlayerService.ClampSpeed(speed);
         return Update(doc =>
         {
             var show = doc.Shows.FirstOrDefault(s => string.Equals(s.Id, showId, StringComparison.OrdinalIgnoreCase));
@@ -393,6 +450,46 @@ public sealed class PodcastService
         {
             StatusMessage = "Podcast feed URLs must use https:// (or select a local .xml/.rss fixture file).";
             return null;
+        }
+
+        if (XiaoyuzhouEpisodeResolver.IsXiaoyuzhouEpisodeUrl(uri.AbsoluteUri))
+        {
+            var resolved = await XiaoyuzhouEpisodeResolver.ResolveAsync(uri.AbsoluteUri, _kernel.ParseXiaoyuzhouHtml, ct: ct);
+            if (!resolved.Ok || string.IsNullOrWhiteSpace(resolved.StreamUrl))
+            {
+                StatusMessage = resolved.Error ?? "Failed to resolve Xiaoyuzhou episode.";
+                return null;
+            }
+            string epTitle = !string.IsNullOrWhiteSpace(resolved.Title) ? resolved.Title! : "Xiaoyuzhou Episode";
+            string showId = MakeFallbackShowId(uri.AbsoluteUri);
+            var ep = new PodcastEpisode
+            {
+                Id = showId,
+                ShowId = showId,
+                Guid = uri.AbsoluteUri,
+                Title = epTitle,
+                Summary = uri.AbsoluteUri,
+                AudioUrl = resolved.StreamUrl!,
+                ArtworkUrl = resolved.ThumbnailUrl,
+                LinkUrl = uri.AbsoluteUri,
+            };
+            var xyzShow = new PodcastShow
+            {
+                Id = showId,
+                FeedUrl = uri.AbsoluteUri,
+                Title = epTitle,
+                Author = "Xiaoyuzhou",
+                Summary = "Resolved Xiaoyuzhou episode.",
+                ArtworkUrl = resolved.ThumbnailUrl,
+                WebsiteUrl = uri.AbsoluteUri,
+                Episodes = [ep],
+            };
+            if (!UpsertShow(xyzShow))
+            {
+                return null;
+            }
+            StatusMessage = $"Added Xiaoyuzhou episode: {epTitle}.";
+            return xyzShow;
         }
 
         try

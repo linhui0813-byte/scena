@@ -304,9 +304,44 @@ public sealed class VideoWallService
         });
     }
 
+    public bool InsertTileAt(VideoWallTileEntry entry, int index)
+    {
+        return Update(doc =>
+        {
+            doc.Tiles.RemoveAll(t => string.Equals(t.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
+            int clamped = Math.Clamp(index, 0, doc.Tiles.Count);
+            doc.Tiles.Insert(clamped, entry);
+            doc.ActiveAudioTileId ??= entry.Id;
+        });
+    }
+
+    public bool SetTileFavoriteLevel(string tileId, int level)
+    {
+        int clamped = Math.Clamp(level, 0, 2);
+        return Update(doc =>
+        {
+            var found = doc.Tiles.FirstOrDefault(t => string.Equals(t.Id, tileId, StringComparison.OrdinalIgnoreCase));
+            if (found is not null)
+            {
+                found.FavoriteLevel = clamped;
+            }
+        });
+    }
+
+    public int CycleTileFavoriteLevel(string tileId)
+    {
+        var current = Document.Tiles.FirstOrDefault(t => string.Equals(t.Id, tileId, StringComparison.OrdinalIgnoreCase));
+        if (current is null)
+        {
+            return 0;
+        }
+        int next = (Math.Clamp(current.FavoriteLevel, 0, 2) + 1) % 3;
+        return SetTileFavoriteLevel(tileId, next) ? next : current.FavoriteLevel;
+    }
+
     public bool SetLayout(string layout)
     {
-        string normalized = layout is "stageRail" or "1x2" or "2x2" or "2x3" ? layout : "2x2";
+        string normalized = layout is "stageRail" or "spotlight" or "1x2" or "2x2" or "2x3" ? layout : "2x2";
         return Update(doc => doc.Layout = normalized);
     }
 

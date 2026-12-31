@@ -13,11 +13,15 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     public static string RemoveHiddenFolderLabel =>
         LocalizedStrings.Get("settings_removeHiddenFolder", "Remove");
 
+    public static string RemoveWallFeedLabel =>
+        LocalizedStrings.Get("wall_removeFeed", "Remove");
+
     public static Visibility BoolToVis(bool value) =>
         value ? Visibility.Visible : Visibility.Collapsed;
 
     private bool _suppressTabSelection;
     private bool _suppressComboEvents;
+    private bool _suppressFeedToggle;
     private string? _latestReleaseUrl;
 
     public SettingsViewModel ViewModel { get; }
@@ -86,6 +90,8 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         ClearHistoryCard.Header = LocalizedStrings.Get("settings_clearHistory", "Clear Recently Watched");
         HiddenFoldersCard.Header = LocalizedStrings.Get("settings_hiddenFolders", "Hidden Folders");
         KernelStatusCard.Header = LocalizedStrings.Get("settings_rustCoreKernel", "Shared Rust Core Kernel");
+        AutoCheckUpdatesCard.Header = LocalizedStrings.Get("settings_autoCheckUpdates", "Automatically check for updates");
+        AutoCheckUpdatesCard.Description = LocalizedStrings.Get("settings_autoCheckUpdatesDesc", "Check GitHub Releases once a day in the background.");
         UpdatesCard.Header = LocalizedStrings.Get("updates_sectionTitle", "Software Updates");
         UpdatesCard.Description = $"v{UpdateCheckerService.CurrentVersion}";
         CheckUpdatesButton.Content = LocalizedStrings.Get("updates_checkForUpdates", "Check for Updates…");
@@ -149,33 +155,41 @@ public sealed partial class SettingsPage : Page, IStagePageActions
         ImportChannelButton.Content = LocalizedStrings.Get("settings_winSettingspageImportChannelJson", "Import Channel JSON…");
         ResetSharedProfileButton.Content = LocalizedStrings.Get("settings_resetSharedProfile", "Reset Shared Profile…");
 
-        string windowsScenaDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Scena");
-        string pluginsHint = LocalizedStrings.Format(
+        string pluginsDir = ChannelCatalogService.DefaultUserPluginsDirectory;
+        string windowsScenaDir = Path.GetDirectoryName(pluginsDir)
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Scena");
+        PluginsHintText.Text = LocalizedStrings.Format(
             "settings_pluginsFooterFormat",
             "Toggle capabilities live without restarting playback. Drop external JSON-RPC plugins into {0}\\Plugins. Web channels are managed in the Channels tab.",
-            windowsScenaDir);
-        PluginsHintText.Text = pluginsHint
-            .Replace("Application Support/Scena/Plugins", ChannelCatalogService.DefaultUserPluginsDirectory, StringComparison.OrdinalIgnoreCase)
-            .Replace("Application Support/Scena", windowsScenaDir, StringComparison.OrdinalIgnoreCase)
-            .Replace("/Plugins", "\\Plugins", StringComparison.OrdinalIgnoreCase);
+            windowsScenaDir)
+            .Replace($"{windowsScenaDir}/Plugins", pluginsDir, StringComparison.OrdinalIgnoreCase);
         YtDlpPluginCard.Header = LocalizedStrings.Get("settings_winSettingspageYtDlpExternalJson", "yt-dlp (External JSON-RPC)");
 
         WallLayoutCard.Header = LocalizedStrings.Get("wall_directorAndLayoutSection", "Default Layout");
         WallStageRailItem.Content = LocalizedStrings.Get("wall_layout_stageRail", "Stage + Rail");
+        WallSpotlightItem.Content = LocalizedStrings.Get("wall_layout_spotlight", "Spotlight");
         WallDirectorCard.Header = LocalizedStrings.Get("wall_directorMode", "Director Mode");
+        WallDirectorCard.Description = LocalizedStrings.Get("wall_heatDirectorDesc", "Automatically focus tiles at high-activity moments.");
         WallDirectorHeatItem.Content = LocalizedStrings.Get("wall_director_smartHeat", "Smart Heat");
         WallDirectorRandomItem.Content = LocalizedStrings.Get("wall_director_randomCruise", "Random");
         WallDirectorOffItem.Content = LocalizedStrings.Get("wall_director_off", "Off");
+        WallPacingCard.Header = LocalizedStrings.Get("wall_pacingPreset", "Pacing");
+        WallPacingCalmItem.Content = LocalizedStrings.Get("wall_directorPresetCalm", "Calm");
+        WallPacingBalancedItem.Content = LocalizedStrings.Get("wall_directorPresetBalanced", "Balanced");
+        WallPacingEnergeticItem.Content = LocalizedStrings.Get("wall_directorPresetEnergetic", "Energetic");
         WallMinHoldCard.Header = LocalizedStrings.Get("wall_minHold", "Min Hold (s)");
         WallMaxHoldCard.Header = LocalizedStrings.Get("wall_maxHold", "Max Hold (s)");
         WallCooldownCard.Header = LocalizedStrings.Get("wall_cooldown", "Cooldown (s)");
         WallPreCueCard.Header = LocalizedStrings.Get("wall_preCueHighlights", "Pre-Cue Highlights");
         WallCrossfadeCard.Header = LocalizedStrings.Get("wall_audioCrossfade", "Audio Crossfade");
         WallFavoritesCard.Header = LocalizedStrings.Get("wall_favoritesFolder", "Favorites Folder");
-        WallFavoritesCard.Description = $"{ViewModel.WallFavoritesDir} · {ViewModel.WallStoresSummary}";
+        RefreshWallFavoritesDescription();
+        ChooseFavoritesFolderButton.Content = LocalizedStrings.Get("wall_chooseFolder", "Choose Folder…");
         ResetTasteProfileButton.Content = LocalizedStrings.Get("wall_resetTasteProfile", "Reset Taste Profile");
+        WallFeedsExpander.Header = LocalizedStrings.Get("wall_feedsSchedule", "Feeds & Schedule");
+        FetchWallFeedsButton.Content = LocalizedStrings.Get("wall_fetchNow", "Fetch Now");
+        AddWallFeedCard.Header = LocalizedStrings.Get("wall_addFeedBucket", "Add Feed");
+        AddWallFeedButton.Content = LocalizedStrings.Get("wall_addFeedBucket", "Add Feed");
 
         ImdbIndexExpander.Header = LocalizedStrings.Get("settings_ratingsImdbSection", "IMDb Ratings Index");
         DownloadImdbButton.Content = LocalizedStrings.Get("settings_winSettingspageDownloadUpdate", "Download & Update");
@@ -224,6 +238,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
             SelectComboTag(SubPositionCombo, ViewModel.SubtitleVerticalPosition);
             SelectComboTag(WallLayoutPrefCombo, ViewModel.WallLayoutStyle);
             SelectComboTag(WallDirectorCombo, ViewModel.WallDirectorMode);
+            SelectComboTag(WallPacingCombo, ViewModel.WallPacingPreset);
             SelectComboTag(TmdbLanguageCombo, ViewModel.TmdbLanguage);
         }
         finally
@@ -363,6 +378,94 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     {
         if (!_suppressComboEvents && WallDirectorCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
             ViewModel.WallDirectorMode = tag;
+    }
+
+    private void WallPacingCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressComboEvents && WallPacingCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+            ViewModel.ApplyWallPacingPreset(tag);
+    }
+
+    private void RefreshWallFavoritesDescription()
+    {
+        WallFavoritesCard.Description = $"{ViewModel.WallFavoritesDir} · {ViewModel.WallStoresSummary}";
+    }
+
+    private async void ChooseFavoritesFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.VideosLibrary };
+            picker.FileTypeFilter.Add("*");
+            if (WindowHelper.MainWindow is { } win)
+                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(win));
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder is not null && !string.IsNullOrWhiteSpace(folder.Path))
+            {
+                ViewModel.WallFavoritesDir = folder.Path;
+                RefreshWallFavoritesDescription();
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportError($"Failed to choose favorites folder: {ex.Message}");
+        }
+    }
+
+    private void AddWallFeedButton_Click(object sender, RoutedEventArgs e)
+    {
+        int daily = WallFeedDailyCountCombo.SelectedItem is ComboBoxItem dItem && int.TryParse(dItem.Tag as string, out int dc) ? dc : 9;
+        int maxH = WallFeedQualityCombo.SelectedItem is ComboBoxItem qItem && int.TryParse(qItem.Tag as string, out int mh) ? mh : 1080;
+        _suppressFeedToggle = true;
+        try
+        {
+            if (ViewModel.AddWallFeed(WallFeedNameBox.Text, WallFeedUrlBox.Text, daily, maxH))
+            {
+                WallFeedNameBox.Text = string.Empty;
+                WallFeedUrlBox.Text = string.Empty;
+                RefreshWallFavoritesDescription();
+            }
+        }
+        finally
+        {
+            _suppressFeedToggle = false;
+        }
+    }
+
+    private void RemoveWallFeedButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string id)
+        {
+            _suppressFeedToggle = true;
+            try
+            {
+                ViewModel.RemoveWallFeed(id);
+                RefreshWallFavoritesDescription();
+            }
+            finally
+            {
+                _suppressFeedToggle = false;
+            }
+        }
+    }
+
+    private void WallFeedEnabledToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_suppressFeedToggle || sender is not ToggleSwitch sw || sw.Tag is not string id) return;
+        ViewModel.SetWallFeedEnabled(id, sw.IsOn);
+    }
+
+    private async void FetchWallFeedsButton_Click(object sender, RoutedEventArgs e)
+    {
+        FetchWallFeedsButton.IsEnabled = false;
+        try
+        {
+            await ViewModel.FetchWallFeedsNowAsync();
+        }
+        finally
+        {
+            FetchWallFeedsButton.IsEnabled = true;
+        }
     }
 
     private void LegacyNotice_Closed(InfoBar sender, InfoBarClosedEventArgs args)
@@ -511,7 +614,7 @@ public sealed partial class SettingsPage : Page, IStagePageActions
     private void ResetTasteProfileButton_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.ResetTasteProfile();
-        WallFavoritesCard.Description = $"{ViewModel.WallFavoritesDir} · {ViewModel.WallStoresSummary}";
+        RefreshWallFavoritesDescription();
     }
 
     private async void ResetSharedProfileButton_Click(object sender, RoutedEventArgs e)

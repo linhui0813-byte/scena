@@ -281,16 +281,61 @@ public sealed class FavoritesStore
     public bool MigratedFromLegacy { get; private set; }
     public int LastMigratedFileCount { get; private set; }
 
+    public static string DefaultPrimaryDirectory()
+    {
+        string myVideos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        if (!string.IsNullOrWhiteSpace(myVideos))
+        {
+            return Path.Combine(myVideos, "Scena", "Favorites");
+        }
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(string.IsNullOrWhiteSpace(localAppData) ? AppContext.BaseDirectory : localAppData, "Scena", "Favorites");
+    }
+
+    /// <summary>
+    /// Shared expansion helper used by both <see cref="FavoritesStore"/> and
+    /// <c>SettingsViewModel.ResolveDisplayFavoritesDir</c> so <c>~/</c> paths always resolve identically.
+    /// </summary>
+    public static string ResolveConfiguredDirectory(string? configuredDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(configuredDirectory))
+        {
+            return DefaultPrimaryDirectory();
+        }
+        string trimmed = configuredDirectory.Trim();
+        if (trimmed == "~"
+            || trimmed.StartsWith("~/", StringComparison.Ordinal)
+            || trimmed.StartsWith("~\\", StringComparison.Ordinal))
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrWhiteSpace(home))
+            {
+                return DefaultPrimaryDirectory();
+            }
+            if (trimmed == "~")
+            {
+                return home;
+            }
+            string relative = trimmed[2..]
+                .Replace('/', Path.DirectorySeparatorChar)
+                .Replace('\\', Path.DirectorySeparatorChar)
+                .TrimStart(Path.DirectorySeparatorChar);
+            // Map the cross-OS Spina default "~/Movies/Scena/Favorites" to Windows Videos\Scena\Favorites.
+            if (string.Equals(relative, Path.Combine("Movies", "Scena", "Favorites"), StringComparison.OrdinalIgnoreCase))
+            {
+                return DefaultPrimaryDirectory();
+            }
+            return Path.Combine(home, relative);
+        }
+        return trimmed;
+    }
+
     public FavoritesStore(string? configuredDirectory = null, IReadOnlyList<string>? legacyDirectories = null)
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string myVideos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
 
-        PrimaryDirectory = !string.IsNullOrWhiteSpace(configuredDirectory)
-            ? configuredDirectory.Trim()
-            : (!string.IsNullOrWhiteSpace(home)
-                ? Path.Combine(home, "Movies", "Scena", "Favorites")
-                : Path.Combine(string.IsNullOrWhiteSpace(myVideos) ? AppContext.BaseDirectory : myVideos, "Scena", "Favorites"));
+        PrimaryDirectory = ResolveConfiguredDirectory(configuredDirectory);
 
         if (legacyDirectories is not null)
         {
@@ -301,6 +346,7 @@ public sealed class FavoritesStore
             var candidates = new List<string>();
             if (!string.IsNullOrWhiteSpace(home))
             {
+                candidates.Add(Path.Combine(home, "Movies", "Scena", "Favorites"));
                 candidates.Add(Path.Combine(home, "Movies", "WallTube", "Favorites"));
             }
             if (!string.IsNullOrWhiteSpace(myVideos))
@@ -448,5 +494,140 @@ public sealed class FavoritesStore
         {
             // Ignore inaccessible directory.
         }
+    }
+}
+
+public sealed record TrashedWallTile(VideoWallTileEntry Entry, int Index, DateTimeOffset TrashedAtUtc);
+
+/// <summary>
+/// Bounded Undo stack for Video Wall tile trash actions (Ctrl+Z).
+/// </summary>
+public sealed class WallTrashUndoStack
+{
+    public const int DefaultMaxDepth = 20;
+
+    private readonly List<TrashedWallTile> _entries = [];
+    private readonly int _maxDepth;
+
+    public int Count => _entries.Count;
+    public bool CanUndo => _entries.Count > 0;
+
+    public WallTrashUndoStack(int maxDepth = DefaultMaxDepth)
+    {
+        _maxDepth = Math.Max(1, maxDepth);
+    }
+
+    public void Push(VideoWallTileEntry entry, int index)
+    {
+        var copy = new VideoWallTileEntry
+        {
+            Id = entry.Id,
+            Title = entry.Title,
+            SourceUri = entry.SourceUri,
+            Kind = entry.Kind,
+            FavoriteLevel = entry.FavoriteLevel,
+        };
+        _entries.Add(new TrashedWallTile(copy, Math.Max(0, index), DateTimeOffset.UtcNow));
+        while (_entries.Count > _maxDepth)
+        {
+            _entries.RemoveAt(0);
+        }
+    }
+
+    public bool TryPop(out TrashedWallTile? item)
+    {
+        if (_entries.Count == 0)
+        {
+            item = null;
+            return false;
+        }
+        int last = _entries.Count - 1;
+        item = _entries[last];
+        _entries.RemoveAt(last);
+        return true;
+    }
+
+    public void Clear() => _entries.Clear();
+}
+
+/// <summary>
+/// Pure helper and safe ffmpeg runner for Video Wall highlight clip trimming (±30s / ±60s).
+/// Uses ArgumentList strictly (zero shell interpolation) and degrades gracefully if ffmpeg is absent.
+/// </summary>
+public static class VideoWallClipHelper
+{
+    public static (double StartSeconds, double DurationSeconds) ComputeTrimWindow(
+        double currentSeconds,
+        double totalDurationSeconds,
+        double halfWindowSeconds = 30.0)
+    {
+        double safeCurrent = double.IsFinite(currentSeconds) ? Math.Max(0, currentSeconds) : 0;
+        double safeHalf = double.IsFinite(halfWindowSeconds) && halfWindowSeconds > 0 ? halfWindowSeconds : 30.0;
+        double start = Math.Max(0, safeCurrent - safeHalf);
+        double end = double.IsFinite(totalDurationSeconds) && totalDurationSeconds > 0
+            ? Math.Min(totalDurationSeconds, safeCurrent + safeHalf)
+            : safeCurrent + safeHalf;
+        double duration = Math.Max(1.0, end - start);
+        return (Math.Round(start, 3), Math.Round(duration, 3));
+    }
+
+    public static IReadOnlyList<string> BuildFfmpegTrimArguments(
+        string inputPath,
+        string outputPath,
+        double startSeconds,
+        double durationSeconds)
+    {
+        string startStr = Math.Max(0, startSeconds).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        string durStr = Math.Max(1.0, durationSeconds).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        return ["-y", "-ss", startStr, "-i", inputPath, "-t", durStr, "-c", "copy", outputPath];
+    }
+
+    public static async Task<(bool Ok, string? OutputPath, string? Error)> TrimHighlightClipAsync(
+        string sourcePath,
+        double currentSeconds,
+        double totalDurationSeconds,
+        double halfWindowSeconds = 30.0,
+        string? outputDirectory = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+        {
+            return (false, null, "Highlight clip trimming requires an existing local video file.");
+        }
+        string? ffmpeg = ExternalStdioPluginService.LocateBinary("ffmpeg");
+        if (ffmpeg is null)
+        {
+            return (false, null, "ffmpeg is not installed on PATH. Install ffmpeg to trim highlight clips.");
+        }
+
+        string targetDir = !string.IsNullOrWhiteSpace(outputDirectory)
+            ? outputDirectory
+            : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sourcePath)) ?? AppContext.BaseDirectory, "Clips");
+        Directory.CreateDirectory(targetDir);
+
+        string stem = Path.GetFileNameWithoutExtension(sourcePath);
+        string ext = Path.GetExtension(sourcePath);
+        if (string.IsNullOrWhiteSpace(ext)) ext = ".mp4";
+        string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        string outputPath = Path.Combine(targetDir, $"{stem}-clip-{stamp}{ext}");
+
+        var (start, dur) = ComputeTrimWindow(currentSeconds, totalDurationSeconds, halfWindowSeconds);
+        var args = BuildFfmpegTrimArguments(Path.GetFullPath(sourcePath), outputPath, start, dur);
+        var result = await ExternalStdioPluginService.RunProcessCaptureAsync(ffmpeg, args, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        if (result.StartError is not null)
+        {
+            return (false, null, result.StartError);
+        }
+        if (result.TimedOut)
+        {
+            return (false, null, "ffmpeg clip trimming timed out.");
+        }
+        if (result.ExitCode != 0)
+        {
+            return (false, null, string.IsNullOrWhiteSpace(result.Stderr)
+                ? $"ffmpeg exited with code {result.ExitCode}."
+                : result.Stderr.Trim());
+        }
+        return (true, outputPath, null);
     }
 }

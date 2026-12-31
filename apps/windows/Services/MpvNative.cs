@@ -354,6 +354,27 @@ internal static class MpvNative
         }
     }
 
+    public static unsafe bool TryGetPropertyFlag(IntPtr ctx, string name, out bool value)
+    {
+        value = false;
+        int result = 0;
+        IntPtr namePtr = Marshal.StringToCoTaskMemUTF8(name);
+        try
+        {
+            int rc = mpv_get_property(ctx, namePtr, MpvFormatFlag, (IntPtr)(&result));
+            if (rc >= 0)
+            {
+                value = result != 0;
+                return true;
+            }
+            return false;
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(namePtr);
+        }
+    }
+
     public static string? GetPropertyString(IntPtr ctx, string name)
     {
         IntPtr namePtr = Marshal.StringToCoTaskMemUTF8(name);

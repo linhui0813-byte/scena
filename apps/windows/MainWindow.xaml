@@ -42,6 +42,17 @@
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
                             Margin="{StaticResource ScenaMarginTopBarTrailing}">
+                    <Button x:Name="TitleBarOpenFileButton"
+                            Click="TitleBarOpenFileButton_Click"
+                            Padding="{StaticResource ScenaPadIconButton}"
+                            CornerRadius="{StaticResource ControlCornerRadius}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            AutomationProperties.AutomationId="TitleBarOpenFileButton"
+                            AutomationProperties.Name="Open File"
+                            ToolTipService.ToolTip="Open File…">
+                        <FontIcon Glyph="&#xE8E5;" FontSize="{StaticResource ScenaDimGlyphSm}" />
+                    </Button>
                     <Button x:Name="ImdbPillButton"
                             Click="ImdbPillButton_Click"
                             Visibility="{x:Bind BoolToVisibility(ViewModel.IsImdbPillVisible), Mode=OneWay}"

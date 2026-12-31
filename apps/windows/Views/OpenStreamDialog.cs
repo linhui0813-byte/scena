@@ -101,7 +101,10 @@ public static class OpenStreamDialog
 
                 dialog.IsPrimaryButtonEnabled = false;
                 probeStatus.Text = LocalizedStrings.Get("openURL_streamResolving", "Resolving stream…");
-                var res = await StreamUrlResolver.ResolveAsync(raw, preferYtDlp: preferYtDlpToggle.IsOn);
+                var res = await StreamUrlResolver.ResolveAsync(
+                    raw,
+                    preferYtDlp: preferYtDlpToggle.IsOn,
+                    parseXiaoyuzhouHtml: App.Services.Kernel.IsAvailable ? App.Services.Kernel.ParseXiaoyuzhouHtml : null);
                 if (!res.Ok || string.IsNullOrWhiteSpace(res.StreamUrl))
                 {
                     errorBar.Message = res.Error ?? LocalizedStrings.Get("openURL_streamInvalidUrl", "Enter a valid http:// or https:// stream URL.");

@@ -57,6 +57,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         StatusInfoBar.Title = LocalizedStrings.Get("nav_tubeWall", "Video Wall");
         AddLocalTileLabel.Text = LocalizedStrings.Get("wall_tile_addTitle", "Add Tile");
         WallLayoutStageRailItem.Content = LocalizedStrings.Get("wall_layout_stageRail", "Stage + Rail");
+        WallLayoutSpotlightItem.Content = LocalizedStrings.Get("wall_layout_spotlight", "Spotlight");
         EmptyWallTitleText.Text = LocalizedStrings.Get("wall_tile_buildTitle", "Build Your Video Wall");
         EmptyWallSubtitleText.Text = LocalizedStrings.Get("wall_tile_gridSubtitle", "74%/26% Stage + Rail broadcast stage, hover-only chrome, heatmap curve, and 400ms audio crossfade.");
         EmptyWallAddLabel.Text = LocalizedStrings.Get("wall_tile_addLocal", "Add Local Video");
@@ -65,6 +66,11 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         CollectionsHeaderText.Text = LocalizedStrings.Get("wall_winVideowallpageCollections", "Collections");
         SaveCollectionLabel.Text = LocalizedStrings.Get("wall_winVideowallpageSave", "Save");
         ToolTipService.SetToolTip(DirectorToggleButton, LocalizedStrings.Get("wall_heatDirectorAutoSwitch", "Heat Director auto-switching"));
+        ToolTipService.SetToolTip(StartFirstPeakButton, LocalizedStrings.Get("wall_startFirstPeak", "Start at First Peak"));
+        ToolTipService.SetToolTip(RandomHeatButton, LocalizedStrings.Get("wall_randomHeatPoint", "Random Heat Point"));
+        ToolTipService.SetToolTip(TrimClipButton, LocalizedStrings.Get("wall_trimClip", "Trim Clip"));
+        ToolTipService.SetToolTip(TrashTileButton, LocalizedStrings.Get("wall_removeTile", "Trash active tile"));
+        ToolTipService.SetToolTip(UndoTrashButton, $"{LocalizedStrings.Get("wall_undoTrash", "Undo Trash")} (Ctrl+Z)");
         ToolTipService.SetToolTip(BookmarkTileButton, LocalizedStrings.Get("wall_tile_bookmarkActive", "Bookmark active tile (B)"));
         ToolTipService.SetToolTip(ToggleDrawerButton, LocalizedStrings.Get("wall_winVideowallpageBookmarksCollections", "Bookmarks & Collections"));
         ToolTipService.SetToolTip(HeroWindowButton, LocalizedStrings.Get("wall_heroWindow", "Hero Window"));
@@ -526,6 +532,7 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         double scale = XamlRoot?.RasterizationScale ?? 1.0;
         if (!double.IsFinite(scale) || scale <= 0) scale = 1.0;
 
+        bool isSpotlight = ViewModel.IsSpotlight;
         foreach (var f in frames)
         {
             if (f.Index >= ViewModel.Tiles.Count) continue;
@@ -535,6 +542,8 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
             host.Root.Width = f.Rect.Width;
             host.Root.Height = f.Rect.Height;
             host.Root.CornerRadius = new CornerRadius(f.CornerRadius);
+            host.Root.Opacity = isSpotlight && !f.IsHero ? 0.0 : 1.0;
+            host.Root.IsHitTestVisible = !isSpotlight || f.IsHero;
             Canvas.SetLeft(host.Root, f.Rect.X);
             Canvas.SetTop(host.Root, f.Rect.Y);
             Canvas.SetZIndex(host.Root, f.ZIndex);
@@ -568,9 +577,10 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         LayoutComboBox.SelectedIndex = layout switch
         {
             "stageRail" => 0,
-            "1x2" => 1,
-            "2x3" => 3,
-            _ => 2,
+            "spotlight" => 1,
+            "1x2" => 2,
+            "2x3" => 4,
+            _ => 3,
         };
         _suppressLayoutSelection = false;
     }
@@ -597,6 +607,29 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
     }
 
     private void BookmarkTileButton_Click(object sender, RoutedEventArgs e) => ViewModel.BookmarkActiveTile();
+    private void StartFirstPeakButton_Click(object sender, RoutedEventArgs e) => ViewModel.SeekActiveTileToFirstPeak();
+    private void RandomHeatButton_Click(object sender, RoutedEventArgs e) => ViewModel.SeekActiveTileToRandomHeatPoint();
+    private void FavoriteTileButton_Click(object sender, RoutedEventArgs e) => ViewModel.CycleActiveTileFavorite();
+    private async void TrimClipMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        double halfWindow = sender is MenuFlyoutItem item && double.TryParse(item.Tag as string, out double hw) ? hw : 30.0;
+        await ViewModel.TrimActiveTileClipAsync(halfWindow);
+    }
+    private void TrashTileButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_heroTile == ViewModel.ActiveHeroTile) { _heroTile?.DetachHeroSurface(); _heroTile = null; }
+        ViewModel.TrashActiveTile();
+        RebuildAndLayoutCanvas();
+        SyncHeroSurface();
+    }
+    private void UndoTrashButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.UndoLastTrash())
+        {
+            RebuildAndLayoutCanvas();
+            SyncHeroSurface();
+        }
+    }
     private void ToggleDrawerButton_Click(object sender, RoutedEventArgs e) =>
         LibraryDrawer.Visibility = LibraryDrawer.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     private void CloseDrawerButton_Click(object sender, RoutedEventArgs e) => LibraryDrawer.Visibility = Visibility.Collapsed;
@@ -784,8 +817,18 @@ public sealed partial class VideoWallPage : Page, IStagePageActions
         if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or AutoSuggestBox or ComboBox) return;
         bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
             .HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
+        bool ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+            .HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
         switch (e.Key)
         {
+            case VirtualKey.Z when ctrl:
+                if (ViewModel.UndoLastTrash())
+                {
+                    RebuildAndLayoutCanvas();
+                    SyncHeroSurface();
+                    e.Handled = true;
+                }
+                break;
             case VirtualKey.Space: ViewModel.ToggleHeroPlayPause(); e.Handled = true; break;
             case VirtualKey.N: ViewModel.AdvanceToNextTile(); SyncHeroSurface(); e.Handled = true; break;
             case VirtualKey.L: ViewModel.CycleLayout(); SyncLayoutSelector(ViewModel.Layout); e.Handled = true; break;

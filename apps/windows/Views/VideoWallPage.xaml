@@ -189,6 +189,7 @@
                           AutomationProperties.AutomationId="WallLayoutComboBox"
                           AutomationProperties.Name="Video wall grid layout">
                     <ComboBoxItem x:Name="WallLayoutStageRailItem" Content="Stage + Rail" Tag="stageRail" />
+                    <ComboBoxItem x:Name="WallLayoutSpotlightItem" Content="Spotlight" Tag="spotlight" />
                     <ComboBoxItem Content="1×2" Tag="1x2" />
                     <ComboBoxItem Content="2×2" Tag="2x2" />
                     <ComboBoxItem Content="2×3" Tag="2x3" />
@@ -197,11 +198,78 @@
                 <ToggleButton x:Name="DirectorToggleButton"
                               IsChecked="{x:Bind ViewModel.DirectorRunning, Mode=TwoWay}"
                               Click="DirectorToggleButton_Click"
-                              Padding="8,5"
+                              Padding="7,5"
                               AutomationProperties.AutomationId="WallDirectorToggleButton"
                               AutomationProperties.Name="Toggle Heat Director">
                     <FontIcon Glyph="&#xE945;" FontSize="13" />
                 </ToggleButton>
+
+                <Button x:Name="StartFirstPeakButton"
+                        Click="StartFirstPeakButton_Click"
+                        Padding="7,5"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.AutomationId="WallStartFirstPeakButton"
+                        AutomationProperties.Name="Start at First Peak">
+                    <FontIcon Glyph="&#xE9D9;" FontSize="13" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                </Button>
+
+                <Button x:Name="RandomHeatButton"
+                        Click="RandomHeatButton_Click"
+                        Padding="7,5"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.AutomationId="WallRandomHeatButton"
+                        AutomationProperties.Name="Random Heat Point">
+                    <FontIcon Glyph="&#xE8B1;" FontSize="13" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                </Button>
+
+                <Button x:Name="FavoriteTileButton"
+                        Click="FavoriteTileButton_Click"
+                        Padding="7,5"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.ActiveTileFavoriteTooltip, Mode=OneWay}"
+                        AutomationProperties.AutomationId="WallFavoriteTileButton"
+                        AutomationProperties.Name="Favorite or Super-Favorite active tile">
+                    <FontIcon Glyph="{x:Bind ViewModel.ActiveTileFavoriteGlyph, Mode=OneWay}" FontSize="13" Foreground="{ThemeResource ScenaBrushBookmarkGold}" />
+                </Button>
+
+                <Button x:Name="TrimClipButton"
+                        Padding="7,5"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.AutomationId="WallTrimClipButton"
+                        AutomationProperties.Name="Trim highlight clip">
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem x:Name="TrimClip30Item" Text="±30s" Tag="30" Click="TrimClipMenuItem_Click" />
+                            <MenuFlyoutItem x:Name="TrimClip60Item" Text="±60s" Tag="60" Click="TrimClipMenuItem_Click" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                    <FontIcon Glyph="&#xE8C6;" FontSize="13" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                </Button>
+
+                <Button x:Name="TrashTileButton"
+                        Click="TrashTileButton_Click"
+                        Padding="7,5"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.AutomationId="WallTrashTileButton"
+                        AutomationProperties.Name="Trash active tile">
+                    <FontIcon Glyph="&#xE74D;" FontSize="13" Foreground="{ThemeResource ScenaCinemaSubTextBrush}" />
+                </Button>
+
+                <Button x:Name="UndoTrashButton"
+                        Click="UndoTrashButton_Click"
+                        IsEnabled="{x:Bind ViewModel.CanUndoTrash, Mode=OneWay}"
+                        Padding="7,5"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.AutomationId="WallUndoTrashButton"
+                        AutomationProperties.Name="Undo trash">
+                    <FontIcon Glyph="&#xE7A7;" FontSize="13" Foreground="{ThemeResource ScenaCinemaTextBrush}" />
+                </Button>
 
                 <Button x:Name="BookmarkTileButton"
                         Click="BookmarkTileButton_Click"
