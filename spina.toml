@@ -47,6 +47,9 @@ consumption_check = "enforce"
 [evidence]
 strict = false
 
+[pr]
+allow_unprovisioned = ["windows"]
+
 [evidence_targets.macos_swift_tests]
 command = "./scripts/test.sh"
 platform = "macos"

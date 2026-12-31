@@ -353,8 +353,8 @@ func runRatingsCLI(args []string, asJSON bool) int {
 	if k != nil {
 		defer k.Close()
 		cacheDB := filepath.Join(dataDir, "ratings-cache.sqlite")
-		if res, err := k.OpenRatingsCache(cacheDB); err == nil && res.HandleID != nil && *res.HandleID != "" {
-			cacheHandle = *res.HandleID
+		if h, err := state.OpenRatingsCacheWithBackup(k, cacheDB); err == nil && h != "" {
+			cacheHandle = h
 			defer func() { _ = k.CloseRatingsCache(cacheHandle) }()
 		}
 	}

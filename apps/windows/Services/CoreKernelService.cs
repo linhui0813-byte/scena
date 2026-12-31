@@ -501,6 +501,21 @@ public sealed class CoreKernelService : IDisposable
         return data.GetProperty("rowCount").GetInt64();
     }
 
+    public bool UpdateIMDbLastChecked(string dbPath, string? timestamp = null)
+    {
+        var data = DispatchData("ratings_imdb.update_last_checked", new
+        {
+            dbPath,
+            timestamp,
+        });
+        return data.TryGetProperty("updated", out var updated) && updated.GetBoolean();
+    }
+
+    public void CloseIMDbDatabase(string dbPath)
+    {
+        _ = DispatchData("ratings_imdb.close", new { dbPath });
+    }
+
     public RatingsCacheOpenResult OpenRatingsCache(string dbPath)
     {
         return Dispatch<RatingsCacheOpenResult>("ratings_cache.open", new { dbPath });

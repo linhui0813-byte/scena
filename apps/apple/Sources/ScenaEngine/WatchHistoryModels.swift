@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import RatingsCore
 
 public enum WatchSourceKind: String, Codable, Sendable, CaseIterable {
     case local
@@ -150,6 +151,14 @@ public extension WatchHistoryStore {
     ]
 
     static func canonicalizePath(_ rawPath: String) -> String {
+        if let bridge = ScenaCoreBridge.shared,
+           let res = try? bridge.dispatch(
+               op: "watch_history.canonical_entry_id",
+               payload: ["kind": "local", "path": rawPath]
+           ),
+           let canonical = res["canonicalPath"] as? String {
+            return canonical
+        }
         let expanded = (rawPath as NSString).expandingTildeInPath
         let standardized = URL(fileURLWithPath: expanded).standardizedFileURL.path
         if let resolved = realpath(standardized, nil) {
@@ -178,6 +187,14 @@ public extension WatchHistoryStore {
     }
 
     static func isPath(_ candidatePath: String, insideFolder folderPath: String) -> Bool {
+        if let bridge = ScenaCoreBridge.shared,
+           let res = try? bridge.dispatch(
+               op: "watch_history.is_path_hidden",
+               payload: ["path": candidatePath, "hiddenFolders": [folderPath]]
+           ),
+           let hidden = res["hidden"] as? Bool {
+            return hidden
+        }
         let candidate = canonicalizePath(candidatePath)
         let folder = canonicalizePath(folderPath)
         if folder == "/" {
@@ -189,7 +206,15 @@ public extension WatchHistoryStore {
     }
 
     static func localEntryID(for path: String) -> String {
-        "file:\(canonicalizePath(path))"
+        if let bridge = ScenaCoreBridge.shared,
+           let res = try? bridge.dispatch(
+               op: "watch_history.canonical_entry_id",
+               payload: ["kind": "local", "path": path]
+           ),
+           let entryID = res["entryId"] as? String {
+            return entryID
+        }
+        return "file:\(canonicalizePath(path))"
     }
 
     static func normalizeRemoteURL(_ rawURL: String) -> String? {
@@ -217,12 +242,28 @@ public extension WatchHistoryStore {
     }
 
     static func urlEntryID(for rawURL: String) -> String {
+        if let bridge = ScenaCoreBridge.shared,
+           let res = try? bridge.dispatch(
+               op: "watch_history.canonical_entry_id",
+               payload: ["kind": "url", "url": rawURL]
+           ),
+           let entryID = res["entryId"] as? String {
+            return entryID
+        }
         let normalized = normalizeRemoteURL(rawURL) ?? rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         return "url:\(normalized)"
     }
 
     static func channelEntryID(pluginID: String, contentID: String) -> String {
-        "channel:\(pluginID.trimmingCharacters(in: .whitespacesAndNewlines)):\(contentID.trimmingCharacters(in: .whitespacesAndNewlines))"
+        if let bridge = ScenaCoreBridge.shared,
+           let res = try? bridge.dispatch(
+               op: "watch_history.canonical_entry_id",
+               payload: ["kind": "channel", "pluginId": pluginID, "contentId": contentID]
+           ),
+           let entryID = res["entryId"] as? String {
+            return entryID
+        }
+        return "channel:\(pluginID.trimmingCharacters(in: .whitespacesAndNewlines)):\(contentID.trimmingCharacters(in: .whitespacesAndNewlines))"
     }
 
     static func thumbnailFilename(for entryID: String) -> String {
@@ -252,6 +293,15 @@ public extension WatchHistoryStore {
     /// Computes effective stored provenance rank, protecting legacy `poster_*.png` files written
     /// before `coverProvenance` existed as `official_poster`.
     static func effectiveCoverProvenanceRank(for entry: WatchHistoryEntry) -> Int {
+        if let bridge = ScenaCoreBridge.shared {
+            var payload: [String: Any] = ["isIncoming": false]
+            if let provenance = entry.coverProvenance { payload["provenance"] = provenance }
+            if let artwork = entry.artworkPathOrURL { payload["artworkPathOrURL"] = artwork }
+            if let res = try? bridge.dispatch(op: "watch_history.provenance_rank", payload: payload),
+               let rank = (res["rank"] as? NSNumber)?.intValue {
+                return rank
+            }
+        }
         if let raw = entry.coverProvenance?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
             return coverProvenanceRank(raw)
         }
@@ -264,6 +314,14 @@ public extension WatchHistoryStore {
     /// Computes incoming provenance rank, treating untyped (`nil`) writes as `snapshot` so a later
     /// generic frame can never overwrite a higher-ranked saved cover.
     static func incomingCoverProvenanceRank(_ provenance: String?) -> Int {
+        if let bridge = ScenaCoreBridge.shared {
+            var payload: [String: Any] = ["isIncoming": true]
+            if let provenance { payload["provenance"] = provenance }
+            if let res = try? bridge.dispatch(op: "watch_history.provenance_rank", payload: payload),
+               let rank = (res["rank"] as? NSNumber)?.intValue {
+                return rank
+            }
+        }
         guard let raw = provenance?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return coverProvenanceRank("snapshot")
         }

@@ -358,6 +358,7 @@ func (s *RatingsService) DownloadAndImportIMDb(ctx context.Context, dbPath, data
 	if err != nil {
 		return 0, err
 	}
+	s.UpdateIMDbLastChecked(dbPath, time.Now())
 	if s.prefs != nil {
 		_ = s.prefs.Update(func(p *models.Preferences) {
 			p.ImdbDatabasePath = dbPath
@@ -793,6 +794,7 @@ func (s *RatingsService) FetchTMDBEnrichment(ctx context.Context, title, kind st
 			_ = s.kernel.PutRatingsTMDB(s.cacheHandle, cacheKey, string(b), now, now+TMDBProvidersCacheTTLSec)
 		}
 	}
+	s.putCachedIDMap(ratingsIDMapNormKey(title, mtype, year), imdbID, posterURL, tmdbID)
 	return
 }
 
@@ -821,47 +823,6 @@ func (s *RatingsService) tmdbGet(ctx context.Context, path string, params url.Va
 	return io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
 }
 
-// BuildAvailableOnProviders merges local availability, TMDb providers, and DOM providers without duplicates.
-func BuildAvailableOnProviders(localPath string, tmdb []AvailableOnProvider, dom []WebChannelWatchProvider, catalog *ChannelCatalog, isVisible func(string) bool) []AvailableOnProvider {
-	seen := map[string]bool{}
-	var out []AvailableOnProvider
-	if strings.TrimSpace(localPath) != "" {
-		out = append(out, AvailableOnProvider{
-			Name:         "Local Media",
-			Offer:        "local",
-			URL:          localPath,
-			OpensInScena: true,
-		})
-		seen["local media|local"] = true
-	}
-	for _, p := range tmdb {
-		k := strings.ToLower(p.Name) + "|" + p.Offer
-		if seen[k] {
-			continue
-		}
-		seen[k] = true
-		out = append(out, p)
-	}
-	for _, d := range dom {
-		k := strings.ToLower(d.Name) + "|" + d.Offer
-		if seen[k] {
-			continue
-		}
-		seen[k] = true
-		sym, slug, pid, inScena := MatchProviderToChannel(d.Name, catalog, isVisible)
-		out = append(out, AvailableOnProvider{
-			Name:         d.Name,
-			Offer:        d.Offer,
-			SymbolSlug:   sym,
-			ChannelSlug:  slug,
-			PluginID:     pid,
-			URL:          d.Href,
-			OpensInScena: inScena,
-		})
-	}
-	return out
-}
-
 // LookupTitle aggregates IMDb SQLite, TMDb enrichment, Douban opt-in lookup, and Available On providers.
 func (s *RatingsService) LookupTitle(ctx context.Context, title, originalTitle, kind string, year *int, knownIMDbID, localPath string, domProviders []WebChannelWatchProvider, catalog *ChannelCatalog, isVisible func(string) bool) TitleRatingsResult {
 	res := TitleRatingsResult{
@@ -871,15 +832,31 @@ func (s *RatingsService) LookupTitle(ctx context.Context, title, originalTitle, 
 		IMDbID:          strings.ToLower(strings.TrimSpace(knownIMDbID)),
 		DoubanSearchURL: DoubanSearchURL(title, originalTitle),
 	}
+	if cachedMap := s.getCachedIDMap(ratingsIDMapNormKey(title, kind, year)); cachedMap != nil {
+		if res.IMDbID == "" && cachedMap.IMDbID != nil {
+			res.IMDbID = strings.ToLower(strings.TrimSpace(*cachedMap.IMDbID))
+		}
+		if cachedMap.PosterURL != nil {
+			res.PosterURL = *cachedMap.PosterURL
+		}
+		if cachedMap.TMDBID != nil && *cachedMap.TMDBID > 0 {
+			tid := int(*cachedMap.TMDBID)
+			res.TMDBID = &tid
+		}
+	}
 	imdbID, posterURL, overview, attr, reg, tmdbID, tmdbProviders := s.FetchTMDBEnrichment(ctx, title, kind, year, catalog, isVisible)
 	if res.IMDbID == "" {
 		res.IMDbID = imdbID
 	}
-	res.PosterURL = posterURL
+	if posterURL != "" {
+		res.PosterURL = posterURL
+	}
 	res.Overview = overview
 	res.Attribution = attr
 	res.Region = reg
-	res.TMDBID = tmdbID
+	if tmdbID != nil {
+		res.TMDBID = tmdbID
+	}
 
 	if res.IMDbID != "" && s.kernel != nil && s.prefs != nil {
 		dbPath := s.prefs.Snapshot().ImdbDatabasePath

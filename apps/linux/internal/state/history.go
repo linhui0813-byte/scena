@@ -238,10 +238,18 @@ func (s *WatchHistoryStore) Record(entry coreabi.WatchHistoryEntry) error {
 		if s.kernel != nil {
 			exArt, exProv, exAsp := derefStr(existing.ArtworkPathOrURL), derefStr(existing.CoverProvenance), derefStr(existing.CoverAspect)
 			inArt, inProv, inAsp := derefStr(entry.ArtworkPathOrURL), derefStr(entry.CoverProvenance), derefStr(entry.CoverAspect)
-			if merged, err := s.kernel.MergeCover(exArt, exProv, exAsp, inArt, inProv, inAsp); err == nil {
-				entry.ArtworkPathOrURL = merged.ArtworkPathOrURL
-				entry.CoverProvenance = merged.CoverProvenance
-				entry.CoverAspect = merged.CoverAspect
+			exRank, exErr := s.kernel.ProvenanceRank(exProv, exArt, false)
+			inRank, inErr := s.kernel.ProvenanceRank(inProv, inArt, true)
+			if exArt == "" || exErr != nil || inErr != nil || exRank == 0 || inRank >= exRank {
+				if merged, err := s.kernel.MergeCover(exArt, exProv, exAsp, inArt, inProv, inAsp); err == nil {
+					entry.ArtworkPathOrURL = merged.ArtworkPathOrURL
+					entry.CoverProvenance = merged.CoverProvenance
+					entry.CoverAspect = merged.CoverAspect
+				}
+			} else {
+				entry.ArtworkPathOrURL = existing.ArtworkPathOrURL
+				entry.CoverProvenance = existing.CoverProvenance
+				entry.CoverAspect = existing.CoverAspect
 			}
 		} else if entry.ArtworkPathOrURL == nil {
 			entry.ArtworkPathOrURL = existing.ArtworkPathOrURL

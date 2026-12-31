@@ -685,6 +685,7 @@ public sealed class AppServices : IDisposable
         Playback.PauseAll();
         CinemaPlayer.Dispose();
         PodcastPlayer.Dispose();
+        Ratings.Dispose();
         Kernel.Dispose();
     }
 }

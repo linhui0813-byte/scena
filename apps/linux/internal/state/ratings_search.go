@@ -8,10 +8,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/xiaolai/scena/apps/linux/internal/coreabi"
 	"github.com/xiaolai/scena/apps/linux/internal/models"
 )
 
@@ -287,4 +290,150 @@ func (s *RatingsService) SearchMatchCandidates(ctx context.Context, query, kind 
 		}
 	}
 	return imdbHits, tmdbHits, nil
+}
+
+// OpenRatingsCacheWithBackup opens the SQLite ratings cache via Rust core, backing up corrupt
+// sidecar files before returning when open fails due to corruption or unreadable state.
+func OpenRatingsCacheWithBackup(k *coreabi.Kernel, dbPath string) (string, error) {
+	if k == nil || strings.TrimSpace(dbPath) == "" {
+		return "", nil
+	}
+	res, err := k.OpenRatingsCache(dbPath)
+	if err == nil && res.HandleID != nil && *res.HandleID != "" {
+		return *res.HandleID, nil
+	}
+	if !res.ReadOnlyNewerSchema {
+		if _, statErr := os.Stat(dbPath); statErr == nil {
+			stamp := time.Now().UTC().Format("20060102T150405Z")
+			backupBase := filepath.Join(filepath.Dir(dbPath), fmt.Sprintf("ratings-cache.corrupt.%s.sqlite", stamp))
+			_, _ = k.BackupCorruptRatingsCache(dbPath, backupBase)
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	if res.LastError != nil && *res.LastError != "" {
+		return "", errors.New(*res.LastError)
+	}
+	return "", errors.New("could not open ratings cache")
+}
+
+// UpdateIMDbLastChecked records the latest IMDb freshness check timestamp inside SQLite meta.
+func (s *RatingsService) UpdateIMDbLastChecked(dbPath string, now time.Time) {
+	if s.kernel == nil || strings.TrimSpace(dbPath) == "" {
+		return
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		return
+	}
+	_, _ = s.kernel.UpdateIMDbLastChecked(dbPath, now.UTC().Format(time.RFC3339))
+}
+
+// CloseIMDb releases any cached read-only IMDb SQLite reader handle held by the Rust kernel.
+func (s *RatingsService) CloseIMDb() {
+	if s.kernel == nil || s.prefs == nil {
+		return
+	}
+	dbPath := strings.TrimSpace(s.prefs.Snapshot().ImdbDatabasePath)
+	if dbPath == "" {
+		return
+	}
+	_ = s.kernel.CloseIMDb(dbPath)
+}
+
+func ratingsIDMapNormKey(title, kind string, year *int) string {
+	y := 0
+	if year != nil {
+		y = *year
+	}
+	return fmt.Sprintf("%s:%s:%d", strings.ToLower(strings.TrimSpace(kind)), strings.ToLower(strings.TrimSpace(title)), y)
+}
+
+func (s *RatingsService) getCachedIDMap(normKey string) *coreabi.RatingsIDMapEntry {
+	s.mu.Lock()
+	handle := s.cacheHandle
+	s.mu.Unlock()
+	if s.kernel == nil || handle == "" || normKey == "" {
+		return nil
+	}
+	entry, err := s.kernel.GetRatingsIDMap(handle, normKey)
+	if err != nil {
+		return nil
+	}
+	return entry
+}
+
+func (s *RatingsService) putCachedIDMap(normKey, imdbID, posterURL string, tmdbID *int) {
+	s.mu.Lock()
+	handle := s.cacheHandle
+	s.mu.Unlock()
+	if s.kernel == nil || handle == "" || normKey == "" {
+		return
+	}
+	now := time.Now().Unix()
+	var imdbPtr, posterPtr *string
+	var tmdbPtr *int64
+	if strings.TrimSpace(imdbID) != "" {
+		v := strings.ToLower(strings.TrimSpace(imdbID))
+		imdbPtr = &v
+	}
+	if strings.TrimSpace(posterURL) != "" {
+		v := strings.TrimSpace(posterURL)
+		posterPtr = &v
+	}
+	if tmdbID != nil && *tmdbID > 0 {
+		v := int64(*tmdbID)
+		tmdbPtr = &v
+	}
+	_ = s.kernel.PutRatingsIDMap(handle, coreabi.RatingsIDMapEntry{
+		NormKey:        normKey,
+		IMDbID:         imdbPtr,
+		TMDBID:         tmdbPtr,
+		Source:         "tmdb",
+		Confidence:     0.85,
+		FetchedAtEpoch: now,
+		ExpiresAtEpoch: now + TMDBProvidersCacheTTLSec,
+		PosterURL:      posterPtr,
+	})
+}
+
+// BuildAvailableOnProviders merges local availability, TMDb providers, and DOM providers without duplicates.
+func BuildAvailableOnProviders(localPath string, tmdb []AvailableOnProvider, dom []WebChannelWatchProvider, catalog *ChannelCatalog, isVisible func(string) bool) []AvailableOnProvider {
+	seen := map[string]bool{}
+	var out []AvailableOnProvider
+	if strings.TrimSpace(localPath) != "" {
+		out = append(out, AvailableOnProvider{
+			Name:         "Local Media",
+			Offer:        "local",
+			URL:          localPath,
+			OpensInScena: true,
+		})
+		seen["local media|local"] = true
+	}
+	for _, p := range tmdb {
+		k := strings.ToLower(p.Name) + "|" + p.Offer
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, p)
+	}
+	for _, d := range dom {
+		k := strings.ToLower(d.Name) + "|" + d.Offer
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		sym, slug, pid, inScena := MatchProviderToChannel(d.Name, catalog, isVisible)
+		out = append(out, AvailableOnProvider{
+			Name:         d.Name,
+			Offer:        d.Offer,
+			SymbolSlug:   sym,
+			ChannelSlug:  slug,
+			PluginID:     pid,
+			URL:          d.Href,
+			OpensInScena: inScena,
+		})
+	}
+	return out
 }

@@ -565,6 +565,23 @@ func (k *Kernel) ImportIMDbGzip(gzPath, outputPath string, minRows int) (IMDbImp
 	return resp, err
 }
 
+func (k *Kernel) UpdateIMDbLastChecked(dbPath, timestamp string) (string, error) {
+	payload := map[string]any{
+		"dbPath":    dbPath,
+		"timestamp": emptyToNil(timestamp),
+	}
+	var resp struct {
+		Updated       bool   `json:"updated"`
+		LastCheckedAt string `json:"lastCheckedAt"`
+	}
+	err := k.Dispatch("ratings_imdb.update_last_checked", payload, &resp)
+	return resp.LastCheckedAt, err
+}
+
+func (k *Kernel) CloseIMDb(dbPath string) error {
+	return k.Dispatch("ratings_imdb.close", map[string]any{"dbPath": dbPath}, nil)
+}
+
 // Watch history provenance & cover merge ops.
 
 func (k *Kernel) ProvenanceRank(provenance, artworkPathOrURL string, isIncoming bool) (int, error) {
@@ -794,6 +811,17 @@ func (k *Kernel) ClearExpiredRatingsCache(handleID string) (RatingsClearExpiredR
 
 func (k *Kernel) ClearRatingsCachePreservingPins(handleID string) error {
 	return k.Dispatch("ratings_cache.clear_caches_preserving_pins", map[string]any{"handleId": handleID}, nil)
+}
+
+func (k *Kernel) BackupCorruptRatingsCache(dbPath, backupBase string) ([]string, error) {
+	var resp struct {
+		CopiedPaths []string `json:"copiedPaths"`
+	}
+	err := k.Dispatch("ratings_cache.backup_corrupt_files", map[string]any{
+		"dbPath":     dbPath,
+		"backupBase": backupBase,
+	}, &resp)
+	return resp.CopiedPaths, err
 }
 
 func emptyToNil(s string) *string {

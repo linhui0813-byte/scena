@@ -451,19 +451,24 @@ public sealed class WatchHistoryService
 
             if (existing is not null)
             {
-                var merged = _kernel.MergeCover(
-                    existing.ArtworkPathOrURL,
-                    existing.CoverProvenance,
-                    existing.CoverAspect,
-                    artwork,
-                    prov,
-                    aspect);
+                int existingRank = _kernel.ProvenanceRank(existing.CoverProvenance, existing.ArtworkPathOrURL, isIncoming: false);
+                int incomingRank = _kernel.ProvenanceRank(prov, artwork, isIncoming: true);
                 existing.Title = item.Title;
                 existing.Subtitle = item.Subtitle ?? channel.Name;
                 existing.ResumeTarget = item.CanonicalURL;
-                existing.ArtworkPathOrURL = merged.ArtworkPathOrUrl;
-                existing.CoverProvenance = merged.CoverProvenance;
-                existing.CoverAspect = merged.CoverAspect ?? aspect;
+                if (string.IsNullOrWhiteSpace(existing.ArtworkPathOrURL) || existingRank == 0 || incomingRank >= existingRank)
+                {
+                    var merged = _kernel.MergeCover(
+                        existing.ArtworkPathOrURL,
+                        existing.CoverProvenance,
+                        existing.CoverAspect,
+                        artwork,
+                        prov,
+                        aspect);
+                    existing.ArtworkPathOrURL = merged.ArtworkPathOrUrl;
+                    existing.CoverProvenance = merged.CoverProvenance;
+                    existing.CoverAspect = merged.CoverAspect ?? aspect;
+                }
                 existing.LastWatchedAt = DateTimeOffset.UtcNow.ToString("O");
                 if (shouldBumpPlayCount)
                 {
@@ -1580,7 +1585,7 @@ public sealed class LocalLibraryService
     }
 }
 
-public sealed class RatingsService
+public sealed class RatingsService : IDisposable
 {
     private static readonly HttpClient SharedHttp = new()
     {
@@ -1655,8 +1660,10 @@ public sealed class RatingsService
         try
         {
             string runDate = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd");
+            string nowIso = DateTimeOffset.UtcNow.ToString("O");
             long rows = _kernel.ImportIMDbGzip(gzPath, _prefs.ImdbDatabasePath, runDate: runDate, etag: etag, minRows: 50_000);
-            _prefs.Update(p => p.ImdbLastAutoRefreshCheckIso = DateTimeOffset.UtcNow.ToString("O"));
+            try { _kernel.UpdateIMDbLastChecked(_prefs.ImdbDatabasePath, nowIso); } catch { }
+            _prefs.Update(p => p.ImdbLastAutoRefreshCheckIso = nowIso);
             return (true, rows, null);
         }
         catch (Exception ex)
@@ -1680,7 +1687,9 @@ public sealed class RatingsService
         {
             return (false, status.RowCount);
         }
-        _prefs.Update(p => p.ImdbLastAutoRefreshCheckIso = DateTimeOffset.UtcNow.ToString("O"));
+        string nowIso = DateTimeOffset.UtcNow.ToString("O");
+        try { _kernel.UpdateIMDbLastChecked(_prefs.ImdbDatabasePath, nowIso); } catch { }
+        _prefs.Update(p => p.ImdbLastAutoRefreshCheckIso = nowIso);
         var (ok, rows, _) = await DownloadIMDbDatasetAsync(progress: null, ct);
         return (ok, rows);
     }
@@ -1938,6 +1947,15 @@ public sealed class RatingsService
         if (string.IsNullOrWhiteSpace(open.HandleId))
         {
             error = open.LastError ?? "Could not open ratings cache.";
+            if (!open.ReadOnlyNewerSchema
+                && File.Exists(_prefs.RatingsCachePath)
+                && !string.IsNullOrWhiteSpace(open.LastError)
+                && open.LastError.Contains("corrupt", StringComparison.OrdinalIgnoreCase))
+            {
+                string stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssZ");
+                string backupBase = Path.Combine(_prefs.SupportDirectory, $"ratings_cache.corrupt.{stamp}.sqlite");
+                try { _ = _kernel.BackupCorruptRatingsCache(_prefs.RatingsCachePath, backupBase); } catch { }
+            }
             return default;
         }
         try
@@ -1983,6 +2001,20 @@ public sealed class RatingsService
 
     public bool DeletePin(string subjectKey, out string? error) =>
         WithCache(h => _kernel.DeletePin(h, subjectKey) >= 0, out error) && error is null;
+
+    public void CloseIMDbDatabase()
+    {
+        if (!_kernel.IsAvailable)
+        {
+            return;
+        }
+        try { _kernel.CloseIMDbDatabase(_prefs.ImdbDatabasePath); } catch { }
+    }
+
+    public void Dispose()
+    {
+        CloseIMDbDatabase();
+    }
 }
 
 public enum QuitProtectionAction

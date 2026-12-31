@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import RatingsCore
 
 /// Pure-Swift unified watch history store with zero-trace Hidden Folders exclusion.
 /// Contains zero AppKit, WebKit, or AVFoundation imports so all invariants are unit-testable.
@@ -51,6 +52,14 @@ public final class WatchHistoryStore {
     public func isPathHidden(_ rawPath: String) -> Bool {
         let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !canonicalHiddenFolders.isEmpty else { return false }
+        if let bridge = ScenaCoreBridge.shared,
+           let res = try? bridge.dispatch(
+               op: "watch_history.is_path_hidden",
+               payload: ["path": trimmed, "hiddenFolders": canonicalHiddenFolders]
+           ),
+           let hidden = res["hidden"] as? Bool {
+            return hidden
+        }
         let candidate = cachedCanonicalPath(for: trimmed)
         return canonicalHiddenFolders.contains { folder in
             if folder == "/" {
@@ -131,17 +140,32 @@ public final class WatchHistoryStore {
                 existing.coverAspect = normalizedAspect
             }
             if let sanitizedArtwork {
-                let keepsLocalThumb = existing.localThumbnailFilename != nil && sanitizedArtwork.lowercased().hasPrefix("https://")
-                if !keepsLocalThumb {
-                    let incomingRank = Self.incomingCoverProvenanceRank(normalizedProvenance)
-                    let existingRank = Self.effectiveCoverProvenanceRank(for: existing)
-                    if existing.artworkPathOrURL == nil || existingRank == 0 || incomingRank >= existingRank {
-                        existing.artworkPathOrURL = sanitizedArtwork
-                        if let normalizedProvenance {
-                            existing.coverProvenance = normalizedProvenance
-                        }
-                        if let normalizedAspect {
-                            existing.coverAspect = normalizedAspect
+                if let bridge = ScenaCoreBridge.shared {
+                    var mergePayload: [String: Any] = ["incomingArtwork": sanitizedArtwork]
+                    if let existingArt = existing.artworkPathOrURL { mergePayload["existingArtwork"] = existingArt }
+                    if let existingProv = existing.coverProvenance { mergePayload["existingProvenance"] = existingProv }
+                    if let existingAsp = existing.coverAspect { mergePayload["existingAspect"] = existingAsp }
+                    if let normalizedProvenance { mergePayload["incomingProvenance"] = normalizedProvenance }
+                    if let normalizedAspect { mergePayload["incomingAspect"] = normalizedAspect }
+                    if let merged = try? bridge.dispatch(op: "watch_history.merge_cover", payload: mergePayload),
+                       (merged["accepted"] as? Bool) == true {
+                        existing.artworkPathOrURL = (merged["artworkPathOrUrl"] as? String) ?? sanitizedArtwork
+                        existing.coverProvenance = (merged["coverProvenance"] as? String) ?? existing.coverProvenance
+                        existing.coverAspect = (merged["coverAspect"] as? String) ?? existing.coverAspect
+                    }
+                } else {
+                    let keepsLocalThumb = existing.localThumbnailFilename != nil && sanitizedArtwork.lowercased().hasPrefix("https://")
+                    if !keepsLocalThumb {
+                        let incomingRank = Self.incomingCoverProvenanceRank(normalizedProvenance)
+                        let existingRank = Self.effectiveCoverProvenanceRank(for: existing)
+                        if existing.artworkPathOrURL == nil || existingRank == 0 || incomingRank >= existingRank {
+                            existing.artworkPathOrURL = sanitizedArtwork
+                            if let normalizedProvenance {
+                                existing.coverProvenance = normalizedProvenance
+                            }
+                            if let normalizedAspect {
+                                existing.coverAspect = normalizedAspect
+                            }
                         }
                     }
                 }
@@ -262,6 +286,81 @@ public final class WatchHistoryStore {
     }
 
     public func load() {
+        if let bridge = ScenaCoreBridge.shared,
+           let res = try? bridge.dispatch(
+               op: "watch_history.load",
+               payload: ["filePath": fileURL.path, "maxEntries": maxEntries]
+           ) {
+            let exists = (res["exists"] as? Bool) ?? false
+            if !exists {
+                isHistoryPaused = false
+                hiddenFolderPaths = []
+                rebuildCanonicalHiddenFolders()
+                entries = []
+                didFailToLoadExistingFile = false
+                didBackupCorruptFile = false
+                lastLoadError = nil
+                return
+            }
+            if (res["unsupportedFutureSchema"] as? Bool) == true {
+                didFailToLoadExistingFile = true
+                didBackupCorruptFile = false
+                isHistoryPaused = true
+                hiddenFolderPaths = []
+                rebuildCanonicalHiddenFolders()
+                entries = []
+                lastLoadError = (res["error"] as? String) ?? "Unsupported future watch history schema."
+                return
+            }
+            if (res["corrupt"] as? Bool) == true {
+                didFailToLoadExistingFile = true
+                let backupOK = (res["backupSucceeded"] as? Bool) ?? false
+                didBackupCorruptFile = backupOK
+                isHistoryPaused = true
+                hiddenFolderPaths = []
+                rebuildCanonicalHiddenFolders()
+                entries = []
+                let errDetail = (res["error"] as? String) ?? "unknown"
+                if backupOK {
+                    lastLoadError = "Failed to load watch history (paused fail-closed): \(errDetail)"
+                } else {
+                    lastLoadError = "Failed to load watch history (paused fail-closed; backup failed: \(errDetail))"
+                }
+                return
+            }
+            if let docDict = res["document"] as? [String: Any],
+               let docData = try? JSONSerialization.data(withJSONObject: docDict, options: []),
+               let doc = try? JSONDecoder.watchHistoryDecoder.decode(WatchHistoryDocument.self, from: docData) {
+                didFailToLoadExistingFile = false
+                didBackupCorruptFile = false
+                lastLoadError = nil
+                isHistoryPaused = doc.isHistoryPaused
+                hiddenFolderPaths = doc.hiddenFolderPaths
+                rebuildCanonicalHiddenFolders()
+                entries = doc.entries
+                sortAndTrimEntries()
+                let purgedNames = (res["purgedArtwork"] as? [String]) ?? []
+                if !purgedNames.isEmpty {
+                    let activeFiles = Set(entries.compactMap(\.localThumbnailFilename))
+                    let fm = FileManager.default
+                    for name in purgedNames where !activeFiles.contains(name) {
+                        try? fm.removeItem(at: thumbsDirectoryURL.appendingPathComponent(name))
+                    }
+                }
+                let didMutate = (res["didMutate"] as? Bool) ?? false
+                if didMutate || !purgedNames.isEmpty {
+                    save()
+                }
+                if lastLoadError == nil {
+                    sweepOrphanedThumbnails()
+                }
+                return
+            }
+        }
+        loadFallback()
+    }
+
+    private func loadFallback() {
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else {
             isHistoryPaused = false

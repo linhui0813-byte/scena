@@ -186,8 +186,8 @@ func NewAppController(opts LaunchOptions) *AppController {
 	var ratingsHandle string
 	if k != nil {
 		cacheDB := filepath.Join(dataDir, "ratings-cache.sqlite")
-		if res, err := k.OpenRatingsCache(cacheDB); err == nil && res.HandleID != nil && *res.HandleID != "" {
-			ratingsHandle = *res.HandleID
+		if h, err := state.OpenRatingsCacheWithBackup(k, cacheDB); err == nil && h != "" {
+			ratingsHandle = h
 		}
 	}
 
@@ -789,6 +789,9 @@ func (a *AppController) Shutdown() {
 	}
 	if a.SNI != nil {
 		a.SNI.Close()
+	}
+	if a.Ratings != nil {
+		a.Ratings.CloseIMDb()
 	}
 	if a.Kernel != nil && a.RatingsCacheHandle != "" {
 		_ = a.Kernel.CloseRatingsCache(a.RatingsCacheHandle)

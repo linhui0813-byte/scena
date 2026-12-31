@@ -212,17 +212,6 @@
       "description": "Look up cached TMDb metadata entry"
     },
     {
-      "op": "ratings_cache.hold_exclusive_lock",
-      "namespace": "ratings_cache",
-      "owner": "core",
-      "required_platforms": [
-        "macos",
-        "windows",
-        "linux"
-      ],
-      "description": "Test/maintenance helper: hold exclusive SQLite lock on ratings cache"
-    },
-    {
       "op": "ratings_cache.list_pins",
       "namespace": "ratings_cache",
       "owner": "core",
@@ -287,39 +276,6 @@
         "linux"
       ],
       "description": "Store TMDb metadata entry in ratings cache"
-    },
-    {
-      "op": "ratings_cache.release_lock",
-      "namespace": "ratings_cache",
-      "owner": "core",
-      "required_platforms": [
-        "macos",
-        "windows",
-        "linux"
-      ],
-      "description": "Test/maintenance helper: release exclusive SQLite lock on ratings cache"
-    },
-    {
-      "op": "ratings_cache.seed_v1_schema",
-      "namespace": "ratings_cache",
-      "owner": "core",
-      "required_platforms": [
-        "macos",
-        "windows",
-        "linux"
-      ],
-      "description": "Test/migration helper: seed legacy v1 ratings cache schema"
-    },
-    {
-      "op": "ratings_cache.user_version",
-      "namespace": "ratings_cache",
-      "owner": "core",
-      "required_platforms": [
-        "macos",
-        "windows",
-        "linux"
-      ],
-      "description": "Inspect SQLite PRAGMA user_version of ratings cache"
     },
     {
       "op": "ratings_imdb.close",

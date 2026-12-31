@@ -1,4 +1,5 @@
 import Foundation
+import RatingsCore
 
 public struct ParsedWebChannelWatchItem: Equatable, Sendable {
     public let pluginID: String
@@ -119,6 +120,57 @@ public enum WebChannelWatchURLParser {
     }
 
     public static func parse(
+        url: URL,
+        pageTitle: String,
+        ogImageURL: String?,
+        descriptor: WebChannelDescriptor,
+        subtitle: String? = nil,
+        artworkStrategy: String? = nil
+    ) -> ParsedWebChannelWatchItem? {
+        if let bridge = ScenaCoreBridge.shared,
+           let descData = try? JSONEncoder().encode(descriptor),
+           let descObj = try? JSONSerialization.jsonObject(with: descData, options: []) as? [String: Any] {
+            var payload: [String: Any] = [
+                "url": url.absoluteString,
+                "pageTitle": pageTitle,
+                "descriptor": descObj
+            ]
+            if let ogImageURL { payload["ogImageURL"] = ogImageURL }
+            if let subtitle { payload["subtitle"] = subtitle }
+            if let artworkStrategy { payload["artworkStrategy"] = artworkStrategy }
+            if let res = try? bridge.dispatch(op: "webchannel.parse_watch_url", payload: payload) {
+                guard let item = res["item"] as? [String: Any],
+                      let pluginID = item["pluginID"] as? String,
+                      let contentID = item["contentID"] as? String,
+                      let canonicalStr = item["canonicalURL"] as? String,
+                      let canonicalURL = URL(string: canonicalStr),
+                      let title = item["title"] as? String,
+                      let channelName = item["channelName"] as? String else {
+                    return nil
+                }
+                return ParsedWebChannelWatchItem(
+                    pluginID: pluginID,
+                    contentID: contentID,
+                    canonicalURL: canonicalURL,
+                    title: title,
+                    subtitle: item["subtitle"] as? String,
+                    channelName: channelName,
+                    artworkURL: item["artworkURL"] as? String,
+                    artworkStrategy: item["artworkStrategy"] as? String
+                )
+            }
+        }
+        return parseFallback(
+            url: url,
+            pageTitle: pageTitle,
+            ogImageURL: ogImageURL,
+            descriptor: descriptor,
+            subtitle: subtitle,
+            artworkStrategy: artworkStrategy
+        )
+    }
+
+    private static func parseFallback(
         url: URL,
         pageTitle: String,
         ogImageURL: String?,

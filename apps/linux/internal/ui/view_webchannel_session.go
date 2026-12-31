@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,6 +37,31 @@ func (v *WebChannelView) OpenChannel(ch models.ChannelInfo, overrideURL string) 
 	}
 	v.currentURL = targetURL
 	v.addressLbl.SetText(targetURL)
+
+	if v.app.Kernel != nil && targetURL != "" {
+		selRegion := v.app.Prefs.GetSelectedRegion(ch.PluginID(), ch.Descriptor.DefaultRegionID)
+		if nav, nErr := v.app.Kernel.DecideNavigation(targetURL, ch.Descriptor, selRegion, v.app.GetExtraAllowedHosts(ch.PluginID())); nErr == nil && !nav.IsAllowed() {
+			if nav.WantsExternal() {
+				v.pendingBlockURL = targetURL
+				if parsed, pErr := url.Parse(targetURL); pErr == nil {
+					v.pendingBlockHst = parsed.Hostname()
+				}
+				v.blockedBanner.SetTitle(fmt.Sprintf(state.Tr("webChannel.blockedHostFormat", "Blocked host '%s' outside channel allowlist."), v.pendingBlockHst))
+				v.blockedBanner.SetButtonLabel(state.Tr("a11y.allowBlockedHost", "Allow Host"))
+			} else {
+				reason := nav.Reason
+				if reason == "" {
+					reason = state.Tr("webChannel.blockedNavigation", "Blocked navigation URL.")
+				}
+				v.pendingBlockURL = ""
+				v.pendingBlockHst = ""
+				v.blockedBanner.SetButtonLabel("")
+				v.blockedBanner.SetTitle(reason)
+			}
+			v.blockedBanner.SetRevealed(true)
+			return
+		}
+	}
 
 	// Unified Shared Profile (§6): normal channels share Default, secret channels share Secret,
 	// opt-in per-channel isolated toggle uses ch.DataStoreUUID.

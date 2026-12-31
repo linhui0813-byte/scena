@@ -1,4 +1,5 @@
 import Foundation
+import RatingsCore
 
 /// Pure, testable cover URL template, referer, and snapshot-policy resolver for streaming channels.
 public enum WebChannelCoverResolver {
@@ -16,9 +17,37 @@ public enum WebChannelCoverResolver {
     private static let captureAllowedCharacters = CharacterSet.urlPathAllowed
         .subtracting(CharacterSet(charactersIn: "/?#%&"))
 
+    private static func resolveViaCore(
+        descriptor: WebChannelDescriptor?,
+        url: URL,
+        policy: WebChannelCoverRefererPolicy = .none,
+        selectedRegionID: String? = nil,
+        templates: [WebChannelCoverURLTemplate] = []
+    ) -> [String: Any]? {
+        guard let bridge = ScenaCoreBridge.shared else { return nil }
+        var payload: [String: Any] = [
+            "url": url.absoluteString,
+            "policy": policy.rawValue
+        ]
+        if let descriptor,
+           let descData = try? JSONEncoder().encode(descriptor),
+           let descObj = try? JSONSerialization.jsonObject(with: descData, options: []) as? [String: Any] {
+            payload["descriptor"] = descObj
+        }
+        if let selectedRegionID { payload["selectedRegionID"] = selectedRegionID }
+        if !templates.isEmpty {
+            payload["templates"] = templates.map { ["urlRegex": $0.urlRegex, "template": $0.template] }
+        }
+        return try? bridge.dispatch(op: "webchannel.resolve_cover", payload: payload)
+    }
+
     /// Returns `true` for known FairPlay/Widevine DRM cinema hosts where `WKWebView.takeSnapshot`
     /// captures gray checkerboards or solid-black frames instead of video content.
     public static func isKnownDRMHost(_ url: URL) -> Bool {
+        if let res = resolveViaCore(descriptor: nil, url: url),
+           let isDRM = res["isKnownDRMHost"] as? Bool {
+            return isDRM
+        }
         guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
         return fairPlayDRMCinemaHosts.contains { domain in
             host == domain || host.hasSuffix(".\(domain)")
@@ -29,6 +58,10 @@ public enum WebChannelCoverResolver {
     /// When `descriptor` is provided, its `resolvedRecentlyEnjoyed` contract is authoritative;
     /// `isKnownDRMHost` is used only as a fallback when `descriptor` is `nil`.
     public static func allowsWebViewSnapshot(for descriptor: WebChannelDescriptor?, url: URL) -> Bool {
+        if let res = resolveViaCore(descriptor: descriptor, url: url),
+           let allowed = res["allowsWebViewSnapshot"] as? Bool {
+            return allowed
+        }
         if isKnownDRMHost(url) {
             return false
         }
@@ -45,8 +78,13 @@ public enum WebChannelCoverResolver {
         policy: WebChannelCoverRefererPolicy,
         selectedRegionID: String? = nil
     ) -> URL? {
-        guard policy == .channelOrigin,
-              let home = descriptor.effectiveHomeURL(selectedRegionID: selectedRegionID),
+        guard policy == .channelOrigin else { return nil }
+        if let home = descriptor.effectiveHomeURL(selectedRegionID: selectedRegionID),
+           let res = resolveViaCore(descriptor: descriptor, url: home, policy: policy, selectedRegionID: selectedRegionID) {
+            guard let refStr = res["refererURL"] as? String else { return nil }
+            return URL(string: refStr)
+        }
+        guard let home = descriptor.effectiveHomeURL(selectedRegionID: selectedRegionID),
               var components = URLComponents(url: home, resolvingAgainstBaseURL: false),
               components.scheme?.lowercased() == "https",
               let host = components.host, !host.isEmpty else {
@@ -66,6 +104,10 @@ public enum WebChannelCoverResolver {
     ) -> URL? {
         guard pageURL.scheme?.lowercased() == "https", !templates.isEmpty else {
             return nil
+        }
+        if let res = resolveViaCore(descriptor: nil, url: pageURL, templates: templates) {
+            guard let tplStr = res["templateCoverURL"] as? String else { return nil }
+            return URL(string: tplStr)
         }
         let rawURL = pageURL.absoluteString
         let fullRange = NSRange(rawURL.startIndex..<rawURL.endIndex, in: rawURL)

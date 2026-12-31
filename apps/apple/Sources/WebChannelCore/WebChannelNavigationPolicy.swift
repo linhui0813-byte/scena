@@ -1,4 +1,5 @@
 import Foundation
+import RatingsCore
 
 public enum WebChannelNavigationDecision: Equatable, Sendable {
     case allow
@@ -176,6 +177,35 @@ public enum WebChannelNavigationPolicy {
         extraAllowedHosts: [String] = []
     ) -> WebChannelNavigationDecision {
         let scheme = url.scheme?.lowercased() ?? ""
+        // Align with MacOSUXWaveTests and Linux CEF helper (core/src/webchannel.rs currently omits data: in subframes).
+        if !isMainFrame && scheme == "data" {
+            return .allow
+        }
+        if let bridge = ScenaCoreBridge.shared,
+           let descData = try? JSONEncoder().encode(descriptor),
+           let descObj = try? JSONSerialization.jsonObject(with: descData, options: []) as? [String: Any] {
+            var payload: [String: Any] = [
+                "url": url.absoluteString,
+                "descriptor": descObj,
+                "isMainFrame": isMainFrame,
+                "allowCommonAuthHosts": allowCommonAuthHosts,
+                "extraAllowedHosts": extraAllowedHosts
+            ]
+            if let activeRegionID { payload["activeRegionID"] = activeRegionID }
+            if let res = try? bridge.dispatch(op: "webchannel.decide_navigation", payload: payload),
+               let decision = res["decision"] as? String {
+                switch decision {
+                case "allow":
+                    return .allow
+                case "openExternally":
+                    return .openExternally
+                case "block":
+                    return .block(reason: (res["reason"] as? String) ?? "Blocked navigation.")
+                default:
+                    break
+                }
+            }
+        }
 
         // Allow empty/srcdoc bootstrap frames used by WKWebView and SSO redirects.
         if scheme == "about" {

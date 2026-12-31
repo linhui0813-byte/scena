@@ -1,4 +1,5 @@
 import Foundation
+import RatingsCore
 
 public enum WebChannelValidationError: Error, LocalizedError, Equatable, Sendable {
     case emptyChannelID
@@ -563,6 +564,15 @@ public struct WebChannelDescriptor: Codable, Sendable, Equatable, Identifiable {
     /// Deterministic RFC 4122 v5-formatted UUID derived via SHA-256 from the channel ID.
     /// Used for the per-channel isolated profile option and unique store-ID validation.
     public static func deterministicStoreUUID(for channelID: String) -> UUID {
+        if let bridge = ScenaCoreBridge.shared,
+           let res = try? bridge.dispatch(
+               op: "webchannel.deterministic_uuid",
+               payload: ["channelID": channelID]
+           ),
+           let uuidStr = res["uuid"] as? String,
+           let parsed = UUID(uuidString: uuidStr) {
+            return parsed
+        }
         let normalized = "scena.webchannel:\(channelID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
         var digest = PureSHA256.hash(Array(normalized.utf8))
         // RFC 4122 version 5 (0x5) and variant 1 (0b10xx) bit masks.
@@ -720,6 +730,56 @@ public struct WebChannelDescriptor: Codable, Sendable, Equatable, Identifiable {
     }
 
     public func validated() throws -> WebChannelDescriptor {
+        guard isolatedDataStoreID != Self.sharedDefaultDataStoreID,
+              isolatedDataStoreID != Self.sharedSecretDataStoreID else {
+            throw WebChannelValidationError.reservedDataStoreID(isolatedDataStoreID)
+        }
+        if let bridge = ScenaCoreBridge.shared,
+           let encoded = try? JSONEncoder().encode(self),
+           let payload = try? JSONSerialization.jsonObject(with: encoded, options: []) as? [String: Any] {
+            let res: [String: Any]
+            do {
+                res = try bridge.dispatch(op: "webchannel.validate_manifest", payload: payload)
+            } catch let err as ScenaCoreError {
+                switch err.code {
+                case "emptyChannelID":
+                    throw WebChannelValidationError.emptyChannelID
+                case "emptyChannelName":
+                    throw WebChannelValidationError.emptyChannelName
+                case "invalidHomeURL":
+                    throw WebChannelValidationError.invalidHomeURL(homeURL)
+                case "emptyAllowedHosts":
+                    throw WebChannelValidationError.emptyAllowedHosts
+                case "invalidHostPattern":
+                    throw WebChannelValidationError.invalidHostPattern(err.message)
+                case "invalidRegionPreset":
+                    throw WebChannelValidationError.invalidRegionPreset(err.message)
+                case "invalidAssetPath":
+                    throw WebChannelValidationError.invalidAssetPath(err.message)
+                case "assetOutsidePluginDirectory":
+                    throw WebChannelValidationError.assetOutsidePluginDirectory(err.message)
+                case "invalidHistoryPattern":
+                    throw WebChannelValidationError.invalidHistoryPattern(err.message)
+                case "invalidRecentlyEnjoyed":
+                    throw WebChannelValidationError.invalidRecentlyEnjoyed(err.message)
+                case "invalidDarkTheme":
+                    throw WebChannelValidationError.invalidDarkTheme(err.message)
+                case "reservedDataStoreID":
+                    throw WebChannelValidationError.reservedDataStoreID(isolatedDataStoreID)
+                default:
+                    throw err
+                }
+            }
+            if let descDict = res["descriptor"] as? [String: Any],
+               let descData = try? JSONSerialization.data(withJSONObject: descDict, options: []),
+               let decoded = try? JSONDecoder().decode(WebChannelDescriptor.self, from: descData) {
+                return decoded
+            }
+        }
+        return try validatedFallback()
+    }
+
+    private func validatedFallback() throws -> WebChannelDescriptor {
         guard !id.isEmpty else {
             throw WebChannelValidationError.emptyChannelID
         }

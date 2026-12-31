@@ -1,4 +1,5 @@
 import Foundation
+import RatingsCore
 
 extension WatchHistoryStore {
     func cachedCanonicalPath(for rawPath: String) -> String {
@@ -40,11 +41,19 @@ extension WatchHistoryStore {
 
     nonisolated static func writeDocumentOffMain(_ doc: WatchHistoryDocument, to targetURL: URL) -> String? {
         do {
-            try FileManager.default.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             encoder.dateEncodingStrategy = .iso8601
             let data = try encoder.encode(doc)
+            if let bridge = ScenaCoreBridge.shared,
+               let docObj = try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] {
+                _ = try bridge.dispatch(
+                    op: "watch_history.save_atomic",
+                    payload: ["filePath": targetURL.path, "document": docObj]
+                )
+                return nil
+            }
+            try FileManager.default.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: targetURL, options: .atomic)
             return nil
         } catch {
