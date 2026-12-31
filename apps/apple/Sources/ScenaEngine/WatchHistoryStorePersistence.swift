@@ -68,7 +68,7 @@ extension WatchHistoryStore {
             rebuildCanonicalHiddenFolders()
             didFailToLoadExistingFile = false
             didBackupCorruptFile = false
-            lastLoadError = nil
+            setLastLoadError(nil)
             return
         }
 
@@ -83,16 +83,16 @@ extension WatchHistoryStore {
             applyLoadedState(isHistoryPaused: true, hiddenFolderPaths: [], entries: [])
             rebuildCanonicalHiddenFolders()
             if backupResult.succeeded {
-                lastLoadError = "Failed to load watch history (paused fail-closed): \(error.localizedDescription)"
+                setLastLoadError("Failed to load watch history (paused fail-closed): \(error.localizedDescription)")
             } else {
-                lastLoadError = "Failed to load watch history (paused fail-closed; backup failed: \(backupResult.error ?? "unknown")): \(error.localizedDescription)"
+                setLastLoadError("Failed to load watch history (paused fail-closed; backup failed: \(backupResult.error ?? "unknown")): \(error.localizedDescription)")
             }
             return
         }
 
         didFailToLoadExistingFile = false
         didBackupCorruptFile = false
-        lastLoadError = nil
+        setLastLoadError(nil)
         var canonicalFolders: [String] = []
         for folder in doc.hiddenFolderPaths {
             let c = Self.canonicalizePath(folder)

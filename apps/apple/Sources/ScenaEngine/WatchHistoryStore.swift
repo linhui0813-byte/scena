@@ -424,6 +424,10 @@ public final class WatchHistoryStore {
         self.entries = entries
     }
 
+    func setLastLoadError(_ message: String?) {
+        lastLoadError = message
+    }
+
     func sortAndTrimEntries() {
         entries.sort { $0.lastWatchedAt != $1.lastWatchedAt ? $0.lastWatchedAt > $1.lastWatchedAt : $0.id < $1.id }
         if entries.count > maxEntries {
