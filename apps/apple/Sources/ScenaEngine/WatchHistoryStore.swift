@@ -418,6 +418,12 @@ public final class WatchHistoryStore {
         thumbnailRevision += 1
     }
 
+    func applyLoadedState(isHistoryPaused: Bool, hiddenFolderPaths: [String], entries: [WatchHistoryEntry]) {
+        self.isHistoryPaused = isHistoryPaused
+        self.hiddenFolderPaths = hiddenFolderPaths
+        self.entries = entries
+    }
+
     func sortAndTrimEntries() {
         entries.sort { $0.lastWatchedAt != $1.lastWatchedAt ? $0.lastWatchedAt > $1.lastWatchedAt : $0.id < $1.id }
         if entries.count > maxEntries {

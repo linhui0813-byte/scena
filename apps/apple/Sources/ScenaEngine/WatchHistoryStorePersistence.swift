@@ -64,10 +64,8 @@ extension WatchHistoryStore {
     func loadFallback() {
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else {
-            isHistoryPaused = false
-            hiddenFolderPaths = []
+            applyLoadedState(isHistoryPaused: false, hiddenFolderPaths: [], entries: [])
             rebuildCanonicalHiddenFolders()
-            entries = []
             didFailToLoadExistingFile = false
             didBackupCorruptFile = false
             lastLoadError = nil
@@ -82,10 +80,8 @@ extension WatchHistoryStore {
             didFailToLoadExistingFile = true
             let backupResult = preserveCorruptHistoryFile()
             didBackupCorruptFile = backupResult.succeeded
-            isHistoryPaused = true
-            hiddenFolderPaths = []
+            applyLoadedState(isHistoryPaused: true, hiddenFolderPaths: [], entries: [])
             rebuildCanonicalHiddenFolders()
-            entries = []
             if backupResult.succeeded {
                 lastLoadError = "Failed to load watch history (paused fail-closed): \(error.localizedDescription)"
             } else {
@@ -97,7 +93,6 @@ extension WatchHistoryStore {
         didFailToLoadExistingFile = false
         didBackupCorruptFile = false
         lastLoadError = nil
-        isHistoryPaused = doc.isHistoryPaused
         var canonicalFolders: [String] = []
         for folder in doc.hiddenFolderPaths {
             let c = Self.canonicalizePath(folder)
@@ -105,7 +100,7 @@ extension WatchHistoryStore {
                 canonicalFolders.append(c)
             }
         }
-        hiddenFolderPaths = canonicalFolders.sorted()
+        applyLoadedState(isHistoryPaused: doc.isHistoryPaused, hiddenFolderPaths: canonicalFolders.sorted(), entries: entries)
         rebuildCanonicalHiddenFolders()
 
         var keptByID: [String: WatchHistoryEntry] = [:]
@@ -151,7 +146,7 @@ extension WatchHistoryStore {
             }
         }
         let hadDuplicateOrNonCanonical = keptByID.count != doc.entries.count - purged.count
-        entries = Array(keptByID.values)
+        applyLoadedState(isHistoryPaused: isHistoryPaused, hiddenFolderPaths: hiddenFolderPaths, entries: Array(keptByID.values))
         sortAndTrimEntries()
         if !purged.isEmpty || hadDuplicateOrNonCanonical {
             deleteUnreferencedThumbnails(for: purged)

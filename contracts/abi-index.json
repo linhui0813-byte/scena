@@ -37,7 +37,7 @@
     "windows": {
       "mode": "cabi-bytes",
       "target": "aarch64-pc-windows-msvc",
-      "artifact_sha256": "b9d003b00a73cfa9bc3f09e2de00ef7258e0cbbea89f6f79d0e3e8a2302d3842",
+      "artifact_sha256": "6c9f5f8c95072d7525f5060c6c9822eb2e2bdba5b30bfabd6f2e4a1dd41acc02",
       "symbols": [
         "spina_kernel_abi_version",
         "spina_kernel_open",
