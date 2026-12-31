@@ -215,12 +215,18 @@ public sealed class AppServices : IDisposable
     public VideoWallService VideoWall { get; }
     public FeedConfigStore VideoWallFeeds { get; }
     public TasteProfileStore TasteProfile { get; }
-    public FavoritesStore Favorites { get; }
+    public FavoritesStore Favorites { get; private set; }
     public AudioDeviceMonitorService AudioDeviceMonitor { get; }
     public ScrubThumbnailService ScrubThumbnails { get; }
 
     public event EventHandler? PreferencesChanged;
+    public event EventHandler<PodcastEpisode>? PodcastAutoAdvanced;
     public void NotifyPreferencesChanged() => PreferencesChanged?.Invoke(this, EventArgs.Empty);
+
+    public void RebuildFavoritesStore()
+    {
+        Favorites = new FavoritesStore(Preferences.Current.TubeWallFavoritesDir);
+    }
 
     // App-lifetime Cinema playlist delegates wired when CinemaStageViewModel is active,
     // keeping playback sync & SMTC/tray controls intact even after navigating away.
@@ -609,12 +615,57 @@ public sealed class AppServices : IDisposable
                 navigationKey: Podcasts.ActiveNavKey,
                 isCompletedOverride: true);
         }
+        if (Preferences.Current.AutoNextEpisode && Podcasts.TryPeekNextEpisode(out var next) && next is not null)
+        {
+            var advanced = Podcasts.AdvanceToNextEpisode();
+            if (advanced is not null)
+            {
+                string target = Podcasts.IsEpisodeDownloaded(advanced)
+                    ? Podcasts.GetEpisodeDownloadPath(advanced)
+                    : advanced.AudioUrl;
+                var show = Podcasts.Document.Shows.FirstOrDefault(s =>
+                    string.Equals(s.Id, advanced.ShowId, StringComparison.OrdinalIgnoreCase));
+                double speed = MpvPlayerService.ClampSpeed(show?.PlaybackSpeedOverride ?? Preferences.Current.PlaybackSpeed);
+                double vol = Math.Round(Math.Clamp(Preferences.Current.Volume * 100.0, 0.0, 200.0));
+                if (Playback.ActivateSource(
+                        PlaybackSourceKind.Podcast,
+                        advanced.Title,
+                        Podcasts.ActiveShowTitle,
+                        advanced.ArtworkUrl ?? show?.ArtworkUrl,
+                        isPlaying: true,
+                        durationSeconds: advanced.Duration ?? 0,
+                        volumePercent: vol,
+                        speed: speed))
+                {
+                    PodcastPlayer.SetVolume(vol);
+                    PodcastPlayer.SetSpeed(speed);
+                    PodcastPlayer.SetAudioFilterChain(AudioDspPresets.BuildVoiceClarityFilter(Preferences.Current.PodcastVoiceClarityEnabled));
+                    if (PodcastPlayer.Load(target, autoPlay: true))
+                    {
+                        PodcastAutoAdvanced?.Invoke(this, advanced);
+                        return;
+                    }
+                }
+            }
+        }
         Playback.ReportStopped(PlaybackSourceKind.Podcast);
     }
 
     private void OnAudioDeviceHotPlugChanged(object? sender, AudioDeviceChangeEvent e)
     {
         CinemaPlayer.NotifyAudioDevicesChanged(e);
+        PodcastPlayer.NotifyAudioDevicesChanged(e);
+
+        if (AudioDeviceMonitorService.ShouldAutoPauseOnDeviceChange(e, CinemaPlayer.State.IsPlaying, CinemaPlayer.ActiveAudioDevice))
+        {
+            CinemaPlayer.Pause();
+            Playback.ReportPaused(PlaybackSourceKind.Cinema);
+        }
+        if (AudioDeviceMonitorService.ShouldAutoPauseOnDeviceChange(e, PodcastPlayer.State.IsPlaying, PodcastPlayer.ActiveAudioDevice))
+        {
+            PodcastPlayer.Pause();
+            Playback.ReportPaused(PlaybackSourceKind.Podcast);
+        }
     }
 
     public void Dispose()

@@ -42,6 +42,13 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         public WebChannelDarkThemeRegistration DarkThemeRegistration { get; } = new();
         public string PageInstanceId { get; } = Guid.NewGuid().ToString("N")[..8];
         public List<AuthPopupWindow> AuthPopups { get; } = [];
+        public global::Windows.Foundation.TypedEventHandler<CoreWebView2, CoreWebView2NavigationStartingEventArgs>? NavigationStartingHandler { get; set; }
+        public global::Windows.Foundation.TypedEventHandler<CoreWebView2, CoreWebView2NavigationCompletedEventArgs>? NavigationCompletedHandler { get; set; }
+        public global::Windows.Foundation.TypedEventHandler<CoreWebView2, CoreWebView2NewWindowRequestedEventArgs>? NewWindowRequestedHandler { get; set; }
+        public global::Windows.Foundation.TypedEventHandler<CoreWebView2, CoreWebView2WebMessageReceivedEventArgs>? WebMessageReceivedHandler { get; set; }
+        public global::Windows.Foundation.TypedEventHandler<CoreWebView2, CoreWebView2SourceChangedEventArgs>? SourceChangedHandler { get; set; }
+        public global::Windows.Foundation.TypedEventHandler<CoreWebView2, object>? HistoryChangedHandler { get; set; }
+        public global::Windows.Foundation.TypedEventHandler<CoreWebView2, CoreWebView2ProcessFailedEventArgs>? ProcessFailedHandler { get; set; }
     }
 
     private readonly WebChannelSessionPool<PooledSession> _pool = new(WebChannelSessionPool<PooledSession>.DefaultMaxSessions);
@@ -311,7 +318,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                 {
                     try { core.RemoveScriptToExecuteOnDocumentCreated(staleScriptId); } catch { }
                 }
-                DetachHandlers(core);
+                DetachHandlers(session, core);
                 try { _ = core.ExecuteScriptAsync("document.querySelectorAll('video,audio').forEach(el => { try { el.pause(); el.muted = true; } catch (_) {} });"); } catch { }
                 try { core.Stop(); } catch { }
             }
@@ -679,14 +686,7 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             if (session.TornDown) { try { session.WebView.Close(); } catch { } return; }
             var core = session.WebView.CoreWebView2;
 
-            DetachHandlers(core);
-            core.NavigationStarting += (_, a) => Core_NavigationStarting(session, a);
-            core.NavigationCompleted += (_, a) => Core_NavigationCompleted(session, core, a);
-            core.NewWindowRequested += (_, a) => Core_NewWindowRequested(session, core, a);
-            core.WebMessageReceived += (_, a) => Core_WebMessageReceived(session, a);
-            core.SourceChanged += (_, _) => Core_SourceChanged(session, core);
-            core.HistoryChanged += (_, _) => Core_HistoryChanged(session, core);
-            core.ProcessFailed += (_, a) => Core_ProcessFailed(session, a);
+            AttachHandlers(session, core);
 
             string effectiveTheme = WindowHelper.MainWindow?.ActiveTheme ?? App.Services.Preferences.Current.Theme;
             bool isDark = MainWindow.ResolveEffectiveIsDark(effectiveTheme);
@@ -741,9 +741,63 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         SetLoading(false);
     }
 
-    private static void DetachHandlers(CoreWebView2 core)
+    private void AttachHandlers(PooledSession session, CoreWebView2 core)
     {
-        // Lambda subscriptions stay tied to core lifetime; close() releases core cleanly.
+        DetachHandlers(session, core);
+        session.NavigationStartingHandler = (_, a) => Core_NavigationStarting(session, a);
+        session.NavigationCompletedHandler = (_, a) => Core_NavigationCompleted(session, core, a);
+        session.NewWindowRequestedHandler = (_, a) => Core_NewWindowRequested(session, core, a);
+        session.WebMessageReceivedHandler = (_, a) => Core_WebMessageReceived(session, a);
+        session.SourceChangedHandler = (_, _) => Core_SourceChanged(session, core);
+        session.HistoryChangedHandler = (_, _) => Core_HistoryChanged(session, core);
+        session.ProcessFailedHandler = (_, a) => Core_ProcessFailed(session, a);
+
+        core.NavigationStarting += session.NavigationStartingHandler;
+        core.NavigationCompleted += session.NavigationCompletedHandler;
+        core.NewWindowRequested += session.NewWindowRequestedHandler;
+        core.WebMessageReceived += session.WebMessageReceivedHandler;
+        core.SourceChanged += session.SourceChangedHandler;
+        core.HistoryChanged += session.HistoryChangedHandler;
+        core.ProcessFailed += session.ProcessFailedHandler;
+    }
+
+    private static void DetachHandlers(PooledSession session, CoreWebView2 core)
+    {
+        if (session.NavigationStartingHandler is { } navStart)
+        {
+            core.NavigationStarting -= navStart;
+            session.NavigationStartingHandler = null;
+        }
+        if (session.NavigationCompletedHandler is { } navDone)
+        {
+            core.NavigationCompleted -= navDone;
+            session.NavigationCompletedHandler = null;
+        }
+        if (session.NewWindowRequestedHandler is { } newWin)
+        {
+            core.NewWindowRequested -= newWin;
+            session.NewWindowRequestedHandler = null;
+        }
+        if (session.WebMessageReceivedHandler is { } webMsg)
+        {
+            core.WebMessageReceived -= webMsg;
+            session.WebMessageReceivedHandler = null;
+        }
+        if (session.SourceChangedHandler is { } srcChanged)
+        {
+            core.SourceChanged -= srcChanged;
+            session.SourceChangedHandler = null;
+        }
+        if (session.HistoryChangedHandler is { } histChanged)
+        {
+            core.HistoryChanged -= histChanged;
+            session.HistoryChangedHandler = null;
+        }
+        if (session.ProcessFailedHandler is { } procFailed)
+        {
+            core.ProcessFailed -= procFailed;
+            session.ProcessFailedHandler = null;
+        }
     }
 
     private void Core_ProcessFailed(PooledSession session, CoreWebView2ProcessFailedEventArgs args)
@@ -1585,6 +1639,10 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         [System.Runtime.InteropServices.DllImport("User32.dll")]
         private static extern uint GetDpiForWindow(IntPtr hwnd);
 
+        private global::Windows.Foundation.TypedEventHandler<CoreWebView2, object>? _windowCloseHandler;
+        private global::Windows.Foundation.TypedEventHandler<CoreWebView2, CoreWebView2ProcessFailedEventArgs>? _processFailedHandler;
+        private global::Windows.Foundation.TypedEventHandler<CoreWebView2, CoreWebView2NavigationStartingEventArgs>? _navigationStartingHandler;
+
         public async Task<CoreWebView2?> InitializeAsync()
         {
             await _webView.EnsureCoreWebView2Async(_env);
@@ -1592,9 +1650,10 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
             var core = _webView.CoreWebView2;
             if (core.Profile is { } profile) profile.PreferredColorScheme = _initialScheme;
             if (!string.IsNullOrWhiteSpace(_userAgent)) core.Settings.UserAgent = _userAgent;
-            core.WindowCloseRequested += (_, _) => DispatcherQueue.TryEnqueue(SafeClose);
-            core.ProcessFailed += (_, _) => DispatcherQueue.TryEnqueue(SafeClose);
-            core.NavigationStarting += (_, args) =>
+            DetachPopupHandlers(core);
+            _windowCloseHandler = (_, _) => DispatcherQueue.TryEnqueue(SafeClose);
+            _processFailedHandler = (_, _) => DispatcherQueue.TryEnqueue(SafeClose);
+            _navigationStartingHandler = (_, args) =>
             {
                 if (string.Equals(args.Uri, "about:blank", StringComparison.OrdinalIgnoreCase)) return;
                 if (!App.Services.Kernel.IsAvailable) { args.Cancel = true; return; }
@@ -1606,7 +1665,18 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
                     if (!_onCrossPluginRoute(args.Uri)) _onBlocked(args.Uri, d);
                 }
             };
+            core.WindowCloseRequested += _windowCloseHandler;
+            core.ProcessFailed += _processFailedHandler;
+            core.NavigationStarting += _navigationStartingHandler;
             return core;
+        }
+
+        private void DetachPopupHandlers(CoreWebView2? core)
+        {
+            if (core is null) return;
+            if (_windowCloseHandler is { } wc) { core.WindowCloseRequested -= wc; _windowCloseHandler = null; }
+            if (_processFailedHandler is { } pf) { core.ProcessFailed -= pf; _processFailedHandler = null; }
+            if (_navigationStartingHandler is { } ns) { core.NavigationStarting -= ns; _navigationStartingHandler = null; }
         }
 
         public void ApplyColorScheme(CoreWebView2PreferredColorScheme scheme)
@@ -1618,13 +1688,21 @@ public sealed partial class WebChannelStagePage : Page, IStagePageActions
         {
             if (_closing) return;
             _closing = true;
+            Closed -= OnWindowClosed;
+            try { DetachPopupHandlers(_webView.CoreWebView2); } catch { }
             try { _webView.Close(); } catch { }
             try { Close(); } catch { }
         }
 
         private void OnWindowClosed(object sender, WindowEventArgs args)
         {
-            if (!_closing) { _closing = true; try { _webView.Close(); } catch { } }
+            Closed -= OnWindowClosed;
+            if (!_closing)
+            {
+                _closing = true;
+                try { DetachPopupHandlers(_webView.CoreWebView2); } catch { }
+                try { _webView.Close(); } catch { }
+            }
             _onClosed(this);
         }
     }

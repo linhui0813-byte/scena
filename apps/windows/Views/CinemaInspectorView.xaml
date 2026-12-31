@@ -69,7 +69,7 @@
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
                         <TextBlock x:Name="AudioDelayLabel" Text="Audio Delay" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource ScenaCinemaSubTextBrush}" VerticalAlignment="Center" />
                         <Button Grid.Column="1" Tag="-50" Click="AudioDelayStep_Click" Padding="6,2" Content="-50" AutomationProperties.AutomationId="InspectorDelayMinus50" AutomationProperties.Name="Audio delay minus 50ms" />
-                        <TextBlock x:Name="AudioDelayValueText" Grid.Column="2" Text="0ms" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource ScenaCinemaTextBrush}" VerticalAlignment="Center" MinWidth="44" TextAlignment="Center" />
+                        <TextBlock x:Name="AudioDelayValueText" Grid.Column="2" Text="0ms" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource ScenaCinemaTextBrush}" VerticalAlignment="Center" MinWidth="54" TextAlignment="Center" />
                         <Button Grid.Column="3" Tag="50" Click="AudioDelayStep_Click" Padding="6,2" Content="+50" AutomationProperties.AutomationId="InspectorDelayPlus50" AutomationProperties.Name="Audio delay plus 50ms" />
                     </Grid>
 

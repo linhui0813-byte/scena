@@ -76,6 +76,7 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
         player.FileLoaded += Player_FileLoaded;
         player.EndOfFileReached += Player_EndOfFileReached;
         player.PlaybackError += Player_PlaybackError;
+        App.Services.PodcastAutoAdvanced += Services_PodcastAutoAdvanced;
         if (e.NavigationMode == NavigationMode.Back && player.State.IsLoaded)
         {
             _suppressSeek = true;
@@ -112,6 +113,20 @@ public sealed partial class PodcastsPage : Page, IStagePageActions
         player.FileLoaded -= Player_FileLoaded;
         player.EndOfFileReached -= Player_EndOfFileReached;
         player.PlaybackError -= Player_PlaybackError;
+        App.Services.PodcastAutoAdvanced -= Services_PodcastAutoAdvanced;
+    }
+
+    private void Services_PodcastAutoAdvanced(object? sender, Scena.Windows.Models.PodcastEpisode next)
+    {
+        if (!_isActive) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_isActive)
+            {
+                ViewModel.SyncActiveEpisodeFromService();
+                SyncSpeedSelector(ViewModel.Speed);
+            }
+        });
     }
 
     private void Player_FileLoaded(object? sender, string source)

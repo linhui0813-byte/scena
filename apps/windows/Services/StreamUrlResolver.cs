@@ -114,7 +114,9 @@ public static class StreamUrlResolver
         Func<CancellationToken, Task<YtDlpProbeResult>>? probeOverride = null,
         Func<string, TimeSpan?, CancellationToken, Task<(bool Ok, JsonDocument? Metadata, string? Error)>>? fetchOverride = null,
         TimeSpan? timeout = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Func<string, Models.XiaoyuzhouEpisodeMeta>? parseXiaoyuzhouHtml = null,
+        HttpClient? xiaoyuzhouHttpClient = null)
     {
         if (!ValidateStreamUrl(rawUrl, out var uri, out string? err) || uri is null)
         {
@@ -123,6 +125,15 @@ public static class StreamUrlResolver
 
         string normalized = uri.AbsoluteUri;
         bool isHttps = string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+
+        if (isHttps && parseXiaoyuzhouHtml is not null && XiaoyuzhouEpisodeResolver.IsXiaoyuzhouEpisodeUrl(normalized))
+        {
+            var xyz = await XiaoyuzhouEpisodeResolver.ResolveAsync(normalized, parseXiaoyuzhouHtml, xiaoyuzhouHttpClient, ct).ConfigureAwait(false);
+            if (xyz.Ok)
+            {
+                return xyz;
+            }
+        }
 
         if (preferYtDlp && isHttps)
         {

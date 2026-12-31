@@ -255,7 +255,7 @@ public sealed class CinemaStageViewModel : ObservableObject
 
     public void AdjustAudioDelayMs(int deltaMs)
     {
-        long next = Math.Clamp(_audioDelayMs + deltaMs, -2000, 2000);
+        long next = MpvPlayerService.ClampAudioDelayMs(_audioDelayMs + deltaMs);
         _audioDelayMs = next;
         _services.Preferences.Update(p => p.AudioDelayMs = next);
         _services.CinemaPlayer.SetAudioDelay(next / 1000.0);
@@ -505,7 +505,7 @@ public sealed class CinemaStageViewModel : ObservableObject
         get => _playbackSpeed;
         set
         {
-            double clamped = double.IsFinite(value) ? Math.Clamp(value, 0.5, 3.0) : 1.0;
+            double clamped = MpvPlayerService.ClampSpeed(value);
             if (SetProperty(ref _playbackSpeed, clamped))
             {
                 _services.CinemaPlayer.SetSpeed(clamped);
@@ -691,10 +691,10 @@ public sealed class CinemaStageViewModel : ObservableObject
     {
         _services = services;
         _volumePercent = Math.Round(Math.Clamp(services.Preferences.Current.Volume * 100.0, 0, 200));
-        _playbackSpeed = Math.Clamp(services.Preferences.Current.PlaybackSpeed, 0.5, 3.0);
+        _playbackSpeed = MpvPlayerService.ClampSpeed(services.Preferences.Current.PlaybackSpeed);
         _autoNext = services.Preferences.Current.AutoNextEpisode;
         _loopEnabled = services.Preferences.Current.LoopEnabled;
-        _audioDelayMs = services.Preferences.Current.AudioDelayMs;
+        _audioDelayMs = MpvPlayerService.ClampAudioDelayMs(services.Preferences.Current.AudioDelayMs);
         _isInspectorVisible = services.Preferences.Current.CinemaInspectorVisible;
 
         SubtitleOptions.Add(new SubtitleTrackOption("off", LocalizedStrings.Get("subtitle_off", "Off"), []));
@@ -703,12 +703,12 @@ public sealed class CinemaStageViewModel : ObservableObject
     public void SyncFromPreferences()
     {
         double vol = Math.Round(Math.Clamp(_services.Preferences.Current.Volume * 100.0, 0, 200));
-        double spd = Math.Clamp(_services.Preferences.Current.PlaybackSpeed, 0.5, 3.0);
+        double spd = MpvPlayerService.ClampSpeed(_services.Preferences.Current.PlaybackSpeed);
         _volumePercent = vol;
         _playbackSpeed = spd;
         _autoNext = _services.Preferences.Current.AutoNextEpisode;
         _loopEnabled = _services.Preferences.Current.LoopEnabled;
-        _audioDelayMs = _services.Preferences.Current.AudioDelayMs;
+        _audioDelayMs = MpvPlayerService.ClampAudioDelayMs(_services.Preferences.Current.AudioDelayMs);
         OnPropertyChanged(nameof(VolumePercent));
         OnPropertyChanged(nameof(VolumeLabel));
         OnPropertyChanged(nameof(PlaybackSpeed));

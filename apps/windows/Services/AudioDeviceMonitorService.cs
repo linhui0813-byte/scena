@@ -13,7 +13,8 @@ public enum AudioDeviceChangeKind
 public sealed record AudioDeviceChangeEvent(
     AudioDeviceChangeKind Kind,
     string DeviceId,
-    DateTimeOffset TimestampUtc);
+    DateTimeOffset TimestampUtc,
+    uint NewState = 0);
 
 /// <summary>
 /// CoreAudio <c>IMMNotificationClient</c> hot-plug monitor watching audio endpoint additions,
@@ -30,6 +31,11 @@ public sealed class AudioDeviceMonitorService : IDisposable
 
     private static readonly Guid ClsidMMDeviceEnumerator = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
     private static readonly Guid IidIMMDeviceEnumerator = new("A95664D2-9614-4F35-A746-DE8DB63617E6");
+
+    private const uint DeviceStateActive = 0x1;
+    private const uint DeviceStateDisabled = 0x2;
+    private const uint DeviceStateNotPresent = 0x4;
+    private const uint DeviceStateUnplugged = 0x8;
 
     private readonly object _lock = new();
     private readonly int _debounceMs;
@@ -91,15 +97,53 @@ public sealed class AudioDeviceMonitorService : IDisposable
     }
 
     /// <summary>
+    /// Returns true when an audio output device disappeared/disconnected while playback is active
+    /// (matching macOS <c>AudioRouteMonitor</c> auto-pause behavior without pausing on plug-in).
+    /// </summary>
+    public static bool ShouldAutoPauseOnDeviceChange(
+        AudioDeviceChangeEvent ev,
+        bool isPlaying,
+        string? activeDeviceId = null)
+    {
+        if (!isPlaying)
+        {
+            return false;
+        }
+        bool isDisconnect = ev.Kind == AudioDeviceChangeKind.Removed
+            || (ev.Kind == AudioDeviceChangeKind.StateChanged
+                && ev.NewState is DeviceStateDisabled or DeviceStateNotPresent or DeviceStateUnplugged)
+            || (ev.Kind == AudioDeviceChangeKind.DefaultChanged
+                && string.IsNullOrWhiteSpace(ev.DeviceId));
+        if (!isDisconnect)
+        {
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(activeDeviceId)
+            || string.Equals(activeDeviceId, "auto", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(ev.DeviceId))
+        {
+            return true;
+        }
+        return activeDeviceId.Contains(ev.DeviceId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(activeDeviceId, ev.DeviceId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsDisconnectEvent(AudioDeviceChangeEvent ev) =>
+        ev.Kind == AudioDeviceChangeKind.Removed
+        || (ev.Kind == AudioDeviceChangeKind.StateChanged
+            && ev.NewState is DeviceStateDisabled or DeviceStateNotPresent or DeviceStateUnplugged)
+        || (ev.Kind == AudioDeviceChangeKind.DefaultChanged && string.IsNullOrWhiteSpace(ev.DeviceId));
+
+    /// <summary>
     /// Enqueues an audio endpoint change event (used by the CoreAudio COM callback and xUnit tests).
     /// </summary>
-    public void ReportChange(AudioDeviceChangeKind kind, string? deviceId)
+    public void ReportChange(AudioDeviceChangeKind kind, string? deviceId, uint newState = 0)
     {
         if (_disposed)
         {
             return;
         }
-        var ev = new AudioDeviceChangeEvent(kind, deviceId ?? string.Empty, DateTimeOffset.UtcNow);
+        var ev = new AudioDeviceChangeEvent(kind, deviceId ?? string.Empty, DateTimeOffset.UtcNow, newState);
         if (_debounceMs == 0)
         {
             DeviceChanged?.Invoke(this, ev);
@@ -108,7 +152,11 @@ public sealed class AudioDeviceMonitorService : IDisposable
         lock (_lock)
         {
             if (_disposed) return;
-            _pendingEvent = ev;
+            // Preserve disconnect events if Windows immediately follows with a DefaultChanged to speakers.
+            if (_pendingEvent is null || !IsDisconnectEvent(_pendingEvent) || IsDisconnectEvent(ev))
+            {
+                _pendingEvent = ev;
+            }
             if (_debounceTimer is null)
             {
                 _debounceTimer = new Timer(FlushPending, null, _debounceMs, Timeout.Infinite);
@@ -242,7 +290,7 @@ public sealed class AudioDeviceMonitorService : IDisposable
     {
         public int OnDeviceStateChanged(string pwstrDeviceId, uint dwNewState)
         {
-            owner.ReportChange(AudioDeviceChangeKind.StateChanged, pwstrDeviceId);
+            owner.ReportChange(AudioDeviceChangeKind.StateChanged, pwstrDeviceId, dwNewState);
             return 0;
         }
 

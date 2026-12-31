@@ -85,6 +85,9 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
             NavView,
             LocalizedStrings.Get("nav_toggleSidebar", "Main Navigation"));
+        string openFileLabel = LocalizedStrings.Get("toolbar_openFile", "Open File…");
+        ToolTipService.SetToolTip(TitleBarOpenFileButton, openFileLabel);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TitleBarOpenFileButton, openFileLabel);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -138,6 +141,11 @@ public sealed partial class MainWindow : Window
                 if (entry.SourceKind == "localFile") OpenCinema(entry.ResumeTarget, resumePositionSeconds: WatchHistoryService.ResolveResumePosition(entry.PositionSeconds, entry.IsCompleted));
                 else if (entry.SourceKind == "podcast") OpenPodcasts(resumeTarget: entry.ResumeTarget, resumePositionSeconds: WatchHistoryService.ResolveResumePosition(entry.PositionSeconds, entry.IsCompleted));
                 else OpenChannelByPluginIdOrUrl(entry.SourcePluginID, entry.ResumeTarget);
+            }),
+            onOpenFile: () => DispatcherQueue.TryEnqueue(async () =>
+            {
+                RestoreWindowFromTray();
+                await ShowOpenFilePickerAsync();
             }));
         AppWindow.Changed += (_, args) =>
         {
@@ -236,19 +244,50 @@ public sealed partial class MainWindow : Window
         PopulateNavigationItems();
         NavigateToRoute(_initialOptions.Route, _initialOptions.ChannelSlug, _initialOptions.SettingsTabIndex);
         _ = Task.Run(() => _services.Ratings.MaybeAutoRefreshImdbWeeklyAsync());
-        _ = Task.Run(async () =>
+        if (_services.Preferences.Current.AutoCheckUpdates)
         {
-            var res = await UpdateCheckerService.CheckInBackgroundIfDueAsync(_services.Preferences.SupportDirectory);
-            if (res is { Succeeded: true, HasUpdate: true, TagName: not null })
+            _ = Task.Run(async () =>
             {
-                DispatcherQueue.TryEnqueue(() =>
-                    ShowNotice(LocalizedStrings.Format(
-                        "updates_availableFormat",
-                        "Update Available: {0}…",
-                        res.TagName)));
-            }
-        });
+                var res = await UpdateCheckerService.CheckInBackgroundIfDueAsync(_services.Preferences.SupportDirectory);
+                if (res is { Succeeded: true, HasUpdate: true, TagName: not null })
+                {
+                    DispatcherQueue.TryEnqueue(() =>
+                        ShowNotice(LocalizedStrings.Format(
+                            "updates_availableFormat",
+                            "Update Available: {0}…",
+                            res.TagName)));
+                }
+            });
+        }
     }
+
+    public async Task ShowOpenFilePickerAsync()
+    {
+        try
+        {
+            var picker = new global::Windows.Storage.Pickers.FileOpenPicker
+            {
+                SuggestedStartLocation = global::Windows.Storage.Pickers.PickerLocationId.VideosLibrary,
+            };
+            foreach (string ext in LocalLibraryService.AllSupportedMediaExtensions)
+            {
+                picker.FileTypeFilter.Add(ext);
+            }
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null && !string.IsNullOrWhiteSpace(file.Path))
+            {
+                OpenCinema(file.Path);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"Failed to open file picker: {ex.Message}");
+        }
+    }
+
+    private async void TitleBarOpenFileButton_Click(object sender, RoutedEventArgs e) =>
+        await ShowOpenFilePickerAsync();
 
     public async Task ShowOpenStreamDialogAsync(string? initialUrl = null)
     {

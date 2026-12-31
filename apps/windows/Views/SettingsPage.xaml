@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ctk="using:CommunityToolkit.WinUI.Controls"
+    xmlns:models="using:Scena.Windows.Models"
     xmlns:vm="using:Scena.Windows.ViewModels"
     xmlns:local="using:Scena.Windows.Views"
     Background="Transparent">
@@ -137,6 +138,15 @@
                         </ctk:SettingsCard.HeaderIcon>
                     </ctk:SettingsCard>
 
+                    <ctk:SettingsCard x:Name="AutoCheckUpdatesCard" Header="" Description="" AutomationProperties.AutomationId="AutoCheckUpdatesSettingsCard">
+                        <ctk:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE777;" />
+                        </ctk:SettingsCard.HeaderIcon>
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.AutoCheckUpdates, Mode=TwoWay}"
+                                      AutomationProperties.AutomationId="SettingsAutoCheckUpdatesToggle"
+                                      AutomationProperties.Name="Automatically check for updates" />
+                    </ctk:SettingsCard>
+
                     <ctk:SettingsCard x:Name="UpdatesCard" Header="" Description="" AutomationProperties.AutomationId="SoftwareUpdatesSettingsCard">
                         <ctk:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE895;" />
@@ -173,7 +183,7 @@
                                 AutomationProperties.AutomationId="DefaultVolumeSlider" AutomationProperties.Name="Default Volume" />
                     </ctk:SettingsCard>
                     <ctk:SettingsCard x:Name="PlaybackSpeedCard" Header="" Description="">
-                        <NumberBox Minimum="0.5" Maximum="3.0" SmallChange="0.25" LargeChange="0.5" SpinButtonPlacementMode="Compact"
+                        <NumberBox Minimum="0.25" Maximum="4.0" SmallChange="0.25" LargeChange="0.5" SpinButtonPlacementMode="Compact"
                                    Value="{x:Bind ViewModel.PlaybackSpeed, Mode=TwoWay}"
                                    AutomationProperties.AutomationId="PlaybackSpeedNumberBox" AutomationProperties.Name="Playback Speed" />
                     </ctk:SettingsCard>
@@ -208,7 +218,7 @@
                                 </ComboBox>
                             </ctk:SettingsCard>
                             <ctk:SettingsCard x:Name="AudioDelayCard" Header="">
-                                <NumberBox Minimum="-2000" Maximum="2000" SmallChange="25" LargeChange="100" SpinButtonPlacementMode="Compact"
+                                <NumberBox Minimum="-5000" Maximum="5000" SmallChange="25" LargeChange="100" SpinButtonPlacementMode="Compact"
                                            Value="{x:Bind ViewModel.AudioDelayMs, Mode=TwoWay}"
                                            AutomationProperties.AutomationId="AudioDelayNumberBox" AutomationProperties.Name="Audio delay in milliseconds" />
                             </ctk:SettingsCard>
@@ -485,16 +495,24 @@
                     <ctk:SettingsCard x:Name="WallLayoutCard" Header="">
                         <ComboBox x:Name="WallLayoutPrefCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="WallLayoutPrefCombo_SelectionChanged" AutomationProperties.AutomationId="WallLayoutPrefCombo" AutomationProperties.Name="Default video wall layout">
                             <ComboBoxItem x:Name="WallStageRailItem" Content="" Tag="stageRail" />
+                            <ComboBoxItem x:Name="WallSpotlightItem" Content="" Tag="spotlight" />
                             <ComboBoxItem Content="1×2" Tag="1x2" />
                             <ComboBoxItem Content="2×2" Tag="2x2" />
                             <ComboBoxItem Content="2×3" Tag="2x3" />
                         </ComboBox>
                     </ctk:SettingsCard>
-                    <ctk:SettingsCard x:Name="WallDirectorCard" Header="">
+                    <ctk:SettingsCard x:Name="WallDirectorCard" Header="" Description="">
                         <ComboBox x:Name="WallDirectorCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="WallDirectorCombo_SelectionChanged" AutomationProperties.AutomationId="WallDirectorCombo" AutomationProperties.Name="Video wall director mode">
                             <ComboBoxItem x:Name="WallDirectorHeatItem" Content="" Tag="smartHeat" />
                             <ComboBoxItem x:Name="WallDirectorRandomItem" Content="" Tag="randomCruise" />
                             <ComboBoxItem x:Name="WallDirectorOffItem" Content="" Tag="off" />
+                        </ComboBox>
+                    </ctk:SettingsCard>
+                    <ctk:SettingsCard x:Name="WallPacingCard" Header="">
+                        <ComboBox x:Name="WallPacingCombo" MinWidth="{StaticResource ScenaDimRegionMinWidth}" SelectionChanged="WallPacingCombo_SelectionChanged" AutomationProperties.AutomationId="WallPacingCombo" AutomationProperties.Name="Director pacing preset">
+                            <ComboBoxItem x:Name="WallPacingCalmItem" Content="" Tag="calm" />
+                            <ComboBoxItem x:Name="WallPacingBalancedItem" Content="" Tag="balanced" />
+                            <ComboBoxItem x:Name="WallPacingEnergeticItem" Content="" Tag="energetic" />
                         </ComboBox>
                     </ctk:SettingsCard>
                     <ctk:SettingsCard x:Name="WallMinHoldCard" Header="">
@@ -513,12 +531,86 @@
                         <ToggleSwitch IsOn="{x:Bind ViewModel.WallAudioCrossfade, Mode=TwoWay}" AutomationProperties.AutomationId="WallCrossfadeToggle" AutomationProperties.Name="Audio crossfade" />
                     </ctk:SettingsCard>
                     <ctk:SettingsCard x:Name="WallFavoritesCard" Header="">
-                        <Button x:Name="ResetTasteProfileButton"
-                                Click="ResetTasteProfileButton_Click"
-                                Content=""
-                                AutomationProperties.AutomationId="ResetTasteProfileButton"
-                                AutomationProperties.Name="Reset taste profile" />
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
+                            <Button x:Name="ChooseFavoritesFolderButton"
+                                    Click="ChooseFavoritesFolderButton_Click"
+                                    Content=""
+                                    AutomationProperties.AutomationId="ChooseFavoritesFolderButton"
+                                    AutomationProperties.Name="Choose favorites folder" />
+                            <Button x:Name="ResetTasteProfileButton"
+                                    Click="ResetTasteProfileButton_Click"
+                                    Content=""
+                                    AutomationProperties.AutomationId="ResetTasteProfileButton"
+                                    AutomationProperties.Name="Reset taste profile" />
+                        </StackPanel>
                     </ctk:SettingsCard>
+
+                    <ctk:SettingsExpander x:Name="WallFeedsExpander" Header="" IsExpanded="False" AutomationProperties.AutomationId="WallFeedsExpander">
+                        <ctk:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE774;" />
+                        </ctk:SettingsExpander.HeaderIcon>
+                        <Button x:Name="FetchWallFeedsButton"
+                                Click="FetchWallFeedsButton_Click"
+                                Content=""
+                                AutomationProperties.AutomationId="FetchWallFeedsButton"
+                                AutomationProperties.Name="Fetch Video Wall feeds now" />
+                        <ctk:SettingsExpander.Items>
+                            <ctk:SettingsCard x:Name="AddWallFeedCard" Header="">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ScenaSpaceSm}">
+                                    <TextBox x:Name="WallFeedNameBox" Width="130" PlaceholderText="Name" AutomationProperties.AutomationId="WallFeedNameBox" />
+                                    <TextBox x:Name="WallFeedUrlBox" Width="220" PlaceholderText="https://..." AutomationProperties.AutomationId="WallFeedUrlBox" />
+                                    <ComboBox x:Name="WallFeedDailyCountCombo" SelectedIndex="0" Width="76" AutomationProperties.AutomationId="WallFeedDailyCountCombo">
+                                        <ComboBoxItem Content="9/d" Tag="9" />
+                                        <ComboBoxItem Content="16/d" Tag="16" />
+                                    </ComboBox>
+                                    <ComboBox x:Name="WallFeedQualityCombo" SelectedIndex="1" Width="88" AutomationProperties.AutomationId="WallFeedQualityCombo">
+                                        <ComboBoxItem Content="720p" Tag="720" />
+                                        <ComboBoxItem Content="1080p" Tag="1080" />
+                                    </ComboBox>
+                                    <Button x:Name="AddWallFeedButton"
+                                            Click="AddWallFeedButton_Click"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Content=""
+                                            AutomationProperties.AutomationId="AddWallFeedButton" />
+                                </StackPanel>
+                            </ctk:SettingsCard>
+                        </ctk:SettingsExpander.Items>
+                    </ctk:SettingsExpander>
+
+                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.WallFeeds, Mode=OneWay}"
+                                   Visibility="{x:Bind BoolToVisibility(ViewModel.HasWallFeeds), Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Orientation="Vertical" Spacing="{StaticResource ScenaSpaceXs}" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="models:VideoWallFeedEntry">
+                                <Border Padding="{StaticResource ScenaPadRow}"
+                                        CornerRadius="{StaticResource OverlayCornerRadius}"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource ScenaSpaceSm}">
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock Text="{x:Bind QueryOrUrl}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1"
+                                                      IsOn="{x:Bind Enabled, Mode=OneWay}"
+                                                      Tag="{x:Bind Id}"
+                                                      MinWidth="{StaticResource ScenaDimZero}"
+                                                      OnContent="" OffContent=""
+                                                      Toggled="WallFeedEnabledToggle_Toggled"
+                                                      AutomationProperties.AutomationId="WallFeedEnabledToggle" />
+                                        <Button Grid.Column="2"
+                                                Tag="{x:Bind Id}"
+                                                Click="RemoveWallFeedButton_Click"
+                                                Content="{x:Bind local:SettingsPage.RemoveWallFeedLabel}"
+                                                AutomationProperties.AutomationId="RemoveWallFeedButton" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
                 </StackPanel>
             </ScrollViewer>
 

@@ -582,6 +582,7 @@ public sealed class AppPreferences
     public string TmdbLanguage { get; set; } = "auto";
     public bool ImdbAutoRefreshWeekly { get; set; } = true;
     public string ImdbLastAutoRefreshCheckIso { get; set; } = string.Empty;
+    public bool AutoCheckUpdates { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
     public bool DockAnimationEnabled { get; set; } = Spina.Generated.SpinaDefaults.DockAnimationEnabled;
     public string? TrayAnimationStyle { get; set; }
@@ -796,12 +797,25 @@ public sealed class PodcastSubscriptionDocument
     public List<PodcastShow> Shows { get; set; } = [];
 }
 
+public sealed class XiaoyuzhouEpisodeMeta
+{
+    [JsonPropertyName("audioUrl")]
+    public string AudioUrl { get; set; } = string.Empty;
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("imageUrl")]
+    public string? ImageUrl { get; set; }
+}
+
 public sealed class VideoWallTileEntry
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
     public string Title { get; set; } = "Untitled Tile";
     public string SourceUri { get; set; } = string.Empty;
     public string Kind { get; set; } = "local"; // local | stream | web
+    public int FavoriteLevel { get; set; } = 0; // 0 = none | 1 = favorite | 2 = superFavorite
 }
 
 public sealed class VideoWallBookmarkEntry
@@ -840,7 +854,7 @@ public sealed class VideoWallFeedEntry
 public sealed class VideoWallDocument
 {
     public int SchemaVersion { get; set; } = 1;
-    public string Layout { get; set; } = "2x2"; // stageRail | 1x2 | 2x2 | 2x3
+    public string Layout { get; set; } = "2x2"; // stageRail | spotlight | 1x2 | 2x2 | 2x3
     public string? ActiveAudioTileId { get; set; }
     public List<VideoWallTileEntry> Tiles { get; set; } = [];
     public List<VideoWallBookmarkEntry> Bookmarks { get; set; } = [];

@@ -24,6 +24,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
     private bool _isHero;
     private bool _isUpNext;
     private bool _isPlaying;
+    private int _favoriteLevel;
     private bool _disposed;
     private bool _gpuSurfaceAttached;
     private bool _isGpuRenderActive;
@@ -94,6 +95,32 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         get => _isUpNext;
         set => SetProperty(ref _isUpNext, value);
     }
+    public int FavoriteLevel
+    {
+        get => _favoriteLevel;
+        set
+        {
+            int clamped = Math.Clamp(value, 0, 2);
+            Entry.FavoriteLevel = clamped;
+            if (SetProperty(ref _favoriteLevel, clamped))
+            {
+                OnPropertyChanged(nameof(FavoriteGlyph));
+                OnPropertyChanged(nameof(FavoriteLabel));
+            }
+        }
+    }
+    public string FavoriteGlyph => FavoriteLevel switch
+    {
+        2 => "\uEB52",
+        1 => "\uE735",
+        _ => "\uE734",
+    };
+    public string FavoriteLabel => FavoriteLevel switch
+    {
+        2 => LocalizedStrings.Get("tubeWall_superFavorite", "Super Favorite"),
+        1 => LocalizedStrings.Get("tubeWall_favorite", "Favorite"),
+        _ => LocalizedStrings.Get("tubeWall_favorite", "Favorite"),
+    };
     public bool ShowOnStageBadge => IsHero && !IsUpNext;
     public void SetVolumeDirect(double percent) => _player?.SetVolume(percent);
     public void SetMutedDirect(bool muted) => _player?.SetMuted(muted);
@@ -213,6 +240,7 @@ public sealed class VideoWallTileViewModel : ObservableObject, IDisposable
         Entry = entry;
         _dispatcher = dispatcher;
         _isAudioActive = isAudioActive;
+        _favoriteLevel = Math.Clamp(entry.FavoriteLevel, 0, 2);
         _onAudioRequested = onAudioRequested;
         _onRemoveRequested = onRemoveRequested;
         _onOpenCinemaRequested = onOpenCinemaRequested;
@@ -567,6 +595,8 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
 
     private CancellationTokenSource? _crossfadeCts;
     private readonly WallCrossfadeTracker<VideoWallTileViewModel> _crossfadeTracker = new();
+    public WallTrashUndoStack TrashUndoStack { get; } = new();
+    public bool CanUndoTrash => TrashUndoStack.CanUndo;
     public event EventHandler? LayoutInvalidated;
     public ObservableCollection<VideoWallTileViewModel> Tiles { get; } = [];
     public ObservableCollection<VideoWallBookmarkEntry> Bookmarks { get; } = [];
@@ -582,22 +612,25 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         get => _layout;
         set
         {
-            string normalized = value is "stageRail" or "1x2" or "2x2" or "2x3" ? value : "stageRail";
+            string normalized = value is "stageRail" or "spotlight" or "1x2" or "2x2" or "2x3" ? value : "stageRail";
             if (SetProperty(ref _layout, normalized))
             {
                 _services.VideoWall.SetLayout(normalized);
                 OnPropertyChanged(nameof(DesiredColumns));
                 OnPropertyChanged(nameof(DesiredRows));
                 OnPropertyChanged(nameof(IsStageRail));
+                OnPropertyChanged(nameof(IsSpotlight));
                 LayoutInvalidated?.Invoke(this, EventArgs.Empty);
             }
         }
     }
 
     public bool IsStageRail => string.Equals(Layout, "stageRail", StringComparison.OrdinalIgnoreCase);
+    public bool IsSpotlight => string.Equals(Layout, "spotlight", StringComparison.OrdinalIgnoreCase);
 
     public int DesiredColumns => Layout switch
     {
+        "spotlight" => 1,
         "1x2" => 2,
         "2x3" => 3,
         "stageRail" => 3,
@@ -606,6 +639,7 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
 
     public int DesiredRows => Layout switch
     {
+        "spotlight" => 1,
         "1x2" => 1,
         _ => 2,
     };
@@ -811,11 +845,142 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         SelectAudioTile(Tiles[next]);
     }
 
+    public VideoWallTileViewModel? ActiveHeroTile =>
+        Tiles.FirstOrDefault(t => t.IsHero) ?? Tiles.FirstOrDefault(t => t.IsAudioActive) ?? Tiles.FirstOrDefault();
+
+    public string ActiveTileFavoriteGlyph => ActiveHeroTile?.FavoriteGlyph ?? "\uE734";
+    public int ActiveTileFavoriteLevel => ActiveHeroTile?.FavoriteLevel ?? 0;
+    public string ActiveTileFavoriteTooltip => ActiveHeroTile is { FavoriteLevel: 2 }
+        ? LocalizedStrings.Get("tubeWall_superFavorite", "Super Favorite")
+        : LocalizedStrings.Get("tubeWall_favorite", "Favorite");
+
+    public void CycleActiveTileFavorite()
+    {
+        var hero = ActiveHeroTile;
+        if (hero is null) return;
+        int next = _services.VideoWall.CycleTileFavoriteLevel(hero.Id);
+        hero.FavoriteLevel = next;
+        if (next > 0)
+        {
+            _services.TasteProfile.RecordFavorite(tags: null, channel: hero.Title);
+            OnPropertyChanged(nameof(WallTasteSignalCount));
+        }
+        OnPropertyChanged(nameof(ActiveTileFavoriteGlyph));
+        OnPropertyChanged(nameof(ActiveTileFavoriteLevel));
+        OnPropertyChanged(nameof(ActiveTileFavoriteTooltip));
+        StatusMessage = next switch
+        {
+            2 => $"{LocalizedStrings.Get("tubeWall_superFavorite", "Super Favorite")}: {hero.Title}",
+            1 => $"{LocalizedStrings.Get("tubeWall_favorite", "Favorite")}: {hero.Title}",
+            _ => $"Removed from favorites: {hero.Title}",
+        };
+        IsStatusOpen = true;
+    }
+
+    public bool SeekActiveTileToFirstPeak()
+    {
+        var hero = ActiveHeroTile;
+        if (hero is null || hero.IsWebTile) return false;
+        double? peak = WallLayoutHelper.FindFirstPeakSeconds(hero.HeatmapPoints);
+        if (peak is not { } sec)
+        {
+            StatusMessage = "No heat peak detected for the active tile.";
+            IsStatusOpen = true;
+            return false;
+        }
+        hero.SeekTo(sec);
+        StatusMessage = $"{LocalizedStrings.Get("wall_startFirstPeak", "Start at First Peak")} · {SubtitleOverlayHelper.FormatTimestamp(sec)}";
+        IsStatusOpen = true;
+        return true;
+    }
+
+    public bool SeekActiveTileToRandomHeatPoint(int? seed = null)
+    {
+        var hero = ActiveHeroTile;
+        if (hero is null || hero.IsWebTile) return false;
+        double? target = WallLayoutHelper.PickRandomHeatPointSeconds(hero.HeatmapPoints, seed);
+        if (target is not { } sec)
+        {
+            StatusMessage = "No heat points available for the active tile.";
+            IsStatusOpen = true;
+            return false;
+        }
+        hero.SeekTo(sec);
+        StatusMessage = $"{LocalizedStrings.Get("wall_randomHeatPoint", "Random Heat Point")} · {SubtitleOverlayHelper.FormatTimestamp(sec)}";
+        IsStatusOpen = true;
+        return true;
+    }
+
+    public void TrashActiveTile()
+    {
+        var hero = ActiveHeroTile;
+        if (hero is null) return;
+        int idx = Tiles.IndexOf(hero);
+        TrashUndoStack.Push(hero.Entry, idx >= 0 ? idx : 0);
+        RecordTileTrash(hero);
+        RemoveTile(hero);
+        OnPropertyChanged(nameof(CanUndoTrash));
+        StatusMessage = $"Trashed '{hero.Title}'. {LocalizedStrings.Get("wall_undoTrash", "Undo Trash")} (Ctrl+Z).";
+        IsStatusOpen = true;
+    }
+
+    public bool UndoLastTrash()
+    {
+        if (!TrashUndoStack.TryPop(out var trashed) || trashed is null)
+        {
+            return false;
+        }
+        if (!_services.VideoWall.InsertTileAt(trashed.Entry, trashed.Index))
+        {
+            StatusMessage = _services.VideoWall.StatusMessage ?? "Failed to restore trashed tile.";
+            IsStatusOpen = true;
+            return false;
+        }
+        bool isActive = _services.VideoWall.IsTileAudioActive(trashed.Entry.Id);
+        var vm = CreateTileVm(trashed.Entry, isActive);
+        int clampedIdx = Math.Clamp(trashed.Index, 0, Tiles.Count);
+        Tiles.Insert(clampedIdx, vm);
+        UpdateHeroFlags();
+        OnPropertyChanged(nameof(CanUndoTrash));
+        OnPropertyChanged(nameof(HasNoTiles));
+        OnPropertyChanged(nameof(HasTiles));
+        OnPropertyChanged(nameof(IsAnyAudioActive));
+        OnPropertyChanged(nameof(MuteAllGlyph));
+        LayoutInvalidated?.Invoke(this, EventArgs.Empty);
+        vm.StartPlayback(autoPlay: true);
+        return true;
+    }
+
+    public async Task TrimActiveTileClipAsync(double halfWindowSeconds = 30.0, CancellationToken ct = default)
+    {
+        var hero = ActiveHeroTile;
+        if (hero is null) return;
+        if (hero.IsWebTile)
+        {
+            StatusMessage = "Highlight clip trimming is available for local video files only.";
+            IsStatusOpen = true;
+            return;
+        }
+        string clipsDir = Path.Combine(_services.Favorites.PrimaryDirectory, "Clips");
+        var (ok, outputPath, err) = await VideoWallClipHelper.TrimHighlightClipAsync(
+            hero.SourceUri,
+            hero.CurrentPositionSeconds,
+            hero.DurationSeconds,
+            halfWindowSeconds,
+            clipsDir,
+            ct);
+        StatusMessage = ok && outputPath is not null
+            ? $"Saved highlight clip: {outputPath}"
+            : (err ?? "Failed to trim highlight clip.");
+        IsStatusOpen = true;
+    }
+
     public void CycleLayout()
     {
         Layout = Layout switch
         {
-            "stageRail" => "1x2",
+            "stageRail" => "spotlight",
+            "spotlight" => "1x2",
             "1x2" => "2x2",
             "2x2" => "2x3",
             _ => "stageRail",
@@ -996,6 +1161,9 @@ public sealed class VideoWallViewModel : ObservableObject, IDisposable
         {
             t.IsHero = ReferenceEquals(t, hero);
         }
+        OnPropertyChanged(nameof(ActiveTileFavoriteGlyph));
+        OnPropertyChanged(nameof(ActiveTileFavoriteLevel));
+        OnPropertyChanged(nameof(ActiveTileFavoriteTooltip));
     }
 
     private void CancelActiveCrossfade(VideoWallTileViewModel? keepUnmuted)

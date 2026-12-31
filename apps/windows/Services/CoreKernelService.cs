@@ -464,6 +464,11 @@ public sealed class CoreKernelService : IDisposable
         return subs.Deserialize<List<OpmlSubscription>>(JsonOptions) ?? [];
     }
 
+    public XiaoyuzhouEpisodeMeta ParseXiaoyuzhouHtml(string html)
+    {
+        return Dispatch<XiaoyuzhouEpisodeMeta>("podcast.parse_xiaoyuzhou_html", new { html });
+    }
+
     public IMDbLookupResult LookupIMDbRating(string dbPath, string tconst)
     {
         return Dispatch<IMDbLookupResult>("ratings_imdb.lookup", new
